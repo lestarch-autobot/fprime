@@ -136,6 +136,10 @@ Notes:
   `Fw::LinearBufferBase` and helper wrappers like `Fw::ExternalSerializeBufferWithMemberCopy` implement this interface.
 - Endianness defaults to `Fw::Endianness::BIG` (network byte order). Pass `Fw::Endianness::LITTLE` to serialize or
   deserialize fields in little-endian.
+- The destructor of `Fw::Serializable` is protected and non-virtual, so an object cannot be destroyed through a
+  `Fw::Serializable` pointer or reference. A class deriving directly from `Fw::Serializable` must either be declared
+  `final` or declare its own virtual destructor (`virtual ~MyType() = default;`, without `override`). Otherwise it fails
+  to compile under the F´ validation flags (`-Wnon-virtual-dtor`).
 
 ## Alias Types
 
