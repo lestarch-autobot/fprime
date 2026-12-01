@@ -127,6 +127,8 @@ function(add_fprime_supplied_os_module NAMES SUFFIX)
     # as nothing earlier in the link order references it
     target_link_libraries("${OS_MODULE_NAME}" INTERFACE
         "$<LINK_LIBRARY:WHOLE_ARCHIVE,${OS_MODULE_NAME}_Implementation>")
+    # Deployments recurse FPRIME_DEPENDENCIES to find their modules: the generator expression above is not one
+    append_list_property("${OS_MODULE_NAME}_Implementation" TARGET "${OS_MODULE_NAME}" PROPERTY FPRIME_DEPENDENCIES)
 endfunction()
 
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Models")

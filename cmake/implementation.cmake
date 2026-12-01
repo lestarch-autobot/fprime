@@ -8,6 +8,14 @@
 include_guard()
 include(config_assembler)
 
+# Implementations selected at compile time are linked with $<LINK_LIBRARY:WHOLE_ARCHIVE,...>. CMake defines that
+# feature per platform, and not for CMAKE_SYSTEM_NAME Generic (baremetal toolchains): supply it there for linkers
+# taking the GNU ld options.
+if (NOT CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT APPLE)
+    set(CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE "LINKER:--push-state,--whole-archive" "<LINK_ITEM>" "LINKER:--pop-state")
+    set(CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED TRUE)
+endif()
+
 ####
 # Function `fprime_target_implementations`:
 #
