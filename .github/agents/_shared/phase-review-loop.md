@@ -90,6 +90,14 @@ per step 2, then one close by the author. Review k is the k-th such review.
    re-reading the draft, and marks the record `inline`. An inline
    review counts toward the bound and is reported as inline at the
    human gate.
+   **An inline review never passes a gate.** Before the gate that
+   follows the phase, every artifact whose latest review was inline is
+   reviewed by a separate session, started by the author if it now can
+   and otherwise by the approver (the parent session when the kickoff
+   says `approver: project-campaign`); that review's must-fix count is
+   the one the gate reads. "LOCAL ONLY" and "LOCAL REVIEW ONLY" mean
+   nothing is posted to GitHub; they never forbid reviewer sessions,
+   and a kickoff must not forbid them.
 3. **Close** — classify each must-fix as *editorial* (wording,
    verification method, rationale, FPP form: fix it in the artifact)
    or *elicitation* (new behaviour, fault response, command /

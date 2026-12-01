@@ -65,7 +65,10 @@ Read it first, every time.
    `fprime-checklist-design` creates `docs/checklist.md` beside the SDD
    (contract §1, checklist paragraph).
 6. Sub-sessions: one reviewer child per reviewer agent, reused across
-   rounds, LOCAL ONLY. Elicitation findings go to the **writer**, not
+   rounds, LOCAL ONLY (nothing posted to GitHub). The author session
+   never reviews its own artifact; where it cannot start a session it
+   says so in its hand-off and the approver starts the reviewers
+   (`phase-review-loop.md` step 2: an inline review never passes a gate). Elicitation findings go to the **writer**, not
    the human: the writer answers each with a proposed design in the SDD,
    logs it in the ledger as `proposed`, and the next round reviews it.
    The approver first sees the proposals at gate 1. Stop for the human
@@ -170,7 +173,8 @@ Read it first, every time.
 - When in doubt open the lane skill; hand a child the skill path and the
   contract, never a restatement.
 - Child kickoffs name the skills source, the identity and bench rules,
-  LOCAL ONLY, the approver, and the one thing the child owns; runner
+  LOCAL ONLY, the approver, that reviews run in separate sessions, and
+  the one thing the child owns; runner
   children never receive the developer's working tree.
 - Record every decision (rulings, waivers, refusals and what they caught)
   in the ledger as it happens.

@@ -100,8 +100,14 @@ run-for-record lane; every run needs only its `campaign-id` (contract
    its DESIGN lane only. Kickoff: the ask (verbatim), the component's
    allocated REQ ids and the SSDD, `approver: project-campaign`,
    `campaign-id: <inventory id>`, the
-   skills source, identity rules, LOCAL ONLY, and *stop after your Approve
-   SDD gate*. This session performs that gate per
+   skills source, identity rules, LOCAL ONLY (nothing posted to GitHub),
+   *start one reviewer session per reviewer agent — reviews are never run
+   by the author session* (`phase-review-loop.md` step 2), and *stop after
+   your Approve SDD gate*. The kickoff never forbids child sessions. A
+   child that reports an inline review has not closed its loop: this
+   session starts the separate reviewer sessions for that SDD itself and
+   sends their findings to the child, before its gate. This session
+   performs that gate per
    `fprime-development-campaign` §6 (a ledger line naming the artifact and
    the check). Each SDD lands at the path the inventory links. **Exit:**
    the lane does not proceed to step 9 until every `NEW` component's SDD
