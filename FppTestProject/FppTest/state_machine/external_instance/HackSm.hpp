@@ -16,6 +16,8 @@ namespace FppTest {
 
 class HackSm_Interface {
   public:
+    virtual ~HackSm_Interface() = default;
+
     enum HackSm_Signals {
         RTI_SIG,
         CHECK_SIG,

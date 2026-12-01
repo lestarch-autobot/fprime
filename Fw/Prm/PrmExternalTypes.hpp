@@ -20,6 +20,9 @@ namespace Fw {
 //! needed by the F' component to interact with the externally managed parameter(s)
 class ParamExternalDelegate {
   public:
+    //! Destructor
+    virtual ~ParamExternalDelegate() = default;
+
     //! Deserialize a parameter from a parameter buffer
     //!
     //! \param base_id: The component base ID of the parameter being deserialized

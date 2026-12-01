@@ -93,21 +93,25 @@ class Serializable {
     virtual void toString(StringBase& text) const;
 #endif
 
-#ifdef BUILD_UT
-    friend std::ostream& operator<<(std::ostream& os, const Serializable& val);
-#endif
-
   protected:
     //! \brief Default constructor
     //!
     //! Initializes a Serializable object with default values.
-    Serializable();
+    constexpr Serializable() {}
 
-    //! \brief Virtual destructor
+    //! \brief Destructor
     //!
-    //! Ensures proper cleanup of derived classes.
-    virtual ~Serializable();
+    //! Protected and non-virtual: a Serializable may not be destroyed through
+    //! a reference or pointer to this base class. Trivial, so that derived
+    //! types may be literal types.
+    ~Serializable() = default;
 };
+
+#ifdef BUILD_UT
+// Not a friend: a friend declaration makes GCC treat the protected destructor
+// as accessible under -Wnon-virtual-dtor
+std::ostream& operator<<(std::ostream& os, const Serializable& val);
+#endif
 
 class SerialBufferBase {
   public:
