@@ -2,6 +2,9 @@
 // \title Os/Cpu.hpp
 // \brief common function definitions for Os::Cpu
 // ======================================================================
+#ifndef OS_CPU_HPP_
+#define OS_CPU_HPP_
+
 #include <Os/Interfaces/CpuUserInterface.hpp>
 #include "Fw/Types/Assert.hpp"
 #include "Os/Os.hpp"
@@ -9,9 +12,6 @@
 #ifdef BUILD_UT
 #include <Os/test/ut/implementations/UtCpu.hpp>
 #endif
-
-#ifndef OS_CPU_HPP_
-#define OS_CPU_HPP_
 
 namespace Os {
 

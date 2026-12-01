@@ -31,6 +31,7 @@ register_fprime_ut(
   SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/PriorityMemQueueTests.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/PriorityMemQueueInputValidationTests.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/PriorityMemQueueSelectionTests.cpp"
   DEPENDS
     Fw_Types
     Fw_Time

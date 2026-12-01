@@ -46,6 +46,10 @@ _ = implementation_build("IMPLEMENTATION_TEST", make_targets=["Deployment"])
 _target_choice = implementation_build(
     "IMPLEMENTATION_TARGET_CHOICE_BUILD", "_TEST_IMPLEMENTATION_TARGET_CHOICE"
 )
+_target_headerless_choice = implementation_build(
+    "IMPLEMENTATION_TARGET_HEADERLESS_CHOICE_BUILD",
+    "_TEST_IMPLEMENTATION_TARGET_HEADERLESS_CHOICE",
+)
 _deployment_choice = implementation_build(
     "IMPLEMENTATION_DEPLOYMENT_CHOICE_BUILD", "_TEST_IMPLEMENTATION_DEPLOYMENT_CHOICE"
 )
@@ -108,6 +112,17 @@ def test_configuration_headers_target_choice(IMPLEMENTATION_TARGET_CHOICE_BUILD)
     assert_generation_error(
         IMPLEMENTATION_TARGET_CHOICE_BUILD,
         "Deployment chooses Test_Configured_Second, which supplies CONFIGURATION_HEADERS",
+    )
+
+
+def test_configuration_headers_target_headerless_choice(
+    IMPLEMENTATION_TARGET_HEADERLESS_CHOICE_BUILD,
+):
+    """Check an executable may not choose a header-less implementation of a package with CONFIGURATION_HEADERS"""
+    assert_generation_error(
+        IMPLEMENTATION_TARGET_HEADERLESS_CHOICE_BUILD,
+        "Deployment chooses Test_Configured_Headerless for Test_Configured, whose implementation"
+        " Test_Configured_First supplies CONFIGURATION_HEADERS",
     )
 
 

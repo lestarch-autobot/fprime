@@ -34,6 +34,8 @@ fprime-my-os/
 │       ├── CMakeLists.txt
 │       ├── Mutex.hpp
 │       ├── Mutex.cpp
+│       └── selection/
+│           └── MutexSelection.hpp
 └── library.cmake
 ```
 
