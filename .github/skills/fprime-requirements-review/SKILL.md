@@ -171,7 +171,7 @@ requirement is not verified.
 
 When the input is a PR, apply `pr-diff-scoping`: rows the PR adds or
 edits take the tags above; unchanged pre-existing rows that fail take
-`**future work**`. RS-1..3 run over the whole set, but a gap is must
+`**future work**`. RS-1..4 run over the whole set, but a gap is must
 fix only when the PR's request introduces the element or dependency;
 otherwise `**future work**`.
 
@@ -183,7 +183,7 @@ otherwise `**future work**`.
 `fail → <key>`; RS-1/RS-2 `Covered?` cells read `pass`, `pass (waived)`,
 or `fail → <key>`. Keys are stable across rounds:
 RQ `<class>:<REQ-ID>`, RS-1 `<class>:"<quoted element>"`,
-RS-2 `<class>:<interface>/<scenario>`, RS-3 `<class>:<REQ-ID>+<REQ-ID>`.
+RS-2 `<class>:<interface>/<scenario>`, RS-3 `<class>:<REQ-ID>+<REQ-ID>`, RS-4 `<class>:<REQ-ID>`.
 
 ```md
 ## Per-requirement
@@ -207,7 +207,7 @@ must fix: N   could fix: N   open disagreements: N
 | Round | Key | Author position | Reviewer position | Status |
 ```
 
-Rounds: re-run RQ-1..4 on changed rows only; re-run RS-1..3 on the
+Rounds: re-run RQ-1..4 on changed rows only; re-run RS-1..4 on the
 whole set (a deleted or rewritten row can open a gap elsewhere). A
 finding closes only when the reviewer verifies the rewritten row
 passes the check that raised it; "won't fix" goes to the disagreement
