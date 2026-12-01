@@ -461,9 +461,10 @@ as its `CONFIGURATION_HEADERS`. The test target `LocklessPriorityQueueTest` does
 not choose the implementation: it instantiates
 `Os::QueueCommon<Os::Generic::LocklessPriorityQueue>` directly. The implementation is **opt-in**: platform default
 queues are unchanged (unix remains on `Os_Generic_PriorityQueue`), and any
-deployment or platform that needs ISR-safe queueing can select
+project or platform that needs ISR-safe queueing can select
 `Os_Generic_LocklessPriorityQueue` through the same CMake mechanism the
-existing `Os_Generic_PriorityQueue` uses.
+existing `Os_Generic_PriorityQueue` uses: `CHOOSES_IMPLEMENTATIONS` in a
+`register_fprime_config` call. The selection is global to the build.
 
 ## 14. Verification
 

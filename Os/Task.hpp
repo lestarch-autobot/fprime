@@ -21,7 +21,6 @@
 #include <Fw/Types/Assert.hpp>
 #include <limits>
 
-// Forward declare for UTs
 namespace Os {
 
 template <typename T>
@@ -35,6 +34,8 @@ using Task = TaskCommon<Ut::Task::UtTask>;
 //! \brief Os::Task: the common class on the implementation selected in config/TaskSelection.hpp
 using Task = TaskCommon<Selected::Task>;
 #endif
+
+// Forward declare for UTs
 namespace Test {
 namespace Task {
 struct Tester;

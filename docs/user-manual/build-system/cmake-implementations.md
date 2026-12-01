@@ -2,7 +2,7 @@
 
 Certain parts of F´ have different implementations that a project may choose from.  The canonical example of this is a file system implementation. Projects may wish to use the stubbed implementation of the file system, the platform supplied standard implementation, or something project-specific like a flash chip or SD card.
 
-These packages must be fully specified. Thus, every platform must specify a specific implementation for every package. These specific implementations may be overridden for a specific executable deployment or unit test, unless the implementation supplies [configuration headers](#implementations-with-configuration-headers).
+These packages must be fully specified. Thus, every platform must specify a specific implementation for every package. These specific implementations may be overridden for a specific executable, deployment, or unit test, unless an implementation of the package supplies [configuration headers](#implementations-with-configuration-headers).
 
 ## Requiring an Implementation
 
@@ -21,13 +21,13 @@ https://github.com/nasa/fprime/blob/dfaf496263bdfff04461179eb99fb3f906a10009/cma
 
 ## Overriding an Implementation Choice
 
-Executables, unit tests, and deployments may wish to use a different implementation than that specified by the platform. This can be done by using `CHOOSES_IMPLEMENTATIONS` directive call in the deployment, executable, or unit test's registration. For example, a unit test may wish to choose `Os_File_Stub` as an implementation of `Os_File` to disable platform file system support for the given unit test:
+Executables, unit tests, and deployments may wish to use a different implementation than that specified by the platform. This can be done by using `CHOOSES_IMPLEMENTATIONS` directive call in the deployment, executable, or unit test's registration. For example, a unit test may choose `MyPackage_Stub` as the implementation of a project's `MyPackage` package:
 
 ```
 register_fprime_ut(
     ...
   CHOOSES_IMPLEMENTATIONS
-    Os_File_Stub
+    MyPackage_Stub
 )
 ```
 
@@ -35,7 +35,7 @@ register_fprime_ut(
 > A CMake target with the name of the chosen implementor *must* be defined somewhere in F´, an F´ library used by the project, or by the project itself.
 
 > [!WARNING]
-> Implementations supplying `CONFIGURATION_HEADERS` cannot be chosen this way. This includes every implementation of the OSAL (`Os_File_Stub` above is such an implementation, and the example is an error). See [Implementations with Configuration Headers](#implementations-with-configuration-headers).
+> A package cannot be overridden this way when any of its implementations supplies `CONFIGURATION_HEADERS`. This includes every package of the OSAL (e.g. `Os_File`). See [Implementations with Configuration Headers](#implementations-with-configuration-headers).
 
 ## Defining an Implementation
 
@@ -63,7 +63,7 @@ When the implementation is the one chosen for its package, its headers are place
 
 The headers are global to the build, which brings the following rules. Each is a fatal error at generation time:
 
-1. An implementation supplying `CONFIGURATION_HEADERS` may only be chosen in `register_fprime_config`. Executables, deployments, and unit tests may not choose it. As before, the last choice made for a package wins, so a project may replace the choice of its platform from its own configuration module.
+1. An implementation supplying `CONFIGURATION_HEADERS` may only be chosen in `register_fprime_config`. Executables, deployments, and unit tests may not choose it, nor may they choose any other implementation of its package: they would be compiled against the headers of the global choice and linked to their own. As before, the last choice made for a package wins, so a project may replace the choice of its platform from its own configuration module.
 2. When one implementation of a package supplies `CONFIGURATION_HEADERS`, the implementation chosen for that package must supply them as well.
 3. Two chosen implementations may supply a header of the same file name only when the content is identical.
 4. A configuration module may not supply a file with the name of a placed header. In particular, these headers cannot be replaced with `CONFIGURATION_OVERRIDES`: choose another implementation instead.
