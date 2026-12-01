@@ -20,6 +20,10 @@ set(TEST_TARGET_CHOICES Test_Override_Override)
 if (_TEST_IMPLEMENTATION_TARGET_CHOICE)
     list(APPEND TEST_TARGET_CHOICES Test_Configured_Second)
 endif()
+# Nor may it choose an implementation without them, when another implementation of the package supplies them
+if (_TEST_IMPLEMENTATION_TARGET_HEADERLESS_CHOICE)
+    list(APPEND TEST_TARGET_CHOICES Test_Configured_Headerless)
+endif()
 register_fprime_executable(
         Deployment
     SOURCES

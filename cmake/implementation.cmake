@@ -189,6 +189,7 @@ endfunction()
 # The following are fatal errors:
 #  1. An executable, deployment, or unit test choosing (CHOOSES_IMPLEMENTATIONS) an implementation that supplies
 #     CONFIGURATION_HEADERS: the headers are global to the build, so the choice must be made in a configuration module
+#     The same holds for any implementation of a package for which another implementation supplies them.
 #  2. A globally chosen implementation that supplies no CONFIGURATION_HEADERS when another implementation of the same
 #     package does: the code using the package would not find its header
 #  3. Two globally chosen implementations supplying a header of the same name with differing content
@@ -210,6 +211,21 @@ function(fprime__internal_flush_implementation_configuration)
                 "CHOOSES_IMPLEMENTATIONS in register_fprime_config."
             )
         endif()
+        # Nor may they replace an implementation that does: the target would be compiled against the headers of the
+        # global choice and linked to this one
+        get_property(CHOICE_IMPLEMENTS GLOBAL PROPERTY "FPRIME_${CMAKE_MATCH_2}_IMPLEMENTS")
+        get_property(CHOICE_IMPLEMENTORS GLOBAL PROPERTY "FPRIME_${CHOICE_IMPLEMENTS}_IMPLEMENTORS")
+        foreach (IMPLEMENTOR IN LISTS CHOICE_IMPLEMENTORS)
+            get_property(IMPLEMENTOR_HEADERS GLOBAL PROPERTY "FPRIME_${IMPLEMENTOR}_CONFIGURATION_HEADERS")
+            if (IMPLEMENTOR_HEADERS)
+                fprime_cmake_fatal_error(
+                    "[implementation] ${CMAKE_MATCH_1} chooses ${CMAKE_MATCH_2} for ${CHOICE_IMPLEMENTS}, whose"
+                    "implementation ${IMPLEMENTOR} supplies CONFIGURATION_HEADERS. ${CHOICE_IMPLEMENTS} is selected at"
+                    "compile time for the whole build, and may only be chosen via CHOOSES_IMPLEMENTATIONS in"
+                    "register_fprime_config."
+                )
+            endif()
+        endforeach()
     endforeach()
 
     # Resolve the global choices: last chosen for each implemented package wins

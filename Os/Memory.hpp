@@ -2,6 +2,9 @@
 // \title Os/Memory.hpp
 // \brief common function definitions for Os::Memory
 // ======================================================================
+#ifndef OS_MEMORY_HPP_
+#define OS_MEMORY_HPP_
+
 #include <Os/Interfaces/MemoryUserInterface.hpp>
 #include "Fw/Types/Assert.hpp"
 #include "Os/Os.hpp"
@@ -9,9 +12,6 @@
 #ifdef BUILD_UT
 #include <Os/test/ut/implementations/UtMemory.hpp>
 #endif
-
-#ifndef OS_MEMORY_HPP_
-#define OS_MEMORY_HPP_
 
 namespace Os {
 

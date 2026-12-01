@@ -1,6 +1,6 @@
 // ======================================================================
 // \title config/QueueSelection.hpp
-// \brief selection of Generic::Queue::PriorityMemQueue as the Os::Queue implementation
+// \brief selection of Generic::PriorityMemQueue as the Os::Queue implementation
 //
 // Supplied as one of the CONFIGURATION_HEADERS of the implementation module: the build system places this file at
 // config/QueueSelection.hpp when that implementation is chosen (CHOOSES_IMPLEMENTATIONS in register_fprime_config).
@@ -13,7 +13,7 @@
 
 namespace Os {
 namespace Selected {
-using Queue = Generic::Queue::PriorityMemQueue;
+using Queue = Generic::PriorityMemQueue;
 }  // namespace Selected
 }  // namespace Os
 

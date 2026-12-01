@@ -19,7 +19,6 @@
 #include <Os/test/ut/implementations/UtFile.hpp>
 #endif
 
-// Forward declaration for UTs
 namespace Os {
 
 template <typename T>
@@ -33,6 +32,8 @@ using File = FileCommon<Ut::File::UtFile>;
 //! \brief Os::File: the common class on the implementation selected in config/FileSelection.hpp
 using File = FileCommon<Selected::File>;
 #endif
+
+// Forward declaration for UTs
 namespace Test {
 namespace FileTest {
 struct Tester;

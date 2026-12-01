@@ -86,6 +86,15 @@ else()
     )
 endif()
 
+# Supplies no CONFIGURATION_HEADERS, unlike the other implementations of Test_Configured: never chosen globally
+register_fprime_implementation(
+        Test_Configured_Headerless
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/bad.cpp"
+    IMPLEMENTS
+        Test_Configured
+)
+
 # Chosen implementations of different packages may supply a header of the same name when the content is identical
 set(TEST_PAIRED_HEADER "${CMAKE_CURRENT_LIST_DIR}/paired/TestShared.hpp")
 if (_TEST_IMPLEMENTATION_DIFFERING_HEADER)
