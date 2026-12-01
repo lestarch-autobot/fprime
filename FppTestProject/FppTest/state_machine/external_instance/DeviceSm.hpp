@@ -16,6 +16,8 @@ namespace FppTest {
 
 class DeviceSm_Interface {
   public:
+    virtual ~DeviceSm_Interface() = default;
+
     enum DeviceSm_Signals {
         RTI_SIG,
     };

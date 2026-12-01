@@ -93,10 +93,6 @@ class Serializable {
     virtual void toString(StringBase& text) const;
 #endif
 
-#ifdef BUILD_UT
-    friend std::ostream& operator<<(std::ostream& os, const Serializable& val);
-#endif
-
   protected:
     //! \brief Default constructor
     //!
@@ -110,6 +106,12 @@ class Serializable {
     //! types may be literal types.
     ~Serializable() = default;
 };
+
+#ifdef BUILD_UT
+// Not a friend: a friend declaration makes GCC treat the protected destructor
+// as accessible under -Wnon-virtual-dtor
+std::ostream& operator<<(std::ostream& os, const Serializable& val);
+#endif
 
 class SerialBufferBase {
   public:

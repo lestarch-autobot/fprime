@@ -49,6 +49,7 @@ function(fprime_add_validation_flags)
     endif()
     add_compile_options(
         $<$<COMPILE_LANGUAGE:CXX>:-Wold-style-cast>
+        $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor>
         -pedantic
         -Wall
         -Wextra

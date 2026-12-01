@@ -918,7 +918,7 @@ struct TestStruct {
     U8 m_buff[25];
 };
 
-class MySerializable : public Fw::Serializable {
+class MySerializable final : public Fw::Serializable {
   public:
     Fw::SerializeStatus serializeTo(Fw::SerialBufferBase& buffer,
                                     Fw::Endianness mode = Fw::Endianness::BIG) const override {
