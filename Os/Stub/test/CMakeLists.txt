@@ -87,6 +87,7 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/../../test/ut/task/TaskRules.cpp"
   DEPENDS
     Os
+    Os_Task_Stub_Implementation
     Fw_Types
     STest
 )
