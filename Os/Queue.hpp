@@ -40,7 +40,7 @@ class QueueCommon final : public QueueUserInterface {
     QueueCommon();
 
     //! \brief default queue destructor
-    virtual ~QueueCommon();
+    ~QueueCommon();
 
     //! \brief copy constructor is forbidden
     QueueCommon(const QueueCommon& other) = delete;

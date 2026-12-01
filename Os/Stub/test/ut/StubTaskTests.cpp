@@ -10,6 +10,7 @@
 #include <limits>
 #include "Fw/Types/String.hpp"
 #include "Os/Os.hpp"
+#include "Os/Stub/Task.hpp"
 #include "Os/Task.hpp"
 #include "Os/test/ut/interceptors/TaskTestInterceptor.hpp"
 #include "Os/test/ut/task/CommonTests.hpp"
@@ -201,6 +202,28 @@ TEST_F(Interface, RegistryTracksTask) {
     ASSERT_EQ(registry.m_task, nullptr);
     Os::Task::registerTaskRegistry(nullptr);
     Os::Test::Task::Tester::resetNumTasks();  // Reset task count for rules-based testing
+}
+
+//! An implementation other than the selected one, whose start succeeds
+struct UnselectedTask : public Os::Stub::Task::StubTask {
+    Status start(const Arguments& arguments) override { return Status::OP_OK; }
+};
+
+// A task of an unselected implementation type starts, but is not added to or removed from the registry
+TEST_F(Interface, RegistryRefusesUnselectedTask) {
+    using UnselectedCommon = Os::TaskCommon<UnselectedTask>;
+    QuickRegistry registry;
+    Os::Task sentinel;
+    registry.m_task = &sentinel;
+    UnselectedCommon::registerTaskRegistry(&registry);
+    {
+        UnselectedCommon task;
+        Os::Task::Arguments arguments(Fw::String("Task"), &testMethod, nullptr);
+        ASSERT_EQ(task.start(arguments), Os::Task::Status::OP_OK);
+        ASSERT_EQ(registry.m_task, &sentinel);
+    }
+    ASSERT_EQ(registry.m_task, &sentinel);
+    UnselectedCommon::registerTaskRegistry(nullptr);
 }
 
 int main(int argc, char** argv) {
