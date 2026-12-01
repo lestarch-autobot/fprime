@@ -130,6 +130,30 @@ duplicates; one term per thing.
 
 **Finding-class:** `req-set-inconsistent`.
 
+#### RS-4 — Scope: the unit's own behaviour
+
+Every requirement is on behaviour the software under design controls
+and that can be judged at its own boundary. Each of these fails:
+
+- a requirement on something outside it: a named ground system or
+  product ("shall be decoded by <ground product>"), the operator, the
+  oscillator (clock drift over an hour), a test-support program such as
+  a simulator (its requirements belong in its own SDD);
+- a requirement that names the test bench: a host, a mount point or
+  path, a device serial number, a distribution release;
+- a requirement that a product be absent ("shall not contain library
+  X") or that restates a process rule the campaign already enforces
+  (coding standard, review, test depth);
+- a requirement the request did not ask for and no fault scenario
+  needs (a guard, a limit, an extra command): propose it as a red flag
+  for the human, not as a row.
+
+Write the boundary form instead: "transmitted as CFDP files
+byte-identical to the stored products", "while the remote connection is
+lost", "shall run on Linux x86-64, depending only on <libraries>".
+
+**Finding-class:** `req-set-out-of-scope`.
+
 ---
 
 ## 3. Tags and scoping

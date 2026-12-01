@@ -71,11 +71,17 @@ run-for-record lane; every run needs only its `campaign-id` (contract
 4. **System requirements** — `fprime-component-requirements` Step 2 form at
    system level (`REQ-<System>-NNN`), reviewed by `requirements-review`
    under `phase-review-loop.md`. Fault scenarios (RS-2) include loss of each
-   link and device and of the ground system.
+   link and device and of the remote connection (worded per RS-4: no
+   named ground system, no bench specifics).
 5. **Decomposition** — `fprime-system-decomposition`, reviewed by
-   `system-decomposition-review`: SSDD `## Architecture` + `## Requirement to Component Map`.
+   `system-decomposition-review`: SSDD `## Architecture` + the allocation
+   columns of `## Requirements`. The SSDD writing rules SD-1 to SD-6 of
+   that skill (one table per subject, no bench or ground-system
+   specifics, no requirements on test support) hold for every SSDD
+   section and every later edit.
 6. **Allocation** — `fprime-system-allocation`, reviewed by
-   `system-allocation-review`: SSDD `## Inventory` + `### Red flags`.
+   `system-allocation-review`: the class, origin and evidence columns of
+   `### Elements`, `docs/design-record/allocation.md`, and `## Red flags`.
 7. **System test plan** — `fprime-system-test-design` with the SSDD as the
    UUT document (its `## Requirements` and `## Tests` tables are what `fth`
    reads, contract §3). Coverage follows the allocation's *final*
@@ -142,7 +148,7 @@ run-for-record lane; every run needs only its `campaign-id` (contract
    one archive and name the commit it was built from; rebuild and
    re-attach it whenever the SSDD or a new component's SDD changes before
    the ruling. The gate is not asked without it. The gate
-   message is ≤ 10 lines: `### Red flags` first (each `INHERITED-MODIFIED`
+   message is ≤ 10 lines: `## Red flags` first (each `INHERITED-MODIFIED`
    row approved by name or struck), the prototype's ledger line, routed
    adjudication items, residual counts, bound. Plan, fault menu, review
    records, catalog notes are named attachments. Rulings go in the ledger.

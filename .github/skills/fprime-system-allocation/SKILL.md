@@ -5,7 +5,7 @@ description: >-
   fprime-community, project libraries) and new components, inheriting
   without change wherever possible; flags every inherited component that
   would have to change as a red-flag item the human approves explicitly,
-  and writes the SSDD Inventory the project campaign and the RDD read.
+  and writes the SSDD element table the project campaign and the RDD read.
   Use after fprime-system-decomposition and before the base deployment is
   created. Keywords: F Prime, inheritance, reuse, inventory, inherited
   component, new component, modified component, fprime-community, SSDD,
@@ -17,7 +17,8 @@ description: >-
 Takes the element list and allocation table of `fprime-system-decomposition`
 and decides, element by element, whether the deployment inherits an
 existing component unchanged, must change one (red flag), or builds a new
-one. Output is the SSDD `## Inventory` section — the partition the project
+one. Output is the class, origin and evidence columns of the SSDD
+`### Elements` table and `docs/design-record/allocation.md` — the partition the project
 campaign runs from. Reviewed by `system-allocation-review.agent.md` under
 `_shared/phase-review-loop.md`. Doctrine: **inherit without change as much
 as possible**; a change to an inherited component is a project risk the
@@ -25,8 +26,8 @@ human must see and approve by name.
 
 ## 1. Inputs
 
-- SSDD `## Architecture` and `## Requirement to Component Map` (element list, allocation
-  table) and the approved `## Requirements`.
+- SSDD `## Architecture` (`### Elements`) and the approved `## Requirements`
+  table with its allocation columns.
 - The catalogs, read-only, at a named ref each: `nasa/fprime` (`Svc/`,
   `Drv/`, `Svc/Subtopologies/`), the `fprime-community` repositories the
   project may use (name each one; e.g. `fprime-community/fprime-yamcs`,
@@ -70,12 +71,22 @@ when an inherited component is almost right (AL-3).
    `test/int/` presence. Missing evidence is recorded, not fixed, and
    becomes a system-test obligation (the allocation row's verification moves
    to system test).
-5. **Write SSDD `## Inventory`**, one row per element:
-   `element | class | origin repo@ref (or "new: <repo>") | configuration / adapter / change (one line) | SDD | grade | upstream checklist | campaign id (NEW only) | allocated REQ ids`.
+5. **Fill the `### Elements` table** of SSDD `## Architecture` (the one
+   element table, `fprime-system-decomposition` §5 SD-1): the columns
+   `class | origin repo@ref (new elements: the repository and path) | SDD | grade | upstream checklist and tests`
+   of each row; a configuration, adapter or change that the reader of the
+   deployment needs is a clause of the function cell. There is no
+   `## Inventory` section and no second element table. The search record
+   — catalogs searched and their refs, the nearest candidate rejected and
+   why, the campaign id of each `NEW` row, the requirement ids of each
+   element — is written to `docs/design-record/allocation.md`, one row per
+   element; AL-1 is reviewed there. The requirement ids of an element are
+   not repeated in the SSDD: the `## Requirements` table carries the
+   allocation.
    The `SDD` cell is a link on every component row: an inherited
    component's `docs/sdd.md` at its pinned ref; a `NEW` component's
    `docs/sdd.md` at the path its campaign will write it (the link resolves
-   once that campaign's design lane ends). This table is the SSDD's index of
+   once that campaign's design lane ends). `### Elements` is the SSDD's index of
    component SDDs; do not repeat it elsewhere. Component SDDs are
    linked, never copied or inlined into the SSDD — the SSDD shows a
    component only as a box in the topology diagram.
@@ -84,12 +95,12 @@ when an inherited component is almost right (AL-3).
    the F Prime quality index: `https://nasa.github.io/fprime/<module
    path>/index.html` for `devel`, or the same page on branch
    `coverage/<tag>` of nasa/fprime for a pinned release. State once,
-   above the table, the revision the index grades (its header line,
+   under the table, the revision the index grades (its header line,
    e.g. `devel @ <sha>`); it is not the pinned ref unless the two
    match. An element the index does not list reads `unavailable`; a
    `NEW` row reads `—` until its campaign grades it. Copy the grade,
    never estimate one.
-   Then a `### Red flags` list: every `INHERITED-MODIFIED` row with the
+   Then a `## Red flags` section: every `INHERITED-MODIFIED` row with the
    change, why (b) and (c) failed, the upstream issue to be filed, and the
    re-qualification path. An empty list says `None`.
 6. **Hand off.** The `NEW` rows (with campaign ids `<element>` ≤ 8
@@ -100,7 +111,8 @@ when an inherited component is almost right (AL-3).
 
 ## 4. Rules (reviewer's checklist, `system-allocation-review`)
 
-- **AL-1 Searched, not assumed.** Every `NEW` row names the catalogs
+- **AL-1 Searched, not assumed.** Every `NEW` row of
+  `docs/design-record/allocation.md` names the catalogs
   searched and the nearest candidate rejected; a `NEW` that duplicates a
   catalog component's function is a must-fix.
 - **AL-2 Pinned.** Every inherited row carries `repo@tag-or-sha`;
@@ -109,7 +121,7 @@ when an inherited component is almost right (AL-3).
   configuration (b) and adapter (c) were tried and why each fails; a
   modification whose adapter alternative is not ruled out is a must-fix.
 - **AL-4 Red flags explicit.** Every `INHERITED-MODIFIED` row appears in
-  `### Red flags` with change, reason, upstream issue and re-qualification
+  `## Red flags` with change, reason, upstream issue and re-qualification
   path; the gate message lists them first.
 - **AL-5 Evidence recorded.** Every `INHERITED` row states SDD and
   checklist presence; a missing item moves the allocated requirement's

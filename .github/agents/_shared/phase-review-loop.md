@@ -103,7 +103,7 @@ per step 2, then one close by the author. Review k is the k-th such review.
    For every could-fix record fixed /
    declined-with-reason. Deleting a row or removing a design element
    never closes a must-fix by itself: record the deletion, and the
-   reviewer re-runs its set-level checks (RS-1..3; for design, the
+   reviewer re-runs its set-level checks (RS-1..4; for design, the
    whole-model classification; for test design, traceability and
    `system-test-review` questions 2 and 6) and decides whether the finding is
    closed, reopened as a gap, or logged as a disagreement. Where the
@@ -112,7 +112,7 @@ per step 2, then one close by the author. Review k is the k-th such review.
    For design, re-run `fprime-component-design-fpp` Step 4 (build)
    after every close.
 4. **Re-review** — changed items plus any set-level check the
-   reviewer defines (e.g. RS-1..3 on the whole set). A finding is
+   reviewer defines (e.g. RS-1..4 on the whole set). A finding is
    closed only when a reviewer verifies the change.
 5. **Stop** when the latest review reports zero must-fix (routed items
    excluded), when the must-fix key set is unchanged between two

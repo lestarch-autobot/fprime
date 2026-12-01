@@ -321,11 +321,11 @@ change to a requirement or a test returns to the human as a plan-change
 diff (§2).
 The SSDD (`docs/ssdd.md` in the deployment repository) is the UUT
 document of the system package: its `## Requirements` and `## Tests`
-tables are what the tooling reads (§3); `## Architecture`,
-`## Requirement to Component Map` and `## Inventory` are defined by
-`fprime-system-decomposition` and `fprime-system-allocation`. Modifying
+tables are what the tooling reads (§3); `## Architecture` with its single
+`### Elements` table and the allocation columns of `## Requirements` are
+defined by `fprime-system-decomposition` and `fprime-system-allocation`. Modifying
 an inherited component is a **red flag**: it appears by name in the SSDD
-`### Red flags` list and is approved by name at Approve SSDD, or it does
+`## Red flags` list and is approved by name at Approve SSDD, or it does
 not happen.
 
 ### 9.2 Delegated approver
