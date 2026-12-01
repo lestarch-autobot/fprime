@@ -10,7 +10,9 @@ from . import cmake
 from . import settings
 
 
-def implementation_build(fixture_name, option=None, make_targets=None, unit_tests=False):
+def implementation_build(
+    fixture_name, option=None, make_targets=None, unit_tests=False
+):
     """Build fixture of the implementations deployment, optionally with one of its _TEST_IMPLEMENTATION_* options"""
     arguments = {
         "FPRIME_FRAMEWORK_PATH": settings.FRAMEWORK_PATH,
@@ -158,7 +160,9 @@ def test_configuration_headers_config_collision(IMPLEMENTATION_CONFIG_COLLISION_
     )
 
 
-def test_configuration_headers_deployment_choice(IMPLEMENTATION_DEPLOYMENT_CHOICE_BUILD):
+def test_configuration_headers_deployment_choice(
+    IMPLEMENTATION_DEPLOYMENT_CHOICE_BUILD,
+):
     """Check a deployment may not choose an implementation supplying CONFIGURATION_HEADERS"""
     assert_generation_error(
         IMPLEMENTATION_DEPLOYMENT_CHOICE_BUILD,
