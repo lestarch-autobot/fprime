@@ -262,7 +262,7 @@ The full set of [OSAL modules](../../../Os/docs/sdd.md#2-core-services) that can
 | **FileSystem** | `FileSystemInterface` | `rename()`, `remove()`, `stat()` |
 | **Directory** | `DirectoryInterface` | `open()`, `read()`, `close()` |
 | **Console** | `ConsoleInterface` | `write()` |
-| **RawTime** | `RawTimeInterface` | `now()`, `getTimeInterval()` (constructible from `RawTimeSource`) |
+| **RawTime** | `RawTimeInterface` | `now()`, `getTimeInterval()` (constructible from `RawTimeSource`); optionally `getDiffUsec()`, which defaults to a computation from `getTimeInterval()` |
 | **Cpu** | `CpuInterface` | `getCount()`, `getTicks()` |
 | **Memory** | `MemoryInterface` | `getUsage()` |
 

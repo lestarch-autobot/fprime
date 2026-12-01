@@ -155,24 +155,7 @@ Fw::SerializeStatus RawTimeCommon<T>::deserializeFrom(Fw::SerialBufferBase& buff
 
 template <typename T>
 typename RawTimeCommon<T>::Status RawTimeCommon<T>::getDiffUsec(const RawTimeCommon& other, U32& result) const {
-    Fw::TimeInterval interval;
-    Status status = this->getTimeInterval(other, interval);
-    if (status != Status::OP_OK) {
-        return status;
-    }
-    U32 seconds = interval.getSeconds();
-    U32 useconds = interval.getUSeconds();
-    if (seconds > (std::numeric_limits<U32>::max() / 1000000)) {
-        result = std::numeric_limits<U32>::max();
-        return Status::OP_OVERFLOW;
-    }
-    U32 secToUsec = seconds * 1000000;
-    if (secToUsec > (std::numeric_limits<U32>::max() - useconds)) {
-        result = std::numeric_limits<U32>::max();
-        return Status::OP_OVERFLOW;
-    }
-    result = secToUsec + useconds;
-    return status;
+    return this->m_delegate.getDiffUsec(other.m_delegate, result);
 }
 
 template <typename T>

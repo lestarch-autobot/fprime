@@ -70,6 +70,30 @@ class Recorder : public Os::Test::RawTimeTestInterceptor {
     const Os::RawTimeInterface* intervalOther = nullptr;  //!< Implementation passed to getTimeInterval
 };
 
+//! Implementation overriding getDiffUsec, which Os::RawTimeCommon must call in place of getTimeInterval
+class DiffUsecRawTime : public Os::RawTimeInterface {
+  public:
+    static constexpr U32 DIFF_USEC = 1234;
+    DiffUsecRawTime() = default;
+    explicit DiffUsecRawTime(Os::RawTimeSource source) {}
+    Os::RawTimeHandle* getHandle() override { return nullptr; }
+    Status now() override { return Status::OP_OK; }
+    Status getTimeInterval(const Os::RawTimeInterface& other, Fw::TimeInterval& interval) const override {
+        return Status::OTHER_ERROR;
+    }
+    Status getDiffUsec(const Os::RawTimeInterface& other, U32& result) const override {
+        result = DIFF_USEC;
+        return Status::OP_OK;
+    }
+    Fw::SerializeStatus serializeTo(Fw::SerialBufferBase& buffer, Fw::Endianness mode) const override {
+        return Fw::FW_SERIALIZE_OK;
+    }
+    Fw::SerializeStatus deserializeFrom(Fw::SerialBufferBase& buffer, Fw::Endianness mode) override {
+        return Fw::FW_SERIALIZE_OK;
+    }
+};
+constexpr U32 DiffUsecRawTime::DIFF_USEC;
+
 class Interface : public ::testing::Test {
   public:
     Recorder recorder;  //!< Installed for the duration of each test
@@ -146,6 +170,24 @@ TEST_F(Interface, GetHandle) {
     Os::RawTime rawtime;
     ASSERT_NE(rawtime.getHandle(), nullptr);
     ASSERT_EQ(recorder.lastCalled, Recorder::GET_HANDLE_FN);
+}
+
+// Ensure that Os::RawTime computes getDiffUsec() from the implementation getTimeInterval()
+TEST_F(Interface, DiffUsecFromInterval) {
+    Os::RawTime rawtime;
+    Os::RawTime other;
+    U32 result = 0;
+    (void)rawtime.getDiffUsec(other, result);
+    ASSERT_EQ(recorder.lastCalled, Recorder::GET_INTERVAL_FN);
+}
+
+// Ensure that Os::RawTimeCommon calls the getDiffUsec() of an implementation overriding it
+TEST(DiffUsec, OverriddenByImplementation) {
+    Os::RawTimeCommon<DiffUsecRawTime> rawtime;
+    Os::RawTimeCommon<DiffUsecRawTime> other;
+    U32 result = 0;
+    ASSERT_EQ(rawtime.getDiffUsec(other, result), Os::RawTimeInterface::Status::OP_OK);
+    ASSERT_EQ(result, DiffUsecRawTime::DIFF_USEC);
 }
 
 int main(int argc, char** argv) {
