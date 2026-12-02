@@ -88,14 +88,20 @@ def measure_packet_set(packet_set):
     used = set()
     for packet in list_field(packet_set, "members", f"members of packet set {name}"):
         if not isinstance(packet, dict):
-            raise CheckError(f"members of packet set {name} contains an entry that is not an object")
-        channels = channel_names(packet, "members", f"members of a packet of packet set {name}")
+            raise CheckError(
+                f"members of packet set {name} contains an entry that is not an object"
+            )
+        channels = channel_names(
+            packet, "members", f"members of a packet of packet set {name}"
+        )
         memberships += len(channels)
         used.update(channels)
     omitted = set(channel_names(packet_set, "omitted", f"omitted of packet set {name}"))
     both = sorted(used & omitted)
     if both:
-        raise CheckError(f"packet set {name} lists channel {both[0]} in a packet and as omitted")
+        raise CheckError(
+            f"packet set {name} lists channel {both[0]} in a packet and as omitted"
+        )
     return name, memberships, len(used), len(omitted)
 
 
@@ -105,7 +111,9 @@ def measure_dictionary(dictionary):
         raise CheckError("dictionary is not a JSON object")
     measured = [
         measure_packet_set(packet_set)
-        for packet_set in list_field(dictionary, "telemetryPacketSets", "telemetryPacketSets")
+        for packet_set in list_field(
+            dictionary, "telemetryPacketSets", "telemetryPacketSets"
+        )
     ]
     names = [identifier(name) for name, _, _, _ in measured]
     for name in names:
@@ -152,7 +160,9 @@ def parse_definitions(definitions):
     for definition in definitions:
         variable, separator, value = definition.partition("=")
         if not separator or variable != OMIT_LIST_VARIABLE:
-            raise CheckError(f"unknown definition {definition}; expected {OMIT_LIST_VARIABLE}=ON|OFF")
+            raise CheckError(
+                f"unknown definition {definition}; expected {OMIT_LIST_VARIABLE}=ON|OFF"
+            )
         if value.upper() in CMAKE_TRUE:
             count_omitted = True
         elif value.upper() in CMAKE_FALSE:
@@ -178,7 +188,9 @@ def check(dictionary_path, output_path, definitions):
         if dictionary_name.endswith(DICTIONARY_SUFFIX)
         else Path(dictionary_path).stem
     )
-    text = render(measure_dictionary(dictionary), deployment, dictionary_name, count_omitted)
+    text = render(
+        measure_dictionary(dictionary), deployment, dictionary_name, count_omitted
+    )
     # Written beside the output and renamed, so a failure leaves no partial output
     temporary_path = None
     try:
@@ -202,7 +214,9 @@ def main(arguments=None):
     """Command line entry point"""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dictionary", help="topology dictionary JSON file")
-    parser.add_argument("-o", "--output", required=True, help="C++ source file to write")
+    parser.add_argument(
+        "-o", "--output", required=True, help="C++ source file to write"
+    )
     parser.add_argument(
         "-D",
         dest="definitions",
@@ -215,7 +229,10 @@ def main(arguments=None):
     try:
         check(parsed.dictionary, parsed.output, parsed.definitions)
     except CheckError as error:
-        print(f"[ERROR] tlm_packetizer_sizing: {' '.join(str(error).split())}", file=sys.stderr)
+        print(
+            f"[ERROR] tlm_packetizer_sizing: {' '.join(str(error).split())}",
+            file=sys.stderr,
+        )
         return 1
     return 0
 
