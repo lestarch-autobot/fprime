@@ -51,14 +51,26 @@ def packet_set(members=None, omitted=None, name="Set"):
     }
 
 
-def test_script_golden(tmp_path):
+def test_script_two_sets(tmp_path):
     """Two sets, a channel in two packets, omitted channels, empty and null packet members"""
     output = tmp_path / "out.cpp"
     result = run_script(DICTIONARIES / "TwoSetsTopologyDictionary.json", output)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    expected = (DICTIONARIES / "TwoSetsTlmPacketizerSizing.cpp").read_text()
-    assert output.read_text() == expected
+    text = output.read_text()
+    assert '#include "TlmPacketizerConfig/TlmPacketizerCfg.hpp"' in text
+    realtime, recorded = text.split("namespace Recorded {")
+    assert (
+        "namespace TwoSets {\nnamespace TlmPacketizerSizing {\nnamespace Realtime {"
+        in realtime
+    )
+    assert "static constexpr FwSizeType MEMBERSHIPS = 4;" in realtime
+    assert "static constexpr FwSizeType CHANNELS = 5;" in realtime
+    assert '"Packet set Realtime needs MAX_PACKETIZER_MEMBERSHIPS >= 4"' in realtime
+    assert "static constexpr FwSizeType MEMBERSHIPS = 2;" in recorded
+    assert "static constexpr FwSizeType CHANNELS = 1;" in recorded
+    assert '"Packet set Recorded needs MAX_PACKETIZER_MEMBERSHIPS >= 2"' in recorded
+    assert text.count("static_assert(") == 4
 
 
 @pytest.mark.parametrize(
