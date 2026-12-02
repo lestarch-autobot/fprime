@@ -21,10 +21,9 @@ register_fprime_implementation(
   CONFIGURATION_HEADERS
     "${CMAKE_CURRENT_LIST_DIR}/selection/PriorityMemQueue/QueueSelection.hpp"
 )
-# Os_Queue instantiates the common class on the implementation: link the whole implementation
-# as nothing earlier in the link order references it
+# Choosing the implementation links the module holding its code
 target_link_libraries(Os_Generic_PriorityMemQueue INTERFACE
-    "$<LINK_LIBRARY:WHOLE_ARCHIVE,Os_Generic_PriorityMemQueue_Implementation>")
+    "Os_Generic_PriorityMemQueue_Implementation")
 # Deployments recurse FPRIME_DEPENDENCIES to find their modules: the generator expression above is not one
 append_list_property("Os_Generic_PriorityMemQueue_Implementation" TARGET "Os_Generic_PriorityMemQueue" PROPERTY FPRIME_DEPENDENCIES)
 
@@ -62,10 +61,9 @@ register_fprime_implementation(
   CONFIGURATION_HEADERS
     "${CMAKE_CURRENT_LIST_DIR}/selection/PriorityQueue/QueueSelection.hpp"
 )
-# Os_Queue instantiates the common class on the implementation: link the whole implementation
-# as nothing earlier in the link order references it
+# Choosing the implementation links the module holding its code
 target_link_libraries(Os_Generic_PriorityQueue INTERFACE
-    "$<LINK_LIBRARY:WHOLE_ARCHIVE,Os_Generic_PriorityQueue_Implementation>")
+    "Os_Generic_PriorityQueue_Implementation")
 # Deployments recurse FPRIME_DEPENDENCIES to find their modules: the generator expression above is not one
 append_list_property("Os_Generic_PriorityQueue_Implementation" TARGET "Os_Generic_PriorityQueue" PROPERTY FPRIME_DEPENDENCIES)
 
@@ -106,10 +104,9 @@ register_fprime_implementation(
   CONFIGURATION_HEADERS
     "${CMAKE_CURRENT_LIST_DIR}/selection/LocklessPriorityQueue/QueueSelection.hpp"
 )
-# Os_Queue instantiates the common class on the implementation: link the whole implementation
-# as nothing earlier in the link order references it
+# Choosing the implementation links the module holding its code
 target_link_libraries(Os_Generic_LocklessPriorityQueue INTERFACE
-    "$<LINK_LIBRARY:WHOLE_ARCHIVE,Os_Generic_LocklessPriorityQueue_Implementation>")
+    "Os_Generic_LocklessPriorityQueue_Implementation")
 # Deployments recurse FPRIME_DEPENDENCIES to find their modules: the generator expression above is not one
 append_list_property("Os_Generic_LocklessPriorityQueue_Implementation" TARGET "Os_Generic_LocklessPriorityQueue" PROPERTY FPRIME_DEPENDENCIES)
 

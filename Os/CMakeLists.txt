@@ -123,10 +123,9 @@ function(add_fprime_supplied_os_module NAMES SUFFIX)
       CONFIGURATION_HEADERS
         ${SELECTION_INPUTS}
     )
-    # Os_<Name> instantiates the common class on the implementation: link the whole implementation
-    # as nothing earlier in the link order references it
+    # Choosing the implementation links the module holding its code
     target_link_libraries("${OS_MODULE_NAME}" INTERFACE
-        "$<LINK_LIBRARY:WHOLE_ARCHIVE,${OS_MODULE_NAME}_Implementation>")
+        "${OS_MODULE_NAME}_Implementation")
     # Deployments recurse FPRIME_DEPENDENCIES to find their modules: the generator expression above is not one
     append_list_property("${OS_MODULE_NAME}_Implementation" TARGET "${OS_MODULE_NAME}" PROPERTY FPRIME_DEPENDENCIES)
 endfunction()

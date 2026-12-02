@@ -8,14 +8,6 @@
 include_guard()
 include(config_assembler)
 
-# Implementations selected at compile time are linked with $<LINK_LIBRARY:WHOLE_ARCHIVE,...>. CMake defines that
-# feature per platform, and not for CMAKE_SYSTEM_NAME Generic (baremetal toolchains): supply it there for linkers
-# taking the GNU ld options.
-if (NOT CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT APPLE)
-    set(CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE "LINKER:--push-state,--whole-archive" "<LINK_ITEM>" "LINKER:--pop-state")
-    set(CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED TRUE)
-endif()
-
 ####
 # Function `fprime_target_implementations`:
 #
@@ -271,6 +263,16 @@ function(fprime__internal_flush_implementation_configuration)
                 endif()
             endforeach()
             continue()
+        endif()
+        # The package is compiled against this implementation, and thus depends on it. Stating the dependency places
+        # the implementation after every user of the package in the link order.
+        if (TARGET "${IMPLEMENTS}" AND TARGET "${IMPLEMENTATION}")
+            get_target_property(PACKAGE_TYPE "${IMPLEMENTS}" TYPE)
+            set(PACKAGE_SCOPE PUBLIC)
+            if (PACKAGE_TYPE STREQUAL "INTERFACE_LIBRARY")
+                set(PACKAGE_SCOPE INTERFACE)
+            endif()
+            target_link_libraries("${IMPLEMENTS}" ${PACKAGE_SCOPE} "${IMPLEMENTATION}")
         endif()
         foreach (HEADER IN LISTS HEADERS)
             get_filename_component(HEADER_NAME "${HEADER}" NAME)
