@@ -2430,6 +2430,7 @@ void SeqSchedulerTester::ClearTable() {
     this->absRow(4, 50, "pend.bin");
     this->cmdSetRow(5, Mode::START_RELATIVE, 60, "rel.bin");
     this->cmdRowEnabled(5, false);
+    this->absRow(this->m_rows - 1, 80, "last.bin");
     this->cmdSave();
     const FwSizeType size = this->readBytes(this->defaultFile(), before, sizeof(before));
     ASSERT_GT(size, 0U);
@@ -2442,12 +2443,14 @@ void SeqSchedulerTester::ClearTable() {
     ASSERT_EQ(this->state(2), State::PENDING);
     ASSERT_EQ(this->state(3), State::SKIPPED);
     ASSERT_EQ(this->component.m_due.getSize(), 1U);
+    const SeqScheduler::LoadState loadState = this->component.m_loadState;
     this->clearHistory();
     this->cmdClear();
     this->assertLastCmd(SeqScheduler::OPCODE_CLEAR_TABLE, Fw::CmdResponse::OK);
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableCleared_SIZE(1);
-    ASSERT_EVENTS_TableCleared(0, 6);
+    ASSERT_EVENTS_TableCleared(0, 7);
+    ASSERT_EQ(this->component.m_loadState, loadState);
     const SeqScheduler_Row empty;
     for (FwSizeType i = 0; i < this->m_rows; i++) {
         const SeqScheduler_Row& row = this->component.m_table[i];
@@ -2496,6 +2499,14 @@ void SeqSchedulerTester::ClearTable() {
     ASSERT_EVENTS_TableCleared_SIZE(2);
     ASSERT_EVENTS_TableCleared(0, 1);
     ASSERT_EVENTS_TableCleared(1, 0);
+    // A clear does not enable a disabled component
+    this->cmdEnabled(false);
+    this->absRow(0, 90, "off.bin");
+    this->cmdClear();
+    ASSERT_EVENTS_TableCleared_SIZE(3);
+    ASSERT_EVENTS_TableCleared(2, 1);
+    ASSERT_FALSE(this->component.m_enabled);
+    ASSERT_TLM_Enabled(this->tlmHistory_Enabled->size() - 1, false);
     // As the first command it is preceded by the start-up load
     SeqSchedulerTester first;
     const FileRow rows[] = {
@@ -2857,6 +2868,14 @@ void SeqSchedulerTester::ValidateSeqFileNotOpened() {
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableValidationSeqFileNotOpened_SIZE(1);
     ASSERT_EVENTS_TableValidationSeqFileNotOpened(0, 2, absent[0], Os::FileStatus::DOESNT_EXIST);
+    // The sequence files are checked while the component is disabled too
+    this->cmdEnabled(false);
+    this->clearHistory();
+    this->cmdValidate(name);
+    this->assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_TableValidationSeqFileNotOpened(0, 2, absent[0], Os::FileStatus::DOESNT_EXIST);
+    this->cmdEnabled(true);
     // Four absent files, enabled and disabled: four events and no count
     for (U32 i = 0; i < 8; i++) {
         rows[i] = (i % 2 == 0) ? present : empty;
