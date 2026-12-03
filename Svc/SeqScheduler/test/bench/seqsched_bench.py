@@ -203,30 +203,95 @@ def tables():
                     "busyPolicy": "CANCEL_RUNNING", "enabled": True}
     t_fields[15] = {"timeBase": "TB_NONE", "seconds": 1000000, "mode": "START_RELATIVE", "fileName": "short.bin",
                     "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": False}
+    t_other = base_rows()
+    t_other[5]["fileName"] = "short2.bin"
+    t_noseq = base_rows()
+    for row in range(6):
+        t_noseq[row]["fileName"] = f"nosuch{row}.bin"
+    t_noseq[1]["enabled"] = True
+    t_noseq[6] = {}
+    t_notional = base_rows()
+    t_notional[0].update({"fileName": "notional.bin", "enabled": True})  # its time is set when written
     return {"T-BASE": ("seq_sched.tbl", t_base), "T-BASE-B": ("seq_sched_b.tbl", t_base_b),
             "T-FIELDS": ("seq_sched.tbl", t_fields),
-            "T-TRUNC": ("t_trunc.tbl", base_rows()), "T-BADCRC": ("t_badcrc.tbl", base_rows())}
+            "T-TRUNC": ("t_trunc.tbl", base_rows()), "T-BADCRC": ("t_badcrc.tbl", base_rows()),
+            "T-ZERO": ("t_zero.tbl", base_rows()), "T-OTHER": ("t_other.tbl", t_other),
+            "T-OVER": ("t_over.tbl", base_rows("short2.bin") + base_rows("short2.bin")[:1]),
+            "T-BADSUM": ("t_badsum.tbl", base_rows()), "T-NOSEQ": ("t_noseq.tbl", t_noseq),
+            "T-NOTIONAL": ("seq_sched.tbl", t_notional)}
 
 
-# Table files written as T-BASE and then damaged: its last byte removed, or one row byte inverted
-DAMAGED = {"T-TRUNC": "truncate", "T-BADCRC": "invert"}
+# Table files written as T-BASE and then damaged: its last byte removed, one byte of row 0 or of row 3 inverted,
+# or every byte removed
+DAMAGED = {"T-TRUNC": "truncate", "T-BADCRC": "invert", "T-BADSUM": "invert3", "T-ZERO": "empty"}
 HEADER_SIZE = 3  # version byte and big-endian U16 row count
+DIGEST_SIZE = 4
+# Files a test needs absent: the bench removes them before the opening marker
+ABSENT = ("missing.tbl", "notional.bin", "seq_sched.after_clear") + tuple(f"nosuch{row}.bin" for row in range(6))
+
+
+def table_bytes(table, rows=None):
+    """The bytes of a table file of the plan, as the table script writes it and the plan then damages it."""
+    name, authored = tables()[table]
+    source = WORK / (table + ".json")
+    source.write_text(json.dumps(authored if rows is None else rows, indent=1) + "\n")
+    packed = WORK / (table + ".packed")
+    subprocess.run([sys.executable, str(TABLE_SCRIPT), str(source), str(packed)], check=True)
+    data = bytearray(packed.read_bytes())
+    packed.unlink()
+    damage = DAMAGED.get(table)
+    if damage == "truncate":
+        del data[-1]
+    elif damage == "invert":
+        data[HEADER_SIZE] ^= 0xFF  # first byte of row 0
+    elif damage == "invert3":
+        row_size = (len(data) - HEADER_SIZE - DIGEST_SIZE) // len(authored)
+        data[HEADER_SIZE + 3 * row_size] ^= 0xFF  # first byte of row 3
+    elif damage == "empty":
+        del data[:]
+    return name, bytes(data)
 
 
 def write_table(args):
-    name, rows = tables()[args.table]
-    source = WORK / (args.table + ".json")
-    source.write_text(json.dumps(rows, indent=1) + "\n")
-    subprocess.run([sys.executable, str(TABLE_SCRIPT), str(source), str(WORK / name)], check=True)
-    damage = DAMAGED.get(args.table)
-    if damage is not None:
-        data = bytearray((WORK / name).read_bytes())
-        if damage == "truncate":
-            del data[-1]
-        else:
-            data[HEADER_SIZE] ^= 0xFF  # first byte of row 0
-        (WORK / name).write_bytes(bytes(data))
+    name, data = table_bytes(args.table)
+    (WORK / name).write_bytes(data)
     print(f"bench: wrote {args.table} to {name}")
+
+
+def write_notional(args):
+    """Table T-NOTIONAL: row 0 names notional.bin, is enabled, and is due `delay` s after the newest FSW time."""
+    now = last_row(args.logs, "event.log")
+    name, rows = tables()["T-NOTIONAL"]
+    due = (now["sec"] if now else 0) + args.delay
+    rows[0]["seconds"] = due
+    (WORK / name).write_bytes(table_bytes("T-NOTIONAL", rows)[1])
+    evidence({"now": now, "due": due, "name": name})
+
+
+def compare_tables(args):
+    """Whether each named file of the bench file system holds, byte for byte, the plan's table of that name."""
+    for pair in args.pairs:
+        table, _, name = pair.partition("=")
+        want = table_bytes(table)[1]
+        path = WORK / (name or tables()[table][0])
+        got = path.read_bytes() if path.is_file() else None
+        evidence({"table": table, "name": path.name, "same": got == want, "size": None if got is None else len(got)})
+
+
+def remove_files(args):
+    """Remove the files a test needs absent (a directory of such a name too)."""
+    for name in ABSENT:
+        path = WORK / name
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+    evidence({"present": [name for name in ABSENT if (WORK / name).exists()]})
+
+
+def copy_file(args):
+    shutil.copyfile(WORK / args.source, WORK / args.target)
+    print(f"bench: copied {args.source} to {args.target}")
 
 
 def read_table(args):
@@ -273,7 +338,8 @@ def count_dp(args):
 def hash_file(args):
     """Size and digest of a file of the bench file system."""
     data = (WORK / args.name).read_bytes() if (WORK / args.name).is_file() else b""
-    evidence({"name": args.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    evidence({"name": args.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+              "exists": (WORK / args.name).exists()})
 
 
 def main():
@@ -301,6 +367,19 @@ def main():
     p = sub.add_parser("write-table")
     p.add_argument("table", choices=sorted(tables()))
     p.set_defaults(fn=write_table)
+    p = sub.add_parser("write-notional")
+    p.add_argument("logs")
+    p.add_argument("--delay", type=int, default=20)
+    p.set_defaults(fn=write_notional)
+    p = sub.add_parser("compare-tables")
+    p.add_argument("pairs", nargs="+", help="TABLE or TABLE=file")
+    p.set_defaults(fn=compare_tables)
+    p = sub.add_parser("remove-files")
+    p.set_defaults(fn=remove_files)
+    p = sub.add_parser("copy-file")
+    p.add_argument("source")
+    p.add_argument("target")
+    p.set_defaults(fn=copy_file)
     p = sub.add_parser("fsw-now")
     p.add_argument("logs")
     p.set_defaults(fn=fsw_now)

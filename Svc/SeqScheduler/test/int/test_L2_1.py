@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("019 035 041 002 004"))
+@pytest.mark.req(*reqs("019 035 041 002 004 068 064"))
 def test_L2_1(window, send, bench, check, require):
     try:
         with window(200, 201):
@@ -14,12 +14,16 @@ def test_L2_1(window, send, bench, check, require):
             bench.action("count_dp")
             bench.action("write_T_FIELDS")
             send("Ref.seqSched.LOAD_TABLE")
+            send("Ref.seqSched.VALIDATE_TABLE", [""])
             send("Ref.seqSched.DUMP_TABLE")
             bench.wait_event("dpWriter.FileWritten")
             bracket(bench)
             bench.action("read_dp")
             check("ABS")
             check("event seqSched.TableLoaded count == 1")
+            check("event seqSched.TableValidated(fileName=seq_sched.tbl, rows=16) count == 1")
+            check("event seqSched.TableValidated count == 1")
+            check("event seqSched.TableValidationSeqFileNotOpened count == 0")
             check("event seqSched.TableDumped count == 1")
             check("last(seqSched.TableLoaded) == True")
             check("last(seqSched.RowsPending) == 16")
