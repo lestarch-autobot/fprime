@@ -74,8 +74,10 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/AssertTypesTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/TypesTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/CAssertTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/PolyTypeRulesTest.cpp"
   DEPENDS
     Os
+    STest
 )
 if (TARGET Fw_Types_ut_exe)
     target_compile_options(Fw_Types_ut_exe PRIVATE -Wno-conversion)
