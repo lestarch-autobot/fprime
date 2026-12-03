@@ -780,3 +780,59 @@ TEST(SerialBufferRules, SerializableDefaults) {
     ASSERT_EQ(Fw::FW_SERIALIZE_OK, buffer.deserialize(out));
     ASSERT_EQ(plain.m_value, out.m_value);
 }
+
+TEST(SerialBufferRules, PositioningAndExternalStorage) {
+    STest::Random::seed();
+    constexpr Size SIZE = 32;
+    U8 bytes[SIZE] = {};
+    U8 source[SIZE + 1] = {};
+    for (U8& byte : source) {
+        byte = static_cast<U8>(STest::Pick::any());
+    }
+
+    // A buffer without storage has no capacity until storage is attached
+    Fw::ExternalSerializeBuffer buffer;
+    ASSERT_EQ(0U, buffer.getCapacity());
+    ASSERT_EQ(0U, buffer.getBuffCapacity());
+    buffer.setExtBuffer(bytes, SIZE);
+    ASSERT_EQ(SIZE, buffer.getCapacity());
+    ASSERT_EQ(SIZE, buffer.getBuffCapacity());
+    ASSERT_EQ(0U, buffer.getSize());
+
+    for (U32 iteration = 0; iteration < 1000; iteration++) {
+        // Contents are replaced only when they fit
+        const Size length = STest::Pick::lowerUpper(0, SIZE);
+        ASSERT_EQ(Fw::FW_SERIALIZE_OK, buffer.setBuff(source, length));
+        ASSERT_EQ(length, buffer.getSize());
+        ASSERT_TRUE(std::equal(source, source + length, bytes));
+        ASSERT_EQ(Fw::FW_SERIALIZE_NO_ROOM_LEFT, buffer.setBuff(source, SIZE + 1));
+        ASSERT_EQ(Fw::FW_SERIALIZE_NO_ROOM_LEFT, buffer.setBuffLen(SIZE + 1));
+        ASSERT_EQ(length, buffer.getSize());
+
+        // The read position moves to any offset inside the contents
+        const Size readOffset = STest::Pick::lowerUpper(0, SIZE);
+        if (length == 0) {
+            // An empty buffer reports itself empty for every offset, including offset zero
+            ASSERT_EQ(Fw::FW_DESERIALIZE_BUFFER_EMPTY, buffer.moveDeserToOffset(readOffset));
+        } else if (readOffset <= length) {
+            ASSERT_EQ(Fw::FW_SERIALIZE_OK, buffer.moveDeserToOffset(readOffset));
+            ASSERT_EQ(length - readOffset, buffer.getDeserializeSizeLeft());
+            ASSERT_EQ(&bytes[readOffset], buffer.getBuffAddrLeft());
+        } else {
+            ASSERT_NE(Fw::FW_SERIALIZE_OK, buffer.moveDeserToOffset(readOffset));
+        }
+
+        // The write position moves to any offset inside the capacity
+        const Size writeOffset = STest::Pick::lowerUpper(0, SIZE + 1);
+        if (writeOffset <= SIZE) {
+            ASSERT_EQ(Fw::FW_SERIALIZE_OK, buffer.moveSerToOffset(writeOffset));
+            ASSERT_EQ(writeOffset, buffer.getSize());
+        } else {
+            ASSERT_EQ(Fw::FW_SERIALIZE_NO_ROOM_LEFT, buffer.moveSerToOffset(writeOffset));
+        }
+    }
+
+    // Detaching the storage returns the buffer to no capacity
+    buffer.clear();
+    ASSERT_EQ(0U, buffer.getCapacity());
+}
