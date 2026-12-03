@@ -27,7 +27,20 @@
     "hash_T_BADCRC": "python3 {bench} hash-file t_badcrc.tbl",
     "read_table": "python3 {bench} read-table seq_sched.tbl",
     "read_dp": "python3 {bench} read-dp {dictionary}",
-    "count_dp": "python3 {bench} count-dp"
+    "count_dp": "python3 {bench} count-dp",
+    "write_T_ZERO": "python3 {bench} write-table T-ZERO",
+    "write_T_OTHER": "python3 {bench} write-table T-OTHER",
+    "write_T_OVER": "python3 {bench} write-table T-OVER",
+    "write_T_BADSUM": "python3 {bench} write-table T-BADSUM",
+    "write_T_NOSEQ": "python3 {bench} write-table T-NOSEQ",
+    "write_T_NOTIONAL": "python3 {bench} write-notional {logs} --delay 20",
+    "remove_files": "python3 {bench} remove-files",
+    "copy_table": "python3 {bench} copy-file seq_sched.tbl seq_sched.after_clear",
+    "compare_after_clear": "python3 {bench} compare-tables T-BASE=seq_sched.after_clear",
+    "compare_validated": "python3 {bench} compare-tables T-BASE T-OTHER",
+    "compare_faulty": "python3 {bench} compare-tables T-BASE T-TRUNC T-BADSUM T-OVER T-NOSEQ",
+    "read_table_b": "python3 {bench} read-table seq_sched_b.tbl",
+    "hash_notional": "python3 {bench} hash-file notional.bin"
   },
   "timeouts": {
     "flash_s": 60,

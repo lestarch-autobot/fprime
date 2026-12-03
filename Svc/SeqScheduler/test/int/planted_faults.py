@@ -12,6 +12,7 @@ from fth.registry import helper, planted_fault
 S = "Ref.seqSched"
 B = "Ref.seqSchedB"
 T = "Ref.timeBaseSetter"
+F = "FileHandling.fileManager"
 # Path of table file T-BASE on the bench file system; bound to the bench configuration in the harness phase.
 T_BASE_PATH = "seq_sched.tbl"
 LATE_S = 30
@@ -189,7 +190,7 @@ def cross_instance(test_id, command_name, args):
     mechanism="TABLE_FILE_PRM_SET(missing.tbl) is sent with the path of T-BASE; the load the plan expects to fail succeeds and replaces the table, so row 0 is not run",
     fails={
         "L5-1": [
-            "event cmdDisp.OpCodeError count == 2",
+            "event cmdDisp.OpCodeError count == 3",
             "event seqSched.TableLoadFailed(reason=OPEN) count == 1",
             "event seqSched.TableLoaded count == 1",
             "event seqSched.SeqRun(row=0, fileName=short.bin) count == 1",
@@ -202,6 +203,88 @@ def cross_instance(test_id, command_name, args):
 def missing_file_present(test_id, command_name, args):
     if command_name == S + ".TABLE_FILE_PRM_SET" and args[0] == "missing.tbl":
         return [T_BASE_PATH]
+    return None
+
+
+@planted_fault(
+    "no_clear",
+    applies_to=["L2-18"],
+    cls="stimulus",
+    kind="insert",
+    mechanism="REPORT_ACTIVE_ROW is sent in place of CLEAR_TABLE; the table keeps its rows, row 1 runs, and the save and the load hold 16 rows",
+    fails={
+        "L2-18": [
+            "event seqSched.TableCleared(rows=16) count == 1",
+            "event seqSched.TableCleared count == 1",
+            "event seqSched.TableCleared precedes event seqSched.SeqCompleted(row=0)",
+            "every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between "
+            "event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie "
+            "between them",
+            "first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero "
+            "time, ABSOLUTE, WAIT_FOR_RUNNING",
+            "event seqSched.SeqRun(row=1) count == 0",
+            "event seqSched.SeqRun count == 1",
+            "event seqSched.TableSaved(rows=0) count == 1",
+            "table file on the bench file system after SAVE_TABLE: valid checksum, zero rows",
+            "event seqSched.TableLoaded(rows=0) count == 1",
+            "event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0)",
+            "second data product file decodes to 16 empty rows, all PENDING",
+            "last(seqSched.RowsPending) == 0",
+            "last(seqSched.RowsSkipped) == 0",
+        ],
+    },
+)
+def no_clear(test_id, command_name, args):
+    if command_name == S + ".CLEAR_TABLE":
+        return [(S + ".REPORT_ACTIVE_ROW", [])]
+    return None
+
+
+@planted_fault(
+    "validate_as_load",
+    applies_to=["L2-19"],
+    cls="stimulus",
+    kind="insert",
+    mechanism="LOAD_TABLE is sent in place of the first VALIDATE_TABLE; the table file replaces the table and its unsaved row 2, which is not run",
+    fails={
+        "L2-19": [
+            "event seqSched.TableValidated(fileName=seq_sched.tbl, rows=16) count == 2",
+            "event seqSched.TableValidated count == 3",
+            "event seqSched.TableLoaded count == 1",
+            "data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, "
+            "SKIP_WHEN_RUNNING, enabled; all rows PENDING",
+            "event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1",
+            "event seqSched.SeqRun count == 1",
+            "event seqSched.SeqCompleted(row=2) precedes the last event seqSched.TableValidated",
+            "event schedSeq.CS_SequenceComplete(fileName=short2.bin) count == 1",
+            "last(seqSched.RowsExecuted) == 1",
+            "last(seqSched.RowsPending) == 15",
+        ],
+    },
+)
+def validate_as_load(test_id, command_name, args):
+    if command_name == S + ".VALIDATE_TABLE" and not _seen(test_id, "validate_as_load"):
+        return [(S + ".LOAD_TABLE", [])]
+    return None
+
+
+@planted_fault(
+    "seq_file_present",
+    applies_to=["L5-5"],
+    cls="stimulus",
+    kind="insert",
+    mechanism="AppendFile(short.bin, nosuch0.bin) of the file manager creates nosuch0.bin before the first VALIDATE_TABLE; the validation of t_noseq.tbl opens row 0's file, names rows 1 to 4 and counts one row",
+    fails={
+        "L5-5": [
+            "event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=nosuch0.bin, status=DOESNT_EXIST) count == 1",
+            "event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0",
+            "event seqSched.TableValidationSeqFilesNotReported(count=2) count == 1",
+        ],
+    },
+)
+def seq_file_present(test_id, command_name, args):
+    if command_name == S + ".VALIDATE_TABLE" and not _seen(test_id, "seq_file_present"):
+        return [(F + ".AppendFile", ["short.bin", "nosuch0.bin"]), (command_name, args)]
     return None
 
 

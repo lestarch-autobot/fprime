@@ -19,6 +19,7 @@ def test_L7_1(window, send, bench, check, require):
         send("Ref.seqSched.SET_ROW_ENABLED", [7, True])
         base = fsw_now(bench)  # one reading for the rows below: their spacing does not depend on the commands
         send("Ref.seqSched.SET_ROW", [8, row_time(base, 14), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+        send("Ref.seqSched.SET_ROW_ENABLED", [8, False])
         send("Ref.seqSched.SET_ROW", [6, row_time(base, 14), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
         send("Ref.seqSched.SET_ROW", [7, row_time(base, 17), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
         bench.wait(22)
@@ -43,6 +44,7 @@ def test_L7_1(window, send, bench, check, require):
         check("event seqSched.TableDumped count == 1")
         check("event seqSched.TableLoaded count == 2")
         check("event seqSched.RowLate count == 0")
+        check("event seqSched.RowEnabledSet(row=8, enabled=False) count == 1")
         check("event seqSched.RowSkippedDisabled(row=8) count == 1")
         check("event seqSched.RowSkippedDisabled count == 1")
         check("last(seqSched.RowsExecuted) == 0")
