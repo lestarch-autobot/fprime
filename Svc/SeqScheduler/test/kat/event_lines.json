@@ -5,6 +5,9 @@
  "seqSched.TableLoaded": [
   "Loaded sequence schedule table seq_sched.tbl: 16 rows"
  ],
+ "seqSched.TableFileRowsDropped": [
+  "Sequence schedule table t_over.tbl holds 17 rows: only 16 loaded"
+ ],
  "seqSched.TableFileMissing": [
   "Sequence schedule table seq_sched.tbl not found: table is empty"
  ],
@@ -92,6 +95,9 @@
  ],
  "seqSchedB.TableLoaded": [
   "Loaded sequence schedule table seq_sched_b.tbl: 16 rows"
+ ],
+ "seqSchedB.TableFileRowsDropped": [
+  "Sequence schedule table t_over.tbl holds 17 rows: only 16 loaded"
  ],
  "seqSchedB.TableFileMissing": [
   "Sequence schedule table seq_sched.tbl not found: table is empty"
