@@ -1014,13 +1014,14 @@ WARNINGS = ("WARNING_LO", "WARNING_HI")
 
 
 def no_warning(instance, until=None):
-    """No WARNING_LO or WARNING_HI event of the instance in the window (or before the first event `until`)."""
+    """No WARNING_LO or WARNING_HI event of the instance in the window (or before the first event `until`,
+    which is not itself judged)."""
     def judge(h):
         end = first_event(h, until) if until else None
         if until and end is None:
             return (False, f"no event {until}")
         rows = [e for e in h.window.ev if e.short.startswith(instance + ".")
-                and any(w in e.severity for w in WARNINGS) and (end is None or e.fsw <= end.fsw)]
+                and any(w in e.severity for w in WARNINGS) and (end is None or (e.fsw, e.idx) < (end.fsw, end.idx))]
         return (not rows, f"{[e.short for e in rows][:4] if rows else 'none'}")
     return judge
 
