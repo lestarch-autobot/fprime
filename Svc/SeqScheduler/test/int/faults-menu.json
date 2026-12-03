@@ -80,7 +80,7 @@
       ],
       "fails": {
         "L5-1": [
-          "event cmdDisp.OpCodeError count == 2",
+          "event cmdDisp.OpCodeError count == 3",
           "event seqSched.TableLoadFailed(reason=OPEN) count == 1",
           "event seqSched.TableLoaded count == 1",
           "event seqSched.SeqRun(row=0, fileName=short.bin) count == 1",
@@ -91,6 +91,34 @@
       },
       "mechanism": "TABLE_FILE_PRM_SET(missing.tbl) is sent with the path of T-BASE; the load the plan expects to fail succeeds and replaces the table, so row 0 is not run",
       "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "no_clear",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-18"
+      ],
+      "fails": {
+        "L2-18": [
+          "event seqSched.TableCleared(rows=16) count == 1",
+          "event seqSched.TableCleared count == 1",
+          "event seqSched.TableCleared precedes event seqSched.SeqCompleted(row=0)",
+          "every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie between them",
+          "first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero time, ABSOLUTE, WAIT_FOR_RUNNING",
+          "event seqSched.SeqRun(row=1) count == 0",
+          "event seqSched.SeqRun count == 1",
+          "event seqSched.TableSaved(rows=0) count == 1",
+          "table file on the bench file system after SAVE_TABLE: valid checksum, zero rows",
+          "event seqSched.TableLoaded(rows=0) count == 1",
+          "event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0)",
+          "second data product file decodes to 16 empty rows, all PENDING",
+          "last(seqSched.RowsPending) == 0",
+          "last(seqSched.RowsSkipped) == 0"
+        ]
+      },
+      "mechanism": "REPORT_ACTIVE_ROW is sent in place of CLEAR_TABLE; the table keeps its rows, row 1 runs, and the save and the load hold 16 rows",
+      "kind": "insert",
       "ripples_to": {}
     },
     {
@@ -152,6 +180,23 @@
       "ripples_to": {}
     },
     {
+      "name": "seq_file_present",
+      "class": "stimulus",
+      "applies_to": [
+        "L5-5"
+      ],
+      "fails": {
+        "L5-5": [
+          "event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=nosuch0.bin, status=DOESNT_EXIST) count == 1",
+          "event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0",
+          "event seqSched.TableValidationSeqFilesNotReported(count=2) count == 1"
+        ]
+      },
+      "mechanism": "AppendFile(short.bin, nosuch0.bin) of the file manager creates nosuch0.bin before the first VALIDATE_TABLE; the validation of t_noseq.tbl opens row 0's file, names rows 1 to 4 and counts one row",
+      "kind": "insert",
+      "ripples_to": {}
+    },
+    {
       "name": "stray_edit",
       "class": "uut-state",
       "applies_to": [
@@ -164,6 +209,30 @@
         ]
       },
       "mechanism": "SET_ROW_ENABLED(2, True) is sent before DUMP_TABLE; row 2 (TB_WORKSTATION_TIME, year 2100) becomes the upcoming row and the dumped table differs from the authored one in one flag",
+      "kind": "insert",
+      "ripples_to": {}
+    },
+    {
+      "name": "validate_as_load",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-19"
+      ],
+      "fails": {
+        "L2-19": [
+          "event seqSched.TableValidated(fileName=seq_sched.tbl, rows=16) count == 2",
+          "event seqSched.TableValidated count == 3",
+          "event seqSched.TableLoaded count == 1",
+          "data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, SKIP_WHEN_RUNNING, enabled; all rows PENDING",
+          "event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1",
+          "event seqSched.SeqRun count == 1",
+          "event seqSched.SeqCompleted(row=2) precedes the last event seqSched.TableValidated",
+          "event schedSeq.CS_SequenceComplete(fileName=short2.bin) count == 1",
+          "last(seqSched.RowsExecuted) == 1",
+          "last(seqSched.RowsPending) == 15"
+        ]
+      },
+      "mechanism": "LOAD_TABLE is sent in place of the first VALIDATE_TABLE; the table file replaces the table and its unsaved row 2, which is not run",
       "kind": "insert",
       "ripples_to": {}
     },
@@ -192,9 +261,12 @@
     "L2-10",
     "L2-11",
     "L2-17",
+    "L2-18",
+    "L2-19",
     "L2-2",
     "L2-3",
     "L5-1",
+    "L5-5",
     "L7-1"
   ]
 }

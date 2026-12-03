@@ -1,6 +1,6 @@
 # SeqScheduler system tests
 
-The 27 tests of [`plan.md`](plan.md) (rendered from `plan.json`), run on the `Ref` deployment
+The 33 tests of [`plan.md`](plan.md) (rendered from `plan.json`), run on the `Ref` deployment
 as a native Linux process with `fprime-gds`. They are written for the `fth` test tool
 (`fprime-testing-harness`): each `test_<ID>` function sends the plan's procedure between two
 record markers and declares the plan's named checks over the recorded window.

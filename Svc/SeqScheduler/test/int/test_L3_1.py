@@ -4,8 +4,9 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("023 032 031 056 021 008 005"))
+@pytest.mark.req(*reqs("023 032 031 056 021 008 005 069 058"))
 def test_L3_1(window, send, bench, check, require):
+    bench.action("remove_files")
     with window(300, 301):
         require("STD")
         standard_requires(require, fresh=True)
@@ -35,11 +36,17 @@ def test_L3_1(window, send, bench, check, require):
         send("Ref.seqSched.SET_ROW_ENABLED", [1, True])
         send("Ref.seqSched.SET_ROW", [1, time_value("TB_NONE", 60), "START_RELATIVE", "short.bin", "WAIT_FOR_RUNNING"])
         bench.wait(3)
+        send("Ref.seqSched.SET_ROW", [2, time_value("TB_WORKSTATION_TIME", YEAR_2100), "ABSOLUTE", "notional.bin",
+                              "WAIT_FOR_RUNNING"])
         send("Ref.seqSched.SAVE_TABLE")
         bracket(bench)
+        bench.action("read_table")
+        bench.action("hash_notional")
         require(SET_AHEAD, rows_set_ahead)
         check("event seqSched.SeqRun(row=0, fileName=short.bin) count == 1")
         check("event seqSched.TableSaved count == 1")
+        check("table file on the bench file system after SAVE_TABLE holds row 2 naming notional.bin, and no file "
+              "notional.bin exists on the bench", table_names_notional)
         check("event seqSched.RowLate(row=1) count == 1")
         check("last(seqSched.RowsSkipped) == 1")
         check("last(seqSched.RowsExecuted) == 1")
@@ -49,6 +56,8 @@ def test_L3_1(window, send, bench, check, require):
         require("both markers present")
         require(RECEIVED, received_in_time)
         check("event seqSched.TableLoaded count == 1")
+        check("event seqSched.TableLoaded(rows=16) count == 1")
+        check("no event of seqSched of severity WARNING_LO or WARNING_HI lies in the window", no_warning("seqSched"))
     with window(303, 304):
         require("STD")
         bench.wait(70)

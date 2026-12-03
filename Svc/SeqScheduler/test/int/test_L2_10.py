@@ -22,6 +22,7 @@ def test_L2_10(window, send, bench, check, require):
                                   "WAIT_FOR_RUNNING"])
             due = time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 16)
             send("Ref.seqSchedB.SET_ROW", [2, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send("Ref.seqSchedB.SET_ROW_ENABLED", [2, False])
             send("Ref.seqSchedB.SET_ROW", [0, due, "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"])
             send("Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
             bench.wait(26)
@@ -44,6 +45,7 @@ def test_L2_10(window, send, bench, check, require):
             check("event seqSchedB.CmdRejected(reason=ROW_INDEX) count == 1")
             # "event seqSched.CmdRejected count == 0" of the plan is one of the ABS checks above
             check("event seqSchedB.RowLate count == 0")
+            check("event seqSchedB.RowEnabledSet(row=2, enabled=False) count == 1")
             check("event seqSchedB.RowSkippedDisabled(row=2) count == 1")
             check("event seqSchedB.RowSkippedDisabled count == 1")
             check("last(seqSched.RowsExecuted) == 1")
