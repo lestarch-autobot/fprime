@@ -71,7 +71,8 @@ jobs:
             "clang-${LLVM_VERSION}" "clang-tidy-${LLVM_VERSION}" \
             "libclang-${LLVM_VERSION}-dev" "llvm-${LLVM_VERSION}-dev" ninja-build
           git clone https://github.com/LeStarch/fprime-auto-checklist.git "${RUNNER_TEMP}/fprime-auto-checklist"
-          git -C "${RUNNER_TEMP}/fprime-auto-checklist" checkout --detach "${CHECKLIST_TOOL_REF}"
+          git -C "${RUNNER_TEMP}/fprime-auto-checklist" fetch origin "${CHECKLIST_TOOL_REF}"
+          git -C "${RUNNER_TEMP}/fprime-auto-checklist" checkout --detach FETCH_HEAD
           pip install "${RUNNER_TEMP}/fprime-auto-checklist"
           cmake -S "${RUNNER_TEMP}/fprime-auto-checklist/native" -B "${RUNNER_TEMP}/fprime-tidy" -G Ninja \
             -DClang_DIR="/usr/lib/llvm-${LLVM_VERSION}/lib/cmake/clang" -DCMAKE_BUILD_TYPE=Release
