@@ -396,6 +396,56 @@ TEST(SeqScheduler, ParamReread) {
     tester.ParamReread();
 }
 
+TEST(SeqScheduler, SaveEmptyTable) {
+    Svc::SeqSchedulerTester tester;
+    tester.SaveEmptyTable();
+}
+
+TEST(SeqScheduler, ClearTable) {
+    Svc::SeqSchedulerTester tester;
+    tester.ClearTable();
+}
+
+TEST(SeqScheduler, ClearDuringSequence) {
+    Svc::SeqSchedulerTester tester;
+    tester.ClearDuringSequence();
+}
+
+TEST(SeqScheduler, ValidateGoodFile) {
+    Svc::SeqSchedulerTester tester;
+    tester.ValidateGoodFile();
+}
+
+TEST(SeqScheduler, ValidateTouchesNothing) {
+    Svc::SeqSchedulerTester tester;
+    tester.ValidateTouchesNothing();
+}
+
+TEST(SeqScheduler, ValidateCorruptFile) {
+    Svc::SeqSchedulerTester tester;
+    tester.ValidateCorruptFile();
+}
+
+TEST(SeqScheduler, ValidateRowsOver) {
+    Svc::SeqSchedulerTester tester;
+    tester.ValidateRowsOver();
+}
+
+TEST(SeqScheduler, ValidateSeqFileNotOpened) {
+    Svc::SeqSchedulerTester tester;
+    tester.ValidateSeqFileNotOpened();
+}
+
+TEST(SeqScheduler, ValidateDelaysTicks) {
+    Svc::SeqSchedulerTester tester;
+    tester.ValidateDelaysTicks();
+}
+
+TEST(SeqScheduler, LoadNotionalSeqFiles) {
+    Svc::SeqSchedulerTester tester;
+    tester.LoadNotionalSeqFiles();
+}
+
 TEST(SeqScheduler, RandomOperations) {
     Svc::SeqSchedulerTester tester;
     tester.RandomOperations();
