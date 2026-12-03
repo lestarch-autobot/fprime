@@ -17,8 +17,9 @@ due and the tool additionally queues each row it decided itself for an
 **audit**: a reviewer reads the evidence behind the verdict and confirms or
 overrides it. The skill performs no development step: whether the component
 was built into a topology, run on hardware, or passed CI is answered from the
-artefacts the process left (`docs/hardware-run.md`, the CI status via
-`GITHUB_TOKEN`, deployment build caches), truthfully — "not done" stays
+artefacts the process left (the CI status via `GITHUB_TOKEN`, which in this
+repository also stands for the hardware run; deployment build caches),
+truthfully — "not done" stays
 UNCHECKED, it is never argued into a YES.
 
 ## Procedure
@@ -42,7 +43,7 @@ UNCHECKED, it is never argued into a YES.
 
    ```bash
    fprime-auto-checklist run --module <Path/To/Component> --analyzer clang-tidy \
-       --stage closeout --previous <Path/To/Component>/docs/checklist.md \
+       --stage closeout --hardware-from-ci --previous <Path/To/Component>/docs/checklist.md \
        -o <Path/To/Component>/docs/checklist.md
    ```
 
@@ -54,10 +55,10 @@ UNCHECKED, it is never argued into a YES.
    rows — every tool-decided row without a current audit.
 
 2. Decide the `review` and `stale` rows as in the earlier stages (rule text is
-   in the queue). 5.3 is the hardware run: YES only when `docs/hardware-run.md`
-   records platform, deployment, commit, date, result and tester for the
-   current commit (check C2 validates it); otherwise NO with "not run" — never
-   infer a run from a build.
+   in the queue). 5.3 is the hardware run: a passing CI run counts as it
+   (`--hardware-from-ci`), so the row follows the CI status (C3) like 5.5 —
+   YES when CI passed for the commit, NO when it failed, UNCHECKED while it
+   was not consulted or is still running. Never infer it from a local build.
 
 3. Audit every `audit` row. For each, open the evidence the Notes cite (the
    clang-tidy/CodeQL finding and file:line, the check's detail, the SDD table,
@@ -75,8 +76,11 @@ UNCHECKED, it is never argued into a YES.
 4. Re-run step 1 and confirm *Nothing to review at the closeout stage*: zero
    REVIEW rows, every row carrying a decision or an audit stamp. Report the
    totals, the NO rows with notes, and the UNCHECKED rows with the process
-   step each waits on. Commit `docs/checklist.md` and `docs/checklist.json`
-   with the component.
+   step each waits on. Commit `docs/checklist.md` with the component. CI
+   (`component-checks.yml`) re-runs the tool against it on every publish:
+   the reviewer-decided rows are carried, the tool-decided rows are redone,
+   and the result is published as `<module>/checks/checklist.md` with the
+   Checks badge.
 
 ## Notes discipline
 

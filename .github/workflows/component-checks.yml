@@ -1,11 +1,16 @@
-# Component checklist checks for pushes / tags.
+# Component Development Checklist for pushes / tags.
 #
-# Runs the static component checklist gate scripts (requirements
-# traceability, design, implementation, and unit-test source checks) for
-# every module that calls register_fprime_module(), publishes the results
-# to the per-base-branch baseline branch coverage/<ref-name>, and adds a
-# "Checks" badge column to the checklist landing page next to the coverage
-# and CodeQL badges.
+# Fills the F´ Component Development Checklist for every module that calls
+# register_fprime_module() with fprime-auto-checklist: the rows a tool can
+# decide (model/SDD/source checks, static analysis, CI status) are redone on
+# every run, and the rows a reviewer decided are carried from the module's
+# committed docs/checklist.md.  Each filled checklist (checklist.md,
+# index.html, summary.json) is published to the per-base-branch baseline
+# branch coverage/<ref-name>, and the "Checks" badge column of the landing
+# page is computed from the checklist rows.
+#
+# Project policy: a passing CI run counts as the hardware run (item 5.3),
+# hence --hardware-from-ci.
 #
 # See nasa/fprime-actions/component-checks/README.md for input
 # documentation.
@@ -22,6 +27,16 @@ on:
 
 permissions:
   contents: write
+  checks: read
+
+env:
+  # TODO before upstreaming: once LeStarch/fprime-auto-checklist#ci-hardware-from-ci
+  # and the fprime-actions auto-checklist-publish branch merge, use `main`
+  # here and nasa/fprime-actions/component-checks@devel below.
+  # fprime-auto-checklist revision (LeStarch/fprime-auto-checklist) and the
+  # LLVM major its clang-tidy plugin is pinned to.
+  CHECKLIST_TOOL_REF: ci-hardware-from-ci
+  LLVM_VERSION: "15"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -37,12 +52,47 @@ jobs:
       group: publish-checks-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - name: "Checkout F' Repository"
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           filter: blob:none
-      - name: "Component checks"
-        uses: nasa/fprime-actions/component-checks@devel
+          submodules: true
+      - name: "Setup F' Tools"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: ${{ github.workspace }}
+      - name: "Install fprime-auto-checklist and its clang-tidy plugin"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            "clang-${LLVM_VERSION}" "clang-tidy-${LLVM_VERSION}" \
+            "libclang-${LLVM_VERSION}-dev" "llvm-${LLVM_VERSION}-dev" ninja-build
+          git clone https://github.com/LeStarch/fprime-auto-checklist.git "${RUNNER_TEMP}/fprime-auto-checklist"
+          git -C "${RUNNER_TEMP}/fprime-auto-checklist" fetch origin "${CHECKLIST_TOOL_REF}"
+          git -C "${RUNNER_TEMP}/fprime-auto-checklist" checkout --detach FETCH_HEAD
+          pip install "${RUNNER_TEMP}/fprime-auto-checklist"
+          cmake -S "${RUNNER_TEMP}/fprime-auto-checklist/native" -B "${RUNNER_TEMP}/fprime-tidy" -G Ninja \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VERSION}/lib/cmake/clang" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${RUNNER_TEMP}/fprime-tidy"
+          echo "FPRIME_TIDY_PLUGIN=${RUNNER_TEMP}/fprime-tidy/libFprimeTidy.so" >> "$GITHUB_ENV"
+          echo "CLANG_TIDY=/usr/lib/llvm-${LLVM_VERSION}/bin/clang-tidy" >> "$GITHUB_ENV"
+      - name: "Generate + Build"
+        # The static analysis reads the autocode and compile_commands.json.
+        run: |
+          fprime-util generate -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          fprime-util build -j"$(nproc)"
+      - name: "Component checklists"
+        uses: lestarch-autobot/fprime-actions/component-checks@auto-checklist-publish
+        with:
+          checklist-args: "--analyzer clang-tidy --hardware-from-ci"
+          # Jobs of this workflow and of the other baseline publishers, which
+          # run on the same commit at the same time.
+          ci-ignore: |
+            Component Checks [push]
+            Coverage [push]
+            Integration Coverage [push]
+            Analyze
+            Publish per-module findings
