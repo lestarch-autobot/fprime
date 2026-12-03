@@ -830,3 +830,217 @@ def table_is_final(h):
     return (not wrong, f"{wrong[:4] if wrong else 'as wanted'}")
 
 
+
+
+# ----------------------------------------------------------------------
+# Helpers of the tests of CLEAR_TABLE, VALIDATE_TABLE, the empty table and notional sequence files
+# ----------------------------------------------------------------------
+
+
+def empty_rows():
+    """16 empty rows as a dump shows them."""
+    return [{"timeBase": "TB_NONE", "seconds": 0, "useconds": 0, "mode": "ABSOLUTE", "fileName": "",
+             "busyPolicy": "WAIT_FOR_RUNNING", "enabled": False} for _ in range(16)]
+
+
+def t_base_row2():
+    """T-BASE with row 2 as SET_ROW(2, ..., short2.bin, SKIP_WHEN_RUNNING) leaves it; its time is the test's."""
+    rows = t_base()
+    rows[2].update({"fileName": "short2.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": True})
+    return rows
+
+
+ROW2_TIME = ((2, "seconds"),)
+ALL_PENDING = ["PENDING"] * 16
+
+
+def products(h):
+    """The decoded data products of the test, one per read_dp action, in the order read."""
+    return [r for r in h.evidence("read_dp") if r]
+
+
+def product_n(index, count, want, states=None, skip=()):
+    """Of the `count` data products the test decodes, the one at `index` holds the wanted rows (and states)."""
+    def judge(h):
+        rows = products(h)
+        if len(rows) != count or rows[index]["rows"] is None:
+            return (False, f"{len(rows)} read_dp rows, {count} wanted"
+                    if len(rows) != count else f"no decoded product: {rows[index]['error']}")
+        got = rows[index]["rows"]
+        wrong = differing(got, want, FIELDS, skip)
+        if states is not None and not wrong:
+            wrong = [f"row {i} state: {got[i].get('state')!r} != {states[i]!r}" for i in range(len(want))
+                     if got[i].get("state") != states[i]]
+        return (not wrong, f"{rows[index]['file']}: {wrong[:4] if wrong else 'as wanted'}")
+    return judge
+
+
+NEW_PRODUCTS = "each data product file decoded was written in this test, after the one decoded before it"
+
+
+def new_products(count):
+    """Each of the `count` products decoded is a file written after the count taken before the first dump and
+    after the product decoded before it: no dump is judged on an older file."""
+    def judge(h):
+        before = [r for r in h.evidence("count_dp") if r]
+        rows = products(h)
+        files = [r["files"] for r in before[:1]] + [r["files"] for r in rows]
+        names = [r["file"] for r in rows]
+        return (len(before) == 1 and len(rows) == count and all(b > a for a, b in zip(files, files[1:]))
+                and len(set(names)) == count, f"file counts {files}, files {names}")
+    return judge
+
+
+def flags_in_products(count, enabled):
+    """Every one of the `count` decoded products shows exactly the rows of `enabled` enabled."""
+    def judge(h):
+        rows = products(h)
+        if len(rows) != count or any(r["rows"] is None or len(r["rows"]) != 16 for r in rows):
+            return (False, f"{len(rows)} decoded products, {count} wanted")
+        got = [[i for i, row in enumerate(r["rows"]) if row.get("enabled")] for r in rows]
+        return (all(g == list(enabled) for g in got), f"enabled rows per product {got}")
+    return judge
+
+
+def first_event(h, name, **args):
+    rows = [e for e in h.window.events(name) if all(e.args.get(k) == v for k, v in args.items())]
+    return rows[0] if rows else None
+
+
+def last_event(h, name, **args):
+    rows = [e for e in h.window.events(name) if all(e.args.get(k) == v for k, v in args.items())]
+    return rows[-1] if rows else None
+
+
+def dumps_around_disable(h):
+    """L2-15: one dump before the disable, one between the skip of row 0 and the enable, one after the enable."""
+    dumps = [e.fsw for e in h.window.events("seqSched.TableDumped")]
+    off = first_event(h, "seqSched.EnabledSet", enabled=False)
+    skip = first_event(h, "seqSched.RowSkippedDisabled", row=0)
+    on = first_event(h, "seqSched.EnabledSet", enabled=True)
+    if len(dumps) != 3 or off is None or skip is None or on is None:
+        return (False, f"{len(dumps)} dumps, disable {off is not None}, skip {skip is not None}, enable {on is not None}")
+    return (dumps[0] < off.fsw and skip.fsw < dumps[1] < on.fsw and on.fsw < dumps[2],
+            f"dumps {dumps}, disable {off.fsw}, skip {skip.fsw}, enable {on.fsw}")
+
+
+def samples_between(channels, first, last, value, least, last_of=False):
+    """Every sample of the channels between two events of the window equals value; at least `least` samples of
+    the first channel lie between them. `first` and `last` are (event name, arguments); an absent event fails."""
+    def judge(h):
+        a = first_event(h, first[0], **first[1])
+        b = (last_event if last_of else first_event)(h, last[0], **last[1])
+        if a is None or b is None or not a.fsw < b.fsw:
+            return (False, f"bounding events: {first[0]} {a is not None}, {last[0]} {b is not None}")
+        wrong, n = [], 0
+        for index, name in enumerate(channels):
+            rows = [c for c in h.window.channel(name) if a.fsw < c.fsw < b.fsw]
+            n = len(rows) if index == 0 else n
+            wrong += [f"{name}={c.value} ({c.line})" for c in rows if c.value != value]
+            if len(rows) < least:
+                wrong.append(f"{name}: {len(rows)} samples, {least} wanted")
+        return (not wrong, f"{n} samples; {wrong[:4] if wrong else 'all ' + str(value)}")
+    return judge
+
+
+def enough_samples_between(channel, first, last, least):
+    """A bench condition: at least `least` samples of the channel lie between an event and the last of another."""
+    def judge(h):
+        a, b = first_event(h, first[0], **first[1]), last_event(h, last[0], **last[1])
+        if a is None or b is None:
+            return (False, f"bounding events: {first[0]} {a is not None}, {last[0]} {b is not None}")
+        n = len([c for c in h.window.channel(channel) if a.fsw < c.fsw < b.fsw])
+        return (n >= least, f"{n} samples")
+    return judge
+
+
+CLEAR_WHILE_RUNNING = ("long.bin is running on Ref.schedSeq when the command the procedure sends in its "
+                       "CLEAR_TABLE step is dispatched, whatever that command is")
+CLEAR_STEP_EVENTS = ("seqSched.TableCleared", "seqSched.ActiveRow", "seqSched.NoActiveRow")
+
+
+def clear_step_while_running(h):
+    """A bench condition of L2-18: the first report of the command sent in the CLEAR_TABLE step (TableCleared, or
+    the report of the command a planted fault sends there) lies between the run of row 0 and its completion."""
+    start = row_event_time(h, "seqSched.SeqRun", 0)
+    end = row_event_time(h, "seqSched.SeqCompleted", 0)
+    step = sorted(e.fsw for name in CLEAR_STEP_EVENTS for e in h.window.events(name))
+    if start is None or end is None or not step:
+        return (False, f"run {start}, completion {end}, {len(step)} reports of the step")
+    return (start < step[0] < end, f"step at {step[0]:.3f}, long.bin {start:.3f}..{end:.3f}")
+
+
+def compared(action, tables):
+    """The bench found each named file byte for byte equal to the plan's table (one reading of the action)."""
+    def judge(h):
+        rows = [r for r in h.evidence(action) if r]
+        got = {r["table"]: r["same"] for r in rows}
+        return (len(rows) == len(tables) and all(got.get(t) is True for t in tables),
+                f"{[(r['table'], r['name'], r['same'], r['size']) for r in rows]}")
+    return judge
+
+
+def table_file_rows(action, count):
+    """The table file read by the action is valid and holds `count` rows."""
+    def judge(h):
+        rows = [r for r in h.evidence(action) if r]
+        if len(rows) != 1 or not rows[0]["valid"]:
+            return (False, f"table file not valid: {rows[0]['error'] if len(rows) == 1 else len(rows)}")
+        return (len(rows[0]["rows"]) == count, f"{rows[0]['name']}: {len(rows[0]['rows'])} rows")
+    return judge
+
+
+def table_names_notional(h):
+    """L3-1: the saved table file holds row 2 naming notional.bin, and no file notional.bin is on the bench."""
+    rows = [r for r in h.evidence("read_table") if r]
+    there = [r for r in h.evidence("hash_notional") if r]
+    if len(rows) != 1 or not rows[0]["valid"] or len(there) != 1:
+        return (False, f"{len(rows)} read_table rows, {len(there)} hash_notional rows")
+    name = rows[0]["rows"][2]["fileName"] if len(rows[0]["rows"]) > 2 else None
+    return (name == "notional.bin" and there[0]["exists"] is False, f"row 2 names {name!r}, file exists: {there[0]['exists']}")
+
+
+WARNINGS = ("WARNING_LO", "WARNING_HI")
+
+
+def no_warning(instance, until=None):
+    """No WARNING_LO or WARNING_HI event of the instance in the window (or before the first event `until`)."""
+    def judge(h):
+        end = first_event(h, until) if until else None
+        if until and end is None:
+            return (False, f"no event {until}")
+        rows = [e for e in h.window.ev if e.short.startswith(instance + ".")
+                and any(w in e.severity for w in WARNINGS) and (end is None or e.fsw <= end.fsw)]
+        return (not rows, f"{[e.short for e in rows][:4] if rows else 'none'}")
+    return judge
+
+
+def no_event_of(instance):
+    def judge(h):
+        rows = [e for e in h.window.ev if e.short.startswith(instance + ".")]
+        return (not rows, f"{[e.short for e in rows][:4] if rows else 'none'}")
+    return judge
+
+
+def run_at_file_time(row, high):
+    """Row run no earlier than the time the bench wrote into the table file and no later than `high` s after it."""
+    def judge(h):
+        wrote = [r for r in h.evidence("write_T_NOTIONAL") if r]
+        run = run_time(h, row)
+        if len(wrote) != 1 or run is None:
+            return (False, f"{len(wrote)} table writes, run {run}")
+        return (0 <= run - wrote[0]["due"] <= high, f"run {run - wrote[0]['due']:.3f} s after the row time")
+    return judge
+
+
+FILE_TIME_AHEAD = "the row time written in the table file was still to come when the table was loaded"
+
+
+def file_time_ahead(h):
+    """A bench condition of L5-6: the load was handled before the time written into row 0 of the file."""
+    wrote = [r for r in h.evidence("write_T_NOTIONAL") if r]
+    load = first_event(h, "seqSched.TableLoaded")
+    if len(wrote) != 1 or load is None or wrote[0]["now"] is None:
+        return (False, f"{len(wrote)} table writes, load {load is not None}")
+    return (load.fsw < wrote[0]["due"] and wrote[0]["now"]["age_s"] <= 2.0,
+            f"loaded {wrote[0]['due'] - load.fsw:.3f} s ahead, FSW time read {wrote[0]['now']['age_s']} s old")
