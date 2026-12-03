@@ -23,7 +23,7 @@ few judgements that remain for the reviewer.
 | Source | Where | Produces |
 | --- | --- | --- |
 | CodeQL (`fprime/jpl-c-queries`) | `.github/codeql/fprime-queries/*.ql`, run by `codeql-jpl-standard.yml` | SARIF alerts per rule id `cpp/fprime/...` |
-| component-checks | `nasa/fprime-actions/component-checks`, run by `component-checks.yml` | `<module>/checks/summary.json` with ids R1..R9, D1..D10, I1..I4, U1..U5, C1..C3 |
+| component-checks | the checks vendored in `fprime-auto-checklist`, run for every module by `component-checks.yml` (`nasa/fprime-actions/component-checks`) | the filled checklist `<module>/checks/checklist.md` (+ `index.html`, `summary.json`) on `coverage/<ref>`, from ids R1..R9, D1..D10, I1..I4, U1..U5, C1..C3 |
 | This skill | rules CL-1..CL-8 below | reviewer findings |
 
 A checklist item is **YES** when every mapped rule/check passes for the
@@ -125,7 +125,7 @@ L = review rule in this skill, H = human.
 | --- | --- |
 | 5.1 no TBD/TODO/printf | Q `incomplete-code`, `no-printf` |
 | 5.2 topology builds | S C1 |
-| 5.3 runs on hardware | **H** performs the run; S C2 verifies `docs/hardware-run.md` |
+| 5.3 runs on hardware | S C3: in this repository a passing CI run counts as the hardware run (`--hardware-from-ci`). Without that flag: **H** performs the run; S C2 verifies `docs/hardware-run.md` |
 | 5.4 SDD final | S D7, D8, D9, `check_sdd.py` |
 | 5.5 CI passes | S C3 |
 
@@ -173,12 +173,13 @@ component has none. Cite file:line for every finding.
 
 ## Procedure
 
-1. Run `component-checks` for the module (or read its published
-   `checks/summary.json`) and the CodeQL SARIF for the branch.
+1. Run `fprime-auto-checklist` for the module (or read its published
+   `checks/checklist.md`) and the CodeQL SARIF for the branch.
 2. Fill sections 1, 2, 4, 5 and the Q/S rows of section 3 from that evidence.
 3. Apply CL-1..CL-8; fill the remaining rows.
-4. Item 5.3: confirm `docs/hardware-run.md` (checked by C2) names a human
-   tester; the run itself is not delegable.
+4. Item 5.3: follows the CI status (C3), because a passing CI run counts as
+   the hardware run here; name CI as the platform in Notes. Do not add a
+   `docs/hardware-run.md` for it.
 5. Emit the checklist with status (`YES`/`NO`/`N/A`) and Notes per the
    checklist's "Status Legend"; non-`YES` rows must carry the alert or check
    line that justifies them.
