@@ -34,6 +34,7 @@ register_fprime_module(
 # Set up Posix implementations
 register_os_implementation("File;FileSystem;Directory" Posix Os_Posix_Shared)
 register_os_implementation("Console" Posix)
+register_os_implementation("Shell" Posix)
 
 register_os_implementation("Task" Posix Os_Posix_Shared Os_Posix_Models Fw_Time)
 register_os_implementation("Mutex;ConditionVariable" Posix Os_Posix_Shared)
@@ -68,6 +69,19 @@ register_fprime_ut(
      "${CMAKE_CURRENT_LIST_DIR}/test/ut/PosixConsoleTests.cpp"
   DEPENDS
     Fw_Types
+    STest
+)
+
+# -----------------------------------------
+### Os/Shell/Posix Test Section
+# -----------------------------------------
+register_fprime_ut(
+     PosixShellTest
+  SOURCES
+     "${CMAKE_CURRENT_LIST_DIR}/test/ut/PosixShellTests.cpp"
+  DEPENDS
+    Fw_Types
+    Os_Shell
     STest
 )
 
