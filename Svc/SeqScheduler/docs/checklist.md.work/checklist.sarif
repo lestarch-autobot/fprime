@@ -733,62 +733,7 @@
           "uri": "file:///home/ubuntu/campaign/uut/"
         }
       },
-      "results": [
-        {
-          "ruleId": "cpp/fprime/unchecked-array-index",
-          "level": "warning",
-          "message": {
-            "text": "Index emptied is not checked against the array bounds before this access."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "Svc/SeqScheduler/SeqScheduler.cpp",
-                  "uriBaseId": "%SRCROOT%"
-                },
-                "region": {
-                  "startLine": 639,
-                  "startColumn": 5
-                }
-              }
-            }
-          ],
-          "partialFingerprints": {
-            "primaryLocationLineHash": "5cfd2007876e8e1f44596f697e709b33:1"
-          },
-          "properties": {
-            "clangTidyCheck": "fprime-unchecked-array-index"
-          }
-        },
-        {
-          "ruleId": "cpp/fprime/unchecked-array-index",
-          "level": "warning",
-          "message": {
-            "text": "Index building is not checked against the array bounds before this access."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "Svc/SeqScheduler/SeqScheduler.cpp",
-                  "uriBaseId": "%SRCROOT%"
-                },
-                "region": {
-                  "startLine": 1030,
-                  "startColumn": 50
-                }
-              }
-            }
-          ],
-          "partialFingerprints": {
-            "primaryLocationLineHash": "f460bea8b0237dc60108734cf5497062:1"
-          },
-          "properties": {
-            "clangTidyCheck": "fprime-unchecked-array-index"
-          }
-        }
-      ]
+      "results": []
     }
   ]
 }

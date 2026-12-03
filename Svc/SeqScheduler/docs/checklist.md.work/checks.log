@@ -7,7 +7,9 @@ FAIL [R1] /home/ubuntu/campaign/uut/Svc/SeqScheduler: command 'SET_ROW' has no r
 FAIL [R1] /home/ubuntu/campaign/uut/Svc/SeqScheduler: command 'DUMP_TABLE' has no requirement referencing it (add a requirement mentioning 'DUMP_TABLE')
 FAIL [R1] /home/ubuntu/campaign/uut/Svc/SeqScheduler: command 'REPORT_ACTIVE_ROW' has no requirement referencing it (add a requirement mentioning 'REPORT_ACTIVE_ROW')
 FAIL [R1] /home/ubuntu/campaign/uut/Svc/SeqScheduler: command 'SET_ENABLED' has no requirement referencing it (add a requirement mentioning 'SET_ENABLED')
-FAIL [R1] Requirement per command: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 8 problem(s) found
+FAIL [R1] /home/ubuntu/campaign/uut/Svc/SeqScheduler: command 'CLEAR_TABLE' has no requirement referencing it (add a requirement mentioning 'CLEAR_TABLE')
+FAIL [R1] /home/ubuntu/campaign/uut/Svc/SeqScheduler: command 'VALIDATE_TABLE' has no requirement referencing it (add a requirement mentioning 'VALIDATE_TABLE')
+FAIL [R1] Requirement per command: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 10 problem(s) found
 FAIL [R2] /home/ubuntu/campaign/uut/Svc/SeqScheduler: telemetry channel 'NextRow' has no requirement referencing it (add a requirement mentioning 'NextRow')
 FAIL [R2] /home/ubuntu/campaign/uut/Svc/SeqScheduler: telemetry channel 'NextTimeDue' has no requirement referencing it (add a requirement mentioning 'NextTimeDue')
 FAIL [R2] /home/ubuntu/campaign/uut/Svc/SeqScheduler: telemetry channel 'TableLoaded' has no requirement referencing it (add a requirement mentioning 'TableLoaded')
@@ -44,12 +46,18 @@ FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'EnabledSet' has no 
 FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableDumped' has no requirement referencing it (add a requirement mentioning 'TableDumped')
 FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableDumpTruncated' has no requirement referencing it (add a requirement mentioning 'TableDumpTruncated')
 FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableDumpFailed' has no requirement referencing it (add a requirement mentioning 'TableDumpFailed')
-FAIL [R3] Requirement per event: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 26 problem(s) found
-PASS [R4] Requirement per parameter: /home/ubuntu/campaign/uut/Svc/SeqScheduler (2 parameter(s) traced against 63 requirement(s))
+FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableCleared' has no requirement referencing it (add a requirement mentioning 'TableCleared')
+FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableValidated' has no requirement referencing it (add a requirement mentioning 'TableValidated')
+FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableValidationFailed' has no requirement referencing it (add a requirement mentioning 'TableValidationFailed')
+FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableValidationRowsOver' has no requirement referencing it (add a requirement mentioning 'TableValidationRowsOver')
+FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableValidationSeqFileNotOpened' has no requirement referencing it (add a requirement mentioning 'TableValidationSeqFileNotOpened')
+FAIL [R3] /home/ubuntu/campaign/uut/Svc/SeqScheduler: event 'TableValidationSeqFilesNotReported' has no requirement referencing it (add a requirement mentioning 'TableValidationSeqFilesNotReported')
+FAIL [R3] Requirement per event: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 32 problem(s) found
+PASS [R4] Requirement per parameter: /home/ubuntu/campaign/uut/Svc/SeqScheduler (2 parameter(s) traced against 62 requirement(s))
 FAIL [R5] /home/ubuntu/campaign/uut/Svc/SeqScheduler: data product 'RowRecord' has no requirement referencing it (add a requirement mentioning 'RowRecord')
 FAIL [R5] /home/ubuntu/campaign/uut/Svc/SeqScheduler: data product 'TableContainer' has no requirement referencing it (add a requirement mentioning 'TableContainer')
 FAIL [R5] Requirement per data product: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 2 problem(s) found
-PASS [R6] Requirement per port/interface: /home/ubuntu/campaign/uut/Svc/SeqScheduler (7 port(s) traced against 63 requirement(s); 7 covered by companion/SDD evidence)
+PASS [R6] Requirement per port/interface: /home/ubuntu/campaign/uut/Svc/SeqScheduler (7 port(s) traced against 62 requirement(s); 7 covered by companion/SDD evidence)
 FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-001' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:16) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
 FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-002' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:17) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
 FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-003' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:18) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
@@ -105,31 +113,22 @@ FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqSchedu
 FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-059' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:68) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
 FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-060' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:69) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
 FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-061' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:70) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-062' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:71) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-063' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:72) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-064' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:73) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-065' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:74) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-066' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:75) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-067' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:76) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-068' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:77) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-069' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:78) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
-FAIL [R7] Requirement parent traceability: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 63 problem(s) found
-PASS [R8] Requirement verification method: /home/ubuntu/campaign/uut/Svc/SeqScheduler (63 requirement(s) checked)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-063' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:71) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-064' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:72) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-065' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:73) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-066' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:74) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-067' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:75) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-068' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:76) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] /home/ubuntu/campaign/uut/Svc/SeqScheduler: requirement 'REQ-SeqScheduler-069' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:77) has no parent trace (add a Parent/Trace column entry linking a parent requirement)
+FAIL [R7] Requirement parent traceability: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 62 problem(s) found
+PASS [R8] Requirement verification method: /home/ubuntu/campaign/uut/Svc/SeqScheduler (62 requirement(s) checked)
 PASS [D1] Input port handlers defined: /home/ubuntu/campaign/uut/Svc/SeqScheduler (4 input port(s) checked)
-PASS [D2] Command handlers defined: /home/ubuntu/campaign/uut/Svc/SeqScheduler (8 command(s) checked)
+PASS [D2] Command handlers defined: /home/ubuntu/campaign/uut/Svc/SeqScheduler (10 command(s) checked)
 SKIP [D3] State machine actions defined: /home/ubuntu/campaign/uut/Svc/SeqScheduler: no state machines declared
 PASS [D4] Data product containers have default priority: /home/ubuntu/campaign/uut/Svc/SeqScheduler (1 container(s) checked)
-PASS [D5] Requirements mapped to design artifacts: /home/ubuntu/campaign/uut/Svc/SeqScheduler (63 requirement(s) checked)
+PASS [D5] Requirements mapped to design artifacts: /home/ubuntu/campaign/uut/Svc/SeqScheduler (62 requirement(s) checked)
 PASS [D7] SDD port table matches FPP: /home/ubuntu/campaign/uut/Svc/SeqScheduler (7 port(s) checked)
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD command table lists 'CLEAR_TABLE', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD command table lists 'VALIDATE_TABLE', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD event table lists 'TableCleared', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD event table lists 'TableValidated', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD event table lists 'TableValidationFailed', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD event table lists 'TableValidationRowsOver', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD event table lists 'TableValidationSeqFileNotOpened', which the FPP model does not declare
-FAIL [D8] /home/ubuntu/campaign/uut/Svc/SeqScheduler: SDD event table lists 'TableValidationSeqFilesNotReported', which the FPP model does not declare
-FAIL [D8] SDD dictionary tables match FPP: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 8 problem(s) found
+PASS [D8] SDD dictionary tables match FPP: /home/ubuntu/campaign/uut/Svc/SeqScheduler (56 dictionary item(s) checked)
 PASS [D9] SDD design sections present: /home/ubuntu/campaign/uut/Svc/SeqScheduler (external references table: None (declared))
 PASS [D10] Input port behaviour documented: /home/ubuntu/campaign/uut/Svc/SeqScheduler (4 input port(s) checked)
 PASS [I1] Source dependencies listed in CMakeLists: /home/ubuntu/campaign/uut/Svc/SeqScheduler (3 dependency module(s) checked; 1 provided by FPP/implicit framework dependencies)
@@ -140,11 +139,9 @@ FAIL [C2] /home/ubuntu/campaign/uut/Svc/SeqScheduler: no docs/hardware-run.md: r
 FAIL [C2] Hardware run record: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 1 problem(s) found
 fpp-depend: 2 build caches found, using /home/ubuntu/campaign/uut/build-fprime-automatic-native/locs.fpp
 PASS [D6] FPP compiles and generates auto-code: /home/ubuntu/campaign/uut/Svc/SeqScheduler (1 FPP file(s) checked)
-FAIL [I4] /home/ubuntu/campaign/uut/Svc/SeqScheduler: Svc/SeqScheduler/SeqScheduler.cpp:639: [medium] cpp/fprime/unchecked-array-index: Index emptied is not checked against the array bounds before this access.
-FAIL [I4] /home/ubuntu/campaign/uut/Svc/SeqScheduler: Svc/SeqScheduler/SeqScheduler.cpp:1030: [medium] cpp/fprime/unchecked-array-index: Index building is not checked against the array bounds before this access.
-FAIL [I4] Passes static analysis: /home/ubuntu/campaign/uut/Svc/SeqScheduler: 2 problem(s) found
+PASS [I4] Passes static analysis: /home/ubuntu/campaign/uut/Svc/SeqScheduler (0 finding(s) in module; threshold medium)
 PASS [I2] Compiles without warnings: /home/ubuntu/campaign/uut/Svc/SeqScheduler (1 log(s) scanned)
-PASS [U5] Sufficient code coverage: /home/ubuntu/campaign/uut/Svc/SeqScheduler (line coverage 98.85% (threshold 80.00%))
-previous checklist /home/ubuntu/campaign/out/g7/checklist-prev.md: 11 recorded decision(s) applied (11 stale), 0 audit(s) lapsed []
-previous checklist /home/ubuntu/campaign/out/g7/checklist-prev.md: carried 0 Markdown review decision(s) []
-stage design: 6 row(s) queued for review, 0 deferred
+PASS [U5] Sufficient code coverage: /home/ubuntu/campaign/uut/Svc/SeqScheduler (line coverage 98.94% (threshold 80.00%))
+previous checklist /tmp/prev.md: 11 recorded decision(s) applied (0 stale), 0 audit(s) lapsed []
+previous checklist /tmp/prev.md: carried 0 Markdown review decision(s) []
+stage implementation: 0 row(s) queued for review, 0 deferred
