@@ -1032,6 +1032,7 @@ def test_product_n_and_new_products():
     assert not holds(sc.new_products(3)(case(2, [2, 3, 4])))  # the first is not newer than the count
     assert not holds(sc.new_products(3)(case(1, [2, 2, 4])))  # the second dump wrote no file
     assert not holds(sc.new_products(2)(case(1, [2, 3], {0: "a.fdp", 1: "a.fdp"})))  # one file read twice
+    assert not holds(sc.new_products(2)(case(1, [2, 3, 4], {0: "a.fdp", 1: "a.fdp", 2: "b.fdp"})))  # three products
     assert not holds(sc.new_products(1)(simple(evidence={"read_dp": [dp(empty, 2)]})))  # no count before
 
 
@@ -1069,6 +1070,7 @@ def test_dumps_around_disable():
     assert not holds(sc.dumps_around_disable(case([5, 20.05, 42])))  # before the skip of row 0
     assert not holds(sc.dumps_around_disable(case([21, 38, 42])))  # none before the disable
     assert not holds(sc.dumps_around_disable(case([5, 38, 39])))  # none after the enable
+    assert not holds(sc.dumps_around_disable(case([5, 41, 42])))  # the second after the enable
     assert not holds(sc.dumps_around_disable(case([5, 38])))
     assert not holds(sc.dumps_around_disable(case([5, 38, 42, 43])))
     assert not holds(sc.dumps_around_disable(case([5, 38, 42], skip=None)))
@@ -1102,6 +1104,7 @@ def test_samples_between():
     assert not holds(one(case(zeros, first=None)))  # a bounding event is absent
     assert not holds(one(case(zeros, last=None)))
     assert not holds(one(case(zeros, first=30.0)))  # the events in the other order
+    assert not holds(sc.samples_between(("seqSched.RowsPending",), a, b, 0, 0)(case(zeros, first=30.0)))
     both = sc.samples_between(("seqSched.RowsPending", "seqSched.RowsSkipped"), a, b, 0, 5)
     assert holds(both(case(zeros, other=zeros)))
     assert not holds(both(case(zeros, other=zeros[:4] + [(15.5, 1)])))  # the second channel differs
@@ -1148,6 +1151,7 @@ def test_compared_and_table_file_rows():
     assert not holds(judge(case(("T-BASE", True), ("T-OTHER", False))))
     assert not holds(judge(case(("T-BASE", True))))
     assert not holds(judge(case(("T-BASE", True), ("T-BASE", True))))
+    assert not holds(judge(case(("T-BASE", True), ("T-OTHER", True), ("T-OVER", True))))  # one reading too many
     assert not holds(judge(simple()))
 
     def table(rows, valid=True):
@@ -1190,6 +1194,13 @@ def test_no_warning_and_no_event_of():
     assert holds(until(case([loaded, (12.0, "seqSched.TableValidationSeqFileNotOpened", "WARNING_HI")])))
     assert not holds(until(case([(9.0, "seqSched.TableFileRowsDropped", "WARNING_HI"), loaded])))
     assert not holds(until(case([(9.0, "seqSched.RowLate", "WARNING_LO")])))  # the bounding event is absent
+    opened = (12.0, "seqSched.TableValidationSeqFileNotOpened", "WARNING_LO")
+    upto = sc.no_warning("seqSched", "seqSched.TableValidationSeqFileNotOpened")
+    assert holds(upto(case([loaded, opened])))  # the bounding event is not judged
+    assert holds(upto(case([loaded, opened, (13.0, "seqSched.RowLate", "WARNING_LO")])))
+    assert not holds(upto(case([loaded, (11.0, "seqSched.TableFileRowsDropped", "WARNING_HI"), opened])))  # after the load
+    assert not holds(upto(case([loaded, (12.0, "seqSched.TableFileRowsDropped", "WARNING_HI"), opened])))  # same time tag
+    assert holds(upto(case([loaded, opened, (12.0, "seqSched.TableFileRowsDropped", "WARNING_HI")])))
 
     assert holds(sc.no_event_of("seqSched")(case([(5.0, "seqSchedB.TableLoaded", "ACTIVITY_HI")])))
     assert not holds(sc.no_event_of("seqSched")(case([loaded])))
@@ -1234,3 +1245,6 @@ def test_precedes_last():
     assert not holds(judge(case([(5.0, "seqSched.TableValidated", {}), done])))  # no validation after it
     assert not holds(judge(case([(5.0, "seqSched.SeqCompleted", {"row": 1}), (30.0, "seqSched.TableValidated", {})])))
     assert not holds(judge(case([done])))
+    same = (20.0, "seqSched.TableValidated", {})
+    assert holds(judge(case([done, same])))  # one time tag: the order of the record decides
+    assert not holds(judge(case([same, done])))
