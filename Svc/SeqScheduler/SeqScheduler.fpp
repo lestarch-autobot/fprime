@@ -142,22 +142,27 @@ module Svc {
     )
 
     @ Make every row of the table in memory empty; the table file is not changed
-    async command CLEAR_TABLE
+    async command CLEAR_TABLE opcode 0x0C
 
     @ Check a table file and the sequence files it names; the table in memory and the file are not changed
     async command VALIDATE_TABLE(
       fileName: string size FileNameStringSize @< Table file to check; empty for the file LOAD_TABLE would read
-    )
+    ) opcode 0x0D
 
     # ----------------------------------------------------------------------
     # Parameters
+    # The opcodes are given so that they stay those of the design before CLEAR_TABLE and VALIDATE_TABLE
     # ----------------------------------------------------------------------
 
     @ Table file path; when not set or empty, the default table file given to configure is used
-    param TABLE_FILE: string size FileNameStringSize default ""
+    param TABLE_FILE: string size FileNameStringSize default "" \
+      set opcode 0x08 \
+      save opcode 0x09
 
     @ Seconds past due within which a row is still run
-    param LATE_TOLERANCE_SEC: U32 default 1
+    param LATE_TOLERANCE_SEC: U32 default 1 \
+      set opcode 0x0A \
+      save opcode 0x0B
 
 
     # ----------------------------------------------------------------------
