@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-03  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/Health` at `4e93f0d3eded`. 🟢 YES 44, 🟠 NO 9, ⚪ N/A 3, 🔵 REVIEW 11, ⚫ UNCHECKED 6._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/Health` at `4379bac0bec3`. 🟢 YES 50, 🟠 NO 11, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 6._
 _Section fingerprints (inputs each section judges): 1=c10751c2bcee 2=2b02b7ec6819 3=0fb5dda7a7a9 4=76710e054170 5=7f9d752ee6b7_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,110 +35,104 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🔵 REVIEW @4e93f0d3eded | CL-6: Requirement coverage (1.1-1.6): read every requirement in the SDD and decide whether the aspect this item names (behavior, input data, output data, memory, hardware I/O, runtime performance) is constrained by at least one of them, or is explicitly declared not applicable with a rationale. Deciding which aspect a shall-statement constrains is a judgement; no column or keyword convention is imposed on the requirements table. R1-R6 (traceability of ports, commands, events, telemetry and parameters to requirements) and R8 (1.7) remain tool-checked. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🔵 REVIEW @4e93f0d3eded | CL-6: Requirement coverage (1.1-1.6): read every requirement in the SDD and decide whether the aspect this item names (behavior, input data, output data, memory, hardware I/O, runtime performance) is constrained by at least one of them, or is explicitly declared not applicable with a rationale. Deciding which aspect a shall-statement constrains is a judgement; no column or keyword convention is imposed on the requirements table. R1-R6 (traceability of ports, commands, events, telemetry and parameters to requirements) and R8 (1.7) remain tool-checked. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🔵 REVIEW @4e93f0d3eded | CL-6: Requirement coverage (1.1-1.6): read every requirement in the SDD and decide whether the aspect this item names (behavior, input data, output data, memory, hardware I/O, runtime performance) is constrained by at least one of them, or is explicitly declared not applicable with a rationale. Deciding which aspect a shall-statement constrains is a judgement; no column or keyword convention is imposed on the requirements table. R1-R6 (traceability of ports, commands, events, telemetry and parameters to requirements) and R8 (1.7) remain tool-checked. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🔵 REVIEW @4e93f0d3eded | CL-6: Requirement coverage (1.1-1.6): read every requirement in the SDD and decide whether the aspect this item names (behavior, input data, output data, memory, hardware I/O, runtime performance) is constrained by at least one of them, or is explicitly declared not applicable with a rationale. Deciding which aspect a shall-statement constrains is a judgement; no column or keyword convention is imposed on the requirements table. R1-R6 (traceability of ports, commands, events, telemetry and parameters to requirements) and R8 (1.7) remain tool-checked. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | 🔵 REVIEW @4e93f0d3eded | CL-6: Requirement coverage (1.1-1.6): read every requirement in the SDD and decide whether the aspect this item names (behavior, input data, output data, memory, hardware I/O, runtime performance) is constrained by at least one of them, or is explicitly declared not applicable with a rationale. Deciding which aspect a shall-statement constrains is a judgement; no column or keyword convention is imposed on the requirements table. R1-R6 (traceability of ports, commands, events, telemetry and parameters to requirements) and R8 (1.7) remain tool-checked. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🔵 REVIEW @4e93f0d3eded | CL-6: Requirement coverage (1.1-1.6): read every requirement in the SDD and decide whether the aspect this item names (behavior, input data, output data, memory, hardware I/O, runtime performance) is constrained by at least one of them, or is explicitly declared not applicable with a rationale. Deciding which aspect a shall-statement constrains is a judgement; no column or keyword convention is imposed on the requirements table. R1-R6 (traceability of ports, commands, events, telemetry and parameters to requirements) and R8 (1.7) remain tool-checked. |
-| 1.7 | Does every requirement specify a verification method? | 🟢 YES @4e93f0d3eded | R8 pass (7 requirement(s) checked) |
-| 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @4e93f0d3eded | D9 pass (no failures concern this item) |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @495df89e99ab by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @495df89e99ab by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @495df89e99ab by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @495df89e99ab by review | No requirement constrains memory use; add one or declare N/A in sdd.md Requirements. |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @495df89e99ab by review | No hardware interface in the FPP model. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @495df89e99ab by review | No requirement bounds run time; add one or declare N/A in sdd.md Requirements. |
+| 1.7 | Does every requirement specify a verification method? | 🟢 YES @4379bac0bec3 | R8 pass (7 requirement(s) checked) |
+| 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @4379bac0bec3 | D9 pass (no failures concern this item) |
 
 ## 2. Design
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 2.1 | Is the high level component functionality documented/described in the SDD? | 🟢 YES @4e93f0d3eded | SDD pass (tier gold) |
-| 2.2 | Is the component block diagram documented in the SDD and consistent with the FPP model? | 🟢 YES @4e93f0d3eded | D9 pass (no failures concern this item) |
-| 2.3 | Is the component port table documented in the SDD and consistent with the FPP model? | 🟠 NO @4e93f0d3eded | D7: port 'PingReturn' (async input Svc.Ping) is missing from the SDD port table<br>D7: port 'PingSend' (output output Svc.Ping) is missing from the SDD port table<br>D7: port 'Run' (sync input Svc.Sched) is missing from the SDD port table<br>D7: port 'WdogStroke' (output output Svc.WatchDog) is missing from the SDD port table<br>D7: SDD port table lists '[`Svc::Ping`]', which is not a port in the FPP model<br>D7: SDD port table lists '[`Svc::Sched`]', which is not a port in the FPP model<br>... 1 more |
-| 2.4 | Are the component input port behaviors described in the SDD? | 🟠 NO @4e93f0d3eded | D10: input port 'Run' is not described in SDD prose (only in a table, or absent) |
-| 2.5 | Are the component input port handlers defined? | 🟢 YES @4e93f0d3eded | D1 pass (2 input port(s) checked) |
-| 2.6 | Are the component command handlers defined? | 🟢 YES @4e93f0d3eded | D2 pass (3 command(s) checked) |
-| 2.7 | Are the component sequence diagrams documented? | 🟠 NO @4e93f0d3eded | D9: no sequence diagram (add a mermaid sequenceDiagram, or state 'Sequence diagrams: N/A' with rationale) |
-| 2.8 | Are component state machines and use-cases described in the SDD? | 🟢 YES @4e93f0d3eded | D9 pass (no failures concern this item) |
-| 2.9 | Are the state machine actions defined? | ⚪ N/A @4e93f0d3eded | D3: no state machines declared |
-| 2.10 | Are component commands, telemetry, events and parameters documented in the SDD (and consistent with the FPP model)? | 🟠 NO @4e93f0d3eded | D8: no command table in SDD (3 declared in FPP)<br>D8: no telemetry channel table in SDD (1 declared in FPP)<br>D8: no event table in SDD (8 declared in FPP) |
-| 2.11 | Are component data products documented and consistent with the FPP model? | 🟢 YES @4e93f0d3eded | D8 pass (no failures concern this item) |
-| 2.12 | Are all data product containers assigned a default priority? | ⚪ N/A @4e93f0d3eded | D4: no data product containers declared |
-| 2.13 | Does each component port in the FPP model have a known/planned use-case? | 🟠 NO @4e93f0d3eded | R6: port 'PingReturn' has no requirement referencing it (add a requirement mentioning 'PingReturn')<br>R6: port 'Run' has no requirement referencing it (add a requirement mentioning 'Run')<br>R6: port 'PingSend' has no requirement referencing it (add a requirement mentioning 'PingSend')<br>R6: port 'WdogStroke' has no requirement referencing it (add a requirement mentioning 'WdogStroke')<br>D10: input port 'Run' is not described in SDD prose (only in a table, or absent) |
-| 2.14 | Are port directions and types as expected? | 🟠 NO @4e93f0d3eded | D7: port 'PingReturn' (async input Svc.Ping) is missing from the SDD port table<br>D7: port 'PingSend' (output output Svc.Ping) is missing from the SDD port table<br>D7: port 'Run' (sync input Svc.Sched) is missing from the SDD port table<br>D7: port 'WdogStroke' (output output Svc.WatchDog) is missing from the SDD port table<br>D7: SDD port table lists '[`Svc::Ping`]', which is not a port in the FPP model<br>D7: SDD port table lists '[`Svc::Sched`]', which is not a port in the FPP model<br>... 1 more |
-| 2.15 | Is the component type as expected (passive, queued or active)? | 🟠 NO @4e93f0d3eded | D9: SDD does not state that Health is a queued component<br>D9: SDD calls the component 'active' but FPP declares Health queued |
-| 2.16 | Are all the component requirements mapped to design description and/or artifacts? | 🟢 YES @4e93f0d3eded | D5 pass (7 requirement(s) checked) |
-| 2.17 | Does the component FPP compile and generate auto-code? | 🟢 YES @4e93f0d3eded | D6 pass (1 FPP file(s) checked) |
+| 2.1 | Is the high level component functionality documented/described in the SDD? | 🟢 YES @4379bac0bec3 | SDD pass (tier gold) |
+| 2.2 | Is the component block diagram documented in the SDD and consistent with the FPP model? | 🟢 YES @4379bac0bec3 | D9 pass (no failures concern this item) |
+| 2.3 | Is the component port table documented in the SDD and consistent with the FPP model? | 🟠 NO @4379bac0bec3 | D7: port 'PingReturn' (async input Svc.Ping) is missing from the SDD port table<br>D7: port 'PingSend' (output output Svc.Ping) is missing from the SDD port table<br>D7: port 'Run' (sync input Svc.Sched) is missing from the SDD port table<br>D7: port 'WdogStroke' (output output Svc.WatchDog) is missing from the SDD port table<br>D7: SDD port table lists '[`Svc::Ping`]', which is not a port in the FPP model<br>D7: SDD port table lists '[`Svc::Sched`]', which is not a port in the FPP model<br>... 1 more |
+| 2.4 | Are the component input port behaviors described in the SDD? | 🟠 NO @4379bac0bec3 | D10: input port 'Run' is not described in SDD prose (only in a table, or absent) |
+| 2.5 | Are the component input port handlers defined? | 🟢 YES @4379bac0bec3 | D1 pass (2 input port(s) checked) |
+| 2.6 | Are the component command handlers defined? | 🟢 YES @4379bac0bec3 | D2 pass (3 command(s) checked) |
+| 2.7 | Are the component sequence diagrams documented? | 🟠 NO @4379bac0bec3 | D9: no sequence diagram (add a mermaid sequenceDiagram, or state 'Sequence diagrams: N/A' with rationale) |
+| 2.8 | Are component state machines and use-cases described in the SDD? | 🟢 YES @4379bac0bec3 | D9 pass (no failures concern this item) |
+| 2.9 | Are the state machine actions defined? | ⚪ N/A @4379bac0bec3 | D3: no state machines declared |
+| 2.10 | Are component commands, telemetry, events and parameters documented in the SDD (and consistent with the FPP model)? | 🟠 NO @4379bac0bec3 | D8: no command table in SDD (3 declared in FPP)<br>D8: no telemetry channel table in SDD (1 declared in FPP)<br>D8: no event table in SDD (8 declared in FPP) |
+| 2.11 | Are component data products documented and consistent with the FPP model? | 🟢 YES @4379bac0bec3 | D8 pass (no failures concern this item) |
+| 2.12 | Are all data product containers assigned a default priority? | ⚪ N/A @4379bac0bec3 | D4: no data product containers declared |
+| 2.13 | Does each component port in the FPP model have a known/planned use-case? | 🟠 NO @4379bac0bec3 | R6: port 'PingReturn' has no requirement referencing it (add a requirement mentioning 'PingReturn')<br>R6: port 'Run' has no requirement referencing it (add a requirement mentioning 'Run')<br>R6: port 'PingSend' has no requirement referencing it (add a requirement mentioning 'PingSend')<br>R6: port 'WdogStroke' has no requirement referencing it (add a requirement mentioning 'WdogStroke')<br>D10: input port 'Run' is not described in SDD prose (only in a table, or absent) |
+| 2.14 | Are port directions and types as expected? | 🟠 NO @4379bac0bec3 | D7: port 'PingReturn' (async input Svc.Ping) is missing from the SDD port table<br>D7: port 'PingSend' (output output Svc.Ping) is missing from the SDD port table<br>D7: port 'Run' (sync input Svc.Sched) is missing from the SDD port table<br>D7: port 'WdogStroke' (output output Svc.WatchDog) is missing from the SDD port table<br>D7: SDD port table lists '[`Svc::Ping`]', which is not a port in the FPP model<br>D7: SDD port table lists '[`Svc::Sched`]', which is not a port in the FPP model<br>... 1 more |
+| 2.15 | Is the component type as expected (passive, queued or active)? | 🟠 NO @4379bac0bec3 | D9: SDD does not state that Health is a queued component<br>D9: SDD calls the component 'active' but FPP declares Health queued |
+| 2.16 | Are all the component requirements mapped to design description and/or artifacts? | 🟢 YES @4379bac0bec3 | D5 pass (7 requirement(s) checked) |
+| 2.17 | Does the component FPP compile and generate auto-code? | 🟢 YES @4379bac0bec3 | D6 pass (1 FPP file(s) checked) |
 
 ## 3. Implementation
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 3.1 | Are all component source dependencies listed in the CMakeLists.txt file for the component? | 🟠 NO @4e93f0d3eded | I1: dependency 'Fw' (from #include "Fw/FPrimeBasicTypes.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw) |
-| 3.2 | Does the component compile without warnings for all required targets? | 🟢 YES @4e93f0d3eded | I2 pass (1 log(s) scanned) |
-| 3.3 | Are all loops properly terminated/bounded? | 🟢 YES @4e93f0d3eded | `cpp/fprime/jpl-c/loop-bounds` 0 findings |
-| 3.4 | Has gating been provided for any potential cyclic error/status messages (e.g. log messages, events)? | 🟢 YES @4e93f0d3eded | `cpp/fprime/unthrottled-cyclic-event` 0 findings |
-| 3.5 | Do all switch statements have a break after each case and terminate with a default case? | 🟢 YES @4e93f0d3eded | `cpp/fprime/switch-default` 0 findings<br>`cpp/fprime/switch-case-fallthrough` 0 findings |
-| 3.6 | Verify all non-empty case statements that fall through to the following case statement are explicitly commented as such | 🟢 YES @4e93f0d3eded | `cpp/fprime/switch-case-fallthrough` 0 findings |
-| 3.7 | Are all variables locally defined unless global or specific visibility is required? | 🟢 YES @4e93f0d3eded | `cpp/fprime/global-mutable-variable` 0 findings |
-| 3.8 | Are all class members defined appropriately using private, public and protected keywords? | 🟢 YES @4e93f0d3eded | `cpp/fprime/public-data-member` 0 findings |
-| 3.9 | Verify that no floating point expressions are tested for equality/inequality | 🟢 YES @4e93f0d3eded | `cpp/fprime/float-equality` 0 findings |
-| 3.10 | Is the precision of floating point numbers sufficient to ensure accuracy and floating-point equivalence is evaluated with margin (i.e. safe floating-point usage), and is not used in a loop control? | 🟢 YES @4e93f0d3eded | `cpp/fprime/float-narrowing` 0 findings<br>`cpp/fprime/float-loop-control` 0 findings<br>`cpp/fprime/float-equality` 0 findings |
-| 3.11 | Are all variables initialized before use? | 🟢 YES @4e93f0d3eded | `cpp/fprime/uninitialized-member` 0 findings<br>`cpp/uninitialized-local` 0 findings |
-| 3.12 | Are the priorities of all data products produced by the component configurable via command(s) or parameter(s)? | ⚪ N/A @4e93f0d3eded | I3: no data product containers declared |
-| 3.13 | Are all commands acknowledged with success/failure? | 🟢 YES @4e93f0d3eded | `cpp/fprime/command-response` 0 findings |
-| 3.14 | Do all validation failure cases for port and command handlers include a return statement to avoid unintended code execution beyond validation failures? | 🟢 YES @4e93f0d3eded | `cpp/fprime/validation-failure-return` 0 findings |
-| 3.15 | Are all internal port interfaces invoked via the auto-coded internal port invoke() function? | 🟢 YES @4e93f0d3eded | `cpp/fprime/internal-port-invoke` 0 findings |
-| 3.16 | All pointer arguments to functions are checked to be not nullptr using FW_ASSERT | 🟢 YES @4e93f0d3eded | `cpp/fprime/checking-parameter-values` 0 findings |
-| 3.17 | Assumptions on software state are validated using FW_ASSERT. | 🟢 YES @4e93f0d3eded | `cpp/fprime/jpl-c/use-of-assertions-density` 0 findings |
-| 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @4e93f0d3eded | `cpp/fprime/assert-on-untrusted-input` 0 findings |
-| 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @4e93f0d3eded | `cpp/fprime/no-float-in-isr` 0 findings |
-| 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @4e93f0d3eded | `cpp/fprime/isr-complexity` 0 findings |
-| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | 🔵 REVIEW @4e93f0d3eded | CL-1: ISR state before enable (3.21): for every ISR-named function (*_isr, *interrupt_handler*, *_irq*) find the code that enables its interrupt; every variable the ISR reads or writes must be assigned on a path that completes before that enable call. |
-| 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @4e93f0d3eded | `cpp/fprime/no-blocking-in-isr` 0 findings |
-| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | 🔵 REVIEW @4e93f0d3eded | CL-2: Interrupt enables cleared at init (3.23): in the constructor/init/configure/preamble, interrupt-enable bits must be explicitly cleared or masked before peripheral configuration, not assumed clear from reset. |
-| 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @4e93f0d3eded | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
-| 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @4e93f0d3eded | `cpp/fprime/no-file-access-in-critical` 0 findings |
-| 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @4e93f0d3eded | `cpp/fprime/compound-statements` 0 findings |
-| 3.27 | Verify that all divisions first check for small numbers (including zero) | 🟢 YES @4e93f0d3eded | `cpp/fprime/division-guard` 0 findings<br>`cpp/fprime/float-division-guard` 0 findings |
-| 3.28 | Verify all array accesses are checked to be within array index bounds | 🟢 YES @4e93f0d3eded | `cpp/fprime/unchecked-array-index` 0 findings<br>`cpp/fprime/checking-parameter-values` 0 findings |
-| 3.29 | Verify there are no function declarations within a function. | 🟢 YES @4e93f0d3eded | `cpp/fprime/no-function-decl-in-function` 0 findings |
-| 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @4e93f0d3eded | `cpp/fprime/for-header-flow-control` 0 findings |
-| 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @4e93f0d3eded | `cpp/fprime/signed-overflow` 0 findings |
-| 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @4e93f0d3eded | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
-| 3.33 | Verify units are incorporated into variable name, where applicable | 🔵 REVIEW @4e93f0d3eded | CL-3: Units in names (3.33): every variable, member, parameter, telemetry channel and command argument carrying a physical quantity must encode its unit in the name (timeoutMs, angleRad, sizeBytes) or in an FPP annotation. |
-| 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟢 YES @4e93f0d3eded | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` 0 findings |
-| 3.35 | Verify no use of printf | 🟢 YES @4e93f0d3eded | `cpp/fprime/no-printf` 0 findings |
-| 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @4e93f0d3eded | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
-| 3.37 | Does the component pass static analysis? | 🟢 YES @4e93f0d3eded | I4 pass (0 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🔵 REVIEW @4e93f0d3eded | CL-4: Implementation matches requirements and design (3.38): for each requirement row locate the handler(s) that satisfy it and confirm the behaviour including each error path the SDD describes; report requirements with no implementing code and handler behaviour the SDD does not describe. |
+| 3.1 | Are all component source dependencies listed in the CMakeLists.txt file for the component? | 🟠 NO @4379bac0bec3 | I1: dependency 'Fw' (from #include "Fw/FPrimeBasicTypes.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw) |
+| 3.2 | Does the component compile without warnings for all required targets? | 🟢 YES @4379bac0bec3 | I2 pass (1 log(s) scanned) |
+| 3.3 | Are all loops properly terminated/bounded? | 🟢 YES @4379bac0bec3 | `cpp/fprime/jpl-c/loop-bounds` 0 findings |
+| 3.4 | Has gating been provided for any potential cyclic error/status messages (e.g. log messages, events)? | 🟢 YES @4379bac0bec3 | `cpp/fprime/unthrottled-cyclic-event` 0 findings |
+| 3.5 | Do all switch statements have a break after each case and terminate with a default case? | 🟢 YES @4379bac0bec3 | `cpp/fprime/switch-default` 0 findings<br>`cpp/fprime/switch-case-fallthrough` 0 findings |
+| 3.6 | Verify all non-empty case statements that fall through to the following case statement are explicitly commented as such | 🟢 YES @4379bac0bec3 | `cpp/fprime/switch-case-fallthrough` 0 findings |
+| 3.7 | Are all variables locally defined unless global or specific visibility is required? | 🟢 YES @4379bac0bec3 | `cpp/fprime/global-mutable-variable` 0 findings |
+| 3.8 | Are all class members defined appropriately using private, public and protected keywords? | 🟢 YES @4379bac0bec3 | `cpp/fprime/public-data-member` 0 findings |
+| 3.9 | Verify that no floating point expressions are tested for equality/inequality | 🟢 YES @4379bac0bec3 | `cpp/fprime/float-equality` 0 findings |
+| 3.10 | Is the precision of floating point numbers sufficient to ensure accuracy and floating-point equivalence is evaluated with margin (i.e. safe floating-point usage), and is not used in a loop control? | 🟢 YES @4379bac0bec3 | `cpp/fprime/float-narrowing` 0 findings<br>`cpp/fprime/float-loop-control` 0 findings<br>`cpp/fprime/float-equality` 0 findings |
+| 3.11 | Are all variables initialized before use? | 🟢 YES @4379bac0bec3 | `cpp/fprime/uninitialized-member` 0 findings<br>`cpp/uninitialized-local` 0 findings |
+| 3.12 | Are the priorities of all data products produced by the component configurable via command(s) or parameter(s)? | ⚪ N/A @4379bac0bec3 | I3: no data product containers declared |
+| 3.13 | Are all commands acknowledged with success/failure? | 🟢 YES @4379bac0bec3 | `cpp/fprime/command-response` 0 findings |
+| 3.14 | Do all validation failure cases for port and command handlers include a return statement to avoid unintended code execution beyond validation failures? | 🟢 YES @4379bac0bec3 | `cpp/fprime/validation-failure-return` 0 findings |
+| 3.15 | Are all internal port interfaces invoked via the auto-coded internal port invoke() function? | 🟢 YES @4379bac0bec3 | `cpp/fprime/internal-port-invoke` 0 findings |
+| 3.16 | All pointer arguments to functions are checked to be not nullptr using FW_ASSERT | 🟢 YES @4379bac0bec3 | `cpp/fprime/checking-parameter-values` 0 findings |
+| 3.17 | Assumptions on software state are validated using FW_ASSERT. | 🟢 YES @4379bac0bec3 | `cpp/fprime/jpl-c/use-of-assertions-density` 0 findings |
+| 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @4379bac0bec3 | `cpp/fprime/assert-on-untrusted-input` 0 findings |
+| 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @4379bac0bec3 | `cpp/fprime/no-float-in-isr` 0 findings |
+| 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @4379bac0bec3 | `cpp/fprime/isr-complexity` 0 findings |
+| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @495df89e99ab by review | No ISR or interrupt enable in the component. |
+| 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @4379bac0bec3 | `cpp/fprime/no-blocking-in-isr` 0 findings |
+| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @495df89e99ab by review | No ISR or interrupt enable in the component. |
+| 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @4379bac0bec3 | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
+| 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @4379bac0bec3 | `cpp/fprime/no-file-access-in-critical` 0 findings |
+| 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @4379bac0bec3 | `cpp/fprime/compound-statements` 0 findings |
+| 3.27 | Verify that all divisions first check for small numbers (including zero) | 🟢 YES @4379bac0bec3 | `cpp/fprime/division-guard` 0 findings<br>`cpp/fprime/float-division-guard` 0 findings |
+| 3.28 | Verify all array accesses are checked to be within array index bounds | 🟢 YES @4379bac0bec3 | `cpp/fprime/unchecked-array-index` 0 findings<br>`cpp/fprime/checking-parameter-values` 0 findings |
+| 3.29 | Verify there are no function declarations within a function. | 🟢 YES @4379bac0bec3 | `cpp/fprime/no-function-decl-in-function` 0 findings |
+| 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @4379bac0bec3 | `cpp/fprime/for-header-flow-control` 0 findings |
+| 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @4379bac0bec3 | `cpp/fprime/signed-overflow` 0 findings |
+| 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @4379bac0bec3 | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
+| 3.33 | Verify units are incorporated into variable name, where applicable | 🟢 YES @495df89e99ab by review |  |
+| 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟢 YES @4379bac0bec3 | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` 0 findings |
+| 3.35 | Verify no use of printf | 🟢 YES @4379bac0bec3 | `cpp/fprime/no-printf` 0 findings |
+| 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @4379bac0bec3 | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
+| 3.37 | Does the component pass static analysis? | 🟢 YES @4379bac0bec3 | I4 pass (0 finding(s) in module; threshold medium) |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @495df89e99ab by review |  |
 
 ## 4. Unit Testing
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @4e93f0d3eded | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
-| 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @4e93f0d3eded | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🔵 REVIEW @4e93f0d3eded | CL-5: Boundary tests (4.3): for each bounded quantity (array sizes, FW_ASSERT limits, configuration constants, command-argument ranges, queue depths) a unit test must exercise the limit value and one past it. |
-| 4.4 | Do the unit tests pass a memory leak check? | ⚫ UNCHECKED @4e93f0d3eded | U4 not run: not done yet: the leak check (unit-test executable under LeakSanitizer/valgrind) has not been run |
-| 4.5 | Is there sufficient code coverage? | ⚫ UNCHECKED @4e93f0d3eded | U5 not run: not done yet: no coverage/summary.txt; 'fprime-util check --coverage' has not been run for the module |
+| 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @4379bac0bec3 | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
+| 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @4379bac0bec3 | U3 pass (0 dependency module(s) checked) |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @495df89e99ab by review |  |
+| 4.4 | Do the unit tests pass a memory leak check? | ⚫ UNCHECKED @4379bac0bec3 | U4 not run: not done yet: the leak check (unit-test executable under LeakSanitizer/valgrind) has not been run |
+| 4.5 | Is there sufficient code coverage? | ⚫ UNCHECKED @4379bac0bec3 | U5 not run: not done yet: no coverage/summary.txt; 'fprime-util check --coverage' has not been run for the module |
 
 ## 5. Close-Out
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 5.1 | Verify no TBDs, TODOs or printfs in the code (no incomplete code). | 🟢 YES @4e93f0d3eded | `cpp/fprime/incomplete-code` 0 findings<br>`cpp/fprime/no-printf` 0 findings |
-| 5.2 | Verify that component can be instantiated, connected, and compiled along with the Topology for all applicable targets. | ⚫ UNCHECKED @4e93f0d3eded | C1 not run: not done yet: no topology build performed by this run (pass --deployment with --build, or the process builds the deployment) |
-| 5.3 | Verify that the flight deployment with component instantiation/connections runs successfully on a hardware platform. Indicate hardware platform used for checkout in Notes. | ⚫ UNCHECKED @4e93f0d3eded | C3 not run: not done yet: CI status not consulted (needs the repository, the commit and GITHUB_TOKEN)<br>CI passing counts as the hardware run (project policy, --hardware-from-ci). |
-| 5.4 | Update the SDD to accurately reflect the final state of the component. Add any additional design detail, including any known idiosyncrasies. | 🟠 NO @4e93f0d3eded | D7: port 'PingReturn' (async input Svc.Ping) is missing from the SDD port table<br>D7: port 'PingSend' (output output Svc.Ping) is missing from the SDD port table<br>D7: port 'Run' (sync input Svc.Sched) is missing from the SDD port table<br>D7: port 'WdogStroke' (output output Svc.WatchDog) is missing from the SDD port table<br>D7: SDD port table lists '[`Svc::Ping`]', which is not a port in the FPP model<br>D7: SDD port table lists '[`Svc::Sched`]', which is not a port in the FPP model<br>... 9 more |
-| 5.5 | Validate that CI passes. | ⚫ UNCHECKED @4e93f0d3eded | C3 not run: not done yet: CI status not consulted (needs the repository, the commit and GITHUB_TOKEN) |
+| 5.1 | Verify no TBDs, TODOs or printfs in the code (no incomplete code). | 🟢 YES @4379bac0bec3 | `cpp/fprime/incomplete-code` 0 findings<br>`cpp/fprime/no-printf` 0 findings |
+| 5.2 | Verify that component can be instantiated, connected, and compiled along with the Topology for all applicable targets. | ⚫ UNCHECKED @4379bac0bec3 | C1 not run: not done yet: no topology build performed by this run (pass --deployment with --build, or the process builds the deployment) |
+| 5.3 | Verify that the flight deployment with component instantiation/connections runs successfully on a hardware platform. Indicate hardware platform used for checkout in Notes. | ⚫ UNCHECKED @4379bac0bec3 | C3 not run: not done yet: 22 CI check(s) still running (e.g. 'Zephyr Build (all boards)')<br>CI passing counts as the hardware run (project policy, --hardware-from-ci). |
+| 5.4 | Update the SDD to accurately reflect the final state of the component. Add any additional design detail, including any known idiosyncrasies. | 🟠 NO @4379bac0bec3 | D7: port 'PingReturn' (async input Svc.Ping) is missing from the SDD port table<br>D7: port 'PingSend' (output output Svc.Ping) is missing from the SDD port table<br>D7: port 'Run' (sync input Svc.Sched) is missing from the SDD port table<br>D7: port 'WdogStroke' (output output Svc.WatchDog) is missing from the SDD port table<br>D7: SDD port table lists '[`Svc::Ping`]', which is not a port in the FPP model<br>D7: SDD port table lists '[`Svc::Sched`]', which is not a port in the FPP model<br>... 9 more |
+| 5.5 | Validate that CI passes. | ⚫ UNCHECKED @4379bac0bec3 | C3 not run: not done yet: 22 CI check(s) still running (e.g. 'Zephyr Build (all boards)') |
 
 ## Hand-off
 
-Review queue for the **closeout** stage (26 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (15 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (review [CL-6]) — 🔵 REVIEW
-- **1.2** (review [CL-6]) — 🔵 REVIEW
-- **1.3** (review [CL-6]) — 🔵 REVIEW
-- **1.4** (review [CL-6]) — 🔵 REVIEW
-- **1.5** (review [CL-6]) — 🔵 REVIEW
-- **1.6** (review [CL-6]) — 🔵 REVIEW
 - **2.3** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **2.4** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **2.7** (read the tool's finding; override only if it is wrong) — 🟠 NO
@@ -147,12 +141,7 @@ Review queue for the **closeout** stage (26 row(s)); record each with `fprime-au
 - **2.14** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **2.15** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.1** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.21** (review [CL-1]) — 🔵 REVIEW
-- **3.23** (review [CL-2]) — 🔵 REVIEW
-- **3.33** (review [CL-3]) — 🔵 REVIEW
-- **3.38** (review [CL-4]) — 🔵 REVIEW
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (review [CL-5]) — 🔵 REVIEW
 - **4.4** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
 - **4.5** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
 - **5.2** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
