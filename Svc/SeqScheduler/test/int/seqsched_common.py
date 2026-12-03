@@ -912,6 +912,16 @@ def last_event(h, name, **args):
     return rows[-1] if rows else None
 
 
+def precedes_last(a, b):
+    """The first event `a` lies before the last event `b`; each is (name, arguments)."""
+    def judge(h):
+        first, last = first_event(h, a[0], **a[1]), last_event(h, b[0], **b[1])
+        if first is None or last is None:
+            return (False, f"{a[0]}: {first is not None}, {b[0]}: {last is not None}")
+        return ((first.fsw, first.idx) < (last.fsw, last.idx), f"{a[0]} at {first.fsw:.3f}, last {b[0]} at {last.fsw:.3f}")
+    return judge
+
+
 def dumps_around_disable(h):
     """L2-15: one dump before the disable, one between the skip of row 0 and the enable, one after the enable."""
     dumps = [e.fsw for e in h.window.events("seqSched.TableDumped")]
@@ -936,7 +946,7 @@ def samples_between(channels, first, last, value, least, last_of=False):
         for index, name in enumerate(channels):
             rows = [c for c in h.window.channel(name) if a.fsw < c.fsw < b.fsw]
             n = len(rows) if index == 0 else n
-            wrong += [f"{name}={c.value} ({c.line})" for c in rows if c.value != value]
+            wrong += [f"{name}={c.value} (row {c.idx})" for c in rows if c.value != value]
             if len(rows) < least:
                 wrong.append(f"{name}: {len(rows)} samples, {least} wanted")
         return (not wrong, f"{n} samples; {wrong[:4] if wrong else 'all ' + str(value)}")

@@ -27,7 +27,8 @@
   "Failed to load sequence schedule table missing.tbl: OPEN"
  ],
  "seqSched.TableSaved": [
-  "Saved sequence schedule table seq_sched.tbl"
+  "Saved sequence schedule table seq_sched.tbl: 16 rows",
+  "Saved sequence schedule table seq_sched.tbl: 0 rows"
  ],
  "seqSched.SeqRun": [
   "Row 0 ran sequence short.bin"
@@ -114,7 +115,8 @@
   "Failed to load sequence schedule table missing.tbl: OPEN"
  ],
  "seqSchedB.TableSaved": [
-  "Saved sequence schedule table seq_sched.tbl"
+  "Saved sequence schedule table seq_sched.tbl: 16 rows",
+  "Saved sequence schedule table seq_sched.tbl: 0 rows"
  ],
  "seqSchedB.SeqRun": [
   "Row 0 ran sequence short2.bin"
@@ -163,5 +165,45 @@
  ],
  "cmdDisp.OpCodeCompleted": [
   "Opcode 0x1000001 completed"
+ ],
+ "seqSched.TableCleared": [
+  "Table cleared: 16 rows emptied"
+ ],
+ "seqSched.TableValidated": [
+  "Table file seq_sched.tbl is valid: 16 rows"
+ ],
+ "seqSched.TableValidationFailed": [
+  "Table file missing.tbl is not valid: SeqScheduler_LoadFailure.OPEN",
+  "Table file t_badsum.tbl is not valid: CHECKSUM"
+ ],
+ "seqSched.TableValidationRowsOver": [
+  "Table file t_over.tbl is not valid: it holds 17 rows, the table 16"
+ ],
+ "seqSched.TableValidationSeqFileNotOpened": [
+  "Table file is not valid: sequence file of row 0 cannot be opened: nosuch0.bin (Os_FileStatus.DOESNT_EXIST)",
+  "Table file is not valid: sequence file of row 3 cannot be opened: nosuch3.bin (DOESNT_EXIST)"
+ ],
+ "seqSched.TableValidationSeqFilesNotReported": [
+  "2 more rows with a sequence file that cannot be opened"
+ ],
+ "seqSchedB.TableCleared": [
+  "Table cleared: 16 rows emptied"
+ ],
+ "seqSchedB.TableValidated": [
+  "Table file seq_sched.tbl is valid: 16 rows"
+ ],
+ "seqSchedB.TableValidationFailed": [
+  "Table file missing.tbl is not valid: SeqScheduler_LoadFailure.OPEN",
+  "Table file t_badsum.tbl is not valid: CHECKSUM"
+ ],
+ "seqSchedB.TableValidationRowsOver": [
+  "Table file t_over.tbl is not valid: it holds 17 rows, the table 16"
+ ],
+ "seqSchedB.TableValidationSeqFileNotOpened": [
+  "Table file is not valid: sequence file of row 0 cannot be opened: nosuch0.bin (Os_FileStatus.DOESNT_EXIST)",
+  "Table file is not valid: sequence file of row 3 cannot be opened: nosuch3.bin (DOESNT_EXIST)"
+ ],
+ "seqSchedB.TableValidationSeqFilesNotReported": [
+  "2 more rows with a sequence file that cannot be opened"
  ]
 }
