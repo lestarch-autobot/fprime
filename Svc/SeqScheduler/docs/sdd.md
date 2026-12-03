@@ -24,24 +24,24 @@ deployment.
 | REQ-SeqScheduler-009 | A `TIME_BASE_RELATIVE` row shall become due its time after the first tick reporting its base. | Unit Test |
 | REQ-SeqScheduler-010 | The delay of a `START_RELATIVE` or `TIME_BASE_RELATIVE` row shall be counted in schedule ticks: the row's time divided by the tick period given to `configure`, rounded up to a whole tick. A change of system time shall not change the delay. | Unit Test |
 | REQ-SeqScheduler-011 | A `TIME_BASE_RELATIVE` row's start tick shall not move when its base is reported again after an absence. | Unit Test |
-| REQ-SeqScheduler-012 | When an enabled row becomes due while the component is enabled and no sequence run by this component is running, the component shall run the row's sequence file by a call on its sequence run port, unless REQ-SeqScheduler-060 skips the row. | Unit Test |
-| REQ-SeqScheduler-013 | A row that becomes due while the component is enabled and a sequence run by this component is running shall follow its busy policy: `WAIT_FOR_RUNNING`, `CANCEL_RUNNING` or `SKIP_WHEN_RUNNING`. | Unit Test |
-| REQ-SeqScheduler-014 | A `WAIT_FOR_RUNNING` row shall run once the running sequence is reported complete, successfully or not, and not before the component is enabled if it was disabled meanwhile (REQ-SeqScheduler-058), unless REQ-SeqScheduler-060 skips it first. | Unit Test |
-| REQ-SeqScheduler-015 | A `CANCEL_RUNNING` row shall cancel the running sequence and run once the cancelled sequence is reported complete, and not before the component is enabled if it was disabled meanwhile (REQ-SeqScheduler-058), unless REQ-SeqScheduler-060 skips it first. | Unit Test |
+| REQ-SeqScheduler-012 | When an enabled row becomes due and no sequence run by this component is running, the component shall run the row's sequence file by a call on its sequence run port, unless REQ-SeqScheduler-060 skips the row. | Unit Test |
+| REQ-SeqScheduler-013 | A row that becomes due while a sequence run by this component is running shall follow its busy policy: `WAIT_FOR_RUNNING`, `CANCEL_RUNNING` or `SKIP_WHEN_RUNNING`. | Unit Test |
+| REQ-SeqScheduler-014 | A `WAIT_FOR_RUNNING` row shall run once the running sequence is reported complete, successfully or not, unless REQ-SeqScheduler-060 skips it first. | Unit Test |
+| REQ-SeqScheduler-015 | A `CANCEL_RUNNING` row shall cancel the running sequence and run once the cancelled sequence is reported complete, unless REQ-SeqScheduler-060 skips it first. | Unit Test |
 | REQ-SeqScheduler-016 | A `SKIP_WHEN_RUNNING` row shall become `SKIPPED` with `WARNING_LO`, its sequence not run. | Unit Test |
 | REQ-SeqScheduler-017 | Due rows, rows waiting for the running sequence included, shall be handled in the order in which they came due, then row index. | Unit Test |
 | REQ-SeqScheduler-018 | A completion report received while no sequence run by this component is running shall raise `WARNING_LO` and change nothing. | Unit Test |
 | REQ-SeqScheduler-019 | The table data product shall report each row as `PENDING`, `EXECUTING`, `EXECUTED` or `SKIPPED`. | Unit Test |
 | REQ-SeqScheduler-020 | A row shall become `EXECUTING` when its sequence is run and `EXECUTED` when that sequence is reported complete. | Unit Test |
 | REQ-SeqScheduler-021 | An enabled `PENDING` row first found over `LATE_TOLERANCE_SEC` past due, and not waiting under its busy policy, shall become `SKIPPED` with `WARNING_LO`, its sequence not run, except as REQ-SeqScheduler-056 states. | Unit Test |
-| REQ-SeqScheduler-022 | A `PENDING` row whose own enabled flag is false shall become `SKIPPED` with `ACTIVITY_LO` on the first tick handled while the component is enabled that finds its due time reached, except as REQ-SeqScheduler-056 states. | Unit Test |
+| REQ-SeqScheduler-022 | A disabled `PENDING` row reaching its due time shall become `SKIPPED` with `ACTIVITY_LO`, except as REQ-SeqScheduler-056 states. | Unit Test |
 | REQ-SeqScheduler-023 | Every loaded row shall start `PENDING`. Row state shall not be held in the table file. | Unit Test |
 | REQ-SeqScheduler-025 | The component shall enable or disable a row by index on command. | Unit Test |
 | REQ-SeqScheduler-026 | The component shall enable or disable every row matching a sequence file name on command. | Unit Test |
 | REQ-SeqScheduler-027 | The component shall set a row's time, time mode, sequence file name and busy policy together, by index, on one command; the same command shall enable the row. | Unit Test |
 | REQ-SeqScheduler-028 | Setting a row shall return it to `PENDING`. | Unit Test |
-| REQ-SeqScheduler-029 | Enabling or disabling a row by index or by sequence file name (REQ-SeqScheduler-025, REQ-SeqScheduler-026) shall not change its state. | Unit Test |
-| REQ-SeqScheduler-030 | No table edit, clear or load, and no disable of the component, shall cancel or otherwise affect a sequence already running. After a disable its completion report shall set its row `EXECUTED` (REQ-SeqScheduler-020); after an edit, clear or load that replaced that row, the report shall change no row's state. | Unit Test |
+| REQ-SeqScheduler-029 | Enabling or disabling a row shall not change its state. | Unit Test |
+| REQ-SeqScheduler-030 | No table edit, clear or load shall affect a sequence already running. | Unit Test |
 | REQ-SeqScheduler-031 | Table edits shall not change the table file until a save command is received. | Unit Test |
 | REQ-SeqScheduler-032 | A save command shall write the current table, without row states, to the table file; a table whose rows are all empty shall be written as a file of zero rows. | Unit Test |
 | REQ-SeqScheduler-033 | The component shall fail the save command and emit `WARNING_HI` on a file error. | Unit Test |
@@ -50,25 +50,24 @@ deployment.
 | REQ-SeqScheduler-036 | The data product command shall fail with `WARNING_HI` when no product buffer is granted. | Unit Test |
 | REQ-SeqScheduler-037 | In response to a query port call with argument i, the component shall return the time due and sequence file name of the i-th upcoming row, 0 being the soonest. | Unit Test |
 | REQ-SeqScheduler-038 | A query shall return an invalid reply when fewer than i+1 rows are upcoming. | Unit Test |
-| REQ-SeqScheduler-039 | An upcoming row shall be an enabled `PENDING` row whose time due is known; an `ABSOLUTE` row whose time base differs from the current system time base is not upcoming, unless it has come due and waits for a running sequence. No row is upcoming while the component is disabled. Upcoming rows are ordered by when they will come due, then by row index. | Unit Test |
+| REQ-SeqScheduler-039 | An upcoming row shall be an enabled `PENDING` row whose time due is known; an `ABSOLUTE` row whose time base differs from the current system time base is not upcoming, unless it has come due and waits for a running sequence. Upcoming rows are ordered by when they will come due, then by row index. | Unit Test |
 | REQ-SeqScheduler-040 | The component shall emit `ACTIVITY_HI` when a row's sequence is run and when it completes. | Unit Test |
 | REQ-SeqScheduler-041 | The component shall report the telemetry channels of Section 5.3. | Unit Test |
 | REQ-SeqScheduler-042 | Each instance shall run its own table independently of other instances in the deployment. | Integration Test |
 | REQ-SeqScheduler-044 | A `LATE_TOLERANCE_SEC` below the tick period shall be treated as the tick period. | Unit Test |
-| REQ-SeqScheduler-045 | Rows waiting for the running sequence shall run one at a time, each once the sequence before it is reported complete and the component is enabled, in the order of REQ-SeqScheduler-017. | Unit Test |
+| REQ-SeqScheduler-045 | Rows waiting for the running sequence shall run one per completion report, in the order of REQ-SeqScheduler-017. | Unit Test |
 | REQ-SeqScheduler-046 | For a `START_RELATIVE` row, time due shall be the system time read on the first schedule tick plus the row's time. | Unit Test |
 | REQ-SeqScheduler-047 | A load command shall not change when a `START_RELATIVE` or `TIME_BASE_RELATIVE` row becomes due. | Unit Test |
 | REQ-SeqScheduler-051 | The component shall load a table file that holds fewer rows than the table, a file of zero rows included; each row the file does not hold shall be empty. | Unit Test |
 | REQ-SeqScheduler-052 | When the table file holds more rows than the table, the component shall load the rows that fit and emit `WARNING_LO`. | Unit Test |
 | REQ-SeqScheduler-053 | When the table file does not exist at the start-up load, the load shall give an empty table and emit `WARNING_LO`; it is not a load failure. | Unit Test |
 | REQ-SeqScheduler-054 | An empty row, one with an empty sequence file name, shall never become due. | Unit Test |
-| REQ-SeqScheduler-056 | On the first schedule tick handled while the component is enabled after a table load, the events of REQ-SeqScheduler-021 and REQ-SeqScheduler-022 shall not be emitted. | Unit Test |
+| REQ-SeqScheduler-056 | On the first schedule tick handled after a table load, the events of REQ-SeqScheduler-021 and REQ-SeqScheduler-022 shall not be emitted. | Unit Test |
 | REQ-SeqScheduler-057 | On command, the component shall emit an `ACTIVITY_HI` event giving the index, time due and sequence file name of the next-due row, or stating that no row is upcoming. | Unit Test |
-| REQ-SeqScheduler-058 | On command, the component shall be disabled or enabled as a whole. The command shall change no row's state and no row's enabled flag, and a row waiting for the running sequence shall keep its place among the waiting rows. While the component is disabled no row shall be run and no row shall become `SKIPPED`. The component shall start enabled. | Unit Test |
+| REQ-SeqScheduler-058 | On command, the component shall be disabled or enabled as a whole; while it is disabled every row shall be treated as a disabled row and no waiting row shall run. The command shall not change any row's enabled flag. The component shall start enabled. | Unit Test |
 | REQ-SeqScheduler-059 | The table data product shall hold one record per row, in index order; when the container is full before the last row, the component shall send the rows that fit and emit `WARNING_LO`. | Unit Test |
 | REQ-SeqScheduler-060 | When a `CANCEL_RUNNING` row is due, every due row ahead of it in the order of REQ-SeqScheduler-017 shall become `SKIPPED` with `WARNING_LO`, its sequence not run. | Unit Test |
 | REQ-SeqScheduler-061 | For a `TIME_BASE_RELATIVE` row, time due shall be the system time read on the first tick reporting its base plus the row's time. | Unit Test |
-| REQ-SeqScheduler-062 | On the first tick handled after the component is enabled, each `PENDING` row whose due time passed while the component was disabled, and that was not waiting for the running sequence, shall be handled by its lateness counted from its own due time: a row whose own enabled flag is false as REQ-SeqScheduler-022 states; an enabled row more than `LATE_TOLERANCE_SEC` past due shall become `SKIPPED` with `WARNING_LO`, its sequence not run (REQ-SeqScheduler-021); any other row shall run or follow its busy policy (REQ-SeqScheduler-012, REQ-SeqScheduler-013), in the order of REQ-SeqScheduler-017 together with the waiting rows. | Unit Test |
 | REQ-SeqScheduler-063 | On a clear command the component shall make every row of the table in memory empty; the table file shall not change. | Unit Test |
 | REQ-SeqScheduler-064 | On a validate command the component shall read and check the table file the command names, or the file a load would read when it names none, as a load does, and shall change neither the table in memory, nor any row state, nor a table file, the start-up load of REQ-SeqScheduler-001 excepted when the command is the first one handled. | Unit Test |
 | REQ-SeqScheduler-065 | A validate command shall fail with `WARNING_HI`, giving the reason, when the file fails a check that makes a load fail (Section 4.2), a file that does not exist included. | Unit Test |
@@ -93,7 +92,7 @@ run by this component is running at a time.
 
 ```mermaid
 flowchart TD
-    T(["Each tick while the component is enabled,<br/>each PENDING row"]) --> E{Row enabled?}
+    T(["Each tick, each PENDING row"]) --> E{Enabled?}
     E -- no --> N1["Next row<br/>(SKIPPED, RowSkippedDisabled,<br/>once its time has passed)"]
     E -- yes --> D{Due?}
     D -- no --> N2["Next row<br/>(row stays PENDING)"]
@@ -118,35 +117,12 @@ cancelled, and every due row ahead of it in the order, waiting or newly due, is 
 `RowSkippedByCancel` warning. The row is run once the cancelled sequence is reported complete.
 One cancel is sent for a running sequence, however many `CANCEL_RUNNING` rows come due.
 
-A row can be disabled: it is not run, and becomes `SKIPPED` once its time has passed.
-
-The whole component can be disabled by `SET_ENABLED`. That is a state of the component, not of
-the rows: no row's state or enabled flag is changed by the command, in either direction.
-
-| While the component is disabled | |
-|---|---|
-| A schedule tick | counts the tick, reads system time, records a new time base, and writes telemetry. It evaluates no row: no row is run and none becomes `SKIPPED` |
-| The rows that were waiting for the running sequence | keep their place among the due rows and stay `PENDING`; none is run. `RowsWaiting` keeps their count |
-| The running sequence | runs on; its completion report sets its row `EXECUTED` and frees the component as usual, but no row is run in its place |
-| Table commands (`SET_ROW`, `LOAD_TABLE`, `CLEAR_TABLE`, …) | work as when enabled |
-| `queryIn`, `NextRow`, `REPORT_ACTIVE_ROW` | report no upcoming row, since none will be run while the component stays disabled. `DUMP_TABLE` shows every row with its time, enabled flag and state |
-
-The first tick handled after the component is enabled evaluates the rows again, by the flow
-above:
-
-| Row, when the component is enabled | On the first tick after the enable |
-|---|---|
-| Was waiting for the running sequence at the disable | Is still among the due rows and is not judged late, however long the component was disabled: a waiting row is not late. It runs in its order, at once if the sequence has been reported complete meanwhile, otherwise when it is |
-| Time passed while disabled, by no more than `LATE_TOLERANCE_SEC` | Has come due: it is run or follows its busy policy, in the order of the due times with the waiting rows |
-| Time passed while disabled, by more than `LATE_TOLERANCE_SEC` | `SKIPPED` with `RowLate`, as any row found late (operations constraint below) |
-| Time passed while disabled, the row's own enabled flag false | `SKIPPED` with `RowSkippedDisabled` |
-| Time not yet reached | No change |
-
-Lateness is counted from the row's own due time, not from the enable. Before an enable,
-`DUMP_TABLE` and `LATE_TOLERANCE_SEC` give the rows that the enable will run and those it will
-skip; to run rows that are past the tolerance, raise `LATE_TOLERANCE_SEC` before the enable.
-
-On the first tick handled while the component is enabled after a table load, `RowSkippedDisabled` and `RowLate` are not emitted,
+A row or the whole component can be disabled; a disabled component treats every row as disabled.
+Disabling the component is a state of the component: no row's enabled flag is changed by it, so
+enabling the component leaves each row enabled or disabled as it was. A row that is due and
+waiting when the component is disabled becomes `SKIPPED` at once, and a row whose time passes
+while it is disabled becomes `SKIPPED`; neither is run when the component is enabled again.
+On the first tick handled after a table load, `RowSkippedDisabled` and `RowLate` are not emitted,
 so a load does not produce one event for every row whose time has already passed; `RowsSkipped`
 gives the count.
 
@@ -206,14 +182,14 @@ default assertion.
 | `m_table`, `m_rows` | `Row[m_rows]` | The rows (§4.1), with their run-time `enabled` and `state`; what is dumped, and what is saved less `state`. `m_rows` is the row count given to `configure` | yes |
 | `m_due` | `Fw::ExternalRedBlackTreeSet<DueRow>`, capacity `m_rows` | The due rows: rows that have come due and are not yet run or skipped. A `DueRow` is `{dueUsec, row}` and compares by `dueUsec`, then `row`, so the set is iterated in the order rows came due, then row index. Not saved | no |
 | `m_upcoming[2]`, `m_upcomingActive` | two `Fw::ExternalRedBlackTreeSet<DueRow>`, capacity `m_rows`, and the index of the one queries read | The upcoming order (§3.6.3): built by the component thread in the set not being read, then exchanged | yes: the index, and the set it selects |
-| `m_skipEvents`, `m_skipsWithoutEvent` | `FwSizeType` | Skipped rows of the current tick with and without an event of their own (§7) | no |
-| `m_rowDue` | `{due, dueUsec}[m_rows]` | Per row: the row is among the due rows, and the `dueUsec` it was inserted with. The set finds and removes an element by its value, so each row keeps the value it was inserted with, and `queryIn` orders a waiting row by it. Every `due` flag is cleared when the due rows are cleared (successful load, `CLEAR_TABLE`) | yes |
+| `m_skipEvents`, `m_skipsWithoutEvent` | `FwSizeType` | Skipped rows of the current tick or disable command with and without an event of their own (§7) | no |
+| `m_rowDue` | `{due, dueUsec}[m_rows]` | Per row: the row is among the due rows, and the `dueUsec` it was inserted with. The set finds and removes an element by its value, so each row keeps the value it was inserted with, and `queryIn` orders a waiting row by it. Every `due` flag is cleared when the due rows are cleared (successful load, component disable, `CLEAR_TABLE`) | yes |
 | `m_loadRows` | `Row[m_rows]` | Rows of the file being loaded, copied into `m_table` when the whole file has been checked; also the rows of the file being validated, which are not copied | no |
 | `m_allocator`, `m_memId` | allocator and its identifier | Given to `configure`; used once to obtain the three arrays above and the storage of `m_due` and of the two `m_upcoming` sets in one allocation, and by `cleanup` to return it | no |
 | `m_defaultTableFile` | string size `FileNameStringSize` | Table file name given to `configure` | no |
 | `m_tickPeriodUsec` | U32 | Tick period in microseconds given to `configure` | yes |
-| `m_enabled` | bool | The component is enabled; true at start. Changed only by `SET_ENABLED` | yes |
-| `m_loadState` | `NOT_TRIED`, `LOADED_NEW`, `LOADED`, `FAILED` | No load attempted yet; a load succeeded and no tick has evaluated rows since; a load succeeded; the start-up load failed and no load has succeeded since, so the table is empty but for rows set by command. A failed load command leaves the state unchanged | no |
+| `m_enabled` | bool | The component is enabled; true at start. Changed only by `SET_ENABLED`, which changes no row's enabled flag | yes |
+| `m_loadState` | `NOT_TRIED`, `LOADED_NEW`, `LOADED`, `FAILED` | No load attempted yet; a load succeeded and no tick has been handled since; a load succeeded; the start-up load failed and no load has succeeded since, so the table is empty but for rows set by command. A failed load command leaves the state unchanged | no |
 | `m_tick` | U64 | Number of schedule ticks that have arrived; zero before the first, so the first tick is tick 1 | yes |
 | `m_ticksPending` | `std::atomic<U32>` | Ticks counted by `run` and not yet handled; `run` queues `runInternal` only when it was zero | no |
 | `m_tickTime` | `Fw.Time` | System time read on the last handled tick | yes |
@@ -260,7 +236,7 @@ stateDiagram-v2
         [*] --> NotTried
         NotTried --> LoadedNew : load succeeds
         NotTried --> Failed : start-up load fails
-        LoadedNew --> Loaded : tick handled while enabled
+        LoadedNew --> Loaded : tick handled
         Loaded --> LoadedNew : load succeeds
         LoadedNew --> LoadedNew : load succeeds
         Failed --> LoadedNew : load succeeds
@@ -330,12 +306,12 @@ The table is loaded, if no load has been attempted, by the first tick before any
 
 1. takes the count from `m_ticksPending` with a single atomic exchange with zero, and adds it to `m_tick`; reads system time into `m_tickTime`, and records the reported time base, its tick and its time if it is new and a slot is free; if none is free and the base differs from the last one reported this way, emits `TimeBaseNotRecorded`;
 2. in `NOT_TRIED`, loads the table;
-3. with the component disabled, goes to step 8: no row is evaluated, and the due rows are kept as they are;
+3. with the component disabled, sets every due row `SKIPPED` with `RowSkippedDisabled` and clears the due rows (the disable command has already done so for the rows due at that time);
 4. takes each `PENDING`, not empty row that has come due and is not among the due rows, in index order: a disabled row becomes `SKIPPED` with `RowSkippedDisabled`; a row over the late tolerance becomes `SKIPPED` with `RowLate`; any other row is inserted among the due rows with its `dueUsec`. In `LOADED_NEW` neither event is emitted;
 5. walks the due rows forward to find the last `CANCEL_RUNNING` row; if there is one, removes the first due row, setting it `SKIPPED` with `RowSkippedByCancel`, until that row is the first, and, if the state is `Running`, sends the cancel, emits `SeqCancelled` and enters `Cancelling`;
 6. in `Idle`, runs the first due row, if there is one, and removes it;
-7. walks the rows by index and, for each `SKIP_WHEN_RUNNING` row marked due in `m_rowDue`, removes it from the due rows by value and sets it `SKIPPED` with `RowSkippedBusy`: a row is left among the due rows only while a sequence is running or the component is disabled. The set is not iterated while it is changed;
-8. emits `RowSkipsNotReported` when steps 4 to 7 skipped more rows than got an event: at most four skipped rows of a tick get their own event, the rest are counted (§5.4, §7); in `LOADED_NEW` with the component enabled, enters `LOADED`; rebuilds the upcoming order (§3.6.3);
+7. walks the rows by index and, for each `SKIP_WHEN_RUNNING` row marked due in `m_rowDue`, removes it from the due rows by value and sets it `SKIPPED` with `RowSkippedBusy`: a row is left among the due rows only while a sequence is running. The set is not iterated while it is changed;
+8. emits `RowSkipsNotReported` when steps 3 to 7 skipped more rows than got an event: at most four skipped rows of a tick get their own event, the rest are counted (§5.4, §7); in `LOADED_NEW`, enters `LOADED`; rebuilds the upcoming order (§3.6.3);
 9. writes telemetry.
 
 Running a row is: call `seqRunOut` with the row's file name, set the row `EXECUTING`, emit `SeqRun`,
@@ -435,7 +411,7 @@ sequence files exist; a row whose sequence file is missing when it comes due is 
 and the sequencer reports the failure (§7). A load replaces the whole table in memory, so it discards unsaved edits; it empties
 the due rows; it keeps the tick count and the recorded time bases, so it does not change when a
 relative row becomes due. Row state is not in the file: every loaded row starts `PENDING` and is
-evaluated again. On the first tick handled while the component is enabled after the load, a row whose time has passed by more
+evaluated again. On the first tick handled after the load, a row whose time has passed by more
 than `LATE_TOLERANCE_SEC` becomes `SKIPPED` with no event, a row that was `EXECUTED` before the
 load included.
 
@@ -493,8 +469,6 @@ longer than `LATE_TOLERANCE_SEC` that row is found late and `SKIPPED` with `RowL
 long load, save or data product (§7). A validation of a large table on a running schedule is
 therefore made with `LATE_TOLERANCE_SEC` raised above the time it takes, and restored only after the first tick
 that follows the validation has been handled.
-Disabling the component does not help: a row that comes due meanwhile is judged by its own due
-time at the enable (§3.1).
 
 ### 4.3. Data product
 
@@ -523,7 +497,7 @@ written. It is not a table file.
 | `SET_SEQ_ENABLED` | `fileName`, `enabled` | Enable or disable every row holding that sequence file name |
 | `DUMP_TABLE` | — | Send the table data product |
 | `REPORT_ACTIVE_ROW` | — | Emit `ActiveRow` for the next-due row, the row `queryIn` returns for i = 0, or `NoActiveRow` when no row is upcoming |
-| `SET_ENABLED` | `enabled` | Disable or enable the whole component (§3.1). The command changes no row's state or enabled flag and leaves the due rows as they are. While disabled, no row is run or skipped, and none is upcoming. The running sequence is not cancelled. Once enabled, waiting rows run in their order, and rows whose time passed meanwhile are run or skipped by their lateness. Not saved: the component starts enabled |
+| `SET_ENABLED` | `enabled` | Disable or enable the whole component. While disabled, every row is treated as a disabled row: none is run, none is upcoming, every due row becomes `SKIPPED` with `RowSkippedDisabled` when the disable command is handled (an enable before the next tick does not bring it back), and a row whose time passes becomes `SKIPPED` for good. No row's enabled flag is changed, so each row is enabled or disabled as before once the component is enabled. The running sequence is not cancelled. Not saved: the component starts enabled |
 | `CLEAR_TABLE` | — | Make every row of the table in memory empty (§4.1): empty file name, not enabled, `PENDING`, zero time, first mode and busy policy. The due rows are emptied. The table file is not changed until `SAVE_TABLE`. The running sequence is not cancelled; its completion is reported by `SeqCompleted` and sets no row state. The relative origins, the component enable and the load state are kept |
 | `VALIDATE_TABLE` | `fileName` | Check a table file without loading it (§4.2): the file named, or with an empty name the file `LOAD_TABLE` would read. Fails on a corrupt or missing file, on more rows than the table, and on a sequence file that cannot be opened. Changes no row and no file |
 
@@ -556,7 +530,7 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 | `NextTimeDue` | `Fw.TimeValue` | Time due of that row, as `queryIn` returns it for i = 0; zero time in `TB_NONE` when none. Written every tick |
 | `RunningRow` | `FwSizeType` | Row whose sequence is running or being cancelled; the table's row count when none |
 | `LastExecutedRow` | `FwSizeType` | Row whose sequence was last reported complete; not written until there is one |
-| `RowsWaiting` | `FwSizeType` | Number of due rows: rows waiting for the running sequence to be reported complete, or, while the component is disabled, for the component to be enabled |
+| `RowsWaiting` | `FwSizeType` | Number of due rows: rows waiting for the running sequence to be reported complete |
 | `RowsPending` | `FwSizeType` | Count of `PENDING` rows that are not empty |
 | `RowsExecuted` | `FwSizeType` | Count of `EXECUTED` rows; an `EXECUTING` row is in none of the three counts and is shown by `RunningRow` |
 | `RowsSkipped` | `FwSizeType` | Count of `SKIPPED` rows |
@@ -581,11 +555,11 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 | `SeqCompleted` | activity high | Sequence of a row reported complete, with the sequencer's response |
 | `SeqCancelled` | activity high | Cancel of the running sequence sent for a due `CANCEL_RUNNING` row; names both rows |
 | `SeqDoneUnexpected` | warning low | Completion report received while no sequence run by this component is running |
-| `RowLate` | warning low | Row found over `LATE_TOLERANCE_SEC` past due and skipped; not emitted on the first tick handled while the component is enabled after a table load |
+| `RowLate` | warning low | Row found over `LATE_TOLERANCE_SEC` past due and skipped; not emitted on the first tick handled after a table load |
 | `RowSkippedBusy` | warning low | `SKIP_WHEN_RUNNING` row came due while a sequence was running and was skipped |
 | `RowSkippedByCancel` | warning low | Due row skipped because a `CANCEL_RUNNING` row came due after it; names both rows |
-| `RowSkippedDisabled` | activity low | Time of a disabled row passed and the row was skipped; not emitted on the first tick handled while the component is enabled after a table load. Not emitted for the component being disabled, which skips no row |
-| `RowSkipsNotReported` | warning low | One tick skipped more rows than got their own event (`RowSkippedDisabled`, `RowLate`, `RowSkippedByCancel` or `RowSkippedBusy`; at most four, §7); `count` gives the rest. The row states and `RowsSkipped` show them all |
+| `RowSkippedDisabled` | activity low | Time of a disabled row passed, the row or the component being disabled, or a waiting row was skipped at a component disable; argument `cause` tells which (`ROW_DISABLED`, `SCHEDULER_DISABLED`, `WAITING_AT_DISABLE`); not emitted on the first tick handled after a table load |
+| `RowSkipsNotReported` | warning low | One tick, or one `SET_ENABLED` command, skipped more rows than got their own event (`RowSkippedDisabled`, `RowLate`, `RowSkippedByCancel` or `RowSkippedBusy`; at most four, §7); `count` gives the rest. The row states and `RowsSkipped` show them all |
 | `ActiveRow` | activity high | Answer to `REPORT_ACTIVE_ROW`: index, time due and file name of the next-due row |
 | `NoActiveRow` | activity high | Answer to `REPORT_ACTIVE_ROW`: no row is upcoming |
 | `EnabledSet` | activity high | Component enabled or disabled |
@@ -645,25 +619,24 @@ base is first reported.
 | A row is `EXECUTING` once its sequence is run and `EXECUTED` once the sequencer reports, even if the sequencer refuses the run. `Svc.CmdSequencer` reports a refusal at once, which frees the next row | Sequencer events |
 | Row state is not saved. After a restart or a `LOAD_TABLE` every row is `PENDING` and is evaluated again: a row whose time passed more than `LATE_TOLERANCE_SEC` ago becomes `SKIPPED` with no event, also one that had been `EXECUTED`; a relative row counts again from the first tick, so a start-up row runs at every start | Operator |
 | A restart or a `LOAD_TABLE` within `LATE_TOLERANCE_SEC` after a row's due time runs that row a second time. If its first sequence is still running, the row follows its busy policy against it: a `CANCEL_RUNNING` row cancels its own first run. `LATE_TOLERANCE_SEC` must be shorter than the restart time, or a row whose sequence restarts the system is run again at each start | Operator |
-| A `CANCEL_RUNNING` row that is disabled, set again, emptied by `CLEAR_TABLE` or replaced by a load after its cancel was sent leaves the sequence cancelled and the rows ahead of it skipped, with nothing run in their place. A component disable after the cancel was sent keeps the cancel row waiting; it runs once the component is enabled | Operator |
+| A `CANCEL_RUNNING` row that is disabled, set again, emptied by `CLEAR_TABLE` or replaced by a load after its cancel was sent leaves the sequence cancelled and the rows ahead of it skipped, with nothing run in their place | Operator |
 | A component disabled by `SET_ENABLED` is enabled again after a restart | Operator |
 | A file name given by command (`SET_ROW`, `SET_SEQ_ENABLED`, `VALIDATE_TABLE`) is cut to `FW_CMD_STRING_MAX_SIZE` characters (40 by default) by the framework; a table file carries names of up to `FileNameStringSize` characters | Operator |
 | A single row cannot be emptied by command: `CLEAR_TABLE` empties all rows, a load empties the rows its file does not hold, and `SET_ROW_ENABLED` disables one row | Operator |
-| The first tick handled while the component is enabled after a load emits no `RowSkippedDisabled` and no `RowLate`, however many rows it skips; `RowsSkipped` gives the count. A row that comes due on that very tick and is found late is skipped without its warning | Operator |
+| The first tick handled after a load emits no `RowSkippedDisabled` and no `RowLate`, however many rows it skips; `RowsSkipped` gives the count. A row that comes due on that very tick and is found late is skipped without its warning | Operator |
 | A due `CANCEL_RUNNING` row skips every due row ahead of it even when no sequence is running: of a `WAIT_FOR_RUNNING` row and a later `CANCEL_RUNNING` row found due on one tick, only the second is run | Table author |
 | One cancel is sent for a running sequence. A second `CANCEL_RUNNING` row that comes due while the cancel is pending skips the first and sends none | Table author |
-| A row that was waiting for the running sequence loses its place by a `LOAD_TABLE`: it is `PENDING` again and is evaluated as a row that has just come due; past `LATE_TOLERANCE_SEC` it is skipped with no event, otherwise its busy policy applies again. A component disable does not take its place: it waits on, also after the sequence has completed, until the component is enabled | Operator |
+| A waiting row returned to `PENDING` by `LOAD_TABLE` is evaluated again as a row that has just come due: past `LATE_TOLERANCE_SEC` it is skipped, otherwise its busy policy applies again. A waiting row at a component disable is `SKIPPED` for good | Operator |
 | A row coming due during a load, save, validation or data product that takes longer than `LATE_TOLERANCE_SEC` is skipped with `RowLate`: an `ABSOLUTE` row by system time, a relative row by the ticks counted meanwhile | Operator (`LATE_TOLERANCE_SEC`) |
 | Commands or a completion report that fill the queue while the component thread is held up, for example by a long load, save, validation or data product, raise the framework's queue-full assertion; they are not answered `BUSY` | Operator (command pacing), Integrator (queue size) |
 | A load reads and hashes every row of the file, also the rows beyond the table of an over-long file: up to 65535 rows of `TABLE_FILE_ROW_SIZE` bytes, about 16.7 MB. The component thread handles nothing else for that time; the queue must hold the ticks, commands and completion reports that arrive in it, or the file be kept to the table size | Integrator (queue size, table file size) |
-| The lock is held by a load only to exchange the table with the load copy and clear the due flags, by `CLEAR_TABLE` to empty the rows and clear the due flags (one pass over the rows each), by `SET_ENABLED` to write the flag, and by a rebuild of the upcoming order only to switch sets. `CLEAR_TABLE`, like a load, first makes an emptied set the one read. A query holds it for at most one step per row, i + 1 steps when no row changed since the last tick or table command | Integrator (callers of `queryIn`) |
-| One tick emits at most: one `TimeBaseNotRecorded`, the load events of a first tick, four per-row skip events, one `RowSkipsNotReported`, one `SeqCancelled` and one `SeqRun`. A `VALIDATE_TABLE` command emits at most six events: `TableValidationRowsOver`, four `TableValidationSeqFileNotOpened`, `TableValidationSeqFilesNotReported`, and none other; or one `TableValidationFailed`; or one `TableValidated`. The events of the sequencer and command dispatcher for the commands of a sequence that runs on the same tick are not part of this bound and share the event queue | Integrator (event queue size) |
-| At most four skipped rows of one tick get an event of their own; `RowSkipsNotReported` gives the number of the others, and the row states in the table data product name them. A tick skips in the order of its steps (§3.6.1): rows skipped as disabled or late may take the first two of the four events, rows skipped by a cancel may bring the count to three, and rows skipped as busy to four, so that each kind of skip on one tick is reported by at least one event | Operator |
-| Rows skipped on the first tick handled while the component is enabled after a load get no event and are not counted in `RowSkipsNotReported` either; `RowsSkipped` gives their number | Operator |
+| The lock is held by a load only to exchange the table with the load copy and clear the due flags, by `CLEAR_TABLE` to empty the rows and clear the due flags (one pass over the rows each), by `SET_ENABLED` to write the flag and, at a disable, clear the due flags, and by a rebuild of the upcoming order only to switch sets. `CLEAR_TABLE`, like a load, first makes an emptied set the one read. A query holds it for at most one step per row, i + 1 steps when no row changed since the last tick or table command | Integrator (callers of `queryIn`) |
+| One tick emits at most: one `TimeBaseNotRecorded`, the load events of a first tick, four per-row skip events, one `RowSkipsNotReported`, one `SeqCancelled` and one `SeqRun`. A `VALIDATE_TABLE` command emits at most six events: `TableValidationRowsOver`, four `TableValidationSeqFileNotOpened`, `TableValidationSeqFilesNotReported`, and none other; or one `TableValidationFailed`; or one `TableValidated`. A `SET_ENABLED` command emits at most four `RowSkippedDisabled`, one `RowSkipsNotReported` and `EnabledSet`. The events of the sequencer and command dispatcher for the commands of a sequence that runs on the same tick are not part of this bound and share the event queue | Integrator (event queue size) |
+| At most four skipped rows of one tick or disable command get an event of their own; `RowSkipsNotReported` gives the number of the others, and the row states in the table data product name them. A tick skips in the order of its steps (§3.6.1): rows skipped as disabled or late may take the first two of the four events, rows skipped by a cancel may bring the count to three, and rows skipped as busy to four, so that each kind of skip on one tick is reported by at least one event. A disable command may use all four | Operator |
+| Rows skipped on the first tick handled after a load get no event and are not counted in `RowSkipsNotReported` either; `RowsSkipped` gives their number | Operator |
 | From the moment a load exchanges the table until the upcoming order of the new table is built, one pass over the rows later on the component thread, a query reports no upcoming row | Integrator (callers of `queryIn`) |
 | `Svc.FpySequencer` does not report a run it refuses while busy; such a refusal holds waiting rows until restart | Deployment (sequencer choice) |
-| A component that stays disabled longer than `LATE_TOLERANCE_SEC` past the due time of a row that was not yet waiting does not run that row when it is enabled: the row is `SKIPPED` with `RowLate` on the first tick after the enable. At most two such rows get the event; `RowSkipsNotReported` counts the rest. To run them, raise `LATE_TOLERANCE_SEC` before the enable. A row that was waiting at the disable is not skipped | Operator |
-| `SET_ROW` always enables the row. A row that must stay disabled is disabled by `SET_ROW_ENABLED` after it; a row set with a time already due may be run on a tick handled between the two commands. To avoid that, disable the component (`SET_ENABLED`) around the two commands; rows that come due meanwhile are run after the enable if within `LATE_TOLERANCE_SEC` | Operator |
+| `SET_ROW` always enables the row. A row that must stay disabled is disabled by `SET_ROW_ENABLED` after it; a row set with a time already due may be run on a tick handled between the two commands | Operator |
 | `SAVE_TABLE` on a table of empty rows, after `CLEAR_TABLE`, after a missing start-up file or after a failed start-up load, replaces the table file with a file of zero rows and is not rejected; after a failed start-up load it thus replaces the file that failed. `TableSaved` gives the number of rows written | Operator |
 | A row whose sequence file does not exist when it comes due is run: the sequencer refuses the file and reports the run complete with an error, the row becomes `EXECUTED`, and `SeqCompleted` carries the sequencer's response. `LOAD_TABLE` does not look for sequence files; `VALIDATE_TABLE` does | Operator |
 | `VALIDATE_TABLE` shows that the sequence files could be opened at the time of the command, by the scheduler; it does not show that a file is a valid sequence or that it will still be there when its row comes due | Operator |
@@ -685,8 +658,6 @@ A user of the earlier design changes the following:
 | Change | Effect on a user |
 |---|---|
 | `SET_ROW` enables the row | A stored command sequence that sets a row meant to stay disabled must send `SET_ROW_ENABLED(row, false)` after it |
-| `SET_ENABLED(false)` no longer skips any row | Rows are no longer `SKIPPED` with `RowSkippedDisabled` for the component being disabled; a waiting row runs after the enable; a row passed by more than `LATE_TOLERANCE_SEC` is `SKIPPED` with `RowLate` after the enable |
-| `RowSkippedDisabled` has no `cause` argument; enumeration `SkipCause` is removed | Ground displays and checks keyed on `cause` |
 | `CmdRejection.TABLE_EMPTY` is removed; `SAVE_TABLE` of a table of empty rows succeeds | A procedure that relied on the rejection to protect the table file |
 | `TableSaved` gains `rows` | Ground displays of the event |
 | New commands `CLEAR_TABLE`, `VALIDATE_TABLE`; new events `TableCleared`, `TableValidated`, `TableValidationFailed`, `TableValidationRowsOver`, `TableValidationSeqFileNotOpened`, `TableValidationSeqFilesNotReported` | The dictionary. The new commands and events are declared after the existing ones, so no opcode, event or channel identifier of the earlier design changes |
@@ -716,10 +687,7 @@ A user of the earlier design changes the following:
 | `TickRounding` | Relative delays round up to whole ticks and ignore system-time jumps. | REQ-SeqScheduler-010 |
 | `TicksWhileBusy` | Ticks arriving while one is queued or being handled queue no second message and are all counted by the next handled tick. | REQ-SeqScheduler-010 |
 | `FirstTickStandsForSeveral` | A first handled tick that stands for several is recorded as tick 1 with its time moved back, and a `START_RELATIVE` row comes due from that tick. | REQ-SeqScheduler-010 |
-| `DisableKeepsRowState` | Disabling and enabling the component changes no row's state or enabled flag, for rows in each state, a waiting row and the `EXECUTING` row included, and leaves the due rows and their order as they were; ticks handled while disabled change none either, also for rows whose time passes. | REQ-SeqScheduler-058 |
-| `EnableHandlesPassedRows` | Rows whose time passed while the component was disabled are handled on the first tick after the enable by lateness from their own due time: at exactly `LATE_TOLERANCE_SEC` an enabled row is run, in due order with the others; one second beyond it the row is `SKIPPED` with `RowLate`; a row whose own flag is false is `SKIPPED` with `RowSkippedDisabled`. | REQ-SeqScheduler-062, REQ-SeqScheduler-012, REQ-SeqScheduler-021, REQ-SeqScheduler-022 |
-| `WaitingRowAcrossDisable` | A row waiting for the running sequence at a disable stays among the due rows and `PENDING`; the completion report while disabled sets the running row `EXECUTED` and runs nothing; after the enable the row runs on the first tick, also when disabled far longer than `LATE_TOLERANCE_SEC`, with no `RowLate`. With the sequence still running at the enable, it runs on the completion report. Several waiting rows keep their order, a `CANCEL_RUNNING` row whose cancel was sent included. | REQ-SeqScheduler-058, REQ-SeqScheduler-014, REQ-SeqScheduler-015, REQ-SeqScheduler-045 |
-| `LoadWhileDisabled` | A load made while the component is disabled leaves every row `PENDING` until the enable; the first tick after the enable skips the past rows with no event. | REQ-SeqScheduler-056, REQ-SeqScheduler-058 |
+| `DisableThenEnableSkipsWaiting` | A waiting row is `SKIPPED` by the disable command itself and is not run when the component is enabled again before the next tick. | REQ-SeqScheduler-058 |
 | `LoadBeforeFirstTick` | A load command handled before the first tick leaves the first tick as tick 1 and relative rows due on the same ticks. | REQ-SeqScheduler-008, REQ-SeqScheduler-010 |
 | `TimeBaseRecordFull` | A base beyond `SeqSchedulerTimeBases` warns once while it stays the base that found the record full, and its rows stay `PENDING`. | REQ-SeqScheduler-009 |
 | `TimeBaseWarningThrottle` | `TimeBaseNotRecorded` is emitted at most 8 times until a successful load clears the throttle. White box: the test overwrites recorded bases, because the default `TimeBase` enumeration leaves only one base unrecorded. | REQ-SeqScheduler-009 |
@@ -742,10 +710,10 @@ A user of the earlier design changes the following:
 | `UnsolicitedDone` | A completion with no sequence running raises `WARNING_LO` and changes nothing. | REQ-SeqScheduler-018 |
 | `RunRefused` | A refused run leaves the row `EXECUTED` once its error report arrives, and that report frees later rows. | REQ-SeqScheduler-014, REQ-SeqScheduler-020 |
 | `ExecutingReplaced` | A load or a `SET_ROW` on the `EXECUTING` row leaves its sequence running; the completion report does not change the replaced row. | REQ-SeqScheduler-020, REQ-SeqScheduler-028, REQ-SeqScheduler-030 |
-| `LateRow` | A row found over the tolerance past due, `ABSOLUTE` by system time or relative by ticks, is `SKIPPED` with `WARNING_LO`, and with no event on the first tick handled while enabled after a load. | REQ-SeqScheduler-021, REQ-SeqScheduler-056 |
+| `LateRow` | A row found over the tolerance past due, `ABSOLUTE` by system time or relative by ticks, is `SKIPPED` with `WARNING_LO`, and with no event on the first tick handled after a load. | REQ-SeqScheduler-021, REQ-SeqScheduler-056 |
 | `ToleranceFloor` | A tolerance below the tick period acts as one tick period. | REQ-SeqScheduler-044 |
-| `DisabledRowSkipped` | A disabled row reaching its time is `SKIPPED` with `ACTIVITY_LO`, and with no event on the first tick handled while enabled after a load. | REQ-SeqScheduler-022, REQ-SeqScheduler-056 |
-| `ComponentDisabled` | While the component is disabled no row is run, is skipped or is upcoming in the query, `NextRow` and `REPORT_ACTIVE_ROW`, whatever its enabled flag; the running sequence is not cancelled and its completion sets its row `EXECUTED`; table commands work; enabling restores dispatch. | REQ-SeqScheduler-058, REQ-SeqScheduler-039, REQ-SeqScheduler-030, REQ-SeqScheduler-012 |
+| `DisabledRowSkipped` | A disabled row reaching its time is `SKIPPED` with `ACTIVITY_LO`, and with no event on the first tick handled after a load. | REQ-SeqScheduler-022, REQ-SeqScheduler-056 |
+| `ComponentDisabled` | While the component is disabled no row is run or upcoming, due rows are `SKIPPED`, and rows whose time passes are `SKIPPED`; the running sequence is unaffected; enabling restores dispatch. Every row's enabled flag reads the same before the disable, while disabled and after the enable. | REQ-SeqScheduler-058 |
 | `ReportActiveRow` | The command reports the next-due row's index, time due and file name, and `NoActiveRow` when none is upcoming. | REQ-SeqScheduler-057 |
 | `LoadedRowStates` | Every loaded row starts `PENDING`, whatever its state when saved; a past row, one that had been `EXECUTED` included, is `SKIPPED` on the next tick with no event. | REQ-SeqScheduler-023, REQ-SeqScheduler-056 |
 | `ReloadWithinTolerance` | A load within `LATE_TOLERANCE_SEC` after a row's due time runs the row again; when its first sequence is still running the row follows its busy policy against it, a `CANCEL_RUNNING` row cancelling its own first run. | REQ-SeqScheduler-023, REQ-SeqScheduler-021, REQ-SeqScheduler-015 |
@@ -779,7 +747,7 @@ A user of the earlier design changes the following:
 | `LoadExchange` | Each of three loads in a row replaces the whole table: rows beyond the file are empty, every state is `PENDING`, and a row that was in no earlier order is upcoming. That a load makes an emptied order the one read until the new order is built is verified by inspection: only a query from another thread between the exchange and the rebuild can see it. | REQ-SeqScheduler-005, REQ-SeqScheduler-023, REQ-SeqScheduler-039 |
 | `QueryWaitingAfterBaseChange` | A waiting `ABSOLUTE` row stays upcoming, in the query, `NextRow` and `REPORT_ACTIVE_ROW`, after system time changes to another time base, and runs on the completion report. | REQ-SeqScheduler-039 |
 | `QueryFromSecondThread` | Queries through the guarded port from a second thread, while the component thread sets rows, ticks, saves and loads, return only rows the test set. | REQ-SeqScheduler-037 |
-| `SkipEventsBounded` | One tick that skips more rows than its event limit emits the per-row events of §7 and one `RowSkipsNotReported` with the rest: three for skips by a cancel row, two for disabled rows and two as late, also on the first tick after a component enable; four rows skipped as busy get four events and no count; a tick with disabled, cancelled and busy skips reports each kind. | REQ-SeqScheduler-021, REQ-SeqScheduler-022, REQ-SeqScheduler-062 |
+| `SkipEventsBounded` | One tick or disable command that skips more rows than its event limit emits the per-row events of §7 and one `RowSkipsNotReported` with the rest: three for skips by a cancel row, four at a disable command, two while disabled and two as late; four rows skipped as busy get four events and no count; a tick with disabled, cancelled and busy skips reports each kind. | REQ-SeqScheduler-021, REQ-SeqScheduler-022, REQ-SeqScheduler-058 |
 | `ToleranceParameterInvalid` | A `LATE_TOLERANCE_SEC` that is not valid counts as one tick period. | REQ-SeqScheduler-021 |
 | `QueryNotUpcoming` | Disabled, empty, non-`PENDING`, other-base `ABSOLUTE` and unknown-origin rows are not upcoming. | REQ-SeqScheduler-039 |
 | `QueryInvalid` | A query beyond the upcoming rows, on an empty table, or for a `START_RELATIVE` row before the first tick, is invalid. | REQ-SeqScheduler-038, REQ-SeqScheduler-039 |
@@ -820,9 +788,9 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 | L2-12 | A TIME_BASE_RELATIVE row in TB_SC_TIME counts from that base's first tick, unmoved by a later load or a later report of the base. | REQ-SeqScheduler-009, REQ-SeqScheduler-011, REQ-SeqScheduler-047, REQ-SeqScheduler-061 |
 | L2-13 | On seqSchedB a CANCEL_RUNNING row that comes due between other due rows cancels the sequence running on schedSeqB only, the rows waiting ahead of it are skipped, and the row due after it is run after it. | REQ-SeqScheduler-015, REQ-SeqScheduler-042, REQ-SeqScheduler-060, REQ-SeqScheduler-045 |
 | L2-14 | On seqSchedB waiting rows run in the order they came due, then by index, and a SKIP_WHEN_RUNNING row due meanwhile is skipped. | REQ-SeqScheduler-016, REQ-SeqScheduler-045, REQ-SeqScheduler-014, REQ-SeqScheduler-013, REQ-SeqScheduler-017, REQ-SeqScheduler-042 |
-| L2-15 | A disabled component runs no row, skips none and reports none upcoming; a row whose time passed while it was disabled is still PENDING and enabled, and is skipped as late on the first tick after the component is enabled; a row due after that is reported and run. | REQ-SeqScheduler-057, REQ-SeqScheduler-058, REQ-SeqScheduler-062, REQ-SeqScheduler-021, REQ-SeqScheduler-027 |
-| L2-16 | On the second instance, with the late tolerance raised to 30 s, a row whose time passes while the component is disabled is run on the first tick after the enable, and a row with its own flag false is skipped as disabled only then; nothing is upcoming while disabled, and the first instance is not affected. | REQ-SeqScheduler-058, REQ-SeqScheduler-062, REQ-SeqScheduler-022, REQ-SeqScheduler-057, REQ-SeqScheduler-042 |
-| L2-17 | A row waiting for a running sequence when the component is disabled keeps its place: it is not run when the sequence completes while the component is disabled, and it is run, not skipped as late, once the component is enabled, 28 s or more after its time. | REQ-SeqScheduler-058, REQ-SeqScheduler-014, REQ-SeqScheduler-045, REQ-SeqScheduler-030 |
+| L2-15 | A disabled component runs no row and reports none upcoming, and changes no row's enabled flag: the flags dumped before the disable, while disabled and after the enable are the same; once enabled it reports the next-due row and runs it. | REQ-SeqScheduler-057, REQ-SeqScheduler-058 |
+| L2-16 | The second instance, disabled, runs no row and reports none upcoming, and once enabled reports and runs its next-due row, while the first instance stays enabled and runs nothing. | REQ-SeqScheduler-057, REQ-SeqScheduler-058, REQ-SeqScheduler-042 |
+| L2-17 | A row waiting for a running sequence when the component is disabled is skipped and does not run, also when the component is enabled again before the sequence completes. | REQ-SeqScheduler-058 |
 | L2-18 | A clear command empties every row of the table in memory, leaves the table file and the running sequence alone, and no cleared row is run; the empty table is then saved as a file of zero rows, and a load of that file empties a table that holds a row. | REQ-SeqScheduler-063, REQ-SeqScheduler-032, REQ-SeqScheduler-051, REQ-SeqScheduler-030, REQ-SeqScheduler-031 |
 | L2-19 | A validate command on a valid table file whose sequence files exist succeeds, for the table file and for another file named in the command, and changes neither the table in memory, with its unsaved edit, nor a file: the edited row is run afterwards. | REQ-SeqScheduler-064, REQ-SeqScheduler-068, REQ-SeqScheduler-031 |
 | L2-20 | On the second instance a clear command empties the table in memory, so that a row set and due is not run; the empty table is saved as a file of zero rows, and a load of that file empties a table that holds a row; the first instance keeps its table. | REQ-SeqScheduler-063, REQ-SeqScheduler-051, REQ-SeqScheduler-032, REQ-SeqScheduler-042 |
