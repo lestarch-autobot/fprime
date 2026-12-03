@@ -41,7 +41,8 @@ def test_L2_19(window, send, bench, check, require):
               compared("compare_validated", ["T-BASE", "T-OTHER"]))
         check("event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1")
         check("event seqSched.SeqRun count == 1")
-        check("event seqSched.SeqCompleted(row=2) precedes the last event seqSched.TableValidated")
+        check("event seqSched.SeqCompleted(row=2) precedes the last event seqSched.TableValidated",
+              precedes_last(("seqSched.SeqCompleted", {"row": 2}), ("seqSched.TableValidated", {})))
         check("event schedSeq.CS_SequenceComplete(fileName=short2.bin) count == 1")
         check("last(seqSched.RowsExecuted) == 1")
         check("last(seqSched.RowsPending) == 15")
