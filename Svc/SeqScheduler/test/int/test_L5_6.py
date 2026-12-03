@@ -22,7 +22,9 @@ def test_L5_6(window, send, bench, check, require):
             check("event seqSched.TableLoadFailed count == 0")
             check("event seqSched.TableFileRowsDropped count == 0")
             check("no event of seqSched of severity WARNING_LO or WARNING_HI lies between the opening marker and "
-                  "event seqSched.TableLoaded", no_warning("seqSched", "seqSched.TableLoaded"))
+                  "the first event seqSched.TableValidationSeqFileNotOpened",
+                  no_warning("seqSched", "seqSched.TableValidationSeqFileNotOpened"))
+            check("event seqSched.TableLoaded precedes event seqSched.TableValidationSeqFileNotOpened")
             check("event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=notional.bin, status=DOESNT_EXIST) "
                   "count == 1")
             check("event seqSched.TableValidationSeqFileNotOpened count == 1")
