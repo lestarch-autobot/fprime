@@ -767,7 +767,8 @@ def test_every_predicate_has_a_known_answer_test():
     here = Path(__file__).read_text(encoding="utf-8")
     not_predicates = {"reqs", "time_value", "fsw_now", "this_start", "standard_requires", "run_time", "bracket",
                       "override_span", "records_of", "elapsed_of", "due_samples_after_row_set", "first_set_of_start",
-                      "row_event_time", "abs_time", "span_events", "_raw_args", "manifest_in_hand", "bracket_both", "t_base", "t_fields", "t_final"}
+                      "row_event_time", "abs_time", "span_events", "_raw_args", "manifest_in_hand", "bracket_both", "t_base", "t_fields", "t_final",
+                      "t_base_row2", "products", "first_event", "last_event"}
     names = [n for n, f in vars(sc).items() if callable(f) and getattr(f, "__module__", "") == sc.__name__]
     missing = [n for n in names if n not in not_predicates and f"sc.{n}(" not in here]
     assert not missing, missing
@@ -990,3 +991,246 @@ def test_telemetry_not_stalled():
         assert not holds(rule(case(every_second[5:])))  # the first sample 6 s after the START marker
         assert not holds(rule(case([])))  # no sample in a window of 60 s
         assert holds(rule(case([], end=T0 + 4.0)))  # a window no longer than the limit
+
+
+# ----------------------------------------------------------------------
+# Helpers of the clear, validate and notional-file tests
+# ----------------------------------------------------------------------
+
+def dp(rows, files, name=None, error=""):
+    return {"rows": rows, "file": name or f"p{files}.fdp", "files": files, "error": error}
+
+
+def dump_rows(rows, state="PENDING"):
+    return [dict(r, state=state) for r in rows]
+
+
+def test_product_n_and_new_products():
+    empty, base = dump_rows(sc.empty_rows()), dump_rows(sc.t_base())
+    two = simple(evidence={"count_dp": [{"files": 3}], "read_dp": [dp(empty, 4), dp(base, 5)]})
+    assert holds(sc.product_n(0, 2, sc.empty_rows(), sc.ALL_PENDING)(two))
+    assert holds(sc.product_n(1, 2, sc.t_base(), sc.ALL_PENDING)(two))
+    assert not holds(sc.product_n(1, 2, sc.empty_rows(), sc.ALL_PENDING)(two))  # the other product
+    assert not holds(sc.product_n(0, 3, sc.empty_rows())(two))  # a product is missing
+    skipped = dump_rows(sc.empty_rows())
+    skipped[0]["state"] = "SKIPPED"
+    one = simple(evidence={"read_dp": [dp(skipped, 4)]})
+    assert not holds(sc.product_n(0, 1, sc.empty_rows(), sc.ALL_PENDING)(one))  # a state
+    assert holds(sc.product_n(0, 1, sc.empty_rows())(one))  # states not judged
+    assert not holds(sc.product_n(0, 1, sc.empty_rows())(simple(evidence={"read_dp": [dp(None, 4, error="x")]})))
+    late = dump_rows(sc.t_base())
+    late[0]["seconds"] = 5
+    assert not holds(sc.product_n(0, 1, sc.t_base())(simple(evidence={"read_dp": [dp(late, 4)]})))
+    assert holds(sc.product_n(0, 1, sc.t_base(), skip=((0, "seconds"),))(simple(evidence={"read_dp": [dp(late, 4)]})))
+
+    assert holds(sc.new_products(2)(two))
+    assert not holds(sc.new_products(3)(two))
+    def case(before, files, names=None):
+        return simple(evidence={"count_dp": [{"files": before}],
+                                "read_dp": [dp(empty, f, (names or {}).get(i)) for i, f in enumerate(files)]})
+    assert holds(sc.new_products(3)(case(1, [2, 3, 4])))
+    assert not holds(sc.new_products(3)(case(2, [2, 3, 4])))  # the first is not newer than the count
+    assert not holds(sc.new_products(3)(case(1, [2, 2, 4])))  # the second dump wrote no file
+    assert not holds(sc.new_products(2)(case(1, [2, 3], {0: "a.fdp", 1: "a.fdp"})))  # one file read twice
+    assert not holds(sc.new_products(1)(simple(evidence={"read_dp": [dp(empty, 2)]})))  # no count before
+
+
+def test_flags_in_products():
+    def table(enabled):
+        rows = dump_rows(sc.t_base())
+        for i in enabled:
+            rows[i]["enabled"] = True
+        return rows
+    def case(*tables):
+        return simple(evidence={"read_dp": [dp(t, i + 2) for i, t in enumerate(tables)]})
+    assert holds(sc.flags_in_products(3, (0, 1))(case(table((0, 1)), table((0, 1)), table((0, 1)))))
+    assert not holds(sc.flags_in_products(3, (0, 1))(case(table((0, 1)), table(()), table((0, 1)))))  # cleared
+    assert not holds(sc.flags_in_products(3, (0, 1))(case(table((0, 1)), table((0, 1)), table((0, 1, 2)))))
+    assert not holds(sc.flags_in_products(3, (0, 1))(case(table((0, 1)), table((0, 1)))))  # two products
+    assert not holds(sc.flags_in_products(1, (0, 1))(case(table((0, 1))[:15])))  # 15 rows
+    assert not holds(sc.flags_in_products(1, (0, 1))(case(None)))
+
+
+def test_dumps_around_disable():
+    def case(dumps, off=20.0, skip=20.1, on=40.0):
+        def build(rec):
+            rows = [(T0 + t, "seqSched.TableDumped", {}) for t in dumps]
+            if off is not None:
+                rows.append((T0 + off, "seqSched.EnabledSet", {"enabled": False}))
+            if skip is not None:
+                rows.append((T0 + skip, "seqSched.RowSkippedDisabled", {"row": 0}))
+            if on is not None:
+                rows.append((T0 + on, "seqSched.EnabledSet", {"enabled": True}))
+            for t, name, args in sorted(rows, key=lambda r: r[0]):
+                rec.ev(name, t, **args)
+        return simple(build)
+    assert holds(sc.dumps_around_disable(case([5, 38, 42])))
+    assert not holds(sc.dumps_around_disable(case([5, 6, 42])))  # none while disabled
+    assert not holds(sc.dumps_around_disable(case([5, 20.05, 42])))  # before the skip of row 0
+    assert not holds(sc.dumps_around_disable(case([21, 38, 42])))  # none before the disable
+    assert not holds(sc.dumps_around_disable(case([5, 38, 39])))  # none after the enable
+    assert not holds(sc.dumps_around_disable(case([5, 38])))
+    assert not holds(sc.dumps_around_disable(case([5, 38, 42, 43])))
+    assert not holds(sc.dumps_around_disable(case([5, 38, 42], skip=None)))
+    assert not holds(sc.dumps_around_disable(case([5, 38, 42], on=None)))
+
+
+def test_samples_between():
+    def case(values, first=10.0, last=20.0, other=None, again=None):
+        def build(rec):
+            rows = [(T0 + t, "ch", ("seqSched.RowsPending", v)) for t, v in values]
+            rows += [(T0 + t, "ch", ("seqSched.RowsSkipped", v)) for t, v in (other or [])]
+            if first is not None:
+                rows.append((T0 + first, "ev", ("seqSched.SeqCompleted", {"row": 0})))
+            if last is not None:
+                rows.append((T0 + last, "ev", ("seqSched.TableSaved", {})))
+            if again is not None:
+                rows.append((T0 + again, "ev", ("seqSched.TableSaved", {})))
+            for t, kind, (name, value) in sorted(rows, key=lambda r: r[0]):
+                if kind == "ch":
+                    rec.ch(name, t, value)
+                else:
+                    rec.ev(name, t, **value)
+        return simple(build)
+    a, b = ("seqSched.SeqCompleted", {"row": 0}), ("seqSched.TableSaved", {})
+    one = sc.samples_between(("seqSched.RowsPending",), a, b, 0, 5)
+    zeros = [(11 + i, 0) for i in range(5)]
+    assert holds(one(case(zeros)))
+    assert holds(one(case([(9, 16)] + zeros + [(21, 3)])))  # samples outside the two events are not judged
+    assert not holds(one(case(zeros[:4])))  # four samples
+    assert not holds(one(case(zeros + [(18, 1)])))  # one sample differs
+    assert not holds(one(case(zeros, first=None)))  # a bounding event is absent
+    assert not holds(one(case(zeros, last=None)))
+    assert not holds(one(case(zeros, first=30.0)))  # the events in the other order
+    both = sc.samples_between(("seqSched.RowsPending", "seqSched.RowsSkipped"), a, b, 0, 5)
+    assert holds(both(case(zeros, other=zeros)))
+    assert not holds(both(case(zeros, other=zeros[:4] + [(15.5, 1)])))  # the second channel differs
+    assert not holds(both(case(zeros, other=zeros[:3])))  # the second channel has too few samples
+    # the last of the closing events, on request
+    upto_last = sc.samples_between(("seqSched.RowsPending",), a, b, 0, 0, last_of=True)
+    assert holds(sc.samples_between(("seqSched.RowsPending",), a, b, 0, 0)(case(zeros + [(25, 1)], again=30.0)))
+    assert not holds(upto_last(case(zeros + [(25, 1)], again=30.0)))
+
+    enough = sc.enough_samples_between("seqSched.RowsPending", a, b, 2)
+    assert holds(enough(case(zeros[:2])))
+    assert not holds(enough(case(zeros[:1])))
+    assert holds(enough(case(zeros[:1] + [(25, 7)], again=30.0)))  # counted up to the last closing event
+    assert not holds(enough(case(zeros, first=None)))
+
+
+def test_clear_step_while_running():
+    def case(step, name="seqSched.TableCleared", run=10.0, done=40.0):
+        def build(rec):
+            rows = [(T0 + step, name, {})] if step is not None else []
+            if run is not None:
+                rows.append((T0 + run, "seqSched.SeqRun", {"row": 0}))
+            if done is not None:
+                rows.append((T0 + done, "seqSched.SeqCompleted", {"row": 0}))
+            for t, short, args in sorted(rows, key=lambda r: r[0]):
+                rec.ev(short, t, **args)
+        return simple(build)
+    assert holds(sc.clear_step_while_running(case(15.0)))
+    assert holds(sc.clear_step_while_running(case(15.0, name="seqSched.ActiveRow")))  # the planted command's report
+    assert holds(sc.clear_step_while_running(case(15.0, name="seqSched.NoActiveRow")))
+    assert not holds(sc.clear_step_while_running(case(9.0)))  # before the run
+    assert not holds(sc.clear_step_while_running(case(41.0)))  # after the completion
+    assert not holds(sc.clear_step_while_running(case(None)))
+    assert not holds(sc.clear_step_while_running(case(15.0, run=None)))
+    assert not holds(sc.clear_step_while_running(case(15.0, done=None)))
+
+
+def test_compared_and_table_file_rows():
+    def case(*rows):
+        return simple(evidence={"compare_validated": [{"table": t, "name": t.lower(), "same": same, "size": 9}
+                                                      for t, same in rows]})
+    judge = sc.compared("compare_validated", ["T-BASE", "T-OTHER"])
+    assert holds(judge(case(("T-BASE", True), ("T-OTHER", True))))
+    assert not holds(judge(case(("T-BASE", True), ("T-OTHER", False))))
+    assert not holds(judge(case(("T-BASE", True))))
+    assert not holds(judge(case(("T-BASE", True), ("T-BASE", True))))
+    assert not holds(judge(simple()))
+
+    def table(rows, valid=True):
+        return simple(evidence={"read_table": [{"name": "seq_sched.tbl", "valid": valid, "rows": rows, "error": "bad"}]})
+    assert holds(sc.table_file_rows("read_table", 0)(table([])))
+    assert not holds(sc.table_file_rows("read_table", 0)(table(sc.t_base())))
+    assert holds(sc.table_file_rows("read_table", 16)(table(sc.t_base())))
+    assert not holds(sc.table_file_rows("read_table", 0)(table(None, valid=False)))
+    assert not holds(sc.table_file_rows("read_table", 0)(simple()))
+
+
+def test_table_names_notional():
+    def case(name="notional.bin", exists=False, valid=True, rows=16):
+        table = sc.t_base()[:rows]
+        if rows > 2:
+            table[2]["fileName"] = name
+        return simple(evidence={"read_table": [{"name": "seq_sched.tbl", "valid": valid, "rows": table, "error": ""}],
+                                "hash_notional": [{"name": "notional.bin", "size": 0, "sha256": "", "exists": exists}]})
+    assert holds(sc.table_names_notional(case()))
+    assert not holds(sc.table_names_notional(case(name="short.bin")))
+    assert not holds(sc.table_names_notional(case(exists=True)))  # the file is on the bench
+    assert not holds(sc.table_names_notional(case(valid=False)))
+    assert not holds(sc.table_names_notional(case(rows=2)))
+    assert not holds(sc.table_names_notional(simple()))
+
+
+def test_no_warning_and_no_event_of():
+    def case(rows):
+        def build(rec):
+            for t, short, severity in rows:
+                rec.ev(short, T0 + t).severity = severity
+        return simple(build)
+    loaded = (10.0, "seqSched.TableLoaded", "ACTIVITY_HI")
+    assert holds(sc.no_warning("seqSched")(case([loaded])))
+    assert not holds(sc.no_warning("seqSched")(case([loaded, (12.0, "seqSched.RowLate", "WARNING_LO")])))
+    assert not holds(sc.no_warning("seqSched")(case([loaded, (12.0, "seqSched.TableLoadFailed", "EventSeverity.WARNING_HI")])))
+    assert holds(sc.no_warning("seqSched")(case([loaded, (12.0, "seqSchedB.RowLate", "WARNING_LO")])))  # other instance
+    assert holds(sc.no_warning("seqSched")(case([loaded, (12.0, "schedSeq.CS_FileNotFound", "WARNING_HI")])))
+    until = sc.no_warning("seqSched", "seqSched.TableLoaded")
+    assert holds(until(case([loaded, (12.0, "seqSched.TableValidationSeqFileNotOpened", "WARNING_HI")])))
+    assert not holds(until(case([(9.0, "seqSched.TableFileRowsDropped", "WARNING_HI"), loaded])))
+    assert not holds(until(case([(9.0, "seqSched.RowLate", "WARNING_LO")])))  # the bounding event is absent
+
+    assert holds(sc.no_event_of("seqSched")(case([(5.0, "seqSchedB.TableLoaded", "ACTIVITY_HI")])))
+    assert not holds(sc.no_event_of("seqSched")(case([loaded])))
+
+
+def test_run_at_file_time_and_file_time_ahead():
+    def case(run, load=1005.0, due=1020, age=0.5, writes=1, now=True):
+        def build(rec):
+            if load is not None:
+                rec.ev("seqSched.TableLoaded", load, rows=16)
+            if run is not None:
+                rec.ev("seqSched.SeqRun", run, row=0)
+        wrote = {"now": {"sec": 1000, "usec": 0, "age_s": age} if now else None, "due": due, "name": "seq_sched.tbl"}
+        return simple(build, evidence={"write_T_NOTIONAL": [wrote] * writes})
+    assert holds(sc.run_at_file_time(0, 3)(case(1020.4)))
+    assert holds(sc.run_at_file_time(0, 3)(case(1023.0)))  # the limit
+    assert holds(sc.run_at_file_time(0, 3)(case(1020.0)))
+    assert not holds(sc.run_at_file_time(0, 3)(case(1019.9)))  # early
+    assert not holds(sc.run_at_file_time(0, 3)(case(1023.1)))
+    assert not holds(sc.run_at_file_time(0, 3)(case(None)))
+    assert not holds(sc.run_at_file_time(0, 3)(case(1020.4, writes=2)))
+    assert not holds(sc.run_at_file_time(0, 3)(case(1020.4, writes=0)))
+
+    assert holds(sc.file_time_ahead(case(1020.4)))
+    assert not holds(sc.file_time_ahead(case(1020.4, load=1020.5)))  # loaded after the row time
+    assert not holds(sc.file_time_ahead(case(1020.4, load=None)))
+    assert not holds(sc.file_time_ahead(case(1020.4, age=2.1)))  # the FSW time read was stale
+    assert holds(sc.file_time_ahead(case(1020.4, age=2.0)))
+    assert not holds(sc.file_time_ahead(case(1020.4, now=False)))  # no FSW time to count from
+    assert not holds(sc.file_time_ahead(case(1020.4, writes=0)))
+
+
+def test_precedes_last():
+    def case(rows):
+        def build(rec):
+            for t, short, args in rows:
+                rec.ev(short, T0 + t, **args)
+        return simple(build)
+    judge = sc.precedes_last(("seqSched.SeqCompleted", {"row": 2}), ("seqSched.TableValidated", {}))
+    done = (20.0, "seqSched.SeqCompleted", {"row": 2})
+    assert holds(judge(case([(5.0, "seqSched.TableValidated", {}), done, (30.0, "seqSched.TableValidated", {})])))
+    assert not holds(judge(case([(5.0, "seqSched.TableValidated", {}), done])))  # no validation after it
+    assert not holds(judge(case([(5.0, "seqSched.SeqCompleted", {"row": 1}), (30.0, "seqSched.TableValidated", {})])))
+    assert not holds(judge(case([done])))
