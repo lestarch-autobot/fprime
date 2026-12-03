@@ -20,7 +20,7 @@ def test_L2_20(window, send, bench, check, require):
             send("Ref.seqSchedB.SAVE_TABLE")
             bench.action("read_table_b")
             send("Ref.seqSchedB.SET_ROW", [3, abs_time(bench, 10), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-            bench.wait(3)
+            bench.wait(5)
             send("Ref.seqSchedB.LOAD_TABLE")
             bench.wait(14)
             bracket_both(bench)
