@@ -23,6 +23,8 @@ constexpr I64 MAX_SIGNED_USEC = 0x1FFFFFFFFFFFFFFFLL;
 
 //! Skipped rows that get an event each on one tick or disable command; the rest are counted in one event
 constexpr FwSizeType MAX_SKIP_EVENTS = 4;
+// Most sequence-file events of one VALIDATE_TABLE command
+constexpr FwSizeType MAX_VALIDATE_SEQ_EVENTS = 4;
 // Of those, the most that rows skipped as disabled or late, and those and rows skipped by a cancel, may take on one
 // tick: the steps of a tick skip in that order, and each later kind keeps at least one event
 constexpr FwSizeType MAX_EARLY_SKIP_EVENTS = 2;
@@ -206,16 +208,13 @@ void SeqScheduler::LOAD_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
 void SeqScheduler::SAVE_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
     FW_ASSERT(this->m_memory != nullptr);
     this->loadIfNotTried();
+    // A table of empty rows is written as a file of zero rows
     const FwSizeType rows = this->usedRows();
-    if (rows == 0) {
-        this->reject(opCode, cmdSeq, SeqScheduler_CmdRejection::TABLE_EMPTY);
-        return;
-    }
     Fw::FileNameString name;
     this->tableFileName(name);
     SeqScheduler_SaveFailure reason;
     if (this->writeTableFile(name, rows, reason)) {
-        this->log_ACTIVITY_HI_TableSaved(name);
+        this->log_ACTIVITY_HI_TableSaved(name, rows);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
     } else {
         this->log_WARNING_HI_TableSaveFailed(name, reason);
@@ -303,6 +302,7 @@ void SeqScheduler::SET_ROW_cmdHandler(FwOpcodeType opCode,
     entry.set_mode(mode);
     entry.set_fileName(fileName);
     entry.set_busyPolicy(busyPolicy);
+    entry.set_enabled(true);
     entry.set_state(SeqScheduler_RowState::PENDING);
     this->removeDue(row);
     this->unLock();
@@ -371,6 +371,42 @@ void SeqScheduler::SET_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool 
     this->log_ACTIVITY_HI_EnabledSet(enabled);
     this->tlmWrite_Enabled(enabled);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+void SeqScheduler::CLEAR_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
+    FW_ASSERT(this->m_memory != nullptr);
+    this->loadIfNotTried();
+    FwSizeType emptiedRows = 0;
+    this->lock();
+    for (FwSizeType row = 0; row < this->m_rows; row++) {
+        if (!this->isEmpty(row)) {
+            emptiedRows++;
+        }
+        this->m_table[row] = SeqScheduler_Row();
+        this->m_table[row].set_state(SeqScheduler_RowState::PENDING);
+    }
+    this->clearDue();
+    // No row is upcoming: the old order names rows that are now empty
+    const FwSizeType emptied = 1 - this->m_upcomingActive;
+    this->m_upcoming[emptied].clear();
+    this->m_upcomingActive = emptied;
+    this->unLock();
+    this->rebuildUpcoming();
+    this->log_ACTIVITY_HI_TableCleared(emptiedRows);
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+void SeqScheduler::VALIDATE_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const Fw::CmdStringArg& fileName) {
+    FW_ASSERT(this->m_memory != nullptr);
+    this->loadIfNotTried();
+    Fw::FileNameString name;
+    if (fileName.length() == 0) {
+        this->tableFileName(name);
+    } else {
+        name = fileName;
+    }
+    const bool valid = this->validateTableFile(name);
+    this->cmdResponse_out(opCode, cmdSeq, valid ? Fw::CmdResponse::OK : Fw::CmdResponse::EXECUTION_ERROR);
 }
 
 // ----------------------------------------------------------------------
@@ -651,6 +687,51 @@ bool SeqScheduler::loadTable(bool startUp) {
         }
     }
     return true;
+}
+
+bool SeqScheduler::validateTableFile(const Fw::StringBase& name) {
+    bool missing = false;
+    SeqScheduler_LoadFailure reason;
+    FwSizeType fileRows = 0;
+    FwSizeType checkedRows = 0;
+    // The file is read into the load copy, which no one else reads; the table is not touched
+    if (!this->readTableFile(name, missing, reason, fileRows, checkedRows)) {
+        this->log_WARNING_HI_TableValidationFailed(name, reason);
+        return false;
+    }
+    bool valid = true;
+    if (fileRows > this->m_rows) {
+        this->log_WARNING_HI_TableValidationRowsOver(name, fileRows, this->m_rows);
+        valid = false;
+    }
+    FW_ASSERT(checkedRows <= this->m_rows, static_cast<FwAssertArgType>(checkedRows));
+    FwSizeType notOpened = 0;
+    for (FwSizeType row = 0; row < checkedRows; row++) {
+        const Fw::StringBase& seqFile = this->m_loadRows[row].get_fileName();
+        if (seqFile.length() == 0) {
+            continue;
+        }
+        Os::File file;
+        const Os::File::Status status = file.open(seqFile.toChar(), Os::File::OPEN_READ);
+        file.close();
+        if (status != Os::File::OP_OK) {
+            if (notOpened < MAX_VALIDATE_SEQ_EVENTS) {
+                this->log_WARNING_HI_TableValidationSeqFileNotOpened(row, seqFile,
+                                                                     static_cast<Os::FileStatus::T>(status));
+            }
+            notOpened++;
+        }
+    }
+    if (notOpened > MAX_VALIDATE_SEQ_EVENTS) {
+        this->log_WARNING_HI_TableValidationSeqFilesNotReported(notOpened - MAX_VALIDATE_SEQ_EVENTS);
+    }
+    if (notOpened > 0) {
+        valid = false;
+    }
+    if (valid) {
+        this->log_ACTIVITY_HI_TableValidated(name, fileRows);
+    }
+    return valid;
 }
 
 bool SeqScheduler::readTableFile(const Fw::StringBase& name,
