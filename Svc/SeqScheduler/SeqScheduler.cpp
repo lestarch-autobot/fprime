@@ -388,6 +388,7 @@ void SeqScheduler::CLEAR_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
     this->clearDue();
     // No row is upcoming: the old order names rows that are now empty
     const FwSizeType emptied = 1 - this->m_upcomingActive;
+    FW_ASSERT(emptied < FW_NUM_ARRAY_ELEMENTS(this->m_upcoming), static_cast<FwAssertArgType>(emptied));
     this->m_upcoming[emptied].clear();
     this->m_upcomingActive = emptied;
     this->unLock();
@@ -672,6 +673,7 @@ bool SeqScheduler::loadTable(bool startUp) {
     this->clearDue();
     // No row is upcoming until the order of the new table is built: the old order names rows of the old table
     const FwSizeType emptied = 1 - this->m_upcomingActive;
+    FW_ASSERT(emptied < FW_NUM_ARRAY_ELEMENTS(this->m_upcoming), static_cast<FwAssertArgType>(emptied));
     this->m_upcoming[emptied].clear();
     this->m_upcomingActive = emptied;
     this->unLock();
@@ -1108,6 +1110,7 @@ void SeqScheduler::rebuildUpcoming() {
     FW_ASSERT(this->m_upcomingActive < FW_NUM_ARRAY_ELEMENTS(this->m_upcoming));
     // Only this thread writes the table, so it is read here without the lock; queries read the other order
     const FwSizeType building = 1 - this->m_upcomingActive;
+    FW_ASSERT(building < FW_NUM_ARRAY_ELEMENTS(this->m_upcoming), static_cast<FwAssertArgType>(building));
     Fw::ExternalRedBlackTreeSet<DueRow>& order = this->m_upcoming[building];
     order.clear();
     for (FwSizeType row = 0; row < this->m_rows; row++) {
