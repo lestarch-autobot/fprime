@@ -81,6 +81,13 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void cmdDump();
     void cmdReport();
     void cmdEnabled(bool enabled);
+    void cmdClear();
+    //! VALIDATE_TABLE; an empty name stands for the file a load would read
+    void cmdValidate(const char* fileName = "");
+    //! Every row's enabled flag equals flags[row]
+    void assertFlags(const bool* flags) const;
+    //! Create a one-byte file that stands for a sequence file
+    void makeSeqFile(const char* name);
     //! Set and enable an ABSOLUTE row due at T0 + offset seconds
     void absRow(FwSizeType row, U32 offset, const char* fileName, Policy::T policy = Policy::WAIT_FOR_RUNNING);
     //! Start from an empty table: missing default file, first tick at T0, history cleared
@@ -176,6 +183,16 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void TwoInstances();
     void ParamReread();
     void Ping();
+    void SaveEmptyTable();
+    void ClearTable();
+    void ClearDuringSequence();
+    void ValidateGoodFile();
+    void ValidateTouchesNothing();
+    void ValidateCorruptFile();
+    void ValidateRowsOver();
+    void ValidateSeqFileNotOpened();
+    void ValidateDelaysTicks();
+    void LoadNotionalSeqFiles();
     void RandomOperations();
 
   private:
