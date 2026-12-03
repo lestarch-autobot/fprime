@@ -10,6 +10,8 @@ def test_L2_20(window, send, bench, check, require):
         with window(360, 361):
             require("STD")
             standard_requires(require, fresh=True)
+            bench.action("write_T_BASE")
+            send("Ref.seqSched.LOAD_TABLE")
             bench.action("write_T_BASE_B")
             send("Ref.seqSchedB.LOAD_TABLE")
             send("Ref.seqSchedB.SET_ROW", [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
@@ -53,6 +55,7 @@ def test_L2_20(window, send, bench, check, require):
             check("last(seqSchedB.RowsExecuted) == 0")
             check("last(seqSchedB.RowsSkipped) == 0")
             check("last(seqSchedB.NextRow) == 16")
+            check("event seqSched.TableLoaded(rows=16) count == 1")
             check("event seqSched.TableCleared count == 0")
             check("last(seqSched.RowsPending) == 16")
             check("event seqSched.SeqRun count == 0")
@@ -66,3 +69,4 @@ def test_L2_20(window, send, bench, check, require):
             bench.action("write_T_BASE_B")
             send("Ref.seqSchedB.LOAD_TABLE")
             bracket_both(bench)
+            check("event seqSchedB.TableLoaded(rows=16) count == 1")
