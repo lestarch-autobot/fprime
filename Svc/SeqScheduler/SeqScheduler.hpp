@@ -151,6 +151,10 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
 
     void SET_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enabled) override;
 
+    void CLEAR_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
+
+    void VALIDATE_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const Fw::CmdStringArg& fileName) override;
+
     // ----------------------------------------------------------------------
     // Handler implementations for user-defined internal interfaces
     // ----------------------------------------------------------------------
@@ -170,6 +174,10 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
     //! Load the table file; startUp selects the start-up rules
     //! \return true when the load succeeded
     bool loadTable(bool startUp);
+
+    //! Check a table file and the sequence files it names, with the events of VALIDATE_TABLE
+    //! \return true when no fault was found
+    bool validateTableFile(const Fw::StringBase& name);
 
     //! Read and check the table file into the load copy
     //! \return true when the file was read and checked
