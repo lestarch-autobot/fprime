@@ -50,7 +50,8 @@ def test_L5_5(window, send, bench, check, require):
             check("event seqSched.TableValidationSeqFilesNotReported count == 1")
             check("event seqSched.TableValidated count == 0")
             check("event seqSched.TableLoaded count == 2")
-            check("event seqSched.TableDumped precedes the last event seqSched.TableLoaded")
+            check("event seqSched.TableDumped precedes the last event seqSched.TableLoaded",
+                  precedes_last(("seqSched.TableDumped", {}), ("seqSched.TableLoaded", {})))
             check("event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1")
             check("event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1")
             check("event seqSched.TableLoadFailed count == 0")
