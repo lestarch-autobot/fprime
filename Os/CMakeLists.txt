@@ -176,6 +176,29 @@ add_named_os_module(Cpu)
 add_named_os_module(Memory)
 add_named_os_module(RawTime Fw_Buffer)
 
+# Os::Shell is optional: a platform chooses an implementation of it (e.g. Os_Shell_Posix) or none. Unlike the
+# services above it is not required of every build (no REQUIRES_IMPLEMENTATIONS), and it is not part of Os: its
+# users depend on Os_Shell. It is excluded from `all` so that it only builds, against the chosen implementation,
+# for the modules that depend on it.
+set(OS_SHELL_SOURCES INTERFACE)
+set(OS_SHELL_HEADERS "${CMAKE_CURRENT_LIST_DIR}/Shell.hpp")
+if (BUILD_TESTING)
+    set(OS_SHELL_SOURCES SOURCES "${CMAKE_CURRENT_LIST_DIR}/test/ut/implementations/UtShell.cpp")
+    list(APPEND OS_SHELL_HEADERS
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/implementations/UtShell.hpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/interceptors/ShellTestInterceptor.hpp"
+    )
+endif()
+register_fprime_module(
+      Os_Shell
+    EXCLUDE_FROM_ALL
+    ${OS_SHELL_SOURCES}
+    HEADERS
+      ${OS_SHELL_HEADERS}
+    DEPENDS
+      Fw_Types
+)
+
 ### UTS ### Note: 3 separate UTs registered here.
 register_fprime_ut(
   SOURCES

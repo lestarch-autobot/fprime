@@ -12,6 +12,7 @@ register_fprime_config(
     CHOOSES_IMPLEMENTATIONS
         Os_File_Posix
         Os_Console_Posix
+        Os_Shell_Posix
         Os_Task_Posix
         Os_Mutex_Posix
         Os_Generic_PriorityQueue

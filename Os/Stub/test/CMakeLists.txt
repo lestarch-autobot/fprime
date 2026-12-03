@@ -40,6 +40,17 @@ register_fprime_ut(
 )
 
 
+#### Shell Stub Testing ####
+register_fprime_ut(
+    StubShellTest
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/ut/StubShellTests.cpp"
+  DEPENDS
+    Os_Shell_Stub_Implementation
+    Fw_Types
+    STest
+)
+
 #### Cpu Stub Testing ####
 register_fprime_ut(
     StubCpuTest

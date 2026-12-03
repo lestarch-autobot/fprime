@@ -44,6 +44,36 @@ Core services are those that directly wrap OS primitives and are implemented by 
 |---|---|
 | **Console** | Write messages to the system console. |
 
+### 2.5 Shell
+
+| Service | Purpose |
+|---|---|
+| **Shell** | Run one command at a time in the platform command interpreter and read back its output and exit status. |
+
+`Os::Shell` is optional. A platform chooses an implementation of it or none, and its users depend on the `Os_Shell` module, which is not part of `Os`. On a platform that chooses none, no `Os::Shell` code is built or linked, and code including `Os/Shell.hpp` does not compile.
+
+```cpp
+Os::Shell shell;
+U8 chunk[128];            // Output storage belongs to the caller: Os::Shell never allocates
+I32 exit_status = 0;
+if (shell.start("ls -l /tmp") == Os::Shell::OP_OK) {
+    // Bounded by the caller: a real caller also limits the number of reads or the time spent
+    for (FwSizeType size = sizeof(chunk);
+         (shell.read(Os::Shell::STDOUT, chunk, size, Os::Shell::WAIT) == Os::Shell::OP_OK) && (size > 0);
+         size = sizeof(chunk)) {
+        // use chunk[0..size)
+    }
+    (void)shell.close(exit_status);  // Stops the command when it is still running
+}
+```
+
+- **Output without allocation**: `read` copies at most the caller's `size` bytes of standard output or standard error into the caller's buffer. `OP_OK` with `size == 0` means that the stream has ended. Output of any length is read in successive chunks.
+- **Polling**: with `NO_WAIT`, `read` returns `WOULD_BLOCK` when no output is available yet. The two streams are separate OS channels of limited capacity: a caller reading both should alternate `NO_WAIT` reads, because a command blocked on a full stream never fills the other.
+- **Timeouts** belong to the caller: `close` stops a running command and everything it started, and returns in bounded time.
+- **Exit status**: `close` reports 0-255, or the negative of the number of the signal that terminated the command.
+- **Interpreter (Posix)**: `Os/Posix/Shell.hpp` runs every command as `/bin/sh -c <command>` (`Os::Posix::Shell::INTERPRETER_PATH`), in its own process group, with standard input on `/dev/null`. A project that needs another interpreter supplies and chooses its own `Os::Shell` implementation.
+- The command string is passed to the interpreter as is. Restricting what may be run is the responsibility of the caller.
+
 ## 3. Derived Services
 
 Derived services are built on top of core services, providing higher-level abstractions that are implemented through the usage of core services.
@@ -79,7 +109,7 @@ Every OSAL _core service_ (e.g. File, Task, Mutex, etc.) follows a uniform three
 | Wrapper | [`Os::FileCommon<T>`](../File.hpp) | A class template, derived from the user interface, that holds the implementation `T` by value and forwards to it. `Os::File` is an alias of the wrapper instantiated on the selected implementation. Application code interacts exclusively with `Os::File`. |
 | Implementation | [`Os::Posix::File::PosixFile`](../Posix/File.hpp) | A concrete class that implements the interface. This is what needs to be implemented to support a new OS on F Prime. |
 
-This structure applies to every OSAL service: Console, ConditionVariable, CountingSemaphore, Cpu, Directory, File, FileSystem, Memory, Mutex, Queue, RawTime and Task. The wrapper adds the behavior common to all implementations (argument and state assertions, state tracking, convenience functions such as `Os::Mutex::lock()`), so implementations supply only the OS-specific operations.
+This structure applies to every OSAL service: Console, Shell, ConditionVariable, CountingSemaphore, Cpu, Directory, File, FileSystem, Memory, Mutex, Queue, RawTime and Task. The wrapper adds the behavior common to all implementations (argument and state assertions, state tracking, convenience functions such as `Os::Mutex::lock()`), so implementations supply only the OS-specific operations.
 
 The following diagram (simplified for brevity) illustrates the relationship between these layers for the File service. The same pattern applies to all other services. In `Os::File`, the OS functions (e.g. `open()`, `read()`, `close()`) are forwarded to `m_delegate`, a member of the selected implementation type.
 
