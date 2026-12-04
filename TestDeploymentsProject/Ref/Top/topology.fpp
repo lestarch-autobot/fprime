@@ -52,6 +52,8 @@ module Ref {
     instance seqSched
     instance seqSchedB
     instance timeBaseSetter
+    instance seqQuery
+    instance seqQueryB
 
     # ----------------------------------------------------------------------
     # Pattern graph specifiers
@@ -182,6 +184,10 @@ module Ref {
       seqSched.productSendOut  -> DataProducts.Subtopology.productSendIn
       seqSchedB.productGetOut  -> DataProducts.Subtopology.productGetIn
       seqSchedB.productSendOut -> DataProducts.Subtopology.productSendIn
+
+      # Test components: each reports the upcoming rows of its scheduler on command
+      seqQuery.queryOut  -> seqSched.queryIn
+      seqQueryB.queryOut -> seqSchedB.queryIn
     }
 
     connections ComCcsds_CdhCore {
