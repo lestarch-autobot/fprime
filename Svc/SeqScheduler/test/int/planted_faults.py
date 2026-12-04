@@ -322,6 +322,64 @@ def no_disable(test_id, command_name, args):
     return None
 
 
+SQ = "Ref.seqQuery"
+SQB = "Ref.seqQueryB"
+
+
+@planted_fault(
+    "disabled_row_enabled",
+    applies_to=["L2-21"],
+    cls="uut-state",
+    mechanism="SET_ROW_ENABLED(9, False) is sent as SET_ROW_ENABLED(9, True): the row the plan disables stays enabled, is upcoming and is the soonest",
+    fails={
+        "L2-21": [
+            "event seqSched.RowEnabledSet(row=9, enabled=False) count == 1",
+            "event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2",
+            "event seqQuery.UpcomingRow(position=1, seconds=4102444900, fileName=long.bin) count == 2",
+            "event seqQuery.UpcomingRow(position=2, seconds=4102445000, fileName=short.bin) count == 1",
+            "event seqQuery.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 5",
+            "event seqQuery.UpcomingRow count == 5",
+            "event seqQuery.QueryDone(found=3, requested=8) count == 1",
+            "last(seqSched.NextRow) == 2",
+        ]
+    },
+)
+def disabled_row_enabled(test_id, command_name, args):
+    if command_name == S + ".SET_ROW_ENABLED" and int(args[0]) == 9:
+        return [args[0], True]
+    return None
+
+
+@planted_fault(
+    "query_other_instance",
+    applies_to=["L2-22"],
+    cls="stimulus",
+    kind="insert",
+    mechanism="the last QUERY_UPCOMING of the test is sent to seqQuery in place of seqQueryB: the rows upcoming after the run are read from the other scheduler, which has none",
+    fails={
+        "L2-22": [
+            "event seqQueryB.UpcomingRow(position=0, seconds=4102444800, fileName=short2.bin) count == 1",
+            "event seqQueryB.QueryDone(found=1, requested=4) count == 1",
+            "event seqSchedB.SeqRun(row=3) precedes event seqQueryB.QueryDone(found=1)",
+            "event seqQueryB.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 3",
+            "event seqQueryB.UpcomingRow count == 3",
+            "event seqQueryB.QueryDone count == 3",
+            "event seqQuery.QueryDone count == 0",
+        ]
+    },
+)
+def query_other_instance(test_id, command_name, args):
+    if command_name == SQB + ".QUERY_UPCOMING":
+        _QUERIES[test_id] = _QUERIES.get(test_id, 0) + 1
+        if _QUERIES[test_id] == 3:
+            return [(SQ + ".QUERY_UPCOMING", list(args))]
+    return None
+
+
+# Per test: QUERY_UPCOMING commands seen so far by query_other_instance (process lifetime, as _SEEN)
+_QUERIES = {}
+
+
 @helper("commands_dispatched")
 def commands_dispatched(ctx):
     """Per opcode, the dispatcher logged one OpCodeDispatched for each command sent in the window.
