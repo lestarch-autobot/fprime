@@ -76,6 +76,7 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/CAssertTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/PolyTypeRulesTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/SerialBufferRulesTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/StringToNumberRulesTest.cpp"
   DEPENDS
     Os
     STest
