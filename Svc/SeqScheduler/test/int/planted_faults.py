@@ -192,6 +192,7 @@ def cross_instance(test_id, command_name, args):
         "L5-1": [
             "event cmdDisp.OpCodeError count == 3",
             "event seqSched.TableLoadFailed(reason=OPEN) count == 1",
+            "event seqSched.TableLoadFailed count == 3",
             "event seqSched.TableLoaded count == 1",
             "event seqSched.SeqRun(row=0, fileName=short.bin) count == 1",
             "event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1",
