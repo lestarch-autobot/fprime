@@ -1,6 +1,6 @@
 # SeqScheduler system tests
 
-The 33 tests of [`plan.md`](plan.md) (rendered from `plan.json`), run on the `Ref` deployment
+The 35 tests of [`plan.md`](plan.md) (rendered from `plan.json`), run on the `Ref` deployment
 as a native Linux process with `fprime-gds`. They are written for the `fth` test tool
 (`fprime-testing-harness`): each `test_<ID>` function sends the plan's procedure between two
 record markers and declares the plan's named checks over the recorded window.
@@ -11,7 +11,7 @@ record markers and declares the plan's named checks over the recorded window.
 | `test_<ID>.py` | One file and function per plan test; stimulus and named checks (`fth verify-stimulus` compares each with the plan's procedure) |
 | `seqsched_common.py` | Names, helpers and check functions shared by the tests |
 | `../kat/test_helpers_kat.py` | Known-answer tests of the helper checks, one holding and one failing case each (`pytest Svc/SeqScheduler/test/kat`) |
-| `planted_faults.py` | The eight planted faults and the completeness helpers |
+| `planted_faults.py` | The planted faults and the completeness helpers |
 | `faults-menu.json` | The fault menu (`fth planted-faults-menu plan.json`) |
 | `bench.json` | The bench: how `Ref`, the GDS and the recorder are started and commanded |
 | `files/` | Sequences and the parameter file the plan names |
