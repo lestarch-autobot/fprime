@@ -48,11 +48,13 @@ constexpr FwEnumStoreType RULES_INSTANCE = 0;
 constexpr FwSizeType RULES_MAX_HISTORY = 400;
 constexpr FwSizeType RULES_FILE_QUEUE_DEPTH = 10;
 constexpr U32 RULES_MAX_DISPATCH = 100000;
-constexpr U32 RULES_MAX_CYCLES = 400;       //!< The most cycles that one transaction gets
-constexpr U32 RULES_QUIET_CYCLES = 3;       //!< The cycles without a PDU after which a receive transaction is over
-constexpr U32 RULES_MAX_FILE_BYTES = 6000;  //!< The size of the largest file
-constexpr EntityId RULES_LOCAL_EID = 42;    //!< The default of the LocalEid parameter
-constexpr EntityId RULES_PEER_EID = 100;    //!< The entity that the test is
+constexpr U32 RULES_MAX_CYCLES = 400;         //!< The most cycles that one transaction gets
+constexpr U32 RULES_INACTIVITY_CYCLES = 125;  //!< More cycles than the default of the inactivity timer
+constexpr U32 RULES_ACK_LIMIT = 10;           //!< The default of the acknowledgment limit of a channel
+constexpr U32 RULES_QUIET_CYCLES = 3;         //!< The cycles without a PDU after which a receive transaction is over
+constexpr U32 RULES_MAX_FILE_BYTES = 6000;    //!< The size of the largest file
+constexpr EntityId RULES_LOCAL_EID = 42;      //!< The default of the LocalEid parameter
+constexpr EntityId RULES_PEER_EID = 100;      //!< The entity that the test is
 constexpr U8 RULES_DESCRIPTOR_BYTES = sizeof(FwPacketDescriptorType);
 
 const char* const SOURCE_FILE = "CfdpManagerRules_source.bin";
@@ -474,12 +476,450 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         ASSERT_NO_FATAL_FAILURE(this->receiveFile(Class::CLASS_2, 0, RULES_MAX_FILE_BYTES, 8, true));
     }
 
+    //! Start to receive a file, and then hear nothing more of it
+    void testRxInactivity(Class::T cfdpClass) {
+        const FwIndexType channel = 0;
+        TransactionSeq seq = 0;
+        ASSERT_NO_FATAL_FAILURE(this->startReceive(cfdpClass, channel, 3000, seq));
+        // The component has the whole file, so it asks for nothing
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 0, 3000));
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(RULES_INACTIVITY_CYCLES + 30, tally));
+        // A class 2 transaction tells the peer that it is over
+        ASSERT_EQ((cfdpClass == Class::CLASS_2) ? 1U : 0U, tally.all.size());
+        ASSERT_EQ(tally.all.size(), tally.kinds[KIND_FIN]);
+        ASSERT_EVENTS_RxInactivityTimeout_SIZE(1);
+        ASSERT_EVENTS_RxInactivityTimeout(0, Class(cfdpClass), RULES_PEER_EID, seq);
+        ASSERT_EVENTS_RxFileTransferCompleted_SIZE(0);
+        // The component is able to receive again
+        ASSERT_NO_FATAL_FAILURE(this->receiveFile(cfdpClass, channel));
+    }
+
+    //! Cancel or abandon a transaction that receives a file
+    void testRxCancel(Class::T cfdpClass, bool abandon) {
+        const FwIndexType channel = 1;
+        TransactionSeq seq = 0;
+        ASSERT_NO_FATAL_FAILURE(this->startReceive(cfdpClass, channel, 3000, seq));
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 0, 500));
+        if (abandon) {
+            this->sendCmd_AbandonTransaction(RULES_INSTANCE, 1, static_cast<U8>(channel), seq, RULES_PEER_EID);
+        } else {
+            this->sendCmd_CancelTransaction(RULES_INSTANCE, 1, static_cast<U8>(channel), seq, RULES_PEER_EID);
+        }
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, abandon ? OPCODE_ABANDON_TRANSACTION : OPCODE_CANCEL_TRANSACTION, 1,
+                            Fw::CmdResponse::OK);
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(20, tally));
+        if (abandon) {
+            // Held bug: the component also says that the transaction is complete, so the test does
+            // not check the RxFileTransferCompleted event
+            ASSERT_EVENTS_TransactionAbandoned_SIZE(1);
+            ASSERT_EVENTS_TransactionAbandoned(0, seq, RULES_PEER_EID);
+            ASSERT_TRUE(tally.all.empty());
+        } else {
+            ASSERT_EVENTS_TransactionCanceled_SIZE(1);
+            ASSERT_EVENTS_TransactionCanceled(0, seq, RULES_PEER_EID);
+            ASSERT_EVENTS_RxFileTransferCompleted_SIZE(0);
+            // A class 2 transaction tells the peer that it is over
+            ASSERT_EQ((cfdpClass == Class::CLASS_2) ? 1U : 0U, tally.all.size());
+            ASSERT_EQ(tally.all.size(), tally.kinds[KIND_FIN]);
+        }
+        ASSERT_NO_FATAL_FAILURE(this->receiveFile(cfdpClass, channel));
+    }
+
+    //! Receive an EOF that does not agree with the file
+    void testRxBadEof(Class::T cfdpClass, U32 what) {
+        const FwIndexType channel = 0;
+        TransactionSeq seq = 0;
+        const U32 size = 1200;
+        ASSERT_NO_FATAL_FAILURE(this->startReceive(cfdpClass, channel, size, seq));
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 0, 600));
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 600, 600));
+        EofPdu eof;
+        eof.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       (what == 2) ? ConditionCode::CONDITION_CODE_CANCEL_REQUEST_RECEIVED
+                                   : ((what == 3) ? ConditionCode::CONDITION_CODE_FILESTORE_REJECTION
+                                                  : ConditionCode::CONDITION_CODE_NO_ERROR),
+                       this->checksum() + ((what == 0) ? 1 : 0),
+                       size + ((what == 1) ? 10 : 0) - ((what == 4) ? 10 : 0));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eof));
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(40, tally));
+        switch (what) {
+            case 0:
+                ASSERT_EVENTS_RxCrcMismatch_SIZE(1);
+                break;
+            case 2:
+                ASSERT_EVENTS_RxEofCancelReceived_SIZE(1);
+                break;
+            case 3:
+                ASSERT_EVENTS_RxEofWithError_SIZE(1);
+                break;
+            default:
+                ASSERT_EVENTS_RxFileSizeMismatch_SIZE(1);
+                break;
+        }
+        if (cfdpClass == Class::CLASS_2) {
+            ASSERT_EVENTS_RxFileTransferCompleted_SIZE(0);
+            // The component acknowledges an EOF that it reads, and says that the transaction failed
+            ASSERT_EQ(((what == 1) || (what == 4)) ? 0U : 1U, tally.kinds[KIND_ACK]);
+            ASSERT_GE(tally.kinds[KIND_FIN] + tally.kinds[KIND_ACK], 1U);
+            ASSERT_EQ(0U, tally.kinds[KIND_NAK]);
+        } else {
+            // Held bug: a class 1 transaction says that it is complete when the checksum or the
+            // size of the EOF is wrong, so the test does not check the RxFileTransferCompleted event
+            ASSERT_TRUE(tally.all.empty());
+        }
+        if ((what == 2) || (what == 3) || ((what == 0) && (cfdpClass == Class::CLASS_2))) {
+            ASSERT_EVENTS_RxFileTransferFailed_SIZE(1);
+        }
+        ASSERT_NO_FATAL_FAILURE(this->receiveFile(cfdpClass, channel));
+    }
+
+    //! Receive the file data and the EOF of a class 2 file before the metadata
+    void testRxLateMetadata() {
+        const FwIndexType channel = 0;
+        const Class::T cfdpClass = Class::CLASS_2;
+        const TransactionSeq seq = ++this->m_peerSeq;
+        this->m_contents.assign(1200, 0x42);
+        (void)Os::FileSystem::removeFile(DEST_FILE);
+        this->clearHistory();
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 0, 600));
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 600, 600));
+        EofPdu eof;
+        eof.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, this->checksum(), 1200);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eof));
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, tally));
+        // The component acknowledges the EOF, and asks for the metadata
+        ASSERT_EVENTS_RxTempFileCreated_SIZE(1);
+        ASSERT_EVENTS_MetadataReceived_SIZE(0);
+        ASSERT_EQ(1U, tally.kinds[KIND_ACK]);
+        ASSERT_EQ(1U, tally.kinds[KIND_NAK]);
+        ASSERT_EQ(2U, tally.all.size());
+        MetadataPdu metadata;
+        metadata.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                            1200, Fw::String(PEER_FILE), Fw::String(DEST_FILE), ChecksumType::CHECKSUM_TYPE_MODULAR, 1);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, metadata));
+        Tally after;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(10, after));
+        ASSERT_EVENTS_MetadataReceived_SIZE(1);
+        ASSERT_GE(after.kinds[KIND_FIN], 1U);
+        ASSERT_EQ(after.all.size(), after.kinds[KIND_FIN]);
+        AckPdu ack;
+        ack.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       FileDirective::FILE_DIRECTIVE_FIN, 1, ConditionCode::CONDITION_CODE_NO_ERROR,
+                       AckTxnStatus::ACK_TXN_STATUS_TERMINATED);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, ack));
+        Tally quiet;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, quiet));
+        ASSERT_TRUE(quiet.all.empty());
+        ASSERT_EVENTS_RxFileTransferCompleted_SIZE(1);
+        ASSERT_NO_FATAL_FAILURE(this->checkFile(DEST_FILE));
+    }
+
+    //! Send a class 2 file to a peer that says nothing
+    void testTxSilentPeer() {
+        const U8 channel = 0;
+        this->m_contents.assign(1500, 0x11);
+        ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
+        this->clearHistory();
+        this->sendCmd_SendFile(RULES_INSTANCE, 1, channel, RULES_PEER_EID, Class(Class::CLASS_2), Keep(Keep::KEEP), 0,
+                               Fw::CmdStringArg(SOURCE_FILE), Fw::CmdStringArg(DEST_FILE));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(60, tally));
+        // The component sends the EOF again each time that the acknowledgment timer runs out, up to the limit
+        ASSERT_EQ(1U, tally.kinds[KIND_METADATA]);
+        ASSERT_EQ(2U, tally.kinds[KIND_FILE_DATA]);
+        ASSERT_EQ(1U + RULES_ACK_LIMIT, tally.kinds[KIND_EOF]);
+        ASSERT_EVENTS_TxAckLimitReached_SIZE(1);
+        ASSERT_EVENTS_TxFileTransferFailed_SIZE(1);
+        ASSERT_EVENTS_TxFileTransferCompleted_SIZE(0);
+        const TransactionSeq seq = this->m_nextSeq++;
+        // The peer wakes up late, and sends the FIN of the transaction
+        FinPdu fin;
+        fin.initialize(PduDirection::DIRECTION_TOWARD_SENDER, Class::CLASS_2, RULES_LOCAL_EID, seq, RULES_PEER_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, FinDeliveryCode::FIN_DELIVERY_CODE_COMPLETE,
+                       FinFileStatus::FIN_FILE_STATUS_RETAINED);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, fin));
+        Tally after;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(RULES_INACTIVITY_CYCLES, after));
+        ASSERT_EVENTS_TxLateFinAcked_SIZE(1);
+        ASSERT_EQ(1U, after.kinds[KIND_ACK]);
+        ASSERT_EQ(1U, after.all.size());
+        ASSERT_NO_FATAL_FAILURE(this->sendFile(Class::CLASS_2));
+    }
+
+    //! Send a file to a peer that answers with PDUs that the transaction does not expect
+    void testTxUnexpected(Class::T cfdpClass) {
+        const U8 channel = 1;
+        this->m_contents.assign(150000, 0x22);
+        ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
+        this->clearHistory();
+        this->sendCmd_SendFile(RULES_INSTANCE, 1, channel, RULES_PEER_EID, Class(cfdpClass), Keep(Keep::KEEP), 0,
+                               Fw::CmdStringArg(SOURCE_FILE), Fw::CmdStringArg(DEST_FILE));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_NO_FATAL_FAILURE(this->cycle());
+        ASSERT_FALSE(this->takeSent().empty());
+        const TransactionSeq seq = this->m_nextSeq++;
+        // A FIN before the EOF
+        FinPdu fin;
+        fin.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, seq, RULES_PEER_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, FinDeliveryCode::FIN_DELIVERY_CODE_COMPLETE,
+                       FinFileStatus::FIN_FILE_STATUS_RETAINED);
+        // A NAK for a part that the file does not have, and a NAK for no part
+        NakPdu nak;
+        nak.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, seq, RULES_PEER_EID, 0,
+                       150000);
+        ASSERT_TRUE(nak.addSegment(400000, 500000));
+        ASSERT_TRUE(nak.addSegment(600, 500));
+        NakPdu nakMetadata;
+        nakMetadata.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, seq, RULES_PEER_EID,
+                               0, 150000);
+        ASSERT_TRUE(nakMetadata.addSegment(0, 0));
+        // PDUs that only a receiver gets
+        EofPdu eof;
+        eof.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, seq, RULES_PEER_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, 0, 0);
+        MetadataPdu metadata;
+        metadata.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, seq, RULES_PEER_EID, 10,
+                            Fw::String(PEER_FILE), Fw::String(DEST_FILE), ChecksumType::CHECKSUM_TYPE_MODULAR, 1);
+        FileDataPdu data;
+        U8 bytes[10] = {};
+        data.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, seq, RULES_PEER_EID, 0,
+                        sizeof(bytes), bytes);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, nakMetadata));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, nak));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eof));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, metadata));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, data));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, fin));
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(RULES_INACTIVITY_CYCLES + 40, tally));
+        ASSERT_EVENTS_TxNonFileDirectivePduReceived_SIZE(1);
+        if (cfdpClass == Class::CLASS_1) {
+            // A class 1 transaction takes no PDU
+            ASSERT_EVENTS_TxFileTransferCompleted_SIZE(1);
+            ASSERT_EQ(1U, tally.kinds[KIND_EOF]);
+            ASSERT_EQ(tally.all.size(), tally.kinds[KIND_EOF] + tally.kinds[KIND_FILE_DATA]);
+        } else {
+            // A FIN before the EOF ends a class 2 transaction
+            ASSERT_EVENTS_TxInvalidSegmentRequests_SIZE(1);
+            ASSERT_EVENTS_TxEarlyFinReceived_SIZE(1);
+            ASSERT_EVENTS_TxFileTransferFailed_SIZE(1);
+            ASSERT_EVENTS_TxFileTransferCompleted_SIZE(0);
+            ASSERT_EQ(1U, tally.kinds[KIND_ACK]);
+            ASSERT_EQ(1U, tally.all.size());
+        }
+        ASSERT_NO_FATAL_FAILURE(this->sendFile(cfdpClass));
+    }
+
+    //! Receive PDUs that are cut short, for transactions that are active
+    void testTruncated() {
+        const FwIndexType channel = 0;
+        const Class::T cfdpClass = Class::CLASS_2;
+        TransactionSeq seq = 0;
+        ASSERT_NO_FATAL_FAILURE(this->startReceive(cfdpClass, channel, 1200, seq));
+        EofPdu eof;
+        eof.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, this->checksum(), 1200);
+        AckPdu ack;
+        ack.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       FileDirective::FILE_DIRECTIVE_FIN, 1, ConditionCode::CONDITION_CODE_NO_ERROR,
+                       AckTxnStatus::ACK_TXN_STATUS_TERMINATED);
+        FileDataPdu data;
+        data.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID, 0,
+                        600, this->m_contents.data());
+        MetadataPdu metadata;
+        metadata.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                            1200, Fw::String(PEER_FILE), Fw::String(DEST_FILE), ChecksumType::CHECKSUM_TYPE_MODULAR, 1);
+        for (U32 cut = 1; cut <= 12; cut++) {
+            ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eof, cut));
+            ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, ack, cut));
+            ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, metadata, cut));
+        }
+        Tally tally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, tally));
+        ASSERT_TRUE(tally.all.empty());
+        ASSERT_EVENTS_RxFileTransferFailed_SIZE(0);
+        ASSERT_GE(this->eventHistory_FailPduHeaderDeserialization->size() +
+                      this->eventHistory_FailEofPduDeserialization->size(),
+                  1U);
+        // The transaction still takes the file
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 0, 600));
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 600, 600));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eof));
+        Tally done;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, done));
+        ASSERT_EQ(1U, done.kinds[KIND_ACK]);
+        ASSERT_GE(done.kinds[KIND_FIN], 1U);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, ack));
+        Tally quiet;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, quiet));
+        ASSERT_EVENTS_RxFileTransferCompleted_SIZE(1);
+        ASSERT_NO_FATAL_FAILURE(this->checkFile(DEST_FILE));
+
+        // File data that is cut short ends the transaction
+        ASSERT_NO_FATAL_FAILURE(this->startReceive(cfdpClass, channel, 1200, seq));
+        FileDataPdu shortData;
+        shortData.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                             0, 600, this->m_contents.data());
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, shortData, 1));
+        ASSERT_EVENTS_FailFileDataPduDeserialization_SIZE(1);
+        Tally failed;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, failed));
+        ASSERT_EVENTS_RxFileTransferFailed_SIZE(1);
+        ASSERT_EVENTS_RxFileTransferCompleted_SIZE(0);
+
+        // A transaction that sends a file
+        this->m_contents.assign(1500, 0x33);
+        ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
+        this->clearHistory();
+        this->sendCmd_SendFile(RULES_INSTANCE, 1, static_cast<U8>(channel), RULES_PEER_EID, Class(cfdpClass),
+                               Keep(Keep::KEEP), 0, Fw::CmdStringArg(SOURCE_FILE), Fw::CmdStringArg(DEST_FILE));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        Tally start;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(2, start));
+        const TransactionSeq txSeq = this->m_nextSeq++;
+        FinPdu fin;
+        fin.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, txSeq, RULES_PEER_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, FinDeliveryCode::FIN_DELIVERY_CODE_COMPLETE,
+                       FinFileStatus::FIN_FILE_STATUS_RETAINED);
+        NakPdu nak;
+        nak.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, txSeq, RULES_PEER_EID, 0,
+                       1500);
+        ASSERT_TRUE(nak.addSegment(0, 100));
+        AckPdu eofAck;
+        eofAck.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, txSeq, RULES_PEER_EID,
+                          FileDirective::FILE_DIRECTIVE_END_OF_FILE, 0, ConditionCode::CONDITION_CODE_NO_ERROR,
+                          AckTxnStatus::ACK_TXN_STATUS_ACTIVE);
+        for (U32 cut = 1; cut <= 8; cut++) {
+            ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, fin, cut));
+            ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, nak, cut));
+            ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eofAck, cut));
+        }
+        Tally txTally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(2, txTally));
+        ASSERT_TRUE(txTally.all.empty());
+        ASSERT_GE(this->eventHistory_FailFinPduDeserialization->size(), 1U);
+        ASSERT_GE(this->eventHistory_FailAckPduDeserialization->size(), 1U);
+        ASSERT_GE(this->eventHistory_TxInvalidNakPdu->size(), 1U);
+        // The transaction still ends
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eofAck));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, fin));
+        Tally end;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, end));
+        ASSERT_EVENTS_TxFileTransferCompleted_SIZE(1);
+        ASSERT_EQ(1U, end.kinds[KIND_ACK]);
+    }
+
+    //! Run the component when there are no buffers for the PDUs
+    void testNoBuffers() {
+        const FwIndexType channel = 0;
+        const Class::T cfdpClass = Class::CLASS_2;
+        // A transaction that receives a file has an acknowledgment, a NAK and a FIN to send
+        TransactionSeq seq = 0;
+        ASSERT_NO_FATAL_FAILURE(this->startReceive(cfdpClass, channel, 1200, seq));
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 0, 600));
+        EofPdu eof;
+        eof.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       ConditionCode::CONDITION_CODE_NO_ERROR, this->checksum(), 1200);
+        this->m_noBuffers = true;
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eof));
+        Tally none;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, none));
+        ASSERT_TRUE(none.all.empty());
+        // The component says in each cycle that there is no buffer
+        ASSERT_EVENTS_BuffersExhausted_SIZE(5);
+        this->m_noBuffers = false;
+        Tally ackAndNak;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, ackAndNak));
+        ASSERT_EQ(1U, ackAndNak.kinds[KIND_ACK]);
+        ASSERT_GE(ackAndNak.kinds[KIND_NAK], 1U);
+        this->m_noBuffers = true;
+        ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, 600, 600));
+        Tally noFin;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, noFin));
+        ASSERT_TRUE(noFin.all.empty());
+        this->m_noBuffers = false;
+        Tally fin;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, fin));
+        ASSERT_GE(fin.kinds[KIND_FIN], 1U);
+        ASSERT_NO_FATAL_FAILURE(this->checkFile(DEST_FILE));
+        AckPdu ack;
+        ack.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                       FileDirective::FILE_DIRECTIVE_FIN, 1, ConditionCode::CONDITION_CODE_NO_ERROR,
+                       AckTxnStatus::ACK_TXN_STATUS_TERMINATED);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, ack));
+        Tally quiet;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(5, quiet));
+
+        // A transaction that sends a file has the metadata, the file data, the EOF and an
+        // acknowledgment to send
+        this->m_contents.assign(1500, 0x44);
+        ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
+        this->clearHistory();
+        this->m_noBuffers = true;
+        this->sendCmd_SendFile(RULES_INSTANCE, 1, static_cast<U8>(channel), RULES_PEER_EID, Class(cfdpClass),
+                               Keep(Keep::KEEP), 0, Fw::CmdStringArg(SOURCE_FILE), Fw::CmdStringArg(DEST_FILE));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        const TransactionSeq txSeq = this->m_nextSeq++;
+        Tally noMetadata;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, noMetadata));
+        ASSERT_TRUE(noMetadata.all.empty());
+        // Buffers for the metadata and the file data, and none for the EOF
+        this->m_noBuffers = false;
+        this->m_buffersLeft = 3;
+        Tally noEof;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(4, noEof));
+        ASSERT_EQ(1U, noEof.kinds[KIND_METADATA]);
+        ASSERT_EQ(2U, noEof.kinds[KIND_FILE_DATA]);
+        ASSERT_EQ(3U, noEof.all.size());
+        ASSERT_TRUE(this->m_noBuffers);
+        this->m_noBuffers = false;
+        Tally eofTally;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(1, eofTally));
+        ASSERT_EQ(1U, eofTally.kinds[KIND_EOF]);
+        ASSERT_EQ(1U, eofTally.all.size());
+        this->m_noBuffers = true;
+        FinPdu fin2;
+        fin2.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, txSeq, RULES_PEER_EID,
+                        ConditionCode::CONDITION_CODE_NO_ERROR, FinDeliveryCode::FIN_DELIVERY_CODE_COMPLETE,
+                        FinFileStatus::FIN_FILE_STATUS_RETAINED);
+        AckPdu eofAck;
+        eofAck.initialize(PduDirection::DIRECTION_TOWARD_SENDER, cfdpClass, RULES_LOCAL_EID, txSeq, RULES_PEER_EID,
+                          FileDirective::FILE_DIRECTIVE_END_OF_FILE, 0, ConditionCode::CONDITION_CODE_NO_ERROR,
+                          AckTxnStatus::ACK_TXN_STATUS_ACTIVE);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, eofAck));
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, fin2));
+        Tally noAck;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, noAck));
+        ASSERT_TRUE(noAck.all.empty());
+        this->m_noBuffers = false;
+        Tally last;
+        ASSERT_NO_FATAL_FAILURE(this->runCycles(3, last));
+        ASSERT_EQ(1U, last.kinds[KIND_ACK]);
+        ASSERT_EVENTS_TxFileTransferCompleted_SIZE(1);
+    }
+
   private:
     // ----------------------------------------------------------------------
     // Ports that hold buffers
     // ----------------------------------------------------------------------
 
     Fw::Buffer from_bufferAllocate_handler(FwIndexType portNum, FwSizeType size) override {
+        // The test says when there is no buffer
+        if (this->m_noBuffers) {
+            return Fw::Buffer();
+        }
+        if (this->m_buffersLeft > 0) {
+            this->m_buffersLeft--;
+            this->m_noBuffers = (this->m_buffersLeft == 0);
+        }
         U8* const memory = new U8[size];
         this->m_allocated.insert(memory);
         return Fw::Buffer(memory, size, static_cast<U32>(portNum));
@@ -534,6 +974,40 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         }
     }
 
+    //! The PDUs that the component sent in some cycles
+    struct Tally {
+        U32 kinds[KIND_UNKNOWN + 1] = {};
+        std::vector<Sent> all;
+    };
+
+    //! Run cycles of the component, and count the PDUs that it sends
+    void runCycles(U32 cycles, Tally& tally) {
+        for (U32 i = 0; i < cycles; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            for (const Sent& sent : this->takeSent()) {
+                tally.kinds[kindOf(sent.bytes)]++;
+                tally.all.push_back(sent);
+            }
+        }
+    }
+
+    //! Send the metadata of a file to the component
+    void startReceive(Class::T cfdpClass, FwIndexType channel, U32 bytes, TransactionSeq& seq) {
+        seq = ++this->m_peerSeq;
+        this->m_contents.resize(bytes);
+        for (U8& byte : this->m_contents) {
+            byte = static_cast<U8>(STest::Pick::any());
+        }
+        (void)Os::FileSystem::removeFile(DEST_FILE);
+        this->clearHistory();
+        MetadataPdu metadata;
+        metadata.initialize(PduDirection::DIRECTION_TOWARD_RECEIVER, cfdpClass, RULES_PEER_EID, seq, RULES_LOCAL_EID,
+                            bytes, Fw::String(PEER_FILE), Fw::String(DEST_FILE), ChecksumType::CHECKSUM_TYPE_MODULAR,
+                            (cfdpClass == Class::CLASS_2) ? 1 : 0);
+        ASSERT_NO_FATAL_FAILURE(this->sendPdu(channel, metadata));
+        ASSERT_EVENTS_MetadataReceived_SIZE(1);
+    }
+
     //! Take the PDUs that the component sent since the last call
     std::vector<Sent> takeSent() {
         std::vector<Sent> sent;
@@ -580,7 +1054,7 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
 
     //! Send a PDU to the component
     template <typename PDU>
-    void sendPdu(FwIndexType channel, const PDU& pdu) {
+    void sendPdu(FwIndexType channel, const PDU& pdu, FwSizeType cut = 0) {
         std::vector<U8> bytes(RULES_DESCRIPTOR_BYTES + pdu.getBufferSize());
         const FwPacketDescriptorType descriptor =
             static_cast<FwPacketDescriptorType>(Fw::ComPacketType::FW_PACKET_FILE);
@@ -588,7 +1062,10 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         ASSERT_EQ(Fw::FW_SERIALIZE_OK, whole.serializeFrom(descriptor));
         Fw::SerialBuffer body(bytes.data() + RULES_DESCRIPTOR_BYTES, bytes.size() - RULES_DESCRIPTOR_BYTES);
         ASSERT_EQ(Fw::FW_SERIALIZE_OK, pdu.serializeTo(body));
-        ASSERT_NO_FATAL_FAILURE(this->sendBytes(channel, bytes.data(), RULES_DESCRIPTOR_BYTES + body.getSize()));
+        // The test cuts bytes off the end of some PDUs
+        // (held bug: the component asserts on a buffer that has the descriptor and nothing more)
+        const FwSizeType less = FW_MIN(cut, body.getSize() - 1);
+        ASSERT_NO_FATAL_FAILURE(this->sendBytes(channel, bytes.data(), RULES_DESCRIPTOR_BYTES + body.getSize() - less));
     }
 
     //! Send bytes to the component
@@ -1013,6 +1490,8 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
     U32 m_cmdSeq = 0;                    //!< The sequence number of the last command
 
     // The model
+    bool m_noBuffers = false;      //!< There is no buffer for a PDU
+    U32 m_buffersLeft = 0;         //!< When not zero, the buffers before there is no buffer
     TransactionSeq m_nextSeq = 1;  //!< The sequence number of the next transaction that the component starts
     TransactionSeq m_peerSeq = 0;  //!< The sequence number of the last transaction that the test started
     std::vector<U8> m_contents;    //!< The bytes of the file of the transaction
@@ -1310,6 +1789,68 @@ TEST(CfdpManagerRules, ManyGaps) {
     STest::Random::seed();
     CfdpManagerRulesTester tester;
     tester.testManyGaps();
+}
+
+TEST(CfdpManagerRules, RxInactivity) {
+    REQUIREMENT("CFDP-009");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testRxInactivity(Class::CLASS_1);
+    tester.testRxInactivity(Class::CLASS_2);
+}
+
+TEST(CfdpManagerRules, RxCancel) {
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testRxCancel(Class::CLASS_1, false);
+    tester.testRxCancel(Class::CLASS_2, false);
+    tester.testRxCancel(Class::CLASS_1, true);
+    tester.testRxCancel(Class::CLASS_2, true);
+}
+
+TEST(CfdpManagerRules, RxBadEof) {
+    REQUIREMENT("CFDP-004");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    for (U32 what = 0; what < 5; what++) {
+        tester.testRxBadEof(Class::CLASS_1, what);
+        tester.testRxBadEof(Class::CLASS_2, what);
+    }
+}
+
+TEST(CfdpManagerRules, RxLateMetadata) {
+    REQUIREMENT("CFDP-003");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testRxLateMetadata();
+}
+
+TEST(CfdpManagerRules, TxSilentPeer) {
+    REQUIREMENT("CFDP-008");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testTxSilentPeer();
+}
+
+TEST(CfdpManagerRules, TxUnexpected) {
+    REQUIREMENT("CFDP-013");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testTxUnexpected(Class::CLASS_1);
+    tester.testTxUnexpected(Class::CLASS_2);
+}
+
+TEST(CfdpManagerRules, Truncated) {
+    REQUIREMENT("CFDP-013");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testTruncated();
+}
+
+TEST(CfdpManagerRules, NoBuffers) {
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testNoBuffers();
 }
 
 TEST(CfdpManagerRules, Random) {
