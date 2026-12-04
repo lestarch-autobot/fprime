@@ -31,3 +31,16 @@ register_fprime_module("Fw_CompQueued"
     Os
     Fw_Comp
 )
+
+register_fprime_ut(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/BaseClassRulesTest.cpp"
+  DEPENDS
+    Fw_Comp
+    Fw_CompQueued
+    Fw_Logger
+    Fw_Obj
+    Fw_Port
+    Os
+    STest
+)
