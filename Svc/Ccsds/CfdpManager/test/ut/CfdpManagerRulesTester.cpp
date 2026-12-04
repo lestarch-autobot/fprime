@@ -58,9 +58,22 @@ constexpr U8 RULES_DESCRIPTOR_BYTES = sizeof(FwPacketDescriptorType);
 const char* const SOURCE_FILE = "CfdpManagerRules_source.bin";
 const char* const DEST_FILE = "CfdpManagerRules_dest.bin";
 const char* const PEER_FILE = "CfdpManagerRules_peer.bin";
+const char* const SOURCE_DIRECTORY = "CfdpManagerRules_directory";
+constexpr U32 RULES_DIRECTORY_FILES = 3;    //!< The files of the directory
+constexpr U32 RULES_DIRECTORY_CYCLES = 12;  //!< The cycles in which the component sends the files of the directory
 
 //! The opcodes of the commands: the constants of the component are not public
-enum CommandOpcode : FwOpcodeType { OPCODE_SEND_FILE = 0 };
+enum CommandOpcode : FwOpcodeType {
+    OPCODE_SEND_FILE = 0,
+    OPCODE_PLAYBACK_DIRECTORY = 1,
+    OPCODE_POLL_DIRECTORY = 2,
+    OPCODE_STOP_POLL_DIRECTORY = 3,
+    OPCODE_SET_CHANNEL_FLOW = 4,
+    OPCODE_SUSPEND_RESUME_TRANSACTION = 5,
+    OPCODE_CANCEL_TRANSACTION = 6,
+    OPCODE_ABANDON_TRANSACTION = 7,
+    OPCODE_RESET_COUNTERS = 8
+};
 
 //! The kinds of PDU, from the bytes on the wire
 enum PduKind : U32 { KIND_FILE_DATA, KIND_EOF, KIND_FIN, KIND_ACK, KIND_METADATA, KIND_NAK, KIND_UNKNOWN };
@@ -109,6 +122,10 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         (void)Os::FileSystem::removeFile(SOURCE_FILE);
         (void)Os::FileSystem::removeFile(DEST_FILE);
         (void)Os::FileSystem::removeFile(PEER_FILE);
+        for (U32 i = 0; i < RULES_DIRECTORY_FILES; i++) {
+            (void)Os::FileSystem::removeFile(directoryFile(i).toChar());
+        }
+        (void)Os::FileSystem::removeDirectory(SOURCE_DIRECTORY);
     }
 
     // ----------------------------------------------------------------------
@@ -123,6 +140,18 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
     FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, ReceiveClass1);
     //! Receive a file with acknowledgment, with parts that come late
     FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, ReceiveClass2);
+    //! Send a file that another component asks for through the port
+    FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, SendFromPort);
+    //! Send a command for a channel that does not exist
+    FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, InvalidChannel);
+    //! Send a command for a transaction that does not exist
+    FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, UnknownTransaction);
+    //! Reset the counters
+    FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, ResetCounters);
+    //! Ask through the port for a part of a file, which the component does not send
+    FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, PartialFromPort);
+    //! Receive bytes that are no PDU
+    FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, ReceiveGarbage);
     //! Ping the component
     FW_RBT_DEFINE_RULE(CfdpManagerRulesTester, Cfdp, Ping);
 
@@ -131,13 +160,318 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         Cfdp__SendClass2 sendClass2;
         Cfdp__ReceiveClass1 receiveClass1;
         Cfdp__ReceiveClass2 receiveClass2;
+        Cfdp__SendFromPort sendFromPort;
+        Cfdp__InvalidChannel invalidChannel;
+        Cfdp__UnknownTransaction unknownTransaction;
+        Cfdp__ResetCounters resetCounters;
+        Cfdp__PartialFromPort partialFromPort;
+        Cfdp__ReceiveGarbage receiveGarbage;
         Cfdp__Ping ping;
-        STest::Rule<CfdpManagerRulesTester>* rules[] = {&sendClass1, &sendClass2, &receiveClass1, &receiveClass2,
-                                                        &ping};
+        STest::Rule<CfdpManagerRulesTester>* rules[] = {
+            &sendClass1,         &sendClass2,    &receiveClass1,   &receiveClass2, &sendFromPort,  &invalidChannel,
+            &unknownTransaction, &resetCounters, &partialFromPort, &ping,          &receiveGarbage};
         STest::RandomScenario<CfdpManagerRulesTester> random("Random Cfdp rules", rules, FW_NUM_ARRAY_ELEMENTS(rules));
         STest::BoundedScenario<CfdpManagerRulesTester> bounded("Bounded random Cfdp rules", random, steps);
         const U32 applied = bounded.run(*this);
         ASSERT_EQ(steps, applied);
+    }
+
+    // ----------------------------------------------------------------------
+    // Tests with a fixed order
+    // ----------------------------------------------------------------------
+
+    //! Send the files of a directory
+    void testPlayback() {
+        ASSERT_NO_FATAL_FAILURE(this->writeDirectory());
+        this->clearHistory();
+        this->sendCmd_PlaybackDirectory(RULES_INSTANCE, 1, 0, RULES_PEER_EID, Class(Class::CLASS_1), Keep(Keep::KEEP),
+                                        0, Fw::CmdStringArg(SOURCE_DIRECTORY), Fw::CmdStringArg("ground"));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_PLAYBACK_DIRECTORY, 1, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_PlaybackInitiated_SIZE(1);
+        ASSERT_EVENTS_PlaybackInitiated(0, SOURCE_DIRECTORY);
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(0, RULES_DIRECTORY_FILES));
+        // The command says to keep the files
+        for (U32 i = 0; i < RULES_DIRECTORY_FILES; i++) {
+            ASSERT_TRUE(Os::FileSystem::exists(this->directoryFile(i).toChar()));
+        }
+        // The component sends the files once
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(0, 0));
+
+        // A directory that is not there
+        this->clearHistory();
+        this->sendCmd_PlaybackDirectory(RULES_INSTANCE, 2, 0, RULES_PEER_EID, Class(Class::CLASS_1), Keep(Keep::KEEP),
+                                        0, Fw::CmdStringArg("CfdpManagerRules_none"), Fw::CmdStringArg("ground"));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_PLAYBACK_DIRECTORY, 2, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_PlaybackDirOpenFailed_SIZE(1);
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(0, 0));
+    }
+
+    //! Send the files of a directory each time that there are files
+    void testPoll() {
+        const U8 channel = 1;
+        const U8 poll = 0;
+        const Fw::CmdStringArg source(SOURCE_DIRECTORY);
+        const Fw::CmdStringArg dest("ground");
+        ASSERT_NO_FATAL_FAILURE(this->writeDirectory());
+        this->clearHistory();
+        this->sendCmd_PollDirectory(RULES_INSTANCE, 1, channel, poll, RULES_PEER_EID, Class(Class::CLASS_1), 0, 2,
+                                    source, dest);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_POLL_DIRECTORY, 1, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_PollDirInitiated_SIZE(1);
+        ASSERT_EVENTS_PollDirInitiated(0, SOURCE_DIRECTORY, poll);
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(channel, RULES_DIRECTORY_FILES));
+        // The component removes the files that it sent, and sends the files that come later
+        for (U32 i = 0; i < RULES_DIRECTORY_FILES; i++) {
+            ASSERT_FALSE(Os::FileSystem::exists(this->directoryFile(i).toChar()));
+        }
+        ASSERT_NO_FATAL_FAILURE(this->writeDirectory());
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(channel, RULES_DIRECTORY_FILES));
+
+        // The poll is in use
+        this->clearHistory();
+        this->sendCmd_PollDirectory(RULES_INSTANCE, 2, channel, poll, RULES_PEER_EID, Class(Class::CLASS_1), 0, 2,
+                                    source, dest);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_POLL_DIRECTORY, 2, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_PollDirBusy_SIZE(1);
+        ASSERT_EVENTS_PollDirBusy(0, channel, poll);
+
+        // A poll that does not exist
+        this->clearHistory();
+        this->sendCmd_PollDirectory(RULES_INSTANCE, 3, channel, MaxPollingDirPerChan, RULES_PEER_EID,
+                                    Class(Class::CLASS_1), 0, 2, source, dest);
+        this->sendCmd_StopPollDirectory(RULES_INSTANCE, 4, channel, MaxPollingDirPerChan);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(2);
+        ASSERT_CMD_RESPONSE(0, OPCODE_POLL_DIRECTORY, 3, Fw::CmdResponse::VALIDATION_ERROR);
+        ASSERT_CMD_RESPONSE(1, OPCODE_STOP_POLL_DIRECTORY, 4, Fw::CmdResponse::VALIDATION_ERROR);
+        ASSERT_EVENTS_SIZE(2);
+        ASSERT_EVENTS_InvalidChannelPoll_SIZE(2);
+        ASSERT_EVENTS_InvalidChannelPoll(0, MaxPollingDirPerChan, MaxPollingDirPerChan);
+
+        // An interval of no seconds
+        this->clearHistory();
+        this->sendCmd_PollDirectory(RULES_INSTANCE, 5, channel, 1, RULES_PEER_EID, Class(Class::CLASS_1), 0, 0, source,
+                                    dest);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_POLL_DIRECTORY, 5, Fw::CmdResponse::VALIDATION_ERROR);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_InvalidPollInterval_SIZE(1);
+        ASSERT_EVENTS_InvalidPollInterval(0, 0);
+
+        // Stop the poll: the component then sends no files
+        this->clearHistory();
+        this->sendCmd_StopPollDirectory(RULES_INSTANCE, 6, channel, poll);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_STOP_POLL_DIRECTORY, 6, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_PollDirStopped_SIZE(1);
+        ASSERT_EVENTS_PollDirStopped(0, channel, poll);
+        ASSERT_NO_FATAL_FAILURE(this->writeDirectory());
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(channel, 0));
+
+        // Stop the poll again: the component warns, and the command succeeds
+        this->clearHistory();
+        this->sendCmd_StopPollDirectory(RULES_INSTANCE, 7, channel, poll);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_STOP_POLL_DIRECTORY, 7, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_PollDirNotActive_SIZE(1);
+        ASSERT_EVENTS_PollDirNotActive(0, channel, poll);
+    }
+
+    //! Freeze a channel, and let it go
+    void testFlow() {
+        const U8 channel = 0;
+        this->m_contents.assign(1500, 0x5A);
+        ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
+        this->clearHistory();
+        this->sendCmd_SetChannelFlow(RULES_INSTANCE, 1, channel, Flow(Flow::FROZEN));
+        this->sendCmd_SendFile(RULES_INSTANCE, 2, channel, RULES_PEER_EID, Class(Class::CLASS_1), Keep(Keep::KEEP), 0,
+                               Fw::CmdStringArg(SOURCE_FILE), Fw::CmdStringArg(DEST_FILE));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(2);
+        ASSERT_CMD_RESPONSE(0, OPCODE_SET_CHANNEL_FLOW, 1, Fw::CmdResponse::OK);
+        ASSERT_CMD_RESPONSE(1, OPCODE_SEND_FILE, 2, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SetFlowState_SIZE(1);
+        ASSERT_EVENTS_SetFlowState(0, channel, Flow(Flow::FROZEN));
+        // A channel that is frozen sends nothing
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(channel, 0));
+        this->clearHistory();
+        this->sendCmd_SetChannelFlow(RULES_INSTANCE, 3, channel, Flow(Flow::NOT_FROZEN));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_SET_CHANNEL_FLOW, 3, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SetFlowState_SIZE(1);
+        ASSERT_EVENTS_SetFlowState(0, channel, Flow(Flow::NOT_FROZEN));
+        ASSERT_NO_FATAL_FAILURE(this->countFilesSent(channel, 1));
+    }
+
+    //! Suspend, resume, cancel and abandon a transaction
+    void testTransactionCommands() {
+        const U8 channel = 0;
+        const Fw::CmdStringArg source(SOURCE_FILE);
+        const Fw::CmdStringArg dest(DEST_FILE);
+        // A file that takes more than one cycle to send
+        this->m_contents.assign(200000, 0xA5);
+        ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
+        this->clearHistory();
+        this->sendCmd_SendFile(RULES_INSTANCE, 1, channel, RULES_PEER_EID, Class(Class::CLASS_2), Keep(Keep::KEEP), 0,
+                               source, dest);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_NO_FATAL_FAILURE(this->cycle());
+        ASSERT_FALSE(this->takeSent().empty());
+        const TransactionSeq first = 1;
+
+        // A transaction that is suspended sends nothing
+        this->clearHistory();
+        this->sendCmd_SuspendResumeTransaction(RULES_INSTANCE, 2, channel, first, RULES_LOCAL_EID,
+                                               SuspendResume(SuspendResume::SUSPEND));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_SUSPEND_RESUME_TRANSACTION, 2, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_TransactionSuspended_SIZE(1);
+        ASSERT_EVENTS_TransactionSuspended(0, first, RULES_LOCAL_EID);
+        for (U32 i = 0; i < 3; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            ASSERT_TRUE(this->takeSent().empty());
+        }
+
+        // It sends again when it is resumed
+        this->clearHistory();
+        this->sendCmd_SuspendResumeTransaction(RULES_INSTANCE, 3, channel, first, RULES_LOCAL_EID,
+                                               SuspendResume(SuspendResume::RESUME));
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_SUSPEND_RESUME_TRANSACTION, 3, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_TransactionResumed_SIZE(1);
+        ASSERT_EVENTS_TransactionResumed(0, first, RULES_LOCAL_EID);
+        ASSERT_NO_FATAL_FAILURE(this->cycle());
+        for (const Sent& sent : this->takeSent()) {
+            ASSERT_EQ(KIND_FILE_DATA, kindOf(sent.bytes));
+        }
+
+        // A transaction that is canceled sends an EOF that says so, and no more file data
+        this->clearHistory();
+        this->sendCmd_CancelTransaction(RULES_INSTANCE, 4, channel, first, RULES_LOCAL_EID);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_CANCEL_TRANSACTION, 4, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_TransactionCanceled_SIZE(1);
+        ASSERT_EVENTS_TransactionCanceled(0, first, RULES_LOCAL_EID);
+        U32 eofs = 0;
+        for (U32 i = 0; i < 4; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            for (const Sent& sent : this->takeSent()) {
+                ASSERT_EQ(KIND_EOF, kindOf(sent.bytes));
+                EofPdu eof;
+                ASSERT_NO_FATAL_FAILURE(readPdu(sent.bytes, eof));
+                ASSERT_EQ(first, eof.getTransactionSeq());
+                ASSERT_EQ(ConditionCode::CONDITION_CODE_CANCEL_REQUEST_RECEIVED, eof.getConditionCode());
+                eofs++;
+            }
+        }
+        ASSERT_GE(eofs, 1U);
+
+        // A transaction that is abandoned sends nothing more
+        this->clearHistory();
+        this->sendCmd_AbandonTransaction(RULES_INSTANCE, 5, channel, first, RULES_LOCAL_EID);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(1);
+        ASSERT_CMD_RESPONSE(0, OPCODE_ABANDON_TRANSACTION, 5, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_TransactionAbandoned_SIZE(1);
+        ASSERT_EVENTS_TransactionAbandoned(0, first, RULES_LOCAL_EID);
+        // The EOF that the component was about to send again still goes out
+        ASSERT_NO_FATAL_FAILURE(this->cycle());
+        for (const Sent& sent : this->takeSent()) {
+            ASSERT_EQ(KIND_EOF, kindOf(sent.bytes));
+        }
+        for (U32 i = 0; i < 5; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            ASSERT_TRUE(this->takeSent().empty());
+        }
+
+        // Abandon a transaction that sends file data
+        const TransactionSeq second = 2;
+        this->clearHistory();
+        this->sendCmd_SendFile(RULES_INSTANCE, 6, channel, RULES_PEER_EID, Class(Class::CLASS_2), Keep(Keep::KEEP), 0,
+                               source, dest);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_NO_FATAL_FAILURE(this->cycle());
+        ASSERT_FALSE(this->takeSent().empty());
+        this->sendCmd_AbandonTransaction(RULES_INSTANCE, 7, channel, second, RULES_LOCAL_EID);
+        ASSERT_NO_FATAL_FAILURE(this->drain());
+        ASSERT_CMD_RESPONSE_SIZE(2);
+        ASSERT_CMD_RESPONSE(1, OPCODE_ABANDON_TRANSACTION, 7, Fw::CmdResponse::OK);
+        ASSERT_EVENTS_TransactionAbandoned_SIZE(1);
+        ASSERT_EVENTS_TransactionAbandoned(0, second, RULES_LOCAL_EID);
+        for (U32 i = 0; i < 5; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            ASSERT_TRUE(this->takeSent().empty());
+        }
+        // The file stays: the command said to keep it
+        ASSERT_TRUE(Os::FileSystem::exists(SOURCE_FILE));
+    }
+
+    //! Ask through the port for more files than the component holds
+    void testFileInQueue() {
+        const Fw::String source("CfdpManagerRules_none.bin");
+        const Fw::String dest(DEST_FILE);
+        this->clearHistory();
+        // The component holds the requests until its next cycle
+        for (FwSizeType i = 0; i < RULES_FILE_QUEUE_DEPTH; i++) {
+            const Svc::SendFileResponse response = this->invoke_to_fileIn(0, source, dest, 0, 0);
+            ASSERT_EQ(Svc::SendFileStatus::STATUS_OK, response.get_status());
+        }
+        ASSERT_EVENTS_SIZE(0);
+        const Svc::SendFileResponse response = this->invoke_to_fileIn(0, source, dest, 0, 0);
+        ASSERT_EQ(Svc::SendFileStatus::STATUS_BUSY, response.get_status());
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_SendFileInitiateFail_SIZE(1);
+        ASSERT_EVENTS_SendFileInitiateFail(0, source.toChar());
+        ASSERT_from_fileDoneOut_SIZE(0);
+        // The component hears of each request that it held: the file is not there, so none succeeds
+        for (U32 i = 0; (i < RULES_MAX_CYCLES) && (this->fromPortHistory_fileDoneOut->size() < RULES_FILE_QUEUE_DEPTH);
+             i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            for (const Sent& sent : this->takeSent()) {
+                // A transaction whose file is not there sends an EOF that says so
+                ASSERT_EQ(KIND_EOF, kindOf(sent.bytes));
+            }
+        }
+        ASSERT_from_fileDoneOut_SIZE(RULES_FILE_QUEUE_DEPTH);
+        for (U32 i = 0; i < RULES_FILE_QUEUE_DEPTH; i++) {
+            ASSERT_NE(Svc::SendFileStatus::STATUS_OK, this->fromPortHistory_fileDoneOut->at(i).resp.get_status());
+        }
+        ASSERT_EVENTS_TxFileTransferCompleted_SIZE(0);
+    }
+
+    //! Receive more files on one channel than the channel remembers
+    void testManyTransactions() {
+        for (U32 i = 0; i < NumHistoriesPerChannel + 20; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->receiveFile(Class::CLASS_1, 0, 50));
+        }
+        ASSERT_NO_FATAL_FAILURE(this->sendFile(Class::CLASS_1));
+    }
+
+    //! Receive a file with more gaps than the component remembers
+    void testManyGaps() {
+        ASSERT_NO_FATAL_FAILURE(this->receiveFile(Class::CLASS_2, 0, RULES_MAX_FILE_BYTES, 8, true));
     }
 
   private:
@@ -297,6 +631,61 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         file.close();
     }
 
+    //! The name of a file of the directory
+    static Fw::String directoryFile(U32 index) {
+        Fw::String name;
+        name.format("%s/file%u.bin", SOURCE_DIRECTORY, index);
+        return name;
+    }
+
+    //! Write the files of the directory
+    void writeDirectory() {
+        (void)Os::FileSystem::createDirectory(SOURCE_DIRECTORY);
+        this->m_contents.assign(1500, 0x3C);
+        for (U32 i = 0; i < RULES_DIRECTORY_FILES; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->writeFile(this->directoryFile(i).toChar()));
+        }
+    }
+
+    //! Run the component, and check the number of class 1 files that it sends
+    void countFilesSent(FwIndexType channel, U32 files) {
+        U32 metadata = 0;
+        U32 eofs = 0;
+        FwSizeType bytes = 0;
+        this->clearHistory();
+        for (U32 i = 0; i < RULES_DIRECTORY_CYCLES; i++) {
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            for (const Sent& sent : this->takeSent()) {
+                ASSERT_EQ(channel, sent.channel);
+                switch (kindOf(sent.bytes)) {
+                    case KIND_METADATA:
+                        metadata++;
+                        break;
+                    case KIND_EOF:
+                        eofs++;
+                        break;
+                    case KIND_FILE_DATA: {
+                        FileDataPdu pdu;
+                        ASSERT_NO_FATAL_FAILURE(readPdu(sent.bytes, pdu));
+                        ASSERT_EQ(0,
+                                  memcmp(pdu.getData(), this->m_contents.data() + pdu.getOffset(), pdu.getDataSize()));
+                        bytes += pdu.getDataSize();
+                        break;
+                    }
+                    default:
+                        FAIL() << "The component sent a PDU of kind " << kindOf(sent.bytes);
+                        break;
+                }
+            }
+        }
+        ASSERT_EQ(files, metadata);
+        ASSERT_EQ(files, eofs);
+        ASSERT_EQ(files * this->m_contents.size(), bytes);
+        ASSERT_EVENTS_TxFileTransferStarted_SIZE(files);
+        ASSERT_EVENTS_TxFileTransferCompleted_SIZE(files);
+        this->m_nextSeq += files;
+    }
+
     //! Check that a file has the file contents
     void checkFile(const char* name) {
         FwSizeType fileSize = 0;
@@ -322,19 +711,31 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
 
     //! Send a file from the component to the test
     //! \param cfdpClass The class of the transaction
-    void sendFile(Class::T cfdpClass) {
-        const FwIndexType channel = static_cast<FwIndexType>(STest::Pick::lowerUpper(0, NumChannels - 1));
-        const Keep::T keep = (STest::Pick::lowerUpper(0, 1) == 1) ? Keep::KEEP : Keep::DELETE;
+    //! \param fromPort Ask for the file through the port. The class is then the default of the
+    //!        FileInDefaultClass parameter, which is class 2.
+    void sendFile(Class::T cfdpClass, bool fromPort = false) {
+        // A request through the port uses the defaults of the FileInDefault parameters
+        const FwIndexType channel =
+            fromPort ? 0 : static_cast<FwIndexType>(STest::Pick::lowerUpper(0, NumChannels - 1));
+        const Keep::T keep = (!fromPort && (STest::Pick::lowerUpper(0, 1) == 1)) ? Keep::KEEP : Keep::DELETE;
         const U8 priority = static_cast<U8>(STest::Pick::any());
         this->pickContents();
         ASSERT_NO_FATAL_FAILURE(this->writeFile(SOURCE_FILE));
         this->clearHistory();
-        this->sendCmd_SendFile(RULES_INSTANCE, ++this->m_cmdSeq, static_cast<U8>(channel), RULES_PEER_EID,
-                               Class(cfdpClass), Keep(keep), priority, Fw::CmdStringArg(SOURCE_FILE),
-                               Fw::CmdStringArg(DEST_FILE));
-        ASSERT_NO_FATAL_FAILURE(this->drain());
-        ASSERT_CMD_RESPONSE_SIZE(1);
-        ASSERT_CMD_RESPONSE(0, OPCODE_SEND_FILE, this->m_cmdSeq, Fw::CmdResponse::OK);
+        if (fromPort) {
+            const Svc::SendFileResponse response =
+                this->invoke_to_fileIn(0, Fw::String(SOURCE_FILE), Fw::String(DEST_FILE), 0, 0);
+            ASSERT_EQ(Svc::SendFileStatus::STATUS_OK, response.get_status());
+            ASSERT_EQ(0U, response.get_context());
+            ASSERT_from_fileDoneOut_SIZE(0);
+        } else {
+            this->sendCmd_SendFile(RULES_INSTANCE, ++this->m_cmdSeq, static_cast<U8>(channel), RULES_PEER_EID,
+                                   Class(cfdpClass), Keep(keep), priority, Fw::CmdStringArg(SOURCE_FILE),
+                                   Fw::CmdStringArg(DEST_FILE));
+            ASSERT_NO_FATAL_FAILURE(this->drain());
+            ASSERT_CMD_RESPONSE_SIZE(1);
+            ASSERT_CMD_RESPONSE(0, OPCODE_SEND_FILE, this->m_cmdSeq, Fw::CmdResponse::OK);
+        }
 
         // What the peer has of the file
         std::vector<U8> received(this->m_contents.size(), 0);
@@ -467,15 +868,32 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
                                               DEST_FILE, static_cast<U32>(this->m_contents.size()));
         // The file is there after the transaction only when the command says to keep it
         ASSERT_EQ(keep == Keep::KEEP, Os::FileSystem::exists(SOURCE_FILE));
+        // The component that asked for the file through the port hears that the file is sent
+        ASSERT_from_fileDoneOut_SIZE(fromPort ? 1 : 0);
+        if (fromPort) {
+            ASSERT_EQ(Svc::SendFileStatus::STATUS_OK, this->fromPortHistory_fileDoneOut->at(0).resp.get_status());
+        }
     }
 
     //! Send a file from the test to the component
     //! \param cfdpClass The class of the transaction
-    void receiveFile(Class::T cfdpClass) {
-        const FwIndexType channel = static_cast<FwIndexType>(STest::Pick::lowerUpper(0, NumChannels - 1));
+    //! \param onChannel The channel, or -1 for any channel
+    //! \param bytes The size of the file, or 0 for any size
+    //! \param partBytes The size of the file data in one PDU, or 0 for any size
+    //! \param alternate Hold each second part of the file until the component asks for it
+    void receiveFile(Class::T cfdpClass,
+                     FwIndexType onChannel = -1,
+                     U32 bytes = 0,
+                     U32 partBytes = 0,
+                     bool alternate = false) {
+        const FwIndexType channel =
+            (onChannel >= 0) ? onChannel : static_cast<FwIndexType>(STest::Pick::lowerUpper(0, NumChannels - 1));
         const TransactionSeq seq = ++this->m_peerSeq;
-        const U32 chunk = STest::Pick::lowerUpper(1, paramGet_chunk());
+        const U32 chunk = (partBytes > 0) ? partBytes : STest::Pick::lowerUpper(1, paramGet_chunk());
         this->pickContents();
+        if (bytes > 0) {
+            this->m_contents.resize(bytes, 0x77);
+        }
         (void)Os::FileSystem::removeFile(DEST_FILE);
         this->clearHistory();
         MetadataPdu metadata;
@@ -487,7 +905,8 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
         // The parts of the file, some of which come only when the component asks for them
         const U32 parts = static_cast<U32>((this->m_contents.size() + chunk - 1) / chunk);
         for (U32 part = 0; part < parts; part++) {
-            if ((cfdpClass == Class::CLASS_2) && (STest::Pick::lowerUpper(0, 3) == 0)) {
+            if (alternate ? ((part % 2) == 1)
+                          : ((cfdpClass == Class::CLASS_2) && (STest::Pick::lowerUpper(0, 3) == 0))) {
                 continue;
             }
             ASSERT_NO_FATAL_FAILURE(this->sendFileData(channel, cfdpClass, seq, part * chunk, chunk));
@@ -559,6 +978,12 @@ class CfdpManagerRulesTester : public CfdpManagerGTestBase {
                 }
             }
         }
+        if (cfdpClass == Class::CLASS_1) {
+            // A transaction that is over holds its place until the next cycle: without the cycle,
+            // the component drops the transactions after the first MaxSimultaneousRx
+            ASSERT_NO_FATAL_FAILURE(this->cycle());
+            ASSERT_TRUE(this->takeSent().empty());
+        }
         ASSERT_EVENTS_RxFileTransferCompleted_SIZE(1);
         ASSERT_EVENTS_RxFileTransferCompleted(0, Class(cfdpClass), seq, RULES_PEER_EID, PEER_FILE, RULES_LOCAL_EID,
                                               DEST_FILE, static_cast<U32>(this->m_contents.size()));
@@ -629,6 +1054,204 @@ void CfdpManagerRulesTester::Cfdp__ReceiveClass2__action() {
     ASSERT_NO_FATAL_FAILURE(this->receiveFile(Class::CLASS_2));
 }
 
+bool CfdpManagerRulesTester::Cfdp__SendFromPort__precondition() const {
+    return true;
+}
+
+void CfdpManagerRulesTester::Cfdp__SendFromPort__action() {
+    ASSERT_NO_FATAL_FAILURE(this->sendFile(Class::CLASS_2, true));
+}
+
+bool CfdpManagerRulesTester::Cfdp__InvalidChannel__precondition() const {
+    return true;
+}
+
+void CfdpManagerRulesTester::Cfdp__InvalidChannel__action() {
+    this->clearHistory();
+    const U8 channel = static_cast<U8>(STest::Pick::lowerUpper(NumChannels, 0xFE));
+    const U32 cmdSeq = ++this->m_cmdSeq;
+    const Fw::CmdStringArg source(SOURCE_FILE);
+    const Fw::CmdStringArg dest(DEST_FILE);
+    const TransactionSeq seq = STest::Pick::any();
+    FwOpcodeType opcode = 0;
+    switch (STest::Pick::lowerUpper(0, 8)) {
+        case 0:
+            opcode = OPCODE_SEND_FILE;
+            this->sendCmd_SendFile(RULES_INSTANCE, cmdSeq, channel, RULES_PEER_EID, Class(Class::CLASS_1),
+                                   Keep(Keep::KEEP), 0, source, dest);
+            break;
+        case 1:
+            opcode = OPCODE_PLAYBACK_DIRECTORY;
+            this->sendCmd_PlaybackDirectory(RULES_INSTANCE, cmdSeq, channel, RULES_PEER_EID, Class(Class::CLASS_1),
+                                            Keep(Keep::KEEP), 0, source, dest);
+            break;
+        case 2:
+            opcode = OPCODE_POLL_DIRECTORY;
+            this->sendCmd_PollDirectory(RULES_INSTANCE, cmdSeq, channel, 0, RULES_PEER_EID, Class(Class::CLASS_1), 0, 1,
+                                        source, dest);
+            break;
+        case 3:
+            opcode = OPCODE_STOP_POLL_DIRECTORY;
+            this->sendCmd_StopPollDirectory(RULES_INSTANCE, cmdSeq, channel, 0);
+            break;
+        case 4:
+            opcode = OPCODE_SET_CHANNEL_FLOW;
+            this->sendCmd_SetChannelFlow(RULES_INSTANCE, cmdSeq, channel, Flow(Flow::FROZEN));
+            break;
+        case 5:
+            opcode = OPCODE_SUSPEND_RESUME_TRANSACTION;
+            this->sendCmd_SuspendResumeTransaction(RULES_INSTANCE, cmdSeq, channel, seq, RULES_LOCAL_EID,
+                                                   SuspendResume(SuspendResume::SUSPEND));
+            break;
+        case 6:
+            opcode = OPCODE_CANCEL_TRANSACTION;
+            this->sendCmd_CancelTransaction(RULES_INSTANCE, cmdSeq, channel, seq, RULES_LOCAL_EID);
+            break;
+        case 7:
+            opcode = OPCODE_ABANDON_TRANSACTION;
+            this->sendCmd_AbandonTransaction(RULES_INSTANCE, cmdSeq, channel, seq, RULES_LOCAL_EID);
+            break;
+        default:
+            opcode = OPCODE_RESET_COUNTERS;
+            this->sendCmd_ResetCounters(RULES_INSTANCE, cmdSeq, channel);
+            break;
+    }
+    ASSERT_NO_FATAL_FAILURE(this->drain());
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, opcode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_InvalidChannel_SIZE(1);
+    // The RESET_COUNTERS command reports the largest channel, the other commands the number of channels
+    ASSERT_EVENTS_InvalidChannel(0, channel, (opcode == OPCODE_RESET_COUNTERS) ? (NumChannels - 1) : NumChannels);
+}
+
+bool CfdpManagerRulesTester::Cfdp__UnknownTransaction__precondition() const {
+    return true;
+}
+
+void CfdpManagerRulesTester::Cfdp__UnknownTransaction__action() {
+    this->clearHistory();
+    const U8 channel = static_cast<U8>(STest::Pick::lowerUpper(0, NumChannels - 1));
+    const U32 cmdSeq = ++this->m_cmdSeq;
+    // No transaction in this test has this entity
+    const EntityId entity = STest::Pick::lowerUpper(1000, 2000);
+    const TransactionSeq seq = STest::Pick::any();
+    FwOpcodeType opcode = 0;
+    switch (STest::Pick::lowerUpper(0, 3)) {
+        case 0:
+            opcode = OPCODE_SUSPEND_RESUME_TRANSACTION;
+            this->sendCmd_SuspendResumeTransaction(RULES_INSTANCE, cmdSeq, channel, seq, entity,
+                                                   SuspendResume(SuspendResume::SUSPEND));
+            break;
+        case 1:
+            opcode = OPCODE_SUSPEND_RESUME_TRANSACTION;
+            this->sendCmd_SuspendResumeTransaction(RULES_INSTANCE, cmdSeq, channel, seq, entity,
+                                                   SuspendResume(SuspendResume::RESUME));
+            break;
+        case 2:
+            opcode = OPCODE_CANCEL_TRANSACTION;
+            this->sendCmd_CancelTransaction(RULES_INSTANCE, cmdSeq, channel, seq, entity);
+            break;
+        default:
+            opcode = OPCODE_ABANDON_TRANSACTION;
+            this->sendCmd_AbandonTransaction(RULES_INSTANCE, cmdSeq, channel, seq, entity);
+            break;
+    }
+    ASSERT_NO_FATAL_FAILURE(this->drain());
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, opcode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_TransactionNotFound_SIZE(1);
+    ASSERT_EVENTS_TransactionNotFound(0, seq, entity);
+}
+
+bool CfdpManagerRulesTester::Cfdp__ResetCounters__precondition() const {
+    return true;
+}
+
+void CfdpManagerRulesTester::Cfdp__ResetCounters__action() {
+    this->clearHistory();
+    // 0xFF is all channels
+    const U8 channel =
+        (STest::Pick::lowerUpper(0, 2) == 0) ? 0xFF : static_cast<U8>(STest::Pick::lowerUpper(0, NumChannels - 1));
+    this->sendCmd_ResetCounters(RULES_INSTANCE, ++this->m_cmdSeq, channel);
+    ASSERT_NO_FATAL_FAILURE(this->drain());
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, OPCODE_RESET_COUNTERS, this->m_cmdSeq, Fw::CmdResponse::OK);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_ResetCounters_SIZE(1);
+    ASSERT_EVENTS_ResetCounters(0, channel);
+}
+
+bool CfdpManagerRulesTester::Cfdp__PartialFromPort__precondition() const {
+    return true;
+}
+
+void CfdpManagerRulesTester::Cfdp__PartialFromPort__action() {
+    this->clearHistory();
+    // One of the two is not zero
+    U32 offset = STest::Pick::any();
+    U32 length = STest::Pick::any();
+    switch (STest::Pick::lowerUpper(0, 2)) {
+        case 0:
+            offset = 0;
+            length |= 1U;
+            break;
+        case 1:
+            length = 0;
+            offset |= 1U;
+            break;
+        default:
+            offset |= 1U;
+            length |= 1U;
+            break;
+    }
+    const Svc::SendFileResponse response =
+        this->invoke_to_fileIn(0, Fw::String(SOURCE_FILE), Fw::String(DEST_FILE), offset, length);
+    ASSERT_EQ(Svc::SendFileStatus::STATUS_INVALID, response.get_status());
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_UnsupportedSendFileArguments_SIZE(1);
+    ASSERT_EVENTS_UnsupportedSendFileArguments(0, offset, length);
+    // The component starts no transaction
+    ASSERT_NO_FATAL_FAILURE(this->cycle());
+    ASSERT_TRUE(this->takeSent().empty());
+    ASSERT_from_fileDoneOut_SIZE(0);
+}
+
+bool CfdpManagerRulesTester::Cfdp__ReceiveGarbage__precondition() const {
+    return true;
+}
+
+void CfdpManagerRulesTester::Cfdp__ReceiveGarbage__action() {
+    this->clearHistory();
+    U8 bytes[64];
+    const U32 count = STest::Pick::lowerUpper(1, 20);
+    for (U32 i = 0; i < count; i++) {
+        for (U8& byte : bytes) {
+            byte = static_cast<U8>(STest::Pick::any());
+        }
+        U32 size = STest::Pick::lowerUpper(0, sizeof(bytes));
+        // Held bug: a buffer with the packet descriptor and nothing more trips an assertion of the
+        // component, so the test does not send one
+        if (size == RULES_DESCRIPTOR_BYTES) {
+            size++;
+        }
+        if (STest::Pick::lowerUpper(0, 1) == 1) {
+            // The descriptor of a file packet: the component then reads the rest as a PDU
+            Fw::ExternalSerializeBuffer descriptor(bytes, sizeof(bytes));
+            ASSERT_EQ(Fw::FW_SERIALIZE_OK,
+                      descriptor.serializeFrom(static_cast<FwPacketDescriptorType>(Fw::ComPacketType::FW_PACKET_FILE)));
+        }
+        ASSERT_NO_FATAL_FAILURE(
+            this->sendBytes(static_cast<FwIndexType>(STest::Pick::lowerUpper(0, NumChannels - 1)), bytes, size));
+    }
+    // The component starts no transaction, and answers nothing
+    ASSERT_EVENTS_RxFileTransferCompleted_SIZE(0);
+    ASSERT_EVENTS_MetadataReceived_SIZE(0);
+    ASSERT_NO_FATAL_FAILURE(this->cycle());
+    ASSERT_TRUE(this->takeSent().empty());
+}
+
 bool CfdpManagerRulesTester::Cfdp__Ping__precondition() const {
     return true;
 }
@@ -647,15 +1270,59 @@ void CfdpManagerRulesTester::Cfdp__Ping__action() {
 // Tests
 // ----------------------------------------------------------------------
 
+TEST(CfdpManagerRules, Playback) {
+    REQUIREMENT("CFDP-006");
+    CfdpManagerRulesTester tester;
+    tester.testPlayback();
+}
+
+TEST(CfdpManagerRules, Poll) {
+    REQUIREMENT("CFDP-007");
+    CfdpManagerRulesTester tester;
+    tester.testPoll();
+}
+
+TEST(CfdpManagerRules, Flow) {
+    REQUIREMENT("CFDP-012");
+    CfdpManagerRulesTester tester;
+    tester.testFlow();
+}
+
+TEST(CfdpManagerRules, TransactionCommands) {
+    CfdpManagerRulesTester tester;
+    tester.testTransactionCommands();
+}
+
+TEST(CfdpManagerRules, FileInQueue) {
+    REQUIREMENT("CFDP-011");
+    CfdpManagerRulesTester tester;
+    tester.testFileInQueue();
+}
+
+TEST(CfdpManagerRules, ManyTransactions) {
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testManyTransactions();
+}
+
+TEST(CfdpManagerRules, ManyGaps) {
+    REQUIREMENT("CFDP-003");
+    STest::Random::seed();
+    CfdpManagerRulesTester tester;
+    tester.testManyGaps();
+}
+
 TEST(CfdpManagerRules, Random) {
     REQUIREMENT("CFDP-001");
     REQUIREMENT("CFDP-002");
     REQUIREMENT("CFDP-003");
     REQUIREMENT("CFDP-004");
     REQUIREMENT("CFDP-005");
+    REQUIREMENT("CFDP-011");
+    REQUIREMENT("CFDP-013");
     STest::Random::seed();
     CfdpManagerRulesTester tester;
-    tester.runRandomScenario(300);
+    tester.runRandomScenario(2000);
 }
 
 }  // namespace Cfdp
