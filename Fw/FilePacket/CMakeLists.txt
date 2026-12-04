@@ -32,3 +32,15 @@ register_fprime_ut(
   DEPENDS
     Fw_FilePacket_GTest
 )
+
+register_fprime_ut(
+    Fw_FilePacket_rules_ut_exe
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/FilePacketRulesTest.cpp"
+  DEPENDS
+    Fw_FilePacket
+    Fw_Buffer
+    Fw_Types
+    CFDP_Checksum
+    STest
+)

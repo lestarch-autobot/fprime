@@ -29,3 +29,15 @@ register_fprime_ut(
     Fw_Time
     Fw_Types
 )
+
+register_fprime_ut(
+    Fw_Tlm_packet_rules_ut_exe
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmPacketRulesTest.cpp"
+  DEPENDS
+    Fw_Tlm
+    Fw_Com
+    Fw_Time
+    Fw_Types
+    STest
+)

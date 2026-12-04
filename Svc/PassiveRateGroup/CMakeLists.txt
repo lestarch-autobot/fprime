@@ -26,4 +26,8 @@ register_fprime_ut(
   SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/PassiveRateGroupTestMain.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/PassiveRateGroupTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/PassiveRateGroupRulesTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Group.cpp"
+  DEPENDS
+    STest
 )

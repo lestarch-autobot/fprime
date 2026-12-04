@@ -24,4 +24,10 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmChanMain.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmChanTester.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmChanHashTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmChanRulesMain.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmChanRulesTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Chan.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmChanWhiteBoxTester.cpp"
+  DEPENDS
+    STest
 )
