@@ -123,6 +123,10 @@ module Ref {
 
   instance timeBaseSetter: Ref.TimeBaseSetter base id 0x10026000
 
+  instance seqQuery: Ref.SeqQueryReporter base id 0x10027000
+
+  instance seqQueryB: Ref.SeqQueryReporter base id 0x10028000
+
   instance rateGroupDriverComp: Svc.RateGroupDriver base id 0x10021000
 
   instance systemResources: Svc.SystemResources base id 0x10023000
