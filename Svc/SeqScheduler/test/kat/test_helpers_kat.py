@@ -522,6 +522,28 @@ def test_active_row_is():
     assert not holds(sc.active_row_is("seqSchedB", 1, "short.bin")(case()))  # the other instance
 
 
+def test_query_row_is():
+    def case(reported=T0 + 16, name="short.bin", sets=((3, T0 + 16),), positions=(0,), reporter="seqQueryB"):
+        def build(rec):
+            for row, seconds in sets:
+                rec.cmd("seqSchedB.SET_ROW", 1, [row, 0, int(seconds), 0])
+            for position in positions:
+                rec.ev(f"{reporter}.UpcomingRow", T0 + 12, position=position, timeBase="TB_WORKSTATION_TIME",
+                       seconds=int(reported), fileName=name)
+            rec.ev(f"{reporter}.UpcomingRow", T0 + 40, position=0, timeBase="TB_WORKSTATION_TIME",
+                   seconds=4102444800, fileName="short2.bin")
+        return simple(build)
+    judge = sc.query_row_is("seqQueryB", "seqSchedB", 0, 3, "short.bin")
+    assert holds(judge(case()))  # the first report of position 0 counts, not the later one
+    assert not holds(judge(case(reported=T0 + 17)))  # another time
+    assert not holds(judge(case(name="long.bin")))  # another file
+    assert not holds(judge(case(positions=(1,))))  # the first report of position 0 is then the year-2100 row
+    assert not holds(judge(case(sets=((1, T0 + 16),))))  # no SET_ROW of row 3
+    assert holds(judge(case(sets=((3, T0 + 5), (1, T0 + 9), (3, T0 + 16)))))  # the last SET_ROW of the row counts
+    assert not holds(judge(case(reporter="seqQuery")))  # the other reporter
+    assert not holds(sc.query_row_is("seqQueryB", "seqSched", 0, 3, "short.bin")(case()))  # the other scheduler
+
+
 def test_run_gap():
     def case(second):
         def build(rec):

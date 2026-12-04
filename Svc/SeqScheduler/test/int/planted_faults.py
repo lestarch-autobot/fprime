@@ -364,7 +364,8 @@ def disabled_row_enabled(test_id, command_name, args):
             "event seqQueryB.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 3",
             "event seqQueryB.UpcomingRow count == 3",
             "event seqQueryB.QueryDone count == 3",
-            "event seqQuery.QueryDone count == 0",
+            "event seqQuery.QueryDone(found=0, requested=4) count == 1",
+            "event seqQuery.QueryDone count == 1",
         ]
     },
 )

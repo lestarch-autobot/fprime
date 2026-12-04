@@ -15,6 +15,7 @@ constant RateGroupDriverRateGroupPorts = 3
 @ Used for command and registration ports
 # The only value that differs from default/config (30 there): Ref connects 32 command ports with the two
 # SeqQueryReporter test components of the SeqScheduler system tests.
+# All 32 are in use. This file replaces default/config/AcConstants.fpp whole: compare the two when the default changes.
 constant CmdDispatcherComponentCommandPorts = 32
 
 @ Used for uplink/sequencer buffer/response ports
