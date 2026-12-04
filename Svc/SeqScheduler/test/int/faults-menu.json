@@ -54,6 +54,28 @@
       "ripples_to": {}
     },
     {
+      "name": "disabled_row_enabled",
+      "class": "uut-state",
+      "applies_to": [
+        "L2-21"
+      ],
+      "fails": {
+        "L2-21": [
+          "event seqSched.RowEnabledSet(row=9, enabled=False) count == 1",
+          "event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2",
+          "event seqQuery.UpcomingRow(position=1, seconds=4102444900, fileName=long.bin) count == 2",
+          "event seqQuery.UpcomingRow(position=2, seconds=4102445000, fileName=short.bin) count == 1",
+          "event seqQuery.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 5",
+          "event seqQuery.UpcomingRow count == 5",
+          "event seqQuery.QueryDone(found=3, requested=8) count == 1",
+          "last(seqSched.NextRow) == 2"
+        ]
+      },
+      "mechanism": "SET_ROW_ENABLED(9, False) is sent as SET_ROW_ENABLED(9, True): the row the plan disables stays enabled, is upcoming and is the soonest",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
       "name": "early_override",
       "class": "uut-state",
       "applies_to": [
@@ -144,6 +166,27 @@
       },
       "mechanism": "SET_ENABLED(False) is sent as SET_ENABLED(True); the waiting row is not skipped and runs when long.bin completes",
       "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "query_other_instance",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-22"
+      ],
+      "fails": {
+        "L2-22": [
+          "event seqQueryB.UpcomingRow(position=0, seconds=4102444800, fileName=short2.bin) count == 1",
+          "event seqQueryB.QueryDone(found=1, requested=4) count == 1",
+          "event seqSchedB.SeqRun(row=3) precedes event seqQueryB.QueryDone(found=1)",
+          "event seqQueryB.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 3",
+          "event seqQueryB.UpcomingRow count == 3",
+          "event seqQueryB.QueryDone count == 3",
+          "event seqQuery.QueryDone count == 0"
+        ]
+      },
+      "mechanism": "the last QUERY_UPCOMING of the test is sent to seqQuery in place of seqQueryB: the rows upcoming after the run are read from the other scheduler, which has none",
+      "kind": "insert",
       "ripples_to": {}
     },
     {
@@ -265,6 +308,8 @@
     "L2-18",
     "L2-19",
     "L2-2",
+    "L2-21",
+    "L2-22",
     "L2-3",
     "L5-1",
     "L5-5",

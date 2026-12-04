@@ -77,7 +77,11 @@
   "seqSchedB.TableValidationFailed": "Table file (?P<fileName>\\S*) is not valid: (?:[\\w.]*\\.)?(?P<reason>\\w+)$",
   "seqSchedB.TableValidationRowsOver": "Table file (?P<fileName>\\S*) is not valid: it holds (?P<fileRows>\\d+) rows, the table (?P<tableRows>\\d+)$",
   "seqSchedB.TableValidationSeqFileNotOpened": "Table file is not valid: sequence file of row (?P<row>\\d+) cannot be opened: (?P<fileName>\\S*) \\((?:[\\w.]*\\.)?(?P<status>\\w+)\\)$",
-  "seqSchedB.TableValidationSeqFilesNotReported": "(?P<count>\\d+) more rows with a sequence file that cannot be opened$"
+  "seqSchedB.TableValidationSeqFilesNotReported": "(?P<count>\\d+) more rows with a sequence file that cannot be opened$",
+  "seqQuery.UpcomingRow": "Upcoming row at position (?P<position>\\d+): due at \\{'timeBase': '(?P<timeBase>\\w+)', 'timeContext': (?P<timeContext>\\d+), 'seconds': (?P<seconds>\\d+), 'useconds': (?P<useconds>\\d+)\\}: sequence (?P<fileName>\\S+)$",
+  "seqQuery.QueryDone": "Query done: (?P<found>\\d+) upcoming rows found of (?P<requested>\\d+) requested$",
+  "seqQueryB.UpcomingRow": "Upcoming row at position (?P<position>\\d+): due at \\{'timeBase': '(?P<timeBase>\\w+)', 'timeContext': (?P<timeContext>\\d+), 'seconds': (?P<seconds>\\d+), 'useconds': (?P<useconds>\\d+)\\}: sequence (?P<fileName>\\S+)$",
+  "seqQueryB.QueryDone": "Query done: (?P<found>\\d+) upcoming rows found of (?P<requested>\\d+) requested$"
  },
  "packets": {
   "SeqSched": [
@@ -169,10 +173,22 @@
    "component": "TimeBaseSetter",
    "src": "TestDeploymentsProject/Ref/TimeBaseSetter",
    "repo": "https://github.com/lestarch-autobot/fprime"
+  },
+  {
+   "instance": "Ref.seqQuery",
+   "component": "SeqQueryReporter",
+   "src": "TestDeploymentsProject/Ref/SeqQueryReporter",
+   "repo": "https://github.com/lestarch-autobot/fprime"
+  },
+  {
+   "instance": "Ref.seqQueryB",
+   "component": "SeqQueryReporter",
+   "src": "TestDeploymentsProject/Ref/SeqQueryReporter",
+   "repo": "https://github.com/lestarch-autobot/fprime"
   }
  ],
  "uut": "Svc.SeqScheduler (lestarch-autobot/fprime, branch seq-scheduler)",
- "deployment": "TestDeploymentsProject/Ref with helper component timeBaseSetter, instances seqSched + schedSeq and seqSchedB + schedSeqB",
+ "deployment": "TestDeploymentsProject/Ref with helper components timeBaseSetter, seqQuery and seqQueryB, instances seqSched + schedSeq and seqSchedB + schedSeqB",
  "coverage": {
   "ut": {
    "lines_min": 95
@@ -183,7 +199,6 @@
   "not_covered_ack": [
    "File write and rename errors of SAVE_TABLE (REQ-033): unit tests force them; not plantable on the bench without changing the image.",
    "Data product buffer refusal (REQ-036): unit tests; Ref's buffer manager always grants.",
-   "queryIn handler (REQ-037, 038, 039): unit tests; no component in Ref calls it.",
    "ticks counted while one is queued: unit test; the Ref component thread keeps up at 1 Hz.",
    "TimeBaseNotRecorded and load failures READ, VERSION, ROW_CONTENT: unit tests; L5-1 and L5-3 plant OPEN, SIZE and CHECKSUM only. Validation: OPEN, SIZE and CHECKSUM on L5-5, OPEN on L5-7; READ, VERSION, ROW_CONTENT by unit test. A sequence file that exists but cannot be opened: unit test."
   ],
@@ -478,19 +493,28 @@
    "note": "unit test: buffer refusal not plantable on this bench"
   },
   "REQ-SeqScheduler-037": {
-   "tests": [],
-   "verification": "Unit Test",
-   "note": "unit test: queryIn has no ground path in Ref"
+   "tests": [
+    "L2-21",
+    "L2-22"
+   ],
+   "verification": "Unit Test, L2-21, L2-22",
+   "note": "Unit Test, system test"
   },
   "REQ-SeqScheduler-038": {
-   "tests": [],
-   "verification": "Unit Test",
-   "note": "unit test: queryIn has no ground path in Ref"
+   "tests": [
+    "L2-21",
+    "L2-22"
+   ],
+   "verification": "Unit Test, L2-21, L2-22",
+   "note": "Unit Test, system test"
   },
   "REQ-SeqScheduler-039": {
-   "tests": [],
-   "verification": "Unit Test",
-   "note": "unit test: queryIn has no ground path in Ref; NextRow and NextTimeDue show the soonest upcoming row only (L2-3, L2-4)"
+   "tests": [
+    "L2-21",
+    "L2-22"
+   ],
+   "verification": "Unit Test, L2-21, L2-22",
+   "note": "Unit Test, system test"
   },
   "REQ-SeqScheduler-040": {
    "tests": [
@@ -522,9 +546,10 @@
     "L2-16",
     "L2-20",
     "L5-4",
-    "L5-7"
+    "L5-7",
+    "L2-22"
    ],
-   "verification": "Integration Test, L2-10, L2-13, L2-14, L2-16, L2-20, L5-4, L5-7",
+   "verification": "Integration Test, L2-10, L2-13, L2-14, L2-16, L2-20, L5-4, L5-7, L2-22",
    "note": "Integration Test, system test"
   },
   "REQ-SeqScheduler-044": {
@@ -691,6 +716,7 @@
   "- L0: desk-checked; bench confirmation pending.",
   "- UUT: `Svc.SeqScheduler`, `lestarch-autobot/fprime` branch `seq-scheduler`; SHA recorded in the manifest.",
   "- Test fixture: `Ref.TimeBaseSetter`, instance `timeBaseSetter`, between every component's time port and `posixTime`.",
+  "- Test fixture: `Ref.SeqQueryReporter`, instances `seqQuery` (query port connected to `seqSched.queryIn`) and `seqQueryB` (to `seqSchedB.queryIn`): two instances, one per scheduler, so that the wiring states which scheduler a reporter reads and no command argument selects it. On `QUERY_UPCOMING(count)` a reporter queries positions 0 to count - 1 in order on the ground command's thread, stops at the first invalid reply, raises one `UpcomingRow` event (position, time due, file) per valid reply and ends with one `QueryDone` event (found, requested). It does not limit `count` (the human's order of 2026-12-04): the events of one command must fit the deployment's event queue, and the tests ask for 8 positions at most on tables with 3 upcoming rows at most. It is not part of the unit under test.",
   "- Deployment: `TestDeploymentsProject/Ref`, the repository's full reference deployment, with `seqSched` -> `schedSeq` (`Svc.CmdSequencer`) and `seqSchedB` -> `schedSeqB`, both schedulers on the 1 Hz rate group, their channels in a new `SeqSched` telemetry packet.",
   "- Bench: native Linux `Ref` and `fprime-gds` on the session VM, one file system shared by the image and the harness; no hardware, no power control. Restart = stop and start the `Ref` process.",
   "- Ground system: `fprime-gds` from the UUT's `requirements.txt`; sequences built with `fprime-seqgen`; table files written by `Svc/SeqScheduler/scripts/seq_schedule_table.py`.",
@@ -703,11 +729,11 @@
  ],
  "entry_gates": [
   "- The harness sends each command only after the completion of the previous one is recorded, so the component queue (size 10) is never filled by commands.",
-  "- Unit tests of `Svc/SeqScheduler` pass with every row of the SDD unit-test list implemented; unit tests of the fixture `Ref/TimeBaseSetter` pass.",
+  "- Unit tests of `Svc/SeqScheduler` pass with every row of the SDD unit-test list implemented; unit tests of the fixtures `Ref/TimeBaseSetter` and `Ref/SeqQueryReporter` pass.",
   "- `Ref` built from the manifest SHA; `fth verify-plan plan.json --tests .` passes.",
   "- The known-answer tests of the helper checks and of the event patterns pass: `pytest Svc/SeqScheduler/test/kat` (they need the test tool, so the repository's CI does not run them; the campaign runs them before every bench run and records the result).",
   "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"100\")` logged as `Received a NO-OP string=100` (L0-1).",
-  "- Event budget: the busiest window (L2-14) raises under 50 events in 60 s; Ref's TCP downlink has no rate limit.",
+  "- Event budget: the busiest window (L2-14) raises under 50 events in 60 s; Ref's TCP downlink has no rate limit. A `QUERY_UPCOMING` command raises one event per upcoming row and one more, at once: 4 at most in this plan (L2-21), against a `Ref` event queue of 30.",
   "- Sequence files built and present: `short.bin` and `short2.bin` = two `CdhCore.cmdDisp.CMD_NO_OP` records, relative delay 0, no wait, run time under 2 s; `long.bin` = `CMD_NO_OP`, a 20 s relative wait, `CMD_NO_OP`. `missing.bin` absent. The dry run confirms the run times.",
   "- A time base override does not stop the image: confirmed in L0-2, which runs short.bin under the override, before any other test. `Fw::Time` comparison across bases is `INCOMPARABLE`, not an assert (`Fw/Time/Time.cpp`), but a `Svc.CmdSequencer` wait started in one base never expires in another: no test changes the override while `long.bin` runs.",
   "- Run order: L0-1, L0-2 first; L2-5 and L2-11 in the same start of `Ref` as the first report of their time base; L3-1 (restart) after them. The order is fixed, not drawn."
@@ -724,9 +750,6 @@
   "- REQ-SeqScheduler-010: unit test (TickRounding, TicksWhileBusy): on a bench with no system-time jump a tick count and elapsed time cannot be told apart",
   "- REQ-SeqScheduler-033: unit test: file error not plantable on this bench without changing the image",
   "- REQ-SeqScheduler-036: unit test: buffer refusal not plantable on this bench",
-  "- REQ-SeqScheduler-037: unit test: queryIn has no ground path in Ref",
-  "- REQ-SeqScheduler-038: unit test: queryIn has no ground path in Ref",
-  "- REQ-SeqScheduler-039: unit test: queryIn has no ground path in Ref; NextRow and NextTimeDue show the soonest upcoming row only (L2-3, L2-4)",
   "- REQ-SeqScheduler-044: unit test: 1 Hz tick; a tolerance below the tick period is not observable at event-time resolution",
   "- REQ-SeqScheduler-046: unit test (QueryRelative); L2-4 shows it once (NextTimeDue of a START_RELATIVE row steady while time advances) — not counted: the other START_RELATIVE row on the bench (L3-1) is due 60 s after a restart, where NextTimeDue is not sampled before the run",
   "- REQ-SeqScheduler-053: unit test: needs a restart of the image with no table file, which every later test would have to undo",
@@ -797,7 +820,8 @@
   "52. 2026-12-03 builder (harness review round 29: 1 must fix, 4 others, all taken) — (a) L5-6: the span of the no-warning check ends at the first TableValidationSeqFileNotOpened, not at TableLoaded, so that a warning the load gives after its TableLoaded event is judged; the test also checks that TableLoaded precedes that event. (b) L2-20 waits 5 s, not 3 s, before the zero-row load, for the two samples its require needs. (c) L2-19 and L5-7 have no clean-up window by design: at their end the tables in memory are T-BASE and T-BASE-B but for the row each test set (row 2 of seqSched in L2-19, row 0 of seqSchedB in L5-7), which has run and is EXECUTED, every later test of seqSched loads its table first and no later test uses seqSchedB; t_other.tbl, t_over.tbl and, under `seq_file_present`, nosuch0.bin stay on the bench until the next remove_files action, and every test that depends on their absence runs that action first. (d) The second entry numbered 50 is 51; the numbers 39 to 44 were never used. (e) Round 30: L2-20 sets row 3 at FSW time + 14 s, not + 10 s, and waits 18 s after the zero-row load, so that a slow command path does not let the row come due before that load.",
   "53. 2026-12-03 builder (bench chain at 674dbeec4: L5-5 FAIL on one check, the other 32 tests PASS) — the event pattern of TableFileRowsDropped was missing for seqSched and seqSchedB, so the check 'event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1' of L5-5 read no arguments and counted 0 although the record holds the event with 17 and 16. The two patterns are added; no test, check or procedure changes. Every check of the plan that names event arguments was compared with the patterns: no other event lacks one.",
   "54. 2026-12-03 builder (harness review round 32: no must fix, 1 suggestion, taken) — nothing automatic stopped the fault of entry 53 from returning, and a 'count == 0' check of that kind would pass on any record. test/kat/test_check_arguments_kat.py now fails when a check, a helper tuple, the plan or the menu names an argument that is not a group of that event's pattern. No test, check or procedure changes.",
-  "55. 2026-12-04 builder (bench chain at d504c3ab2: 33 PASS live and in replay; thirteen planted-fault runs, each 32 PASS and the planted test FAIL; twelve fail exactly their declared checks) — the run of missing_file_present on L5-1 failed its seven declared checks and one more, 'event seqSched.TableLoadFailed count == 3', a check L5-1 gained with the zero-byte file (entry on ask 4) without the declaration being extended: the planted load succeeds, so two failures are seen, not three. The declaration now names the eight checks. No test, check or procedure changes."
+  "55. 2026-12-04 builder (bench chain at d504c3ab2: 33 PASS live and in replay; thirteen planted-fault runs, each 32 PASS and the planted test FAIL; twelve fail exactly their declared checks) — the run of missing_file_present on L5-1 failed its seven declared checks and one more, 'event seqSched.TableLoadFailed count == 3', a check L5-1 gained with the zero-byte file (entry on ask 4) without the declaration being extended: the planted load succeeds, so two failures are seen, not three. The declaration now names the eight checks. No test, check or procedure changes.",
+  "56. 2026-12-04 designer (human's order after the quick-look of run reef2e00: \"Why not spin a simple component that queries the next <command argument> sequences and sends as activity hi?\" and \"Make the comonent in Ref for the purposes of testing this function. For now, do not limit the number....we'll get a feature to do this later. Yes, end with an event with a total. Do not touch the existing scheduler code.\") — (a) fixture `Ref.SeqQueryReporter` added to the Ref deployment, two instances, `seqQuery` on `seqSched.queryIn` and `seqQueryB` on `seqSchedB.queryIn`; two instances were chosen over one with an instance argument so that the topology alone states which scheduler is read. No file of `Svc/SeqScheduler` or `Svc/Seq` changes, and no requirement text. (b) The reporter stops at the first invalid reply: a count above the upcoming rows ends with the number found, which is how an invalid reply (REQ-038) is seen on the ground. (c) The count is not limited in the component, as ordered; the plan's tests ask for 8 positions at most and state the event queue as the known limit (scope, entry gates). (d) The system-level waivers of REQ-037, 038 and 039 are withdrawn: L2-21 (first instance: order by time then row index, disabled row and row of another time base left out, count above, equal to and below the upcoming rows, count 0) and L2-22 (second instance: no upcoming row, rows after they are set, a row gone after it has run). (e) Planted faults, disjoint: `disabled_row_enabled` (L2-21) sends SET_ROW_ENABLED(9, True) in place of (9, False), so the row the plan disables is upcoming and soonest; `query_other_instance` (L2-22) sends the last QUERY_UPCOMING to seqQuery in place of seqQueryB. (f) Ref connects 32 command ports with the two reporters: `CmdDispatcherComponentCommandPorts` is 32 in the test deployments' configuration overrides (30 by default). 35 tests."
  ],
  "tests": [
   {
@@ -2337,6 +2361,120 @@
    ],
    "knobs": [],
    "evidence": "TableCleared, no SeqRun at the time of row 0, TableSaved(rows=0), a row set, TableLoaded(rows=0), no SeqRun at the time of row 3; seqSched keeps 16 rows. Named checks the test declares: STD (require) ; event seqSchedB.TableCleared(rows=16) count == 1 ; event seqSchedB.TableCleared count == 1 ; event seqSchedB.RowSet(row=0) precedes event seqSchedB.TableCleared ; every sample of seqSchedB.RowsPending between event seqSchedB.TableCleared and event seqSchedB.TableSaved == 0, and at least 10 samples lie between them (helper) ; event seqSchedB.SeqRun count == 0 ; event schedSeqB.CS_SequenceLoaded count == 0 ; event seqSchedB.RowLate count == 0 ; event seqSchedB.RowSkippedDisabled count == 0 ; event seqSchedB.TableSaved(rows=0) count == 1 ; table file of Ref.seqSchedB on the bench file system after SAVE_TABLE: valid checksum, zero rows (helper) ; at least 2 SeqSchedB samples lie between event seqSchedB.RowSet(row=3) and the last event seqSchedB.TableLoaded (require) ; every sample of seqSchedB.RowsPending between event seqSchedB.RowSet(row=3) and the last event seqSchedB.TableLoaded == 1 (helper) ; event seqSchedB.TableLoaded(rows=0) count == 1 ; event seqSchedB.TableLoaded count == 2 ; event seqSchedB.TableLoadFailed count == 0 ; event seqSchedB.CmdRejected count == 0 ; last(seqSchedB.RowsPending) == 0 ; last(seqSchedB.RowsExecuted) == 0 ; last(seqSchedB.RowsSkipped) == 0 ; last(seqSchedB.NextRow) == 16 ; event seqSched.TableLoaded(rows=16) count == 1 ; event seqSched.TableCleared count == 0 ; last(seqSched.RowsPending) == 16 ; event seqSched.SeqRun count == 0 ; last(seqSched.Enabled) == True ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; C: both markers present (require) ; C: event seqSchedB.TableLoaded(rows=16) count == 1 ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+  },
+  {
+   "id": "L2-21",
+   "title": "Query by position",
+   "purpose": "A query of the first instance returns the upcoming rows by position, ordered by time due and then by row index, leaves out a disabled row and a row of another time base, and is invalid beyond the last upcoming row.",
+   "covers": [
+    "REQ-SeqScheduler-037",
+    "REQ-SeqScheduler-038",
+    "REQ-SeqScheduler-039"
+   ],
+   "covers_note": "",
+   "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; no override set; seqQuery.queryOut connected to seqSched.queryIn and seqQueryB.queryOut to seqSchedB.queryIn",
+   "procedure": [
+    "CMD_NO_OP_STRING(370)",
+    "action: write table file T-BASE",
+    "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.SET_ROW(4, year 2100 + 200 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSched.SET_ROW(7, year 2100 + 100 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSched.SET_ROW(2, year 2100 + 100 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSched.SET_ROW(9, year 2100 + 50 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSched.SET_ROW_ENABLED(9, False)",
+    "Ref.seqSched.SET_ROW(11, year 2100 + 10 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqQuery.QUERY_UPCOMING(8)",
+    "Ref.seqQuery.QUERY_UPCOMING(2)",
+    "Ref.seqQuery.QUERY_UPCOMING(0)",
+    "bracket (2 SeqSched samples)",
+    "CMD_NO_OP_STRING(371)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 370,
+     "end_id": 371,
+     "reset": false
+    }
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2",
+     "text": "rows 2 and 7 are due at the same time: the lower row index comes first (REQ-039); the count is 2 because QUERY_UPCOMING(8) and QUERY_UPCOMING(2) both report position 0 (REQ-037)"
+    },
+    {
+     "pred": "event seqQuery.QueryDone(found=3, requested=8) count == 1",
+     "text": "five rows are set: row 9 is disabled and row 11 is ABSOLUTE in TB_SC_TIME while system time is TB_WORKSTATION_TIME, so three are upcoming (REQ-039); the reporter stops at the first invalid reply, so found = 3 of 8 shows the query of position 3 was invalid (REQ-038)"
+    },
+    {
+     "pred": "event seqQuery.UpcomingRow count == 5",
+     "text": "3 rows for QUERY_UPCOMING(8), 2 for QUERY_UPCOMING(2), none for QUERY_UPCOMING(0); the 12 rows of T-BASE left disabled are reported by no query"
+    },
+    {
+     "pred": "last(seqSched.NextRow) == 2",
+     "text": "the telemetry of the soonest upcoming row agrees with position 0 of the query"
+    }
+   ],
+   "knobs": [
+    "disabled_row_enabled"
+   ],
+   "evidence": "Five UpcomingRow events in position order with the times and files of rows 2, 7 and 4, and three QueryDone totals (3 of 8, 2 of 2, 0 of 0); no event of seqQueryB. Named checks the test declares: STD (require) ; ABS ; event seqSched.RowSet count == 5 ; event seqSched.RowEnabledSet(row=9, enabled=False) count == 1 ; event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2 ; event seqQuery.UpcomingRow(position=1, seconds=4102444900, fileName=long.bin) count == 2 ; event seqQuery.UpcomingRow(position=2, seconds=4102445000, fileName=short.bin) count == 1 ; event seqQuery.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 5 ; event seqQuery.UpcomingRow count == 5 ; event seqQuery.QueryDone(found=3, requested=8) count == 1 ; event seqQuery.QueryDone(found=2, requested=2) count == 1 ; event seqQuery.QueryDone(found=0, requested=0) count == 1 ; event seqQuery.QueryDone count == 3 ; event seqQueryB.UpcomingRow count == 0 ; event seqQueryB.QueryDone count == 0 ; event seqSched.SeqRun count == 0 ; last(seqSched.NextRow) == 2 ; last(seqSched.RowsPending) == 16 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require)"
+  },
+  {
+   "id": "L2-22",
+   "title": "Query follows the table, second instance",
+   "purpose": "A query of the second instance is invalid when no row is upcoming, returns rows once they are set, and no longer returns a row that has run; the first instance's reporter stays silent.",
+   "covers": [
+    "REQ-SeqScheduler-037",
+    "REQ-SeqScheduler-038",
+    "REQ-SeqScheduler-039",
+    "REQ-SeqScheduler-042"
+   ],
+   "covers_note": "",
+   "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; no override set; seqQuery.queryOut connected to seqSched.queryIn and seqQueryB.queryOut to seqSchedB.queryIn; seqSchedB TABLE_FILE names a second copy of T-BASE with short2.bin in row 0",
+   "procedure": [
+    "CMD_NO_OP_STRING(380)",
+    "action: write table file T-BASE",
+    "Ref.seqSched.LOAD_TABLE()",
+    "action: write table file T-BASE-B",
+    "Ref.seqSchedB.LOAD_TABLE()",
+    "Ref.seqQueryB.QUERY_UPCOMING(3)",
+    "Ref.seqSchedB.SET_ROW(1, year 2100 in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSchedB.SET_ROW(3, FSW time + 16 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqQueryB.QUERY_UPCOMING(4)",
+    "wait 24 s",
+    "Ref.seqQueryB.QUERY_UPCOMING(4)",
+    "bracket (2 SeqSched and 2 SeqSchedB samples)",
+    "CMD_NO_OP_STRING(381)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 380,
+     "end_id": 381,
+     "reset": false
+    }
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event seqQueryB.QueryDone(found=0, requested=3) count == 1",
+     "text": "every row of T-BASE-B is disabled: no row is upcoming and the query of position 0 is invalid (REQ-038, REQ-039)"
+    },
+    {
+     "pred": "event seqQueryB.QueryDone(found=1, requested=4) count == 1",
+     "text": "row 3 has run and is EXECUTED, no longer PENDING: only row 1 is upcoming, now at position 0 (REQ-039)"
+    },
+    {
+     "pred": "event seqQuery.QueryDone count == 0",
+     "text": "no command is sent to seqQuery; seqSched is loaded with T-BASE (no upcoming row) so that a query sent to it by mistake is seen as a QueryDone of seqQuery and no UpcomingRow"
+    }
+   ],
+   "knobs": [
+    "query_other_instance"
+   ],
+   "evidence": "QueryDone 0 of 3 on the loaded table; rows 3 and 1 at positions 0 and 1 before row 3 runs; row 1 alone at position 0 after it. Named checks the test declares: STD (require) ; ABS ; event seqQueryB.QueryDone(found=0, requested=3) count == 1 ; event seqQueryB.UpcomingRow(position=0, timeBase=TB_WORKSTATION_TIME, fileName=short.bin) count == 1 ; event seqQueryB.UpcomingRow(position=1, seconds=4102444800, fileName=short2.bin) count == 1 ; event seqQueryB.QueryDone(found=2, requested=4) count == 1 ; event seqSchedB.SeqRun(row=3, fileName=short.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqQueryB.UpcomingRow(position=0, seconds=4102444800, fileName=short2.bin) count == 1 ; event seqQueryB.QueryDone(found=1, requested=4) count == 1 ; event seqQueryB.QueryDone(found=2) precedes event seqSchedB.SeqRun(row=3) ; event seqSchedB.SeqRun(row=3) precedes event seqQueryB.QueryDone(found=1) ; event seqQueryB.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 3 ; event seqQueryB.UpcomingRow count == 3 ; event seqQueryB.QueryDone count == 3 ; event seqQuery.UpcomingRow count == 0 ; event seqQuery.QueryDone count == 0 ; event seqSched.SeqRun count == 0 ; last(seqSchedB.RowsExecuted) == 1 ; last(seqSchedB.RowsPending) == 15 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
   },
   {
    "id": "L5-1",
