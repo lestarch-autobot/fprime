@@ -211,5 +211,17 @@
  ],
  "seqSchedB.TableValidationSeqFilesNotReported": [
   "2 more rows with a sequence file that cannot be opened"
+ ],
+ "seqQuery.UpcomingRow": [
+  "Upcoming row at position 0: due at {'timeBase': 'TB_WORKSTATION_TIME', 'timeContext': 0, 'seconds': 4102444900, 'useconds': 0}: sequence short2.bin"
+ ],
+ "seqQuery.QueryDone": [
+  "Query done: 3 upcoming rows found of 8 requested"
+ ],
+ "seqQueryB.UpcomingRow": [
+  "Upcoming row at position 0: due at {'timeBase': 'TB_WORKSTATION_TIME', 'timeContext': 0, 'seconds': 4102444900, 'useconds': 0}: sequence short2.bin"
+ ],
+ "seqQueryB.QueryDone": [
+  "Query done: 3 upcoming rows found of 8 requested"
  ]
 }
