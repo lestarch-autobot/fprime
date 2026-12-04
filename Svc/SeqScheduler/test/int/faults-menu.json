@@ -182,7 +182,8 @@
           "event seqQueryB.UpcomingRow(timeBase=TB_WORKSTATION_TIME) count == 3",
           "event seqQueryB.UpcomingRow count == 3",
           "event seqQueryB.QueryDone count == 3",
-          "event seqQuery.QueryDone count == 0"
+          "event seqQuery.QueryDone(found=0, requested=4) count == 1",
+          "event seqQuery.QueryDone count == 1"
         ]
       },
       "mechanism": "the last QUERY_UPCOMING of the test is sent to seqQuery in place of seqQueryB: the rows upcoming after the run are read from the other scheduler, which has none",

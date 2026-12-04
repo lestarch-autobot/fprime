@@ -328,6 +328,7 @@ SPAN_BASE = ("every event and channel record of CdhCore.cmdDisp, CdhCore.health,
              "Ref.systemResources time-tagged more than 1 s after the first TimeBaseSet and more than 1 s before "
              "TimeBaseCleared carries TB_SC_TIME, and no record of the window more than 1 s outside that span does")
 ACTIVE_ROW = "the {}.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin"
+QUERY_ROW = "the first seqQueryB.UpcomingRow event of position 0 carries the time of row 3's SET_ROW command and its file name short.bin"
 ONE_CLOCK = "bench and FSW share one clock: the FSW seconds of both marker events are within 2 s of their ground receive time"
 SPAN_STAMPED = "every event of the override span has a ground receive time"
 RUNNING_AT_ENABLES = "long.bin is running on Ref.schedSeq when each SET_ENABLED command of the window is handled"
@@ -623,6 +624,20 @@ def active_row_is(instance, row, file_name):
             return (False, f"{len(reports)} reports, {len(sent)} SET_ROW commands, commanded row time {seconds}")
         return (int(found.group(1)) == seconds and reports[0].args.get("fileName") == file_name,
                 f"reported {found.group(1)} {reports[0].args.get('fileName')}, commanded {seconds}")
+    return judge
+
+
+def query_row_is(reporter, instance, position, row, file_name):
+    """The first UpcomingRow report of `position` names the time the last SET_ROW of `row` in the window carries, and its file."""
+    def judge(h):
+        reports = [e for e in h.window.events(f"{reporter}.UpcomingRow") if e.args.get("position") == position]
+        sent = [c for c in h.window.cmds if c.short == f"{instance}.SET_ROW" and c.args[:1] == [row]]
+        seconds = commanded_seconds(sent[-1]) if sent else None
+        if not reports or seconds is None:
+            return (False, f"{len(reports)} reports, {len(sent)} SET_ROW commands, commanded row time {seconds}")
+        found = reports[0].args.get("seconds")
+        return (found == seconds and reports[0].args.get("fileName") == file_name,
+                f"reported {found} {reports[0].args.get('fileName')}, commanded {seconds}")
     return judge
 
 
