@@ -413,7 +413,8 @@ Each row is one serialized `Row`, its members in model order:
 
 A row is thus 22 bytes plus the length of its file name, and an empty row 22 bytes. A table of 16
 rows whose names have 20 characters is a file of 3 + 16 × 42 + 4 = 679 bytes; in the earlier
-format, whose rows were 255 bytes whatever the name, it was 4087. The file holds no padding and
+format, whose rows were 255 bytes whatever the name, it was 4087. Every number is in the F Prime serialized byte order, most significant byte first, and the
+checksum is the bytes of the `Utils::HashBuffer`, by default one U32 in that order. The file holds no padding and
 no row state. Three things in it are not needed by the schedule and are kept for a stated
 reason:
 
@@ -448,8 +449,12 @@ twice:
    the file is sought there. A row that starts where the checksum starts fails with `SIZE`. A
    row that does not deserialize, or holds an invalid value (table below), fails with
    `ROW_CONTENT`. This is done for every row of the file, also the rows beyond the table of an
-   over-long file, since a row's size is known only by reading it.
+   over-long file, since a row's size is known only by reading it. The bytes of the header and
+   of each row, as deserialized, are hashed again.
 5. Bytes left between the end of row n − 1 and the checksum fail with `SIZE`.
+6. The digest of the bytes the second pass deserialized is compared with the checksum; a
+   difference, which means the file was written between the two passes, fails with `CHECKSUM`.
+   No row is thus loaded that the checksum did not cover.
 
 A NUL character inside a name passes the string deserializer, which then holds a shorter name.
 The component finds it without reading the length itself: the bytes the deserializer consumed
@@ -694,7 +699,7 @@ base is first reported.
 | A row coming due during a load, save, validation or data product that takes longer than `LATE_TOLERANCE_SEC` is skipped with `RowLate`: an `ABSOLUTE` row by system time, a relative row by the ticks counted meanwhile | Operator (`LATE_TOLERANCE_SEC`) |
 | Commands or a completion report that fill the queue while the component thread is held up, for example by a long load, save, validation or data product, raise the framework's queue-full assertion; they are not answered `BUSY` | Operator (command pacing), Integrator (queue size) |
 | A load or validation reads the file twice, once to hash it and once to deserialize every row, also the rows beyond the table of an over-long file: a file of up to 65535 rows of at most 262 bytes, about 17.2 MB, through one 262-byte buffer. The hash pass reads the file once; the row pass reads up to 262 bytes for each row, whatever the row's size, so that at most about 34.3 MB are read in all. The component thread handles nothing else for that time; the queue must hold the ticks, commands and completion reports that arrive in it, or the file be kept to the table size | Integrator (queue size, table file size) |
-| A table file of the earlier format (version 1) is not converted: it fails with `VERSION`. At start-up that leaves an empty table (REQ-SeqScheduler-003) | Operator: write the file again with the script before the software is updated |
+| A table file of the earlier format (version 1) is not converted: it fails with `VERSION`. At start-up that leaves an empty table (REQ-SeqScheduler-003), and a `SAVE_TABLE` then writes that table over the old file | Operator: write the file again with the script before the software is updated |
 | The checksum is checked before the version and the rows, so a file damaged in transfer fails with `CHECKSUM` whatever the damage; `SIZE` and `ROW_CONTENT` on a file longer than six bytes mean the file was built wrong, not damaged | Operator |
 | The table script needs the JSON dictionary of the deployment the file is for, and `fprime-gds` to read it. A file built with the dictionary of a deployment whose `FileNameStringSize`, `FwSizeStoreType` or time types differ is a different file. The file does not say which sizes it was built with: the version stays 2 whatever they are, and such a file is refused only in so far as its rows then fail to deserialize or to end at the checksum (`ROW_CONTENT`, `SIZE`); the component does not identify it as such | Table author |
 | The lock is held by a load only to exchange the table with the load copy and clear the due flags, by `CLEAR_TABLE` to empty the rows and clear the due flags (one pass over the rows each), by `SET_ENABLED` to write the flag and, at a disable, clear the due flags, and by a rebuild of the upcoming order only to switch sets. `CLEAR_TABLE`, like a load, first makes an emptied set the one read. A query holds it for at most one step per row, i + 1 steps when no row changed since the last tick or table command | Integrator (callers of `queryIn`) |
@@ -793,7 +798,7 @@ No command, event, channel or parameter identifier changes; `LoadFailure` keeps 
 | `CancelLastOfSeveralDue` | Several rows wait and a `CANCEL_RUNNING` row comes due after all of them: every waiting row is skipped, one cancel is sent, and the cancel row runs on the completion report. | REQ-SeqScheduler-060, REQ-SeqScheduler-015, REQ-SeqScheduler-017 |
 | `CancelBetweenDue` | A `CANCEL_RUNNING` row due between other due rows: the rows ahead of it are skipped, the cancel row runs first, and the rows after it run after it in order, one per completion report, whether they came due before or after the cancel was sent. | REQ-SeqScheduler-060, REQ-SeqScheduler-015, REQ-SeqScheduler-045, REQ-SeqScheduler-017 |
 | `TwoCancelsDue` | Two `CANCEL_RUNNING` rows among several due rows: every row ahead of the later one, the earlier cancel row and the rows between them included, is skipped; one cancel is sent. | REQ-SeqScheduler-060, REQ-SeqScheduler-015 |
-| `FailedLoadKeepsTable` | A failed load command leaves the rows, their states, the due rows and the row counts as they were, for a failure found before any row is read (`VERSION`) and for failures found after rows were read into the load copy (`CHECKSUM`, `ROW_CONTENT`); a row due afterwards is run. | REQ-SeqScheduler-003 |
+| `FailedLoadKeepsTable` | A failed load command leaves the rows, their states, the due rows and the row counts as they were, for failures found before any row is read (`CHECKSUM`, `VERSION`) and for failures found after rows were read into the load copy (`ROW_CONTENT`, `SIZE`); a row due afterwards is run. | REQ-SeqScheduler-003 |
 | `UnsolicitedDone` | A completion with no sequence running raises `WARNING_LO` and changes nothing. | REQ-SeqScheduler-018 |
 | `RunRefused` | A refused run leaves the row `EXECUTED` once its error report arrives, and that report frees later rows. | REQ-SeqScheduler-014, REQ-SeqScheduler-020 |
 | `ExecutingReplaced` | A load or a `SET_ROW` on the `EXECUTING` row leaves its sequence running; the completion report does not change the replaced row. | REQ-SeqScheduler-020, REQ-SeqScheduler-028, REQ-SeqScheduler-030 |
