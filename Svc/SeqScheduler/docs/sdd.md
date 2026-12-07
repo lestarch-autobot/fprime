@@ -75,6 +75,8 @@ deployment.
 | REQ-SeqScheduler-067 | A validate command shall fail when the sequence file of a row of the file that is not empty and fits the table, enabled or not, cannot be opened for reading; it shall emit `WARNING_HI` naming the row, the sequence file and the status of the open for each of the first four such rows, and one `WARNING_HI` giving the number of the others. | Unit Test |
 | REQ-SeqScheduler-068 | A validate command that finds none of the faults of REQ-SeqScheduler-065 to 067 shall succeed with `ACTIVITY_HI`. | Unit Test |
 | REQ-SeqScheduler-069 | A table file whose rows name sequence files that do not exist shall load, at start-up and on command, with no warning for those files. | Unit Test |
+| REQ-SeqScheduler-070 | A table file shall hold its header and each of its rows in the serialized form of the types the component's FPP model defines for them, each sequence file name in the F Prime serialized string form, with no padding and no row state. | Unit Test |
+| REQ-SeqScheduler-071 | A load or validate shall fail when a row of the file holds a sequence file name longer than a row can hold, a time base, time mode or busy policy that is no member of its enumeration, or an enabled value that is neither the serialized true nor the serialized false; such a row shall be neither cut nor accepted. | Unit Test |
 
 ### External References
 
@@ -179,7 +181,7 @@ default assertion.
 
 | Member | Values | Meaning | Read by `queryIn` |
 |---|---|---|---|
-| `m_table`, `m_rows` | `Row[m_rows]` | The rows (§4.1), with their run-time `enabled` and `state`; what is dumped, and what is saved less `state`. `m_rows` is the row count given to `configure` | yes |
+| `m_table`, `m_rows` | `RowStatus[m_rows]` | The rows (§4.1), with their run-time `enabled` and `state`; what is dumped, and what is saved less `state`. `m_rows` is the row count given to `configure` | yes |
 | `m_due` | `Fw::ExternalRedBlackTreeSet<DueRow>`, capacity `m_rows` | The due rows: rows that have come due and are not yet run or skipped. A `DueRow` is `{dueUsec, row}` and compares by `dueUsec`, then `row`, so the set is iterated in the order rows came due, then row index. Not saved | no |
 | `m_upcoming[2]`, `m_upcomingActive` | two `Fw::ExternalRedBlackTreeSet<DueRow>`, capacity `m_rows`, and the index of the one queries read | The upcoming order (§3.6.3): built by the component thread in the set not being read, then exchanged | yes: the index, and the set it selects |
 | `m_skipEvents`, `m_skipsWithoutEvent` | `FwSizeType` | Skipped rows of the current tick or disable command with and without an event of their own (§7) | no |
@@ -365,8 +367,8 @@ Returns the key on `pingOut`.
 
 ### 4.1. Row fields
 
-The table is an array of rows of one type, `Row`; its length is the row count given to
-`configure`. A row with an empty `fileName` is an empty row: it never becomes due and is not
+The table is an array of `RowStatus`, a `Row` and its `state`; its length is the row count given to
+`configure`. `Row` is the part a table file holds (§4.2); `RowStatus` is what a data product record holds (§4.3). A row with an empty `fileName` is an empty row: it never becomes due and is not
 counted. Each row stores:
 
 | Field | Type | Meaning | Set by |
@@ -380,27 +382,79 @@ counted. Each row stores:
 
 ### 4.2. Table file
 
-The table file is one version byte, a row count n, n rows in index order, then a checksum. It
-is big-endian. It need not fill the table: n runs from zero to the table's row count, and the
+The table file is a header, n rows in index order, then a checksum. The FPP model defines the
+header (`TableFileHeader`) and the row (`Row`); the file holds their serialized form, written and
+read by the serializers generated from the model (REQ-SeqScheduler-070). The component has no
+byte layout of its own, and a change of the model or of a configured type size changes the file
+with it. The file need not fill the table: n runs from zero to the table's row count, and the
 rows after the n-th are empty. It is written by
 `Svc/SeqScheduler/scripts/seq_schedule_table.py` from a JSON list of rows, or by `SAVE_TABLE`.
+The script takes the deployment's JSON dictionary and serializes `TableFileHeader` and `Row` with
+the types it reads there, so it holds no layout either.
 
-| File part | Bytes | Value |
+| File part | Type | Bytes | Value |
+|---|---|---|---|
+| Header | `TableFileHeader` | 3 | `version` (U8): `TableFileVersion`, 2. `rowCount` (U16): n, the number of rows that follow |
+| Row 0 … row n − 1 | `Row` each | 22 + length of the file name, by default (below) | One row |
+| Checksum | digest of `Utils::Hash` | `HASH_DIGEST_LENGTH` (4 by default) | Hash of all preceding bytes; by default CRC-32, polynomial 0xEDB88320 reflected, initial 0xFFFFFFFF, final XOR 0xFFFFFFFF |
+
+Each row is one serialized `Row`, its members in model order:
+
+| Member | Bytes (default configuration) | Serialized form |
 |---|---|---|
-| Version | 1 | 1 |
-| Row count n | 2 (U16) | Number of rows that follow |
-| Row 0 … row n − 1 | row size (below) each | One row |
-| Checksum | `HASH_DIGEST_LENGTH` (4 by default) | `Utils::Hash` of all preceding bytes; by default CRC-32, polynomial 0xEDB88320 reflected, initial 0xFFFFFFFF, final XOR 0xFFFFFFFF |
-
-Each row, in this order:
-
-| Row part | Bytes | Value |
-|---|---|---|
-| `time` | 11 by default | One serialized `Fw.Time`: time base (`FwTimeBaseStoreType`, 2), time context (`FwTimeContextStoreType`, 1), seconds (U32), microseconds (U32, 0–999999) |
+| `time` | 11 | `Fw.TimeValue`: time base (`TimeBase`, stored as `FwTimeBaseStoreType`, 2), time context (`FwTimeContextStoreType`, 1), seconds (U32), microseconds (U32, 0–999999) |
 | `mode` | 1 | `TimeMode` |
+| `fileName` | 8 + length | F Prime string: the length (`FwSizeStoreType`, 8), then that many characters; no terminator, no padding |
 | `busyPolicy` | 1 | `BusyPolicy` |
-| `enabled` | 1 | 0 or 1 |
-| `fileName` | `FileNameStringSize` + 1 | NUL-terminated, NUL-padded |
+| `enabled` | 1 | F Prime bool: 0xFF true, 0x00 false |
+
+A row is thus 22 bytes plus the length of its file name, and an empty row 22 bytes. A table of 16
+rows whose names have 20 characters is a file of 3 + 16 × 42 + 4 = 679 bytes; in the earlier
+format, whose rows were 255 bytes whatever the name, it was 4087. The file holds no padding and
+no row state. Three things in it are not needed by the schedule and are kept for a stated
+reason:
+
+| Kept | Bytes | Reason |
+|---|---|---|
+| Time context | 1 per row | It is part of `Fw.TimeValue`, the framework type `SET_ROW` and the data product also use; a time type of the component's own would save one byte and add a second form of time |
+| Seven of the eight bytes of the name length | 7 per row | `FwSizeStoreType` is the configured width of every serialized F Prime string length. A project that wants shorter files configures it as U16; the component and the script follow it without change |
+| Interior empty rows | 22 each | Rows are held by position; `SAVE_TABLE` already ends the file at the last row that is not empty |
+
+The checksum is not an FPP type: it is the digest `Utils::Hash` gives, held in a
+`Utils::HashBuffer` and written and read as that buffer's bytes, as the framework does for the
+other files it checksums. Nothing in the component shifts, swaps or copies bytes into fields.
+
+File version 2 is this format. Version 1, the fixed-size rows of the earlier design, is not read:
+such a file fails with `VERSION` and is written again by the script from its JSON source.
+
+Reading. A load or validation uses one buffer of the largest serialized size of a `Row`
+(`Row::SERIALIZED_SIZE`, 262 bytes by default), whatever the size of the file, and reads the file
+twice:
+
+1. The file size is taken. A file shorter than a header and a checksum fails with `SIZE`.
+2. The header is read and deserialized. A version other than `TableFileVersion` fails with `VERSION`.
+3. Every byte before the checksum is read through the buffer and hashed; a digest that differs
+   from the checksum fails with `CHECKSUM`. A file cut short or extended in transfer is found
+   here, since its last bytes are then not the digest of the rest.
+4. The rows are read from the first byte after the header. For each of the n rows, the bytes
+   from the row's start up to the checksum, or as many of them as the buffer holds, are read and
+   one `Row` is deserialized from them; the next row starts where the deserializer stopped. A row
+   that starts where the checksum starts fails with `SIZE`. A row that does not deserialize, or
+   holds an invalid value (table below), fails with `ROW_CONTENT`. This is done for every row of
+   the file, also the rows beyond the table of an over-long file, since a row's size is known
+   only by reading it.
+5. Bytes left between the end of row n − 1 and the checksum fail with `SIZE`.
+
+Every status the deserializers and the file calls return is checked. The generated deserializers
+make these checks, which the unit tests confirm on a file with a valid checksum
+(REQ-SeqScheduler-071):
+
+| Bytes of the row | Deserializer result | Load result |
+|---|---|---|
+| Name length greater than `FileNameStringSize`, or than the bytes left | `FW_DESERIALIZE_SIZE_MISMATCH`; nothing is cut | `ROW_CONTENT` |
+| Time base, mode or busy policy that is no member of its enumeration | `FW_DESERIALIZE_FORMAT_ERROR` | `ROW_CONTENT` |
+| Enabled byte other than 0xFF or 0x00 | `FW_DESERIALIZE_FORMAT_ERROR` | `ROW_CONTENT` |
+| Row ending past the start of the checksum | `FW_DESERIALIZE_BUFFER_EMPTY` or `FW_DESERIALIZE_SIZE_MISMATCH` | `ROW_CONTENT` |
 
 Loading. The table is loaded at start-up, by the first tick or the first command, and on `LOAD_TABLE`, from the file named by
 `TABLE_FILE`, or by the default name given to `configure` when `TABLE_FILE` is not set or is
@@ -419,7 +473,7 @@ load included.
 |---|---|
 | Does not exist, at the start-up load | The load succeeds with an empty table and `TableFileMissing` (`WARNING_LO`); `TableLoaded` is not emitted. The table can then be filled with `SET_ROW` |
 | Does not exist, on a `LOAD_TABLE` that is not the start-up load | Load failure, reason `OPEN`: a wrong `TABLE_FILE` does not pass for an empty schedule |
-| Holds more rows than the table | The rows that fit are loaded; `TableFileRowsDropped` (`WARNING_LO`) gives both counts. The checksum covers the whole file; the content of the rows not loaded is not checked |
+| Holds more rows than the table | The rows that fit are loaded; `TableFileRowsDropped` (`WARNING_LO`) gives both counts. The checksum covers the whole file, and the rows not loaded are deserialized and checked like the others: a fault in one of them fails the load |
 | Fails a check below | Load failure |
 
 A load failure emits `TableLoadFailed` with one of these reasons. At the start-up load it leaves
@@ -431,15 +485,15 @@ file is read and checked into the load copy, which is discarded:
 |---|---|
 | `OPEN` | The file cannot be opened; on a load command, also a file that does not exist |
 | `READ` | The file cannot be read |
-| `SIZE` | The file size is not the size its row count gives |
-| `VERSION` | The version is not 1 |
-| `CHECKSUM` | The checksum does not match |
-| `ROW_CONTENT` | A row holds an unknown mode, busy policy or time base, an enabled value other than 0 or 1, microseconds above 999999, an unterminated file name, or is enabled with an empty file name |
+| `SIZE` | The file is shorter than a header and a checksum; or, with a good checksum, its rows do not end where the checksum starts: the header counts more rows than the file holds, or bytes follow the last row |
+| `VERSION` | The version is not `TableFileVersion` (2); a file of the earlier format included |
+| `CHECKSUM` | The checksum does not match; a file cut short or extended after it was written included |
+| `ROW_CONTENT` | With a good checksum, a row does not deserialize (a file name longer than `FileNameStringSize`, an unknown mode, busy policy or time base, an enabled byte other than 0xFF or 0x00, a row ending past the start of the checksum), or it deserializes and holds microseconds above 999999, a file name with a NUL character in it, or is enabled with an empty file name |
 
 Saving. `SAVE_TABLE` writes the rows up to the last one that is not empty to the table file name
 + `.tmp`, then renames it onto the table file; the old file stands until the rename. The
 temporary name is built in a string four characters longer than the name, so it is never cut. A
-table whose rows are all empty is saved as a file of zero rows, which loads an empty table. A failure emits `TableSaveFailed` with reason `OPEN`, `WRITE` or `RENAME`. After a failed write or rename the temporary file is removed; a failure of that removal is not reported.
+table whose rows are all empty is saved as a file of zero rows, which loads an empty table. The header and each row are serialized into the buffer of the largest serialized `Row` size by their generated serializers, written, and hashed as written. A failure emits `TableSaveFailed` with reason `OPEN`, `WRITE` or `RENAME`. After a failed write or rename the temporary file is removed; a failure of that removal is not reported.
 
 Validating. `VALIDATE_TABLE` reads the file its `fileName` argument names, or with an empty
 argument the file a `LOAD_TABLE` would read, into the load copy, makes the checks below, and
@@ -474,7 +528,7 @@ that follows the validation has been handled.
 
 | Data product | Kind | Id | Content |
 |---|---|---|---|
-| `RowRecord` | record | 0 | One `Row`, the row fields of §4.1 |
+| `RowRecord` | record | 0 | One `RowStatus`: the `Row` exactly as a table file holds it (§4.2), then its `state`. A record is a file row with one byte added, so the two are one layout, and its bytes are those of the earlier design's record |
 | `TableContainer` | container | 0 | One `RowRecord` per row of the table, empty rows included, in index order, so the n-th record is row n; default priority 10 |
 
 `DUMP_TABLE` asks for a container sized for every row, or of `SeqSchedulerDpMaxBytes` when that
@@ -629,7 +683,10 @@ base is first reported.
 | A waiting row returned to `PENDING` by `LOAD_TABLE` is evaluated again as a row that has just come due: past `LATE_TOLERANCE_SEC` it is skipped, otherwise its busy policy applies again. A waiting row at a component disable is `SKIPPED` for good | Operator |
 | A row coming due during a load, save, validation or data product that takes longer than `LATE_TOLERANCE_SEC` is skipped with `RowLate`: an `ABSOLUTE` row by system time, a relative row by the ticks counted meanwhile | Operator (`LATE_TOLERANCE_SEC`) |
 | Commands or a completion report that fill the queue while the component thread is held up, for example by a long load, save, validation or data product, raise the framework's queue-full assertion; they are not answered `BUSY` | Operator (command pacing), Integrator (queue size) |
-| A load reads and hashes every row of the file, also the rows beyond the table of an over-long file: up to 65535 rows of `TABLE_FILE_ROW_SIZE` bytes, about 16.7 MB. The component thread handles nothing else for that time; the queue must hold the ticks, commands and completion reports that arrive in it, or the file be kept to the table size | Integrator (queue size, table file size) |
+| A load or validation reads the file twice, once to hash it and once to deserialize every row, also the rows beyond the table of an over-long file: up to 65535 rows of at most 262 bytes, about 17.2 MB, through one 262-byte buffer. The component thread handles nothing else for that time; the queue must hold the ticks, commands and completion reports that arrive in it, or the file be kept to the table size | Integrator (queue size, table file size) |
+| A table file of the earlier format (version 1) is not converted: it fails with `VERSION`. At start-up that leaves an empty table (REQ-SeqScheduler-003) | Operator: write the file again with the script before the software is updated |
+| A file damaged in transfer fails with `CHECKSUM` whatever the damage; `SIZE` and `ROW_CONTENT` on a file longer than six bytes mean the file was built wrong, not damaged | Operator |
+| The table script needs the JSON dictionary of the deployment the file is for, and `fprime-gds` to read it. A file built with the dictionary of a deployment whose `FileNameStringSize`, `FwSizeStoreType` or time types differ is a different file | Table author |
 | The lock is held by a load only to exchange the table with the load copy and clear the due flags, by `CLEAR_TABLE` to empty the rows and clear the due flags (one pass over the rows each), by `SET_ENABLED` to write the flag and, at a disable, clear the due flags, and by a rebuild of the upcoming order only to switch sets. `CLEAR_TABLE`, like a load, first makes an emptied set the one read. A query holds it for at most one step per row, i + 1 steps when no row changed since the last tick or table command | Integrator (callers of `queryIn`) |
 | One tick emits at most: one `TimeBaseNotRecorded`, the load events of a first tick, four per-row skip events, one `RowSkipsNotReported`, one `SeqCancelled` and one `SeqRun`. A `VALIDATE_TABLE` command emits at most six events: `TableValidationRowsOver`, four `TableValidationSeqFileNotOpened`, `TableValidationSeqFilesNotReported`, and none other; or one `TableValidationFailed`; or one `TableValidated`. A `SET_ENABLED` command emits at most four `RowSkippedDisabled`, one `RowSkipsNotReported` and `EnabledSet`. The events of the sequencer and command dispatcher for the commands of a sequence that runs on the same tick are not part of this bound and share the event queue | Integrator (event queue size) |
 | At most four skipped rows of one tick or disable command get an event of their own; `RowSkipsNotReported` gives the number of the others, and the row states in the table data product name them. A tick skips in the order of its steps (§3.6.1): rows skipped as disabled or late may take the first two of the four events, rows skipped by a cancel may bring the count to three, and rows skipped as busy to four, so that each kind of skip on one tick is reported by at least one event. A disable command may use all four | Operator |
@@ -663,6 +720,19 @@ A user of the earlier design changes the following:
 | `TableSaved` gains `rows` | Ground displays of the event |
 | New commands `CLEAR_TABLE`, `VALIDATE_TABLE`; new events `TableCleared`, `TableValidated`, `TableValidationFailed`, `TableValidationRowsOver`, `TableValidationSeqFileNotOpened`, `TableValidationSeqFilesNotReported` | The dictionary. The new commands take the opcodes after those of the parameter commands (offsets 0x0C and 0x0D) and the new events the identifiers after the existing ones, so no opcode, event or channel identifier of the earlier design changes |
 
+### 7.2. Changes from the design qualified on 2026-12-05
+
+| Change | Effect on a user |
+|---|---|
+| The table file is the serialized `TableFileHeader` and `Row` of the model: file version 2, file names length-prefixed instead of fixed 241-byte fields, `enabled` 0xFF or 0x00 instead of 1 or 0, `busyPolicy` after the name | Every table file is written again with the script. A 16-row file with 20-character names goes from 4087 to 679 bytes |
+| `seq_schedule_table.py` takes `--dictionary` and no longer `--file-name-size` | Scripts that call it |
+| Struct `Row` no longer has `state`; `RowRecord` holds the new struct `RowStatus` (`row`, `state`) | Ground tools that read the data product by member name; the record's bytes are unchanged |
+| A file cut short fails with `CHECKSUM`, where it failed with `SIZE` | Procedures that expect the reason |
+| The rows of an over-long file beyond the table are checked | A file that loaded with a bad row beyond the table now fails |
+| The file-local byte-order helpers and the hand-written row encoder and decoder are removed | None |
+
+No command, event, channel or parameter identifier changes; `LoadFailure` keeps its members.
+
 ## 8. Tests
 
 ### 8.1 Unit-test list
@@ -671,11 +741,15 @@ A user of the earlier design changes the following:
 |---|---|---|
 | `StartupLoad` | The table file named by `TABLE_FILE` is loaded by the first tick before a row is evaluated, or by the first command before it is handled; the file is read once, also when that command is `LOAD_TABLE`. | REQ-SeqScheduler-001 |
 | `RowFields` | Every row field survives a load, save and reload unchanged, for each configured row count tried. | REQ-SeqScheduler-002, REQ-SeqScheduler-004 |
+| `TableFileForm` | The bytes `SAVE_TABLE` writes equal the header and rows serialized by the generated serializers of `TableFileHeader` and `Row`, then the digest: the file's length is 3 + the sum of the rows' serialized sizes + the digest length, a row with a name of k characters takes 22 + k bytes, a name of `FileNameStringSize` characters is held whole, and no row state is in the file. A file written by the test with the same serializers loads the same table. | REQ-SeqScheduler-070, REQ-SeqScheduler-032, REQ-SeqScheduler-023 |
+| `LoadBadRowBytes` | With a valid checksum, a load and a `VALIDATE_TABLE` each fail with `ROW_CONTENT`, and the table is unchanged, for a row with: a name length of `FileNameStringSize` + 1 with its characters present; a name length greater than the bytes left; each of time base, mode and busy policy one above its last member; an enabled byte of 0x01; a NUL character inside the name; a last row ending past the start of the checksum. The same row with the fault removed loads. | REQ-SeqScheduler-071, REQ-SeqScheduler-003, REQ-SeqScheduler-065 |
+| `LoadRowsNotEndingAtChecksum` | With a valid checksum, a file whose header counts one row more than it holds, and a file with one byte after its last row, each fail with `SIZE` on load and validate; a file shorter than header and checksum by one byte fails with `SIZE`; a valid file cut by one byte and one with a byte appended fail with `CHECKSUM`. | REQ-SeqScheduler-003, REQ-SeqScheduler-065 |
+| `LoadOldVersionFile` | A file of the earlier format (version 1) and one of version 3 fail with `VERSION`. | REQ-SeqScheduler-003 |
 | `Configure` | The table has the row count given to `configure`, and returns its memory on `cleanup`; `configure` asserts on each argument out of range and on a second call. | REQ-SeqScheduler-004 |
 | `ConfigureAllocation` | `configure` takes one allocation from the given allocator, `cleanup` returns it once, and a short allocation asserts. | REQ-SeqScheduler-004 |
 | `DefaultTableFile` | The default name is used when `TABLE_FILE` is not set or empty, and `TABLE_FILE` when it is set, for load and save. | REQ-SeqScheduler-001, REQ-SeqScheduler-032 |
 | `ShortTableFile` | A file of zero rows, some rows and every row loads; the rows it does not hold are empty and never come due. A file of zero rows replaces a filled table with an empty one. A file of zero bytes fails with `SIZE`. | REQ-SeqScheduler-051, REQ-SeqScheduler-054, REQ-SeqScheduler-003 |
-| `LongTableFile` | A file with more rows than the table loads the rows that fit with `WARNING_LO`. | REQ-SeqScheduler-052 |
+| `LongTableFile` | A file with more rows than the table loads the rows that fit with `WARNING_LO`; the same file with an unknown mode in a row beyond the table fails with `ROW_CONTENT`. | REQ-SeqScheduler-052, REQ-SeqScheduler-071 |
 | `MissingTableFile` | A missing file at the start-up load, by the first tick or by a first `LOAD_TABLE`, gives an empty table with `WARNING_LO`, which can be edited; on a later `LOAD_TABLE` it is a load failure. | REQ-SeqScheduler-053, REQ-SeqScheduler-003 |
 | `LoadFailures` | Each load-failure reason, with each `ROW_CONTENT` condition of §4.2, warns once; at start-up it leaves an empty table. | REQ-SeqScheduler-003 |
 | `SetRowAfterFailedLoad` | After a failed start-up load a row set by command is `PENDING`, runs when due, and can be saved. | REQ-SeqScheduler-003 |
@@ -783,7 +857,7 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 |---|---|---|
 | L0-1 | The record's markers round-trip and the running image reports the manifest's versions. | — |
 | L0-2 | Setting the override changes the time base of every component's records, and only the time base, until it is cleared. | — |
-| L2-1 | A commanded load reads the table file and the dumped data product equals the authored table, field by field. | REQ-SeqScheduler-019, REQ-SeqScheduler-035, REQ-SeqScheduler-041, REQ-SeqScheduler-002, REQ-SeqScheduler-004, REQ-SeqScheduler-068, REQ-SeqScheduler-064 |
+| L2-1 | A commanded load reads the table file and the dumped data product equals the authored table, field by field. | REQ-SeqScheduler-019, REQ-SeqScheduler-035, REQ-SeqScheduler-041, REQ-SeqScheduler-002, REQ-SeqScheduler-004, REQ-SeqScheduler-068, REQ-SeqScheduler-064, REQ-SeqScheduler-070 |
 | L2-2 | An enabled ABSOLUTE row is run at its time and the sequencer runs its file to completion. | REQ-SeqScheduler-006, REQ-SeqScheduler-012, REQ-SeqScheduler-020, REQ-SeqScheduler-040 |
 | L2-3 | An ABSOLUTE row in another time base stays pending, and is judged only once that base is reported. | REQ-SeqScheduler-007, REQ-SeqScheduler-021, REQ-SeqScheduler-006 |
 | L2-4 | A START_RELATIVE row is run its delay after the first schedule tick, whenever the table was loaded. | REQ-SeqScheduler-008, REQ-SeqScheduler-041, REQ-SeqScheduler-047 |
@@ -812,10 +886,11 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 | L5-4 | seqSchedB warns of a completion it did not cause, and its edits leave its own running sequence alone. | REQ-SeqScheduler-030, REQ-SeqScheduler-018, REQ-SeqScheduler-042, REQ-SeqScheduler-028 |
 | L5-5 | A validate command fails, with the fault named, on a missing table file, a truncated one, one with a wrong checksum, one with more rows than the table, and one whose rows name sequence files that do not exist; none of the five changes the table in memory; a load of the over-long file drops the rows beyond the table. | REQ-SeqScheduler-065, REQ-SeqScheduler-066, REQ-SeqScheduler-067, REQ-SeqScheduler-064, REQ-SeqScheduler-052 |
 | L5-6 | A table file whose row names a sequence file that does not exist loads without a warning, although a validation of the same file fails; the row is run when due, the sequencer refuses the file, and the row is EXECUTED with the error response. | REQ-SeqScheduler-069, REQ-SeqScheduler-067, REQ-SeqScheduler-020, REQ-SeqScheduler-040 |
-| L5-7 | On the second instance a validate command fails on a missing table file and on one with more rows than the table, and succeeds on its own table file; the table in memory keeps its unsaved edit and the first instance reports nothing. | REQ-SeqScheduler-065, REQ-SeqScheduler-066, REQ-SeqScheduler-068, REQ-SeqScheduler-064, REQ-SeqScheduler-042 |
+| L5-7 | On the second instance a validate command fails on a missing table file on one with more rows than the table and on one whose row holds an unknown time mode, and succeeds on its own table file; the table in memory keeps its unsaved edit and the first instance reports nothing. | REQ-SeqScheduler-065, REQ-SeqScheduler-066, REQ-SeqScheduler-068, REQ-SeqScheduler-064, REQ-SeqScheduler-042, REQ-SeqScheduler-071 |
+| L5-8 | A load command fails with ROW_CONTENT on a table file with a good checksum whose row holds a file name longer than a row can hold, an unknown time mode or an invalid enabled byte, with VERSION on a file of the earlier format, and with SIZE on one with a byte after its last row; a validation of the first fails the same way; the table stays as it was: the row due afterwards is run. | REQ-SeqScheduler-071, REQ-SeqScheduler-003, REQ-SeqScheduler-065 |
 | L6-1 | The argument errors of SDD §5.1 that the procedure sends (row index, empty file name, time, unknown and empty sequence name) are rejected with their reason and change nothing in the table. | REQ-SeqScheduler-034, REQ-SeqScheduler-004, REQ-SeqScheduler-035 |
 | L6-2 | A completion report for a sequence the scheduler did not run raises a warning and changes nothing. | REQ-SeqScheduler-018, REQ-SeqScheduler-040 |
-| L7-1 | The saved table file and the dumped data product both equal the table the plan leaves behind. | REQ-SeqScheduler-032, REQ-SeqScheduler-035, REQ-SeqScheduler-019, REQ-SeqScheduler-027, REQ-SeqScheduler-025, REQ-SeqScheduler-056, REQ-SeqScheduler-023, REQ-SeqScheduler-031, REQ-SeqScheduler-028, REQ-SeqScheduler-029, REQ-SeqScheduler-005, REQ-SeqScheduler-002 |
+| L7-1 | The saved table file and the dumped data product both equal the table the plan leaves behind. | REQ-SeqScheduler-032, REQ-SeqScheduler-035, REQ-SeqScheduler-019, REQ-SeqScheduler-027, REQ-SeqScheduler-025, REQ-SeqScheduler-056, REQ-SeqScheduler-023, REQ-SeqScheduler-031, REQ-SeqScheduler-028, REQ-SeqScheduler-029, REQ-SeqScheduler-005, REQ-SeqScheduler-002, REQ-SeqScheduler-070 |
 <!-- fth:tests:end -->
 
 Component Development Checklist: [checklist.md](checklist.md)
