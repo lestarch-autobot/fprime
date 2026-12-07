@@ -200,7 +200,7 @@
    "File write and rename errors of SAVE_TABLE (REQ-033): unit tests force them; not plantable on the bench without changing the image.",
    "Data product buffer refusal (REQ-036): unit tests; Ref's buffer manager always grants.",
    "ticks counted while one is queued: unit test; the Ref component thread keeps up at 1 Hz.",
-   "TimeBaseNotRecorded and load failures READ, VERSION, ROW_CONTENT: unit tests; L5-1 and L5-3 plant OPEN, SIZE and CHECKSUM only. Validation: OPEN, SIZE and CHECKSUM on L5-5, OPEN on L5-7; READ, VERSION, ROW_CONTENT by unit test. A sequence file that exists but cannot be opened: unit test."
+   "TimeBaseNotRecorded and load failure READ: unit tests. Loads: OPEN, CHECKSUM and SIZE on L5-1, CHECKSUM on L5-3, ROW_CONTENT, SIZE and VERSION on L5-8. Validation: OPEN and CHECKSUM on L5-5, OPEN and ROW_CONTENT on L5-7, ROW_CONTENT on L5-8; READ, VERSION and SIZE by unit test. Of the ROW_CONTENT conditions of SDD §4.2, an unknown time base or busy policy, a name length beyond the bytes left, a NUL character in a name, microseconds above 999999 and an enabled empty row: unit test (LoadBadRowBytes, LoadFailures). A sequence file that exists but cannot be opened: unit test."
   ],
   "rationale": "Baselines of the test-design skill, unchanged: unit tests on the host can force every error branch (95 % lines); the system run cannot force file, buffer and queue faults (75 % lines)."
  },
@@ -221,9 +221,10 @@
   "REQ-SeqScheduler-003": {
    "tests": [
     "L5-1",
-    "L5-3"
+    "L5-3",
+    "L5-8"
    ],
-   "verification": "Unit Test, L5-1, L5-3",
+   "verification": "Unit Test, L5-1, L5-3, L5-8",
    "note": "Unit Test, system test"
   },
   "REQ-SeqScheduler-004": {
@@ -672,9 +673,10 @@
   "REQ-SeqScheduler-065": {
    "tests": [
     "L5-5",
-    "L5-7"
+    "L5-7",
+    "L5-8"
    ],
-   "verification": "Unit Test, L5-5, L5-7",
+   "verification": "Unit Test, L5-5, L5-7, L5-8",
    "note": "Unit Test, system test"
   },
   "REQ-SeqScheduler-066": {
@@ -708,6 +710,22 @@
     "L5-6"
    ],
    "verification": "Unit Test, L3-1, L5-6",
+   "note": "Unit Test, system test"
+  },
+  "REQ-SeqScheduler-070": {
+   "tests": [
+    "L2-1",
+    "L7-1"
+   ],
+   "verification": "Unit Test, L2-1, L7-1",
+   "note": "Unit Test, system test"
+  },
+  "REQ-SeqScheduler-071": {
+   "tests": [
+    "L5-7",
+    "L5-8"
+   ],
+   "verification": "Unit Test, L5-7, L5-8",
    "note": "Unit Test, system test"
   }
  },
@@ -823,7 +841,8 @@
   "54. 2026-12-03 builder (harness review round 32: no must fix, 1 suggestion, taken) — nothing automatic stopped the fault of entry 53 from returning, and a 'count == 0' check of that kind would pass on any record. test/kat/test_check_arguments_kat.py now fails when a check, a helper tuple, the plan or the menu names an argument that is not a group of that event's pattern. No test, check or procedure changes.",
   "55. 2026-12-04 builder (bench chain at d504c3ab2: 33 PASS live and in replay; thirteen planted-fault runs, each 32 PASS and the planted test FAIL; twelve fail exactly their declared checks) — the run of missing_file_present on L5-1 failed its seven declared checks and one more, 'event seqSched.TableLoadFailed count == 3', a check L5-1 gained with the zero-byte file (entry on ask 4) without the declaration being extended: the planted load succeeds, so two failures are seen, not three. The declaration now names the eight checks. No test, check or procedure changes.",
   "56. 2026-12-04 designer (human's order after the quick-look of run reef2e00: \"Why not spin a simple component that queries the next <command argument> sequences and sends as activity hi?\" and \"Make the comonent in Ref for the purposes of testing this function. For now, do not limit the number....we'll get a feature to do this later. Yes, end with an event with a total. Do not touch the existing scheduler code.\") — (a) fixture `Ref.SeqQueryReporter` added to the Ref deployment, two instances, `seqQuery` on `seqSched.queryIn` and `seqQueryB` on `seqSchedB.queryIn`; two instances were chosen over one with an instance argument so that the topology alone states which scheduler is read. No file of `Svc/SeqScheduler` or `Svc/Seq` changes, and no requirement text. (b) The reporter stops at the first invalid reply: a count above the upcoming rows ends with the number found, which is how an invalid reply (REQ-038) is seen on the ground. (c) The count is not limited in the component, as ordered; the plan's tests ask for 8 positions at most and state the event queue as the known limit (scope, entry gates). (d) The system-level waivers of REQ-037, 038 and 039 are withdrawn: L2-21 (first instance: order by time then row index, disabled row and row of another time base left out, count above, equal to and below the upcoming rows, count 0) and L2-22 (second instance: no upcoming row, rows after they are set, a row gone after it has run). (e) Planted faults, disjoint: `disabled_row_enabled` (L2-21) sends SET_ROW_ENABLED(9, True) in place of (9, False), so the row the plan disables is upcoming and soonest; `query_other_instance` (L2-22) sends the last QUERY_UPCOMING to seqQuery in place of seqQueryB. (f) Ref connects 32 command ports with the two reporters: `CmdDispatcherComponentCommandPorts` is 32 in the test deployments' configuration overrides (30 by default). 35 tests.",
-  "57. 2026-12-04 builder (harness review round 34, no must-fix) — R34-1: L2-22 now sends `seqQuery.QUERY_UPCOMING(4)` while seqSchedB holds its two upcoming rows and expects `QueryDone(found=0, requested=4)`: the checks on seqQuery no longer hold for any unit; the fault `query_other_instance` names the two checks on seqQuery's QueryDone it now fails in place of `count == 0`. R34-2: one not-covered line names the clauses of REQ-039 that stay with the unit tests. R34-3: L2-22 compares the time due at position 0 of its second query with the time row 3's SET_ROW carried (helper `query_row_is`). R34-4: the rationale of L2-21 says that `QueryDone(found=0, requested=0)` shows the fixture, not the unit. R34-5: L2-21 and L2-22 have no clean-up window: rows 2, 4, 7 and 11 of seqSched and row 1 of seqSchedB stay enabled with year-2100 times (row 9 disabled); every later test loads its table before it sets a row, and no year-2100 row comes due. R34-6 (the Ref configuration override is a full copy of the default constants file with one value changed) is kept: the build takes a whole file as an override; the file's header names the one value that differs."
+  "57. 2026-12-04 builder (harness review round 34, no must-fix) — R34-1: L2-22 now sends `seqQuery.QUERY_UPCOMING(4)` while seqSchedB holds its two upcoming rows and expects `QueryDone(found=0, requested=4)`: the checks on seqQuery no longer hold for any unit; the fault `query_other_instance` names the two checks on seqQuery's QueryDone it now fails in place of `count == 0`. R34-2: one not-covered line names the clauses of REQ-039 that stay with the unit tests. R34-3: L2-22 compares the time due at position 0 of its second query with the time row 3's SET_ROW carried (helper `query_row_is`). R34-4: the rationale of L2-21 says that `QueryDone(found=0, requested=0)` shows the fixture, not the unit. R34-5: L2-21 and L2-22 have no clean-up window: rows 2, 4, 7 and 11 of seqSched and row 1 of seqSchedB stay enabled with year-2100 times (row 9 disabled); every later test loads its table before it sets a row, and no year-2100 row comes due. R34-6 (the Ref configuration override is a full copy of the default constants file with one value changed) is kept: the build takes a whole file as an override; the file's header names the one value that differs.",
+  "58. 2026-12-07 designer (human order of 2026-12-07, relayed: \"I do want the FPP model to define the data structure of the table, and I Want the file to be minimal when dealing with uplink/downlink\") — the table file becomes the serialized `TableFileHeader` and `Row` of the model, file version 2 (SDD §4.2, REQ-070, REQ-071). Plan: (a) a file cut by one byte now fails with CHECKSUM, not SIZE (L5-1, L5-5): rows are of variable size, so the size no longer tells; (b) new L5-8: loads of files with a good checksum and a name of 241 characters, an unknown mode, an enabled byte 0x01, a byte after the last row, and a file of the earlier format, and a validation of the first; (c) L5-7 validates the unknown-mode file on seqSchedB, the second test of REQ-071; (d) L7-1 compares the saved file byte for byte with the script's file for the same table, and L2-1 loads a script-written file: REQ-070 at system level; (e) new planted fault `bad_row_file_valid` on L5-8: the bench writes T-BASE under the name t_badmode.tbl, so the load succeeds; it fails the TableLoadFailed(t_badmode.tbl), TableLoadFailed count, TableLoaded count, SeqRun and row-count checks. (f) The table script and the harness take their file layout from the bench's dictionary; the harness builds the five faulty files of L5-8 by changing bytes of a script-written file at offsets it derives from the serialized sizes, and T-V1 with the reader of the earlier format kept in the harness only. The test code and the fault are written after the design gate; until then `fth verify-plan` cannot resolve the new checks and knob against code. The knob is named here only and is added to L5-8 with its code."
  ],
  "tests": [
   {
@@ -930,7 +949,8 @@
     "REQ-SeqScheduler-002",
     "REQ-SeqScheduler-004",
     "REQ-SeqScheduler-068",
-    "REQ-SeqScheduler-064"
+    "REQ-SeqScheduler-064",
+    "REQ-SeqScheduler-070"
    ],
    "covers_note": "",
    "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; table file T-FIELDS = T-BASE with row 14 (year 2100 in TB_SC_TIME, ABSOLUTE, short2.bin, CANCEL_RUNNING, enabled) and row 15 (1000000 s, START_RELATIVE, short.bin, SKIP_WHEN_RUNNING, disabled).",
@@ -2549,12 +2569,16 @@
     {
      "pred": "W: event seqSched.TableLoadFailed(fileName=t_zero.tbl, reason=SIZE) count == 1",
      "text": "a file of zero bytes has no version, row count or checksum: it is a load failure and the table stays as it was (SDD §4.2). This is the designer's reading of \"Empty file should load an empty table\" as a file of zero rows (L2-18), put to the human at the gate; if he rules that a file of zero bytes loads an empty table, this check and REQ-051, REQ-003 and REQ-065 change"
+    },
+    {
+     "pred": "W: event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1",
+     "text": "rows are of variable size, so a file cut by one byte is not found by its size: its last bytes are no longer the digest of the rest and the checksum check finds it (SDD §4.2). SIZE is left to the file shorter than a header and a checksum, here the file of zero bytes"
     }
    ],
    "knobs": [
     "missing_file_present"
    ],
-   "evidence": "Three TableLoadFailed (OPEN, SIZE, SIZE), TableLoaded telemetry still True, SeqRun(0) at row 0's time all the same; window C restores the table. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 3 ; W: event seqSched.TableLoadFailed(reason=OPEN) count == 1 ; W: event seqSched.TableFileMissing count == 0 ; W: event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=SIZE) count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_zero.tbl, reason=SIZE) count == 1 ; W: event seqSched.TableLoadFailed count == 3 ; W: event seqSched.TableLoaded count == 1 ; W: event seqSched.CmdRejected count == 0 ; W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W: event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 15 ; W: last(seqSched.RowsExecuted) == 1 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "Three TableLoadFailed (OPEN, CHECKSUM, SIZE), TableLoaded telemetry still True, SeqRun(0) at row 0's time all the same; window C restores the table. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 3 ; W: event seqSched.TableLoadFailed(reason=OPEN) count == 1 ; W: event seqSched.TableFileMissing count == 0 ; W: event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_zero.tbl, reason=SIZE) count == 1 ; W: event seqSched.TableLoadFailed count == 3 ; W: event seqSched.TableLoaded count == 1 ; W: event seqSched.CmdRejected count == 0 ; W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W: event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 15 ; W: last(seqSched.RowsExecuted) == 1 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
   },
   {
    "id": "L5-2",
@@ -2767,8 +2791,8 @@
      "text": "missing.tbl does not exist: the fault a LOAD_TABLE reports as OPEN (REQ-065)"
     },
     {
-     "pred": "W: event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=SIZE) count == 1",
-     "text": "t_trunc.tbl is one byte short of what its row count gives (REQ-065)"
+     "pred": "W: event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1",
+     "text": "t_trunc.tbl is a valid file less its last byte: its last bytes are not the digest of the rest (REQ-065, SDD §4.2)"
     },
     {
      "pred": "W: event seqSched.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1",
@@ -2810,7 +2834,7 @@
    "knobs": [
     "seq_file_present"
    ],
-   "evidence": "Three TableValidationFailed (OPEN, SIZE, CHECKSUM), one TableValidationRowsOver (17, 16), four TableValidationSeqFileNotOpened and TableValidationSeqFilesNotReported(2); five failed commands; the dump still holding the unsaved edit; then a load of the 17-row file with TableFileRowsDropped; window C restores the table file name. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 5 ; W: event seqSched.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=SIZE) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_badsum.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed count == 3 ; W: event seqSched.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableValidationRowsOver count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=nosuch0.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=1, fileName=nosuch1.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=2, fileName=nosuch2.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=3, fileName=nosuch3.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0 ; W: event seqSched.TableValidationSeqFileNotOpened count == 4 ; W: event seqSched.TableValidationSeqFilesNotReported(count=2) count == 1 ; W: event seqSched.TableValidationSeqFilesNotReported count == 1 ; W: event seqSched.TableValidated count == 0 ; W: event seqSched.TableLoaded count == 2 ; W: event seqSched.TableDumped precedes the last event seqSched.TableLoaded (helper) ; W: event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1 ; W: event seqSched.TableLoadFailed count == 0 ; W: event seqSched.TableFileMissing count == 0 ; W: event seqSched.CmdRejected count == 0 ; W: event seqSched.SeqRun count == 0 ; W: data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, SKIP_WHEN_RUNNING, enabled; all rows PENDING (helper) ; W: files seq_sched.tbl, t_trunc.tbl, t_badsum.tbl, t_over.tbl and t_noseq.tbl on the bench file system are byte for byte as written (helper) ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 16 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "Three TableValidationFailed (OPEN, CHECKSUM, CHECKSUM), one TableValidationRowsOver (17, 16), four TableValidationSeqFileNotOpened and TableValidationSeqFilesNotReported(2); five failed commands; the dump still holding the unsaved edit; then a load of the 17-row file with TableFileRowsDropped; window C restores the table file name. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 5 ; W: event seqSched.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_badsum.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed count == 3 ; W: event seqSched.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableValidationRowsOver count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=nosuch0.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=1, fileName=nosuch1.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=2, fileName=nosuch2.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=3, fileName=nosuch3.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0 ; W: event seqSched.TableValidationSeqFileNotOpened count == 4 ; W: event seqSched.TableValidationSeqFilesNotReported(count=2) count == 1 ; W: event seqSched.TableValidationSeqFilesNotReported count == 1 ; W: event seqSched.TableValidated count == 0 ; W: event seqSched.TableLoaded count == 2 ; W: event seqSched.TableDumped precedes the last event seqSched.TableLoaded (helper) ; W: event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1 ; W: event seqSched.TableLoadFailed count == 0 ; W: event seqSched.TableFileMissing count == 0 ; W: event seqSched.CmdRejected count == 0 ; W: event seqSched.SeqRun count == 0 ; W: data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, SKIP_WHEN_RUNNING, enabled; all rows PENDING (helper) ; W: files seq_sched.tbl, t_trunc.tbl, t_badsum.tbl, t_over.tbl and t_noseq.tbl on the bench file system are byte for byte as written (helper) ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 16 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
   },
   {
    "id": "L5-6",
@@ -2889,16 +2913,17 @@
   {
    "id": "L5-7",
    "title": "Table validation faults on the second instance",
-   "purpose": "On the second instance a validate command fails on a missing table file and on one with more rows than the table, and succeeds on its own table file; the table in memory keeps its unsaved edit and the first instance reports nothing.",
+   "purpose": "On the second instance a validate command fails on a missing table file on one with more rows than the table and on one whose row holds an unknown time mode, and succeeds on its own table file; the table in memory keeps its unsaved edit and the first instance reports nothing.",
    "covers": [
     "REQ-SeqScheduler-065",
     "REQ-SeqScheduler-066",
     "REQ-SeqScheduler-068",
     "REQ-SeqScheduler-064",
-    "REQ-SeqScheduler-042"
+    "REQ-SeqScheduler-042",
+    "REQ-SeqScheduler-071"
    ],
    "covers_note": "",
-   "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; seqSchedB TABLE_FILE names a second copy of T-BASE; seqSched table T-BASE loaded, all rows disabled; no override set; file T-OVER (17 valid rows naming short2.bin) written beside it as t_over.tbl; no file missing.tbl exists on the bench.",
+   "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; seqSchedB TABLE_FILE names a second copy of T-BASE; seqSched table T-BASE loaded, all rows disabled; no override set; file T-OVER (17 valid rows naming short2.bin) written beside it as t_over.tbl; no file missing.tbl exists on the bench. File T-BADMODE (T-BASE with the mode byte of row 3 set to 3, one above the last member of TimeMode, and the checksum computed over the changed bytes) written beside it as t_badmode.tbl.",
    "procedure": [
     "CMD_NO_OP_STRING(560)",
     "action: write table file T-BASE-B",
@@ -2906,6 +2931,7 @@
     "Ref.seqSchedB.SET_ROW(0, FSW time + 14 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.VALIDATE_TABLE(missing.tbl)",
     "Ref.seqSchedB.VALIDATE_TABLE(t_over.tbl)",
+    "Ref.seqSchedB.VALIDATE_TABLE(t_badmode.tbl)",
     "Ref.seqSchedB.VALIDATE_TABLE(\"\")",
     "wait 18 s",
     "bracket (2 SeqSched and 2 SeqSchedB samples)",
@@ -2940,10 +2966,106 @@
     {
      "pred": "no event of seqSched lies in the window (helper)",
      "text": "a validation on one instance is not one on the other (REQ-042)"
+    },
+    {
+     "pred": "event seqSchedB.TableValidationFailed(fileName=t_badmode.tbl, reason=ROW_CONTENT) count == 1",
+     "text": "the file's checksum is right, so only the deserializer of the row can refuse the mode value 3 (REQ-071); the second test of that requirement, on the other instance and by validation, where L5-8 uses loads"
     }
    ],
    "knobs": [],
-   "evidence": "TableValidationFailed (OPEN), TableValidationRowsOver (17, 16), TableValidated for the table file; two failed commands; the edited row 0 runs with short2.bin. Named checks the test declares: STD-ERR (require) ; event cmdDisp.OpCodeError count == 2 ; event seqSchedB.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1 ; event seqSchedB.TableValidationFailed count == 1 ; event seqSchedB.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1 ; event seqSchedB.TableValidationRowsOver count == 1 ; event seqSchedB.TableValidationSeqFileNotOpened count == 0 ; event seqSchedB.TableValidationSeqFilesNotReported count == 0 ; event seqSchedB.TableValidated(fileName=seq_sched_b.tbl, rows=16) count == 1 ; event seqSchedB.TableValidated count == 1 ; event seqSchedB.TableLoaded count == 1 ; event seqSchedB.TableLoadFailed count == 0 ; event seqSchedB.TableFileRowsDropped count == 0 ; event seqSchedB.SeqRun(row=0, fileName=short2.bin) count == 1 ; event seqSchedB.SeqRun count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1 ; last(seqSchedB.RowsExecuted) == 1 ; last(seqSchedB.RowsPending) == 15 ; no event of seqSched lies in the window (helper) ; event schedSeq.CS_SequenceLoaded count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
+   "evidence": "TableValidationFailed (OPEN), TableValidationRowsOver (17, 16), TableValidated for the table file; TableValidationFailed (ROW_CONTENT) for the unknown mode; three failed commands; the edited row 0 runs with short2.bin. Named checks the test declares: STD-ERR (require) ; event cmdDisp.OpCodeError count == 3 ; event seqSchedB.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1 ; event seqSchedB.TableValidationFailed(fileName=t_badmode.tbl, reason=ROW_CONTENT) count == 1 ; event seqSchedB.TableValidationFailed count == 2 ; event seqSchedB.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1 ; event seqSchedB.TableValidationRowsOver count == 1 ; event seqSchedB.TableValidationSeqFileNotOpened count == 0 ; event seqSchedB.TableValidationSeqFilesNotReported count == 0 ; event seqSchedB.TableValidated(fileName=seq_sched_b.tbl, rows=16) count == 1 ; event seqSchedB.TableValidated count == 1 ; event seqSchedB.TableLoaded count == 1 ; event seqSchedB.TableLoadFailed count == 0 ; event seqSchedB.TableFileRowsDropped count == 0 ; event seqSchedB.SeqRun(row=0, fileName=short2.bin) count == 1 ; event seqSchedB.SeqRun count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1 ; last(seqSchedB.RowsExecuted) == 1 ; last(seqSchedB.RowsPending) == 15 ; no event of seqSched lies in the window (helper) ; event schedSeq.CS_SequenceLoaded count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
+  },
+  {
+   "id": "L5-8",
+   "title": "Table load failures: rows that do not deserialize, old format, bytes after the last row",
+   "purpose": "A load command fails with ROW_CONTENT on a table file with a good checksum whose row holds a file name longer than a row can hold, an unknown time mode or an invalid enabled byte, with VERSION on a file of the earlier format, and with SIZE on one with a byte after its last row; a validation of the first fails the same way; the table stays as it was: the row due afterwards is run.",
+   "covers": [
+    "REQ-SeqScheduler-071",
+    "REQ-SeqScheduler-003",
+    "REQ-SeqScheduler-065"
+   ],
+   "covers_note": "",
+   "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE. Files written beside it, each T-BASE changed as said and its checksum computed over the changed bytes: T-LONGNAME (row 3's name is 241 characters, its length field 241) as t_longname.tbl; T-BADMODE (mode byte of row 3 is 3) as t_badmode.tbl; T-BADBOOL (enabled byte of row 3 is 0x01) as t_badbool.tbl; T-EXTRA (one zero byte between row 15 and the checksum) as t_extra.tbl; T-V1 (the 16 rows of T-BASE in the format of file version 1: 255-byte rows, version byte 1) as t_v1.tbl. The test checks before the opening marker that each of the five files has a checksum that matches its bytes.",
+   "procedure": [
+    "CMD_NO_OP_STRING(580)",
+    "action: write table file T-BASE",
+    "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.SET_ROW(0, FSW time + 20 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSched.VALIDATE_TABLE(t_longname.tbl)",
+    "Ref.seqSched.TABLE_FILE_PRM_SET(t_longname.tbl)",
+    "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.TABLE_FILE_PRM_SET(t_badmode.tbl)",
+    "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.TABLE_FILE_PRM_SET(t_badbool.tbl)",
+    "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.TABLE_FILE_PRM_SET(t_extra.tbl)",
+    "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.TABLE_FILE_PRM_SET(t_v1.tbl)",
+    "Ref.seqSched.LOAD_TABLE()",
+    "wait 25 s",
+    "bracket (2 SeqSched samples)",
+    "CMD_NO_OP_STRING(581)",
+    "finally (also after a failed procedure), the clean-up window:",
+    "Ref.seqSched.TABLE_FILE_PRM_SET(seq_sched.tbl)",
+    "Ref.seqSched.LOAD_TABLE()",
+    "bracket (2 SeqSched samples)",
+    "CMD_NO_OP_STRING(582)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 580,
+     "end_id": 581,
+     "reset": false
+    },
+    {
+     "name": "C",
+     "start_id": 581,
+     "end_id": 582,
+     "reset": false
+    }
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "W: event seqSched.TableLoadFailed(fileName=t_longname.tbl, reason=ROW_CONTENT) count == 1",
+     "text": "the name is one character longer than FileNameStringSize and all its characters are in the file, so nothing but the capacity check of the string deserializer refuses it; the row is not cut to 240 characters and loaded (REQ-071)"
+    },
+    {
+     "pred": "W: event seqSched.TableLoadFailed(fileName=t_badmode.tbl, reason=ROW_CONTENT) count == 1",
+     "text": "3 is no member of TimeMode; the generated enumeration deserializer refuses it (REQ-071)"
+    },
+    {
+     "pred": "W: event seqSched.TableLoadFailed(fileName=t_badbool.tbl, reason=ROW_CONTENT) count == 1",
+     "text": "0x01 was 'enabled' in file version 1 and is neither the serialized true (0xFF) nor false (0x00): it is refused, not read as true (REQ-071)"
+    },
+    {
+     "pred": "W: event seqSched.TableLoadFailed(fileName=t_extra.tbl, reason=SIZE) count == 1",
+     "text": "the 16 rows the header counts deserialize, and one byte is left before the checksum: the rows do not end where the checksum starts (SDD §4.2)"
+    },
+    {
+     "pred": "W: event seqSched.TableLoadFailed(fileName=t_v1.tbl, reason=VERSION) count == 1",
+     "text": "a file of the earlier format is refused by its version byte before any row is read; it is not read as rows of the new form (SDD §4.2, §7.2)"
+    },
+    {
+     "pred": "W: event seqSched.TableValidationFailed(fileName=t_longname.tbl, reason=ROW_CONTENT) count == 1",
+     "text": "a validation makes the checks of a load (REQ-065)"
+    },
+    {
+     "pred": "W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1",
+     "text": "row 0 was set before the six failed commands and is due after them; none replaced the table, so it is run (REQ-003). Had the long-name, mode or bool file loaded, row 0 would be T-BASE's disabled year-2100 row"
+    },
+    {
+     "pred": "W: event seqSched.TableLoaded count == 1",
+     "text": "exactly one TableLoaded in the window, from the load of T-BASE at its start"
+    },
+    {
+     "pred": "W: STD-ERR (require)",
+     "text": "STD without the OpCodeError absence: six failed commands answer with errors by design"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Five TableLoadFailed (ROW_CONTENT three times, SIZE, VERSION) and one TableValidationFailed (ROW_CONTENT), SeqRun(0) at row 0's time all the same; window C restores the table. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 6 ; W: event seqSched.TableValidationFailed(fileName=t_longname.tbl, reason=ROW_CONTENT) count == 1 ; W: event seqSched.TableValidationFailed count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_longname.tbl, reason=ROW_CONTENT) count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_badmode.tbl, reason=ROW_CONTENT) count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_badbool.tbl, reason=ROW_CONTENT) count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_extra.tbl, reason=SIZE) count == 1 ; W: event seqSched.TableLoadFailed(fileName=t_v1.tbl, reason=VERSION) count == 1 ; W: event seqSched.TableLoadFailed count == 5 ; W: event seqSched.TableLoaded count == 1 ; W: event seqSched.TableFileRowsDropped count == 0 ; W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W: event seqSched.SeqRun count == 1 ; W: event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 15 ; W: last(seqSched.RowsExecuted) == 1 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
   },
   {
    "id": "L6-1",
@@ -3047,7 +3169,8 @@
     "REQ-SeqScheduler-028",
     "REQ-SeqScheduler-029",
     "REQ-SeqScheduler-005",
-    "REQ-SeqScheduler-002"
+    "REQ-SeqScheduler-002",
+    "REQ-SeqScheduler-070"
    ],
    "covers_note": "",
    "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE",
@@ -3098,12 +3221,16 @@
     {
      "pred": "event seqSched.RowSkippedDisabled(row=8) count == 1",
      "text": "SET_ROW enabled row 8; the SET_ROW_ENABLED(8, False) sent after it disables it before it is due, so T-FINAL holds it disabled and it is skipped"
+    },
+    {
+     "pred": "table file on the bench file system is byte for byte the file the table script writes for T-FINAL from the bench's dictionary (helper)",
+     "text": "the script serializes TableFileHeader and Row with the types of the dictionary and holds no layout of its own; SAVE_TABLE writes with the generated serializers. Equal bytes show the saved file is the serialized form of the model's types, with no padding and no row state (REQ-070): 3 + 16 rows of 22 + name length + 4 bytes"
     }
    ],
    "knobs": [
     "disable_row"
    ],
-   "evidence": "TableSaved, TableDumped; the table file and product file left on the bench file system for the auditor. Named checks the test declares: STD (require) ; ABS ; event seqSched.SeqRun(row=6, fileName=short.bin) count == 1 ; event seqSched.SeqRun(row=7, fileName=short.bin) count == 1 ; event seqSched.TableSaved count == 1 ; event seqSched.TableDumped count == 1 ; event seqSched.TableLoaded count == 2 ; event seqSched.RowLate count == 0 ; event seqSched.RowEnabledSet(row=8, enabled=False) count == 1 ; event seqSched.RowSkippedDisabled(row=8) count == 1 ; event seqSched.RowSkippedDisabled count == 1 ; last(seqSched.RowsExecuted) == 0 ; last(seqSched.RowsSkipped) == 2 ; last(seqSched.RowsPending) == 14 ; table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state (helper) ; data product file decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING (helper) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
+   "evidence": "TableSaved, TableDumped; the table file and product file left on the bench file system for the auditor. Named checks the test declares: STD (require) ; ABS ; event seqSched.SeqRun(row=6, fileName=short.bin) count == 1 ; event seqSched.SeqRun(row=7, fileName=short.bin) count == 1 ; event seqSched.TableSaved count == 1 ; event seqSched.TableDumped count == 1 ; event seqSched.TableLoaded count == 2 ; event seqSched.RowLate count == 0 ; event seqSched.RowEnabledSet(row=8, enabled=False) count == 1 ; event seqSched.RowSkippedDisabled(row=8) count == 1 ; event seqSched.RowSkippedDisabled count == 1 ; last(seqSched.RowsExecuted) == 0 ; last(seqSched.RowsSkipped) == 2 ; last(seqSched.RowsPending) == 14 ; table file on the bench file system is byte for byte the file the table script writes for T-FINAL from the bench's dictionary (helper) ; table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state (helper) ; data product file decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING (helper) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
   }
  ]
 }
