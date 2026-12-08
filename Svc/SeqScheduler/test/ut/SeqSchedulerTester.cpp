@@ -1471,7 +1471,7 @@ FwSizeType SeqSchedulerTester::badFile(FwSizeType index,
             row.policy = 3;
             size = this->buildFile(bytes, capacity, &row, 1);
             break;
-        case 11:  // an enabled byte that is no member of Fw.Enabled
+        case 11:  // an enabled byte one above the last member of Fw.Enabled
             row.enabledByte = 0x02;
             size = this->buildFile(bytes, capacity, &row, 1);
             break;
@@ -1502,6 +1502,10 @@ FwSizeType SeqSchedulerTester::badFile(FwSizeType index,
             break;
         case 18:  // a last row ending past the start of the checksum
             row.lengthField = static_cast<I64>(strlen(seqName)) + 3;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 19:  // the enabled byte a bool writes for true
+            row.enabledByte = 0xFF;
             size = this->buildFile(bytes, capacity, &row, 1);
             break;
         default:
@@ -1623,7 +1627,7 @@ void SeqSchedulerTester::LoadBadRowBytes() {
         ASSERT_EQ(this->component.m_table[0], kept) << "case " << c;
         ASSERT_EQ(this->component.m_table[1].get_row().get_fileName().length(), 0U) << "case " << c;
     }
-    ASSERT_EQ(checked, 8U);
+    ASSERT_EQ(checked, 9U);
     // The same row with the fault removed loads and validates
     const FileRow good = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0, Mode::ABSOLUTE, Policy::WAIT_FOR_RUNNING, 1, seq};
     this->writeFile(this->defaultFile(), &good, 1);
@@ -1661,8 +1665,9 @@ void SeqSchedulerTester::LoadRowsNotEndingAtChecksum() {
         ASSERT_EVENTS_SIZE(2);
         ASSERT_EVENTS_TableValidationFailed(0, name, SeqScheduler_LoadFailure(reason));
     }
-    // A last row whose name takes its own last two bytes, and whose busy policy and bool would then be the first two
-    // bytes of the checksum: the time is searched until those two bytes are a valid policy and a valid enabled value
+    // A last row whose name takes its own last two bytes, and whose busy policy and enabled value would then be the
+    // first two bytes of the checksum: the time is searched until those two bytes are a valid policy and a valid
+    // enabled value
     FileRow row = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0, Mode::ABSOLUTE, 'A', 0, "ab"};
     row.enabledByte = 'B';
     row.lengthField = 4;

@@ -41,7 +41,7 @@
     "compare_faulty": "python3 {bench} compare-tables {dictionary} T-BASE T-TRUNC T-BADSUM T-OVER T-NOSEQ",
     "write_T_LONGNAME": "python3 {bench} write-table T-LONGNAME {dictionary}",
     "write_T_BADMODE": "python3 {bench} write-table T-BADMODE {dictionary}",
-    "write_T_BADBOOL": "python3 {bench} write-table T-BADENABLED {dictionary}",
+    "write_T_BADENABLED": "python3 {bench} write-table T-BADENABLED {dictionary}",
     "write_T_EXTRA": "python3 {bench} write-table T-EXTRA {dictionary}",
     "write_T_V1": "python3 {bench} write-table T-V1 {dictionary}",
     "check_sealed": "python3 {bench} check-sealed {dictionary}",

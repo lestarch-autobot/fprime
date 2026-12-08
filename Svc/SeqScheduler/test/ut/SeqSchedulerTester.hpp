@@ -43,7 +43,7 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     static constexpr FwSizeType FILE_ROW_FIXED_SIZE = 22;
     static constexpr FwSizeType FILE_NAME_AT = 20;
     //! Number of files badFile builds
-    static constexpr FwSizeType BAD_FILE_COUNT = 19;
+    static constexpr FwSizeType BAD_FILE_COUNT = 20;
 
   public:
     //! Construct a tester with a table of the given row count

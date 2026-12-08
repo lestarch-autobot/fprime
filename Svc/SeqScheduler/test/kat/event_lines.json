@@ -24,7 +24,7 @@
   "No row is upcoming"
  ],
  "seqSched.EnabledSet": [
-  "Sequence scheduler enabled flag set to False"
+  "Sequence scheduler enabled flag set to DISABLED"
  ],
  "seqSched.TableLoadFailed": [
   "Failed to load sequence schedule table missing.tbl: OPEN"
@@ -55,10 +55,10 @@
   "Row 0 skipped: found past its due time"
  ],
  "seqSched.RowEnabledSet": [
-  "Row 0 enabled flag set to True"
+  "Row 0 enabled flag set to ENABLED"
  ],
  "seqSched.SeqEnabledSet": [
-  "Sequence long.bin enabled flag set to False in 2 rows"
+  "Sequence long.bin enabled flag set to DISABLED in 2 rows"
  ],
  "seqSched.RowSet": [
   "Row 0 set: time {'timeBase': 'TB_WORKSTATION_TIME', 'timeContext': 0, 'seconds': 1795113160, 'useconds': 0} mode ABSOLUTE sequence short.bin busy policy WAIT_FOR_RUNNING"
@@ -115,7 +115,7 @@
   "No row is upcoming"
  ],
  "seqSchedB.EnabledSet": [
-  "Sequence scheduler enabled flag set to False"
+  "Sequence scheduler enabled flag set to DISABLED"
  ],
  "seqSchedB.TableLoadFailed": [
   "Failed to load sequence schedule table missing.tbl: OPEN"
@@ -146,10 +146,10 @@
   "Row 1 skipped: found past its due time"
  ],
  "seqSchedB.RowEnabledSet": [
-  "Row 0 enabled flag set to True"
+  "Row 0 enabled flag set to ENABLED"
  ],
  "seqSchedB.SeqEnabledSet": [
-  "Sequence long.bin enabled flag set to False in 2 rows"
+  "Sequence long.bin enabled flag set to DISABLED in 2 rows"
  ],
  "seqSchedB.RowSet": [
   "Row 1 set: time {'timeBase': 'TB_SC_TIME', 'timeContext': 0, 'seconds': 1795113555, 'useconds': 0} mode ABSOLUTE sequence short.bin busy policy WAIT_FOR_RUNNING"
