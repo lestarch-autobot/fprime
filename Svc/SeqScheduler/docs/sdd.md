@@ -130,7 +130,7 @@ so a load does not produce one event for every row whose time has already passed
 gives the count.
 
 Operations constraint: a row that is not held under its busy policy is run only within
-`LATE_TOLERANCE_SEC` of its due time. A row first found later than that is `SKIPPED` with a `RowLate` warning and is
+`LATE_TOLERANCE_SEC` of its due time (2 s by default; §3.5.1). A row first found later than that is `SKIPPED` with a `RowLate` warning and is
 not run later, so the table must be scheduled so that no row is found late, for example after a restart or a change
 of time base.
 
@@ -300,6 +300,31 @@ instance seqScheduler: Svc.SeqScheduler base id 0x10030000 \
   queue size 10 stack size Default.STACK_SIZE priority 100
 ```
 
+#### 3.5.1. Configuring the late tolerance
+
+`LATE_TOLERANCE_SEC` (§5.2) is the time past due within which a row is still run (REQ-SeqScheduler-021).
+Its default is 2 s: two periods of a 1 Hz tick. Set it to at least two tick periods of the instance.
+
+A row is evaluated only on a tick, so a row due just after one tick is first found due on the next, up to
+one tick period late with ticks exactly on time. The rate group does not deliver ticks exactly on time. With a
+tolerance of one tick period, a row due a few milliseconds after a tick is found more than the tolerance
+past due as soon as the next tick is handled late by more than those few milliseconds, and it is `SKIPPED`
+with `RowLate`. This was observed on `Ref` with a tolerance of 1 s and a 1 s tick: a row due at 647.000 s, ticks
+handled at 646.994 s and 648.004 s, the row found 1.004 s past due and skipped. With two tick periods the
+row is skipped only when a tick is handled a whole period late.
+
+| Tolerance | Effect |
+|---|---|
+| Below one tick period | Treated as one tick period (REQ-SeqScheduler-044) |
+| One tick period up to less than two | A row may be skipped by tick jitter alone, as above. Not advised |
+| Two tick periods or more | A row is skipped only when ticks are delayed or lost by a period or more. A larger value also widens the time after a restart or a `LOAD_TABLE` within which a row is run again (§7) |
+
+The parameter is in whole seconds and its default is not derived from the tick period given to `configure`.
+An instance on a tick slower than 1 Hz must set the parameter itself, to at least two of its tick periods;
+an instance on a faster tick may keep 2 s or set a smaller whole number of seconds that is still at least
+two tick periods (1 s for a tick of 2 Hz or faster). Until the parameters are loaded the parameter is not
+valid and one tick period is used, so the parameters are loaded before the rate group starts.
+
 ### 3.6. Port Handlers
 
 #### 3.6.1. run and runInternal
@@ -319,7 +344,7 @@ The table is loaded, if no load has been attempted, by the first tick before any
 
 Running a row is: call `seqRunOut` with the row's file name, set the row `EXECUTING`, emit `SeqRun`,
 enter `Running`. `LATE_TOLERANCE_SEC` is read each tick;
-a value below the tick period is taken as the tick period. Lateness is system time minus row time for an `ABSOLUTE` row and ticks past due
+a value below the tick period is taken as the tick period (§3.5.1 states the value to configure). Lateness is system time minus row time for an `ABSOLUTE` row and ticks past due
 for a relative row, compared in 64 bits.
 
 #### 3.6.2. seqDoneIn
@@ -587,7 +612,7 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 | Parameter | Type | Default | Purpose | Read |
 |---|---|---|---|---|
 | `TABLE_FILE` | string size `FileNameStringSize` | `""` | Table file path; when not set or empty, the default name given to `configure` is used | At each load and save |
-| `LATE_TOLERANCE_SEC` | U32 | 1 | Seconds past due within which a row is still run; below the tick period, or while the parameter is not valid (before the parameters are loaded), the tick period is used | Each tick |
+| `LATE_TOLERANCE_SEC` | U32 | 2 | Seconds past due within which a row is still run; below the tick period, or while the parameter is not valid (before the parameters are loaded), the tick period is used. The default is two periods of a 1 Hz tick; §3.5.1 states how to set it | Each tick |
 
 ### 5.3. Telemetry
 
@@ -748,6 +773,7 @@ A user of the earlier design changes the following:
 | The rows of an over-long file beyond the table are checked | A file that loaded with a bad row beyond the table now fails |
 | The file-local byte-order helpers and the hand-written row encoder and decoder are removed | None |
 | The `enabled` argument of `SET_ROW_ENABLED`, `SET_SEQ_ENABLED` and `SET_ENABLED`, of `RowEnabledSet`, `SeqEnabledSet` and `EnabledSet`, and the channel `Enabled` are `Fw.Enabled` instead of bool | Commands take `ENABLED` or `DISABLED`, and ground displays show them. A stored command sequence compiled with the earlier dictionary holds 0xFF for true, which the command now refuses: such sequences are compiled again |
+| The default of `LATE_TOLERANCE_SEC` is 2 instead of 1 (§3.5.1) | A row found between 1 and 2 s past due is run where it was skipped. A deployment that keeps its own stored value of 1 keeps the earlier behaviour and should raise it |
 
 No command, event, channel or parameter identifier changes; `LoadFailure` keeps its members.
 
@@ -842,6 +868,7 @@ No command, event, channel or parameter identifier changes; `LoadFailure` keeps 
 | `QueryFromSecondThread` | Queries through the guarded port from a second thread, while the component thread sets rows, ticks, saves and loads, return only rows the test set. | REQ-SeqScheduler-037 |
 | `SkipEventsBounded` | One tick or disable command that skips more rows than its event limit emits the per-row events of §7 and one `RowSkipsNotReported` with the rest: three for skips by a cancel row, four at a disable command, two while disabled and two as late; four rows skipped as busy get four events and no count; a tick with disabled, cancelled and busy skips reports each kind. | REQ-SeqScheduler-021, REQ-SeqScheduler-022, REQ-SeqScheduler-058 |
 | `ToleranceParameterInvalid` | A `LATE_TOLERANCE_SEC` that is not valid counts as one tick period. | REQ-SeqScheduler-021 |
+| `ToleranceDefault` | With no stored parameter value the tolerance is the default of 2 s: a row found 2 s past due is run, one found 3 s past due is `SKIPPED` with `RowLate`. | REQ-SeqScheduler-021 |
 | `QueryNotUpcoming` | Disabled, empty, non-`PENDING`, other-base `ABSOLUTE` and unknown-origin rows are not upcoming. | REQ-SeqScheduler-039 |
 | `QueryInvalid` | A query beyond the upcoming rows, on an empty table, or for a `START_RELATIVE` row before the first tick, is invalid. | REQ-SeqScheduler-038, REQ-SeqScheduler-039 |
 | `Telemetry` | Every channel of §5.3 reports the value the table implies; `NextTimeDue` is zero in `TB_NONE` with no upcoming row. | REQ-SeqScheduler-041 |

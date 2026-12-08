@@ -173,8 +173,9 @@ module Svc {
       set opcode 0x08 \
       save opcode 0x09
 
-    @ Seconds past due within which a row is still run
-    param LATE_TOLERANCE_SEC: U32 default 1 \
+    @ Seconds past due within which a row is still run; the default is two
+    @ periods of a 1 Hz tick (SDD 3.5.1)
+    param LATE_TOLERANCE_SEC: U32 default 2 \
       set opcode 0x0A \
       save opcode 0x0B
 

@@ -3,11 +3,11 @@
 **Component Name:** SeqScheduler  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-03  
+**Review Date:** 2026-12-08  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.1.0 for `Svc/SeqScheduler` at `0f425f50d073`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 4._
-_Section fingerprints (inputs each section judges): 1=8200cc071ef8 2=e08e6b2a80a4 3=89140b51dbc8 4=0836ea983872 5=733fd8e37053_
+_Pre-filled by fprime-auto-checklist 0.1.0 for `Svc/SeqScheduler` at `a2da1eda8ad7`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 4._
+_Section fingerprints (inputs each section judges): 1=c9de084bf418 2=213c6a5a4056 3=fe203f8266ba 4=e02c3f37e810 5=e0aa915118bf_
 _Stage: **implementation** (implementation and unit test); sections due: 1, 2, 3, 4_
 
 ## Status Legend
@@ -40,8 +40,8 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES |  |
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES |  |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A | No hardware I/O: no driver port; files go through the OS file abstraction (SDD 4.2). |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A | The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044). |
-| 1.7 | Does every requirement specify a verification method? | 🟢 YES | R8 pass (62 requirement(s) checked) |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A | The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044), default 2 s, configured per SDD 3.5.1. |
+| 1.7 | Does every requirement specify a verification method? | 🟢 YES | R8 pass (65 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES | D9 pass (external references table: None (declared)) |
 
 ## 2. Design
@@ -60,10 +60,10 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 2.10 | Are component commands, telemetry, events and parameters documented in the SDD (and consistent with the FPP model)? | 🟢 YES | D8 pass (56 dictionary item(s) checked) |
 | 2.11 | Are component data products documented and consistent with the FPP model? | 🟢 YES | D8 pass (56 dictionary item(s) checked) |
 | 2.12 | Are all data product containers assigned a default priority? | 🟢 YES | D4 pass (1 container(s) checked) |
-| 2.13 | Does each component port in the FPP model have a known/planned use-case? | 🟢 YES | R6 pass (7 port(s) traced against 62 requirement(s); 7 covered by companion/SDD evidence)<br>D10 pass (4 input port(s) checked) |
+| 2.13 | Does each component port in the FPP model have a known/planned use-case? | 🟢 YES | R6 pass (7 port(s) traced against 65 requirement(s); 7 covered by companion/SDD evidence)<br>D10 pass (4 input port(s) checked) |
 | 2.14 | Are port directions and types as expected? | 🟢 YES | D7 pass (7 port(s) checked) |
 | 2.15 | Is the component type as expected (passive, queued or active)? | 🟢 YES | D9 pass (external references table: None (declared)) |
-| 2.16 | Are all the component requirements mapped to design description and/or artifacts? | 🟢 YES | D5 pass (62 requirement(s) checked) |
+| 2.16 | Are all the component requirements mapped to design description and/or artifacts? | 🟢 YES | D5 pass (65 requirement(s) checked) |
 | 2.17 | Does the component FPP compile and generate auto-code? | 🟢 YES | D6 pass (1 FPP file(s) checked) |
 
 ## 3. Implementation
@@ -117,7 +117,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES | U3 pass (5 dependency module(s) checked) |
 | 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES |  |
 | 4.4 | Do the unit tests pass a memory leak check? | ⚫ UNCHECKED | U4 not run: not done yet: the leak check (unit-test executable under LeakSanitizer/valgrind) has not been run |
-| 4.5 | Is there sufficient code coverage? | 🟢 YES | U5 pass (line coverage 98.94% (threshold 80.00%)) |
+| 4.5 | Is there sufficient code coverage? | 🟢 YES | U5 pass (line coverage 98.45% (threshold 80.00%)) |
 
 ## 5. Close-Out
 
