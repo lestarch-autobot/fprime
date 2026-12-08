@@ -266,6 +266,26 @@ TEST(SeqScheduler, LoadFailures) {
     tester.LoadFailures();
 }
 
+TEST(SeqScheduler, TableFileForm) {
+    Svc::SeqSchedulerTester tester;
+    tester.TableFileForm();
+}
+
+TEST(SeqScheduler, LoadBadRowBytes) {
+    Svc::SeqSchedulerTester tester;
+    tester.LoadBadRowBytes();
+}
+
+TEST(SeqScheduler, LoadRowsNotEndingAtChecksum) {
+    Svc::SeqSchedulerTester tester;
+    tester.LoadRowsNotEndingAtChecksum();
+}
+
+TEST(SeqScheduler, LoadOldVersionFile) {
+    Svc::SeqSchedulerTester tester;
+    tester.LoadOldVersionFile();
+}
+
 TEST(SeqScheduler, CommandedLoad) {
     Svc::SeqSchedulerTester tester;
     tester.CommandedLoad();

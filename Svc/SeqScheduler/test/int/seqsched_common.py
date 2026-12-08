@@ -968,6 +968,25 @@ def samples_between(channels, first, last, value, least, last_of=False):
     return judge
 
 
+def samples_after_last(channels, first, last, value, least):
+    """Every sample of the channels between the last event `first` and the first event `last` after it equals
+    value; at least `least` samples of the first channel lie between them. An absent event fails."""
+    def judge(h):
+        a = last_event(h, first[0], **first[1])
+        b = first_event(h, last[0], **last[1])
+        if a is None or b is None or not a.fsw < b.fsw:
+            return (False, f"bounding events: {first[0]} {a is not None}, {last[0]} {b is not None}")
+        wrong, n = [], 0
+        for index, name in enumerate(channels):
+            rows = [c for c in h.window.channel(name) if a.fsw < c.fsw < b.fsw]
+            n = len(rows) if index == 0 else n
+            wrong += [f"{name}={c.value} (row {c.idx})" for c in rows if c.value != value]
+            if len(rows) < least:
+                wrong.append(f"{name}: {len(rows)} samples, {least} wanted")
+        return (not wrong, f"{n} samples; {wrong[:4] if wrong else 'all ' + str(value)}")
+    return judge
+
+
 def enough_samples_between(channel, first, last, least):
     """A bench condition: at least `least` samples of the channel lie between an event and the last of another."""
     def judge(h):
@@ -1013,6 +1032,53 @@ def table_file_rows(action, count):
             return (False, f"table file not valid: {rows[0]['error'] if len(rows) == 1 else len(rows)}")
         return (len(rows[0]["rows"]) == count, f"{rows[0]['name']}: {len(rows[0]['rows'])} rows")
     return judge
+
+
+FILE_HEADER_BYTES = 3   # version (U8) and row count (U16)
+FILE_ROW_BYTES = 22     # a serialized row less its name: time 11, mode 1, name length 8, busy policy 1, enabled 1
+FILE_CHECKSUM_BYTES = 4
+
+
+def table_file_size(rows):
+    """Bytes of a table file of file version 2 holding the rows, counted here and not by the table script."""
+    return FILE_HEADER_BYTES + sum(FILE_ROW_BYTES + len(r["fileName"]) for r in rows) + FILE_CHECKSUM_BYTES
+
+
+def table_ends_at_row_2(h):
+    """L2-20: the file saved last holds three rows, rows 0 and 1 empty and row 2 as its SET_ROW left it."""
+    rows = [r for r in h.evidence("read_table_b_last") if r]
+    if len(rows) != 1 or not rows[0]["valid"]:
+        return (False, f"table file not valid: {rows[0]['error'] if len(rows) == 1 else len(rows)}")
+    want = empty_rows()[:2] + [{"timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "useconds": 0,
+                                "mode": "ABSOLUTE", "fileName": "short2.bin", "busyPolicy": "WAIT_FOR_RUNNING",
+                                "enabled": True}]
+    wrong = differing(rows[0]["rows"], want, FIELDS)
+    if not wrong and rows[0]["size"] != table_file_size(want):
+        wrong = [f"{rows[0]['size']} bytes, {table_file_size(want)} wanted"]
+    return (not wrong, f"{rows[0]['name']}: {wrong[:4] if wrong else 'as wanted'}")
+
+
+def table_is_script_final(h):
+    """L7-1: the rows the table script reads from the saved file are T-FINAL, the script writes those rows as the
+    bytes of the file, and the file has the size of 16 serialized rows with no padding and no row state."""
+    rows = [r for r in h.evidence("read_table") if r]
+    if len(rows) != 1 or not rows[0]["valid"]:
+        return (False, f"table file not valid: {rows[0]['error'] if len(rows) == 1 else len(rows)}")
+    wrong = differing(rows[0]["rows"], t_final(), FIELDS, PAST_TIMES)
+    if not wrong and rows[0]["repacked"] is not True:
+        wrong = ["the rows read, written by the script, are not the bytes of the file"]
+    if not wrong and rows[0]["size"] != table_file_size(t_final()):
+        wrong = [f"{rows[0]['size']} bytes, {table_file_size(t_final())} wanted"]
+    return (not wrong, f"{wrong[:4] if wrong else 'as wanted'}")
+
+
+def sealed_files(h):
+    """L5-8: the bench found the checksum of each file with a changed row to match its bytes, and each file as
+    written."""
+    rows = [r for r in h.evidence("check_sealed") if r]
+    good = [r for r in rows if r["checksum_ok"] is True and r["same"] is True]
+    shown = [(r["name"], r["checksum_ok"], r["same"], r["size"]) for r in rows]
+    return (len(rows) == 5 and len(good) == 5, f"{shown}")
 
 
 def table_names_notional(h):

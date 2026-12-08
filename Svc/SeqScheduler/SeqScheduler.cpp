@@ -5,7 +5,6 @@
 
 #include "Svc/SeqScheduler/SeqScheduler.hpp"
 
-#include <cstring>
 #include <new>
 
 #include "Fw/Types/Assert.hpp"
@@ -41,23 +40,13 @@ FwSizeType alignUp(FwSizeType size, FwSizeType alignment) {
     return ((size + alignment - 1) / alignment) * alignment;
 }
 
-//! Write an unsigned value big-endian
-void putBigEndian(U8* buffer, U64 value, FwSizeType bytes) {
-    FW_ASSERT(buffer != nullptr);
-    for (FwSizeType i = 0; i < bytes; i++) {
-        buffer[bytes - 1 - i] = static_cast<U8>(value & 0xFF);
-        value >>= 8;
-    }
-}
-
-//! Read an unsigned value big-endian
-U64 getBigEndian(const U8* buffer, FwSizeType bytes) {
-    FW_ASSERT(buffer != nullptr);
-    U64 value = 0;
-    for (FwSizeType i = 0; i < bytes; i++) {
-        value = (value << 8) | buffer[i];
-    }
-    return value;
+//! Write the serialized content of a buffer to a file and add it to a hash; \return true when written
+bool writeSerialized(Os::File& file, Utils::Hash& hash, const Fw::ExternalSerializeBuffer& buffer) {
+    const FwSizeType wanted = buffer.getSize();
+    FwSizeType size = wanted;
+    const bool ok = (file.write(buffer.getBuffAddr(), size) == Os::File::OP_OK) && (size == wanted);
+    hash.update(buffer.getBuffAddr(), wanted);
+    return ok;
 }
 
 //! A time value as microseconds
@@ -95,7 +84,7 @@ void SeqScheduler::configure(const Fw::StringBase& defaultTableFile,
     FW_ASSERT(defaultTableFile.length() <= FileNameStringSize, static_cast<FwAssertArgType>(defaultTableFile.length()));
 
     const FwSizeType alignment = alignof(std::max_align_t);
-    const FwSizeType tableSize = alignUp(rows * sizeof(SeqScheduler_Row), alignment);
+    const FwSizeType tableSize = alignUp(rows * sizeof(SeqScheduler_RowStatus), alignment);
     const FwSizeType rowDueSize = alignUp(rows * sizeof(RowDue), alignment);
     // Rounded up so that each of the three sets starts on the alignment of the allocation
     const FwSizeType treeSize = alignUp(Fw::ExternalRedBlackTreeSet<DueRow>::getByteArraySize(rows), alignment);
@@ -111,12 +100,12 @@ void SeqScheduler::configure(const Fw::StringBase& defaultTableFile,
 
     U8* const bytes = static_cast<U8*>(memory);
     // The objects are constructed one at a time: an array placement new may add overhead of its own
-    this->m_table = static_cast<SeqScheduler_Row*>(static_cast<void*>(bytes));
-    this->m_loadRows = static_cast<SeqScheduler_Row*>(static_cast<void*>(bytes + tableSize));
+    this->m_table = static_cast<SeqScheduler_RowStatus*>(static_cast<void*>(bytes));
+    this->m_loadRows = static_cast<SeqScheduler_RowStatus*>(static_cast<void*>(bytes + tableSize));
     this->m_rowDue = static_cast<RowDue*>(static_cast<void*>(bytes + 2 * tableSize));
     for (FwSizeType i = 0; i < rows; i++) {
-        (void)new (&this->m_table[i]) SeqScheduler_Row();
-        (void)new (&this->m_loadRows[i]) SeqScheduler_Row();
+        (void)new (&this->m_table[i]) SeqScheduler_RowStatus();
+        (void)new (&this->m_loadRows[i]) SeqScheduler_RowStatus();
         (void)new (&this->m_rowDue[i]) RowDue();
     }
     U8* const trees = bytes + 2 * tableSize + rowDueSize;
@@ -137,8 +126,8 @@ void SeqScheduler::cleanup() {
     if (this->m_memory != nullptr) {
         FW_ASSERT(this->m_allocator != nullptr);
         for (FwSizeType i = 0; i < this->m_rows; i++) {
-            this->m_table[i].~SeqScheduler_Row();
-            this->m_loadRows[i].~SeqScheduler_Row();
+            this->m_table[i].~SeqScheduler_RowStatus();
+            this->m_loadRows[i].~SeqScheduler_RowStatus();
         }
         this->m_due = Fw::ExternalRedBlackTreeSet<DueRow>();
         this->m_upcoming[0] = Fw::ExternalRedBlackTreeSet<DueRow>();
@@ -166,7 +155,7 @@ bool SeqScheduler::queryIn_handler(FwIndexType portNum, FwSizeType i, Fw::Time& 
     if (!this->findUpcoming(i, row, timeDue)) {
         return false;
     }
-    fileName = this->m_table[row].get_fileName();
+    fileName = this->m_table[row].get_row().get_fileName();
     return true;
 }
 
@@ -234,7 +223,7 @@ void SeqScheduler::SET_ROW_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, F
         return;
     }
     this->lock();
-    this->m_table[row].set_enabled(enabled);
+    this->m_table[row].get_row().set_enabled(enabled);
     if (!enabled) {
         this->removeDue(row);
     }
@@ -257,8 +246,8 @@ void SeqScheduler::SET_SEQ_ENABLED_cmdHandler(FwOpcodeType opCode,
     FwSizeType count = 0;
     this->lock();
     for (FwSizeType row = 0; row < this->m_rows; row++) {
-        if (this->m_table[row].get_fileName() == fileName) {
-            this->m_table[row].set_enabled(enabled);
+        if (this->m_table[row].get_row().get_fileName() == fileName) {
+            this->m_table[row].get_row().set_enabled(enabled);
             if (!enabled) {
                 this->removeDue(row);
             }
@@ -297,13 +286,13 @@ void SeqScheduler::SET_ROW_cmdHandler(FwOpcodeType opCode,
         return;
     }
     this->lock();
-    SeqScheduler_Row& entry = this->m_table[row];
+    SeqScheduler_Row& entry = this->m_table[row].get_row();
     entry.set_time(time);
     entry.set_mode(mode);
     entry.set_fileName(fileName);
     entry.set_busyPolicy(busyPolicy);
     entry.set_enabled(true);
-    entry.set_state(SeqScheduler_RowState::PENDING);
+    this->m_table[row].set_state(SeqScheduler_RowState::PENDING);
     this->removeDue(row);
     this->unLock();
     this->rebuildUpcoming();
@@ -349,7 +338,7 @@ void SeqScheduler::REPORT_ACTIVE_ROW_cmdHandler(FwOpcodeType opCode, U32 cmdSeq)
     const bool found = this->findUpcoming(0, row, timeDue);
     this->unLock();
     if (found) {
-        this->log_ACTIVITY_HI_ActiveRow(row, timeDue.asTimeValue(), this->m_table[row].get_fileName());
+        this->log_ACTIVITY_HI_ActiveRow(row, timeDue.asTimeValue(), this->m_table[row].get_row().get_fileName());
     } else {
         this->log_ACTIVITY_HI_NoActiveRow();
     }
@@ -382,7 +371,7 @@ void SeqScheduler::CLEAR_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
         if (!this->isEmpty(row)) {
             emptiedRows++;
         }
-        this->m_table[row] = SeqScheduler_Row();
+        this->m_table[row] = SeqScheduler_RowStatus();
         this->m_table[row].set_state(SeqScheduler_RowState::PENDING);
     }
     this->clearDue();
@@ -465,8 +454,9 @@ void SeqScheduler::skipDueRowsWhileDisabled() {
 void SeqScheduler::evaluatePendingRows(bool quiet) {
     const U64 tolerance = this->lateToleranceUsec();
     for (FwSizeType row = 0; row < this->m_rows; row++) {
-        const SeqScheduler_Row& entry = this->m_table[row];
-        if ((entry.get_state() != SeqScheduler_RowState::PENDING) || this->isEmpty(row) || this->m_rowDue[row].due) {
+        const SeqScheduler_Row& entry = this->m_table[row].get_row();
+        if ((this->m_table[row].get_state() != SeqScheduler_RowState::PENDING) || this->isEmpty(row) ||
+            this->m_rowDue[row].due) {
             continue;
         }
         const DueInfo info = this->dueInfo(row);
@@ -506,7 +496,7 @@ void SeqScheduler::applyCancelRule() {
     auto it = this->m_due.begin();
     // The tree holds at most one entry per row
     for (FwSizeType walked = 0; (walked < this->m_rows) && (it != this->m_due.end()); walked++) {
-        if (this->m_table[(*it).row].get_busyPolicy() == SeqScheduler_BusyPolicy::CANCEL_RUNNING) {
+        if (this->m_table[(*it).row].get_row().get_busyPolicy() == SeqScheduler_BusyPolicy::CANCEL_RUNNING) {
             found = true;
             last = *it;
         }
@@ -554,7 +544,7 @@ void SeqScheduler::skipBusyRows() {
     }
     for (FwSizeType row = 0; row < this->m_rows; row++) {
         if (this->m_rowDue[row].due &&
-            (this->m_table[row].get_busyPolicy() == SeqScheduler_BusyPolicy::SKIP_WHEN_RUNNING)) {
+            (this->m_table[row].get_row().get_busyPolicy() == SeqScheduler_BusyPolicy::SKIP_WHEN_RUNNING)) {
             this->setRowState(row, SeqScheduler_RowState::SKIPPED);
             this->lock();
             this->removeDue(row);
@@ -661,13 +651,13 @@ bool SeqScheduler::loadTable(bool startUp) {
     // Complete the load copy, then make it the table: the lock is held for the exchange only
     for (FwSizeType row = 0; row < this->m_rows; row++) {
         if (row >= loadedRows) {
-            this->m_loadRows[row] = SeqScheduler_Row();
+            this->m_loadRows[row] = SeqScheduler_RowStatus();
         }
         // A guard: a decoded row and an empty row are PENDING already
         this->m_loadRows[row].set_state(SeqScheduler_RowState::PENDING);
     }
     this->lock();
-    SeqScheduler_Row* const loaded = this->m_loadRows;
+    SeqScheduler_RowStatus* const loaded = this->m_loadRows;
     this->m_loadRows = this->m_table;
     this->m_table = loaded;
     this->clearDue();
@@ -709,7 +699,7 @@ bool SeqScheduler::validateTableFile(const Fw::StringBase& name) {
     FW_ASSERT(checkedRows <= this->m_rows, static_cast<FwAssertArgType>(checkedRows));
     FwSizeType notOpened = 0;
     for (FwSizeType row = 0; row < checkedRows; row++) {
-        const Fw::StringBase& seqFile = this->m_loadRows[row].get_fileName();
+        const Fw::StringBase& seqFile = this->m_loadRows[row].get_row().get_fileName();
         if (seqFile.length() == 0) {
             continue;
         }
@@ -749,128 +739,152 @@ bool SeqScheduler::readTableFile(const Fw::StringBase& name,
         reason = SeqScheduler_LoadFailure::OPEN;
         return false;
     }
+    // The file stays open for both passes
+    const bool ok = this->readOpenTableFile(file, reason, fileRows, loadedRows);
+    file.close();
+    return ok;
+}
+
+bool SeqScheduler::readOpenTableFile(Os::File& file,
+                                     SeqScheduler_LoadFailure& reason,
+                                     FwSizeType& fileRows,
+                                     FwSizeType& loadedRows) {
     FwSizeType fileSize = 0;
     if (file.size(fileSize) != Os::File::OP_OK) {
         reason = SeqScheduler_LoadFailure::READ;
-        file.close();
         return false;
     }
-    if (fileSize < TABLE_FILE_HEADER_SIZE + HASH_DIGEST_LENGTH) {
+    const FwSizeType headerSize = SeqScheduler_TableFileHeader::SERIALIZED_SIZE;
+    if (fileSize < headerSize + HASH_DIGEST_LENGTH) {
         reason = SeqScheduler_LoadFailure::SIZE;
-        file.close();
         return false;
     }
-    Utils::Hash hash;
-    hash.init();
-    U8 buffer[TABLE_FILE_ROW_SIZE];
-    FwSizeType size = TABLE_FILE_HEADER_SIZE;
-    Os::File::Status status = file.read(buffer, size);
-    if ((status != Os::File::OP_OK) || (size != TABLE_FILE_HEADER_SIZE)) {
-        reason = SeqScheduler_LoadFailure::READ;
-        file.close();
-        return false;
-    }
-    hash.update(buffer, TABLE_FILE_HEADER_SIZE);
-    if (buffer[0] != TABLE_FILE_VERSION) {
-        reason = SeqScheduler_LoadFailure::VERSION;
-        file.close();
-        return false;
-    }
-    fileRows = static_cast<FwSizeType>(getBigEndian(&buffer[1], 2));
-    if (fileSize != TABLE_FILE_HEADER_SIZE + fileRows * TABLE_FILE_ROW_SIZE + HASH_DIGEST_LENGTH) {
-        reason = SeqScheduler_LoadFailure::SIZE;
-        file.close();
-        return false;
-    }
-    loadedRows = (fileRows < this->m_rows) ? fileRows : this->m_rows;
-    bool contentValid = true;
-    // Bounded by the 16-bit row count of the file
-    for (FwSizeType row = 0; row < fileRows; row++) {
-        size = TABLE_FILE_ROW_SIZE;
-        status = file.read(buffer, size);
-        if ((status != Os::File::OP_OK) || (size != TABLE_FILE_ROW_SIZE)) {
+    const FwSizeType checksumStart = fileSize - HASH_DIGEST_LENGTH;
+    // The one buffer of a load: the largest serialized row
+    U8 bytes[SeqScheduler_Row::SERIALIZED_SIZE];
+    static_assert(headerSize <= sizeof(bytes), "The row buffer also holds the header");
+
+    // First pass: hash every byte before the checksum, before any byte is interpreted
+    Utils::Hash fileHash;
+    fileHash.init();
+    FwSizeType size = 0;
+    // Bounded by the file size: each read takes at least one byte or fails
+    for (FwSizeType offset = 0; offset < checksumStart; offset += size) {
+        const FwSizeType left = checksumStart - offset;
+        const FwSizeType wanted = (left < sizeof(bytes)) ? left : sizeof(bytes);
+        size = wanted;
+        if ((file.read(bytes, size) != Os::File::OP_OK) || (size != wanted)) {
             reason = SeqScheduler_LoadFailure::READ;
-            file.close();
             return false;
         }
-        hash.update(buffer, TABLE_FILE_ROW_SIZE);
-        if (row < loadedRows) {
-            const bool decoded = decodeRow(buffer, this->m_loadRows[row]);
-            contentValid = contentValid && decoded;
-        }
+        fileHash.update(bytes, size);
     }
-    U8 stored[HASH_DIGEST_LENGTH];
+    U8 storedBytes[HASH_DIGEST_LENGTH];
     size = HASH_DIGEST_LENGTH;
-    const Os::File::Status readStatus = file.read(stored, size);
-    file.close();
-    if ((readStatus != Os::File::OP_OK) || (size != HASH_DIGEST_LENGTH)) {
+    if ((file.read(storedBytes, size) != Os::File::OP_OK) || (size != HASH_DIGEST_LENGTH)) {
         reason = SeqScheduler_LoadFailure::READ;
         return false;
     }
+    const Utils::HashBuffer stored(storedBytes, HASH_DIGEST_LENGTH);
     Utils::HashBuffer computed;
-    hash.finalize(computed);
-    if (memcmp(stored, computed.getBuffAddr(), HASH_DIGEST_LENGTH) != 0) {
+    fileHash.finalize(computed);
+    if (computed != stored) {
         reason = SeqScheduler_LoadFailure::CHECKSUM;
         return false;
     }
-    if (!contentValid) {
-        reason = SeqScheduler_LoadFailure::ROW_CONTENT;
+
+    // Second pass: deserialize the header and the rows, hashing the bytes deserialized
+    if (file.seek(0, Os::File::ABSOLUTE) != Os::File::OP_OK) {
+        reason = SeqScheduler_LoadFailure::READ;
+        return false;
+    }
+    size = headerSize;
+    if ((file.read(bytes, size) != Os::File::OP_OK) || (size != headerSize)) {
+        reason = SeqScheduler_LoadFailure::READ;
+        return false;
+    }
+    Fw::ExternalSerializeBuffer headerBuffer(bytes, sizeof(bytes));
+    Fw::SerializeStatus status = headerBuffer.setBuffLen(headerSize);
+    FW_ASSERT(status == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(status));
+    SeqScheduler_TableFileHeader header;
+    status = header.deserializeFrom(headerBuffer);
+    // The bytes of the header are all present, and its members have no invalid value
+    FW_ASSERT(status == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(status));
+    Utils::Hash rowHash;
+    rowHash.init();
+    rowHash.update(bytes, headerSize);
+    if (header.get_version() != static_cast<U8>(SeqScheduler_TableFileVersion)) {
+        reason = SeqScheduler_LoadFailure::VERSION;
+        return false;
+    }
+    fileRows = header.get_rowCount();
+    loadedRows = (fileRows < this->m_rows) ? fileRows : this->m_rows;
+    FwSizeType offset = headerSize;
+    // Bounded by the 16-bit row count of the file; rows beyond the table are checked like the others
+    for (FwSizeType row = 0; row < fileRows; row++) {
+        if (offset == checksumStart) {
+            reason = SeqScheduler_LoadFailure::SIZE;
+            return false;
+        }
+        SeqScheduler_Row entry;
+        FwSizeType consumed = 0;
+        if (!readRow(file, offset, checksumStart - offset, bytes, sizeof(bytes), entry, consumed, reason)) {
+            return false;
+        }
+        rowHash.update(bytes, consumed);
+        offset += consumed;
+        if (row < loadedRows) {
+            this->m_loadRows[row].set(entry, SeqScheduler_RowState::PENDING);
+        }
+    }
+    if (offset != checksumStart) {
+        reason = SeqScheduler_LoadFailure::SIZE;
+        return false;
+    }
+    // A difference means the file was written between the passes
+    rowHash.finalize(computed);
+    if (computed != stored) {
+        reason = SeqScheduler_LoadFailure::CHECKSUM;
         return false;
     }
     return true;
 }
 
-bool SeqScheduler::decodeRow(const U8* buffer, SeqScheduler_Row& row) {
-    FW_ASSERT(buffer != nullptr);
-    FwSizeType offset = 0;
-    const U64 base = getBigEndian(&buffer[offset], sizeof(FwTimeBaseStoreType));
-    offset += sizeof(FwTimeBaseStoreType);
-    const U64 context = getBigEndian(&buffer[offset], sizeof(FwTimeContextStoreType));
-    offset += sizeof(FwTimeContextStoreType);
-    const U32 seconds = static_cast<U32>(getBigEndian(&buffer[offset], sizeof(U32)));
-    offset += sizeof(U32);
-    const U32 useconds = static_cast<U32>(getBigEndian(&buffer[offset], sizeof(U32)));
-    offset += sizeof(U32);
-    const U8 mode = buffer[offset++];
-    const U8 busyPolicy = buffer[offset++];
-    const U8 enabled = buffer[offset++];
-    const char* const fileName = reinterpret_cast<const char*>(&buffer[offset]);
-    const bool terminated = (memchr(fileName, 0, FileNameStringSize + 1) != nullptr);
-    const TimeBase::T baseValue = static_cast<TimeBase::T>(base);
-    const SeqScheduler_TimeMode::T modeValue = static_cast<SeqScheduler_TimeMode::T>(mode);
-    const SeqScheduler_BusyPolicy::T policyValue = static_cast<SeqScheduler_BusyPolicy::T>(busyPolicy);
-    if ((!terminated) || (!TimeBase::isValid(baseValue)) || (!SeqScheduler_TimeMode::isValid(modeValue)) ||
-        (!SeqScheduler_BusyPolicy::isValid(policyValue)) || (enabled > 1) || (useconds >= USEC_PER_SEC) ||
-        ((enabled == 1) && (fileName[0] == 0))) {
+bool SeqScheduler::readRow(Os::File& file,
+                           FwSizeType offset,
+                           FwSizeType available,
+                           U8* bytes,
+                           FwSizeType capacity,
+                           SeqScheduler_Row& row,
+                           FwSizeType& consumed,
+                           SeqScheduler_LoadFailure& reason) {
+    FW_ASSERT(bytes != nullptr);
+    FW_ASSERT(available > 0);
+    const FwSizeType wanted = (available < capacity) ? available : capacity;
+    FwSizeType size = wanted;
+    if ((file.seek(static_cast<FwSignedSizeType>(offset), Os::File::ABSOLUTE) != Os::File::OP_OK) ||
+        (file.read(bytes, size) != Os::File::OP_OK) || (size != wanted)) {
+        reason = SeqScheduler_LoadFailure::READ;
         return false;
     }
-    const Fw::TimeValue time(baseValue, static_cast<FwTimeContextStoreType>(context), seconds, useconds);
-    row.set(time, modeValue, Fw::String(fileName), policyValue, enabled == 1, SeqScheduler_RowState::PENDING);
-    return true;
-}
-
-void SeqScheduler::encodeRow(const SeqScheduler_Row& row, U8* buffer) {
-    FW_ASSERT(buffer != nullptr);
-    (void)memset(buffer, 0, TABLE_FILE_ROW_SIZE);
-    const Fw::TimeValue& time = row.get_time();
-    FwSizeType offset = 0;
-    putBigEndian(&buffer[offset], static_cast<U64>(time.get_timeBase()), sizeof(FwTimeBaseStoreType));
-    offset += sizeof(FwTimeBaseStoreType);
-    putBigEndian(&buffer[offset], time.get_timeContext(), sizeof(FwTimeContextStoreType));
-    offset += sizeof(FwTimeContextStoreType);
-    putBigEndian(&buffer[offset], time.get_seconds(), sizeof(U32));
-    offset += sizeof(U32);
-    putBigEndian(&buffer[offset], time.get_useconds(), sizeof(U32));
-    offset += sizeof(U32);
-    buffer[offset++] = static_cast<U8>(row.get_mode());
-    buffer[offset++] = static_cast<U8>(row.get_busyPolicy());
-    buffer[offset++] = row.get_enabled() ? 1 : 0;
-    const FwSizeType length = row.get_fileName().length();
-    FW_ASSERT(length <= FileNameStringSize, static_cast<FwAssertArgType>(length));
-    (void)memcpy(&buffer[offset], row.get_fileName().toChar(), length);
+    Fw::ExternalSerializeBuffer buffer(bytes, capacity);
+    const Fw::SerializeStatus status = buffer.setBuffLen(wanted);
+    FW_ASSERT(status == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(status));
+    reason = SeqScheduler_LoadFailure::ROW_CONTENT;
+    if (row.deserializeFrom(buffer) != Fw::FW_SERIALIZE_OK) {
+        return false;
+    }
+    consumed = wanted - buffer.getDeserializeSizeLeft();
+    // A name with a NUL character in it is held shorter than it was read
+    if (consumed != row.serializedSize()) {
+        return false;
+    }
+    return (row.get_time().get_useconds() < USEC_PER_SEC) &&
+           ((!row.get_enabled()) || (row.get_fileName().length() > 0));
 }
 
 bool SeqScheduler::writeTableFile(const Fw::StringBase& name, FwSizeType rows, SeqScheduler_SaveFailure& reason) {
+    FW_ASSERT(rows <= this->m_rows, static_cast<FwAssertArgType>(rows));
     // The temporary name is the table file name plus ".tmp", in a string long enough to hold it
     Fw::StringTemplate<FileNameStringSize + 4> tmpName;
     const Fw::FormatStatus formatted = tmpName.format("%s.tmp", name.toChar());
@@ -882,22 +896,23 @@ bool SeqScheduler::writeTableFile(const Fw::StringBase& name, FwSizeType rows, S
     }
     Utils::Hash hash;
     hash.init();
-    U8 buffer[TABLE_FILE_ROW_SIZE];
-    buffer[0] = TABLE_FILE_VERSION;
-    putBigEndian(&buffer[1], rows, 2);
-    FwSizeType size = TABLE_FILE_HEADER_SIZE;
-    bool ok = (file.write(buffer, size) == Os::File::OP_OK) && (size == TABLE_FILE_HEADER_SIZE);
-    hash.update(buffer, TABLE_FILE_HEADER_SIZE);
+    U8 bytes[SeqScheduler_Row::SERIALIZED_SIZE];
+    Fw::ExternalSerializeBuffer buffer(bytes, sizeof(bytes));
+    const SeqScheduler_TableFileHeader header(static_cast<U8>(SeqScheduler_TableFileVersion), static_cast<U16>(rows));
+    // The buffer holds the largest header and row, so serializing into it does not fail
+    Fw::SerializeStatus status = header.serializeTo(buffer);
+    FW_ASSERT(status == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(status));
+    bool ok = writeSerialized(file, hash, buffer);
     for (FwSizeType row = 0; ok && (row < rows); row++) {
-        encodeRow(this->m_table[row], buffer);
-        size = TABLE_FILE_ROW_SIZE;
-        ok = (file.write(buffer, size) == Os::File::OP_OK) && (size == TABLE_FILE_ROW_SIZE);
-        hash.update(buffer, TABLE_FILE_ROW_SIZE);
+        buffer.resetSer();
+        status = this->m_table[row].get_row().serializeTo(buffer);
+        FW_ASSERT(status == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(status));
+        ok = writeSerialized(file, hash, buffer);
     }
     if (ok) {
         Utils::HashBuffer computed;
         hash.finalize(computed);
-        size = HASH_DIGEST_LENGTH;
+        FwSizeType size = HASH_DIGEST_LENGTH;
         ok = (file.write(computed.getBuffAddr(), size) == Os::File::OP_OK) && (size == HASH_DIGEST_LENGTH);
     }
     file.close();
@@ -917,7 +932,7 @@ bool SeqScheduler::writeTableFile(const Fw::StringBase& name, FwSizeType rows, S
 
 bool SeqScheduler::isEmpty(FwSizeType row) const {
     FW_ASSERT(row < this->m_rows, static_cast<FwAssertArgType>(row));
-    return this->m_table[row].get_fileName().length() == 0;
+    return this->m_table[row].get_row().get_fileName().length() == 0;
 }
 
 FwSizeType SeqScheduler::usedRows() const {
@@ -1001,7 +1016,7 @@ SeqScheduler::DueInfo SeqScheduler::dueInfo(FwSizeType row) const {
     // Tick counts stay far below the range of the signed microsecond values computed from them
     FW_ASSERT(this->m_tick <= MAX_TICK_USEC / this->m_tickPeriodUsec);
     DueInfo info;
-    const SeqScheduler_Row& entry = this->m_table[row];
+    const SeqScheduler_Row& entry = this->m_table[row].get_row();
     const Fw::TimeValue& time = entry.get_time();
     const U64 rowUsec = toUsec(time.get_seconds(), time.get_useconds());
     const I64 nowTickUsec = static_cast<I64>(this->m_tick * this->m_tickPeriodUsec);
@@ -1061,9 +1076,9 @@ U64 SeqScheduler::lateToleranceUsec() {
 
 bool SeqScheduler::upcomingKey(FwSizeType row, DueRow& key, Fw::Time& timeDue) const {
     FW_ASSERT(row < this->m_rows, static_cast<FwAssertArgType>(row));
-    const SeqScheduler_Row& entry = this->m_table[row];
+    const SeqScheduler_Row& entry = this->m_table[row].get_row();
     if ((!this->m_enabled) || (!entry.get_enabled()) || this->isEmpty(row) ||
-        (entry.get_state() != SeqScheduler_RowState::PENDING)) {
+        (this->m_table[row].get_state() != SeqScheduler_RowState::PENDING)) {
         return false;
     }
     key.row = static_cast<U16>(row);
@@ -1147,11 +1162,11 @@ void SeqScheduler::reportSkipsWithoutEvent() {
 void SeqScheduler::runRow(FwSizeType row) {
     FW_ASSERT(row < this->m_rows, static_cast<FwAssertArgType>(row));
     const Svc::SeqArgs args;
-    this->seqRunOut_out(0, this->m_table[row].get_fileName(), args);
+    this->seqRunOut_out(0, this->m_table[row].get_row().get_fileName(), args);
     this->setRowState(row, SeqScheduler_RowState::EXECUTING);
     this->m_seq.state = SeqState::RUNNING;
     this->m_seq.row = row;
-    this->log_ACTIVITY_HI_SeqRun(row, this->m_table[row].get_fileName());
+    this->log_ACTIVITY_HI_SeqRun(row, this->m_table[row].get_row().get_fileName());
 }
 
 }  // namespace Svc

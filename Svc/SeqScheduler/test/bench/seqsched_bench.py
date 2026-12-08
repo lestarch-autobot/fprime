@@ -15,9 +15,11 @@ import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -221,39 +223,106 @@ def tables():
             "T-NOTIONAL": ("seq_sched.tbl", t_notional)}
 
 
-# Table files written as T-BASE and then damaged: its last byte removed, one byte of row 0 or of row 3 inverted,
+# Table files written as T-BASE and then changed: its last byte removed, one byte of row 0 or of row 3 inverted,
 # or every byte removed
 DAMAGED = {"T-TRUNC": "truncate", "T-BADCRC": "invert", "T-BADSUM": "invert3", "T-ZERO": "empty"}
-HEADER_SIZE = 3  # version byte and big-endian U16 row count
+# Table files written as T-BASE, one thing changed, and the checksum then computed over the changed bytes
+RESEALED = {"T-LONGNAME": "t_longname.tbl", "T-BADMODE": "t_badmode.tbl", "T-BADBOOL": "t_badbool.tbl",
+            "T-EXTRA": "t_extra.tbl", "T-V1": "t_v1.tbl"}
 DIGEST_SIZE = 4
+V1_NAME_SIZE = 241  # file version 1: FileNameStringSize + 1 bytes of name, NUL padded
+V1_ROW_HEAD = struct.Struct(">HBIIBBB")  # time base, context, seconds, microseconds, mode, busy policy, enabled
+V1_TIME_BASES = {"TB_NONE": 0, "TB_PROC_TIME": 1, "TB_WORKSTATION_TIME": 2, "TB_SC_TIME": 3}
+V1_MODES = ("ABSOLUTE", "START_RELATIVE", "TIME_BASE_RELATIVE")
+V1_POLICIES = ("WAIT_FOR_RUNNING", "CANCEL_RUNNING", "SKIP_WHEN_RUNNING")
 # Files a test needs absent: the bench removes them before the opening marker
 ABSENT = ("missing.tbl", "notional.bin", "seq_sched.after_clear") + tuple(f"nosuch{row}.bin" for row in range(6))
 
 
-def table_bytes(table, rows=None):
-    """The bytes of a table file of the plan, as the table script writes it and the plan then damages it."""
+def table_script():
+    """The table script as a module: the bench writes and reads table files with its functions."""
+    sys.path.insert(0, str(TABLE_SCRIPT.parent))
+    import seq_schedule_table  # pylint: disable=import-outside-toplevel
+    return seq_schedule_table
+
+
+def seal(body):
+    """The bytes with the checksum of a table file after them (CRC-32, computed here, not by the table script)."""
+    return bytes(body) + struct.pack(">I", zlib.crc32(bytes(body)) & 0xFFFFFFFF)
+
+
+def sealed(data):
+    """Whether the last four bytes are the checksum of the bytes before them."""
+    return len(data) >= DIGEST_SIZE and seal(data[:-DIGEST_SIZE]) == bytes(data)
+
+
+def version_1_file(rows):
+    """The rows in the format of table file version 1: fixed 255-byte rows, version byte 1."""
+    body = bytearray(struct.pack(">BH", 1, len(rows)))
+    for row in rows:
+        body += V1_ROW_HEAD.pack(V1_TIME_BASES[row.get("timeBase", "TB_NONE")], 0, row["seconds"],
+                                 row.get("useconds", 0), V1_MODES.index(row["mode"]),
+                                 V1_POLICIES.index(row["busyPolicy"]),
+                                 1 if row["enabled"] else 0)
+        body += row["fileName"].encode("ascii").ljust(V1_NAME_SIZE, b"\0")
+    return seal(body)
+
+
+def resealed_bytes(table, dictionary):
+    """T-BASE with one thing changed and a checksum that matches the changed bytes (plan L5-7, L5-8)."""
+    script = table_script()
+    model = script.Model(dictionary)
+    rows = base_rows()
+    if table == "T-V1":
+        return version_1_file(rows)
+    header = model.header({"version": model.version, "rowCount": len(rows)}).serialize()
+    packed = [script.pack_row(model, row, index) for index, row in enumerate(rows)]
+    # A serialized row: time, mode (1 byte), length of the name, name, busy policy (1 byte), enabled (1 byte)
+    name = rows[3]["fileName"].encode("ascii")
+    name_at = len(packed[3]) - 2 - len(name)
+    length_size = name_at - model.row.MEMBER_LIST[0][1]().getMaxSize() - 1
+    assert packed[3][name_at - length_size: name_at] == len(name).to_bytes(length_size, "big"), "row layout"
+    row = bytearray(packed[3])
+    extra = b""
+    if table == "T-LONGNAME":
+        row[name_at - length_size: name_at + len(name)] = (241).to_bytes(length_size, "big") + b"n" * 241
+    elif table == "T-BADMODE":
+        row[name_at - length_size - 1] = 3
+    elif table == "T-BADBOOL":
+        row[-1] = 0x01
+    elif table == "T-EXTRA":
+        extra = b"\0"
+    else:
+        raise ValueError(table)
+    packed[3] = bytes(row)
+    return seal(header + b"".join(packed) + extra)
+
+
+def table_bytes(table, dictionary, rows=None):
+    """The bytes of a table file of the plan, as the table script writes it and the plan then changes it."""
+    if table in RESEALED:
+        return RESEALED[table], resealed_bytes(table, dictionary)
+    script = table_script()
     name, authored = tables()[table]
-    source = WORK / (table + ".json")
-    source.write_text(json.dumps(authored if rows is None else rows, indent=1) + "\n")
-    packed = WORK / (table + ".packed")
-    subprocess.run([sys.executable, str(TABLE_SCRIPT), str(source), str(packed)], check=True)
-    data = bytearray(packed.read_bytes())
-    packed.unlink()
+    authored = authored if rows is None else rows
+    (WORK / (table + ".json")).write_text(json.dumps(authored, indent=1) + "\n")
+    model = script.Model(dictionary)
+    data = bytearray(script.pack_table(model, authored))
     damage = DAMAGED.get(table)
     if damage == "truncate":
         del data[-1]
     elif damage == "invert":
-        data[HEADER_SIZE] ^= 0xFF  # first byte of row 0
+        data[model.header().getMaxSize()] ^= 0xFF  # first byte of row 0
     elif damage == "invert3":
-        row_size = (len(data) - HEADER_SIZE - DIGEST_SIZE) // len(authored)
-        data[HEADER_SIZE + 3 * row_size] ^= 0xFF  # first byte of row 3
+        at = model.header().getMaxSize() + sum(len(script.pack_row(model, row, i)) for i, row in enumerate(authored[:3]))
+        data[at] ^= 0xFF  # first byte of row 3
     elif damage == "empty":
         del data[:]
     return name, bytes(data)
 
 
 def write_table(args):
-    name, data = table_bytes(args.table)
+    name, data = table_bytes(args.table, args.dictionary)
     (WORK / name).write_bytes(data)
     print(f"bench: wrote {args.table} to {name}")
 
@@ -264,7 +333,7 @@ def write_notional(args):
     name, rows = tables()["T-NOTIONAL"]
     due = (now["sec"] if now else 0) + args.delay
     rows[0]["seconds"] = due
-    (WORK / name).write_bytes(table_bytes("T-NOTIONAL", rows)[1])
+    (WORK / name).write_bytes(table_bytes("T-NOTIONAL", args.dictionary, rows)[1])
     evidence({"now": now, "due": due, "name": name})
 
 
@@ -272,8 +341,8 @@ def compare_tables(args):
     """Whether each named file of the bench file system holds, byte for byte, the plan's table of that name."""
     for pair in args.pairs:
         table, _, name = pair.partition("=")
-        want = table_bytes(table)[1]
-        path = WORK / (name or tables()[table][0])
+        default, want = table_bytes(table, args.dictionary)
+        path = WORK / (name or default)
         got = path.read_bytes() if path.is_file() else None
         evidence({"table": table, "name": path.name, "same": got == want, "size": None if got is None else len(got)})
 
@@ -295,11 +364,31 @@ def copy_file(args):
 
 
 def read_table(args):
-    """Rows of a table file of the bench file system as the table script reads it (checksum verified)."""
-    done = subprocess.run([sys.executable, str(TABLE_SCRIPT), "--read", str(WORK / args.name)],
-                          capture_output=True, text=True, check=False)
-    rows = json.loads(done.stdout) if done.returncode == 0 else None
-    evidence({"name": args.name, "valid": done.returncode == 0, "rows": rows, "error": done.stderr.strip()})
+    """Rows of a table file of the bench file system as the table script reads it (checksum verified).
+
+    `repacked` tells whether the rows read, written again by the table script, give the bytes of the file.
+    """
+    script = table_script()
+    path = WORK / args.name
+    rows, error, repacked = None, "", None
+    try:
+        model = script.Model(args.dictionary)
+        data = path.read_bytes()
+        rows = script.unpack_table(model, data)
+        repacked = script.pack_table(model, rows) == data
+    except (script.TableError, OSError) as failure:
+        error = str(failure)
+    evidence({"name": args.name, "valid": rows is not None, "rows": rows, "error": error, "repacked": repacked,
+              "size": path.stat().st_size if path.is_file() else None})
+
+
+def check_sealed(args):
+    """Whether each file written with a changed row has a checksum that matches its bytes."""
+    for table, name in sorted(RESEALED.items()):
+        path = WORK / name
+        data = path.read_bytes() if path.is_file() else b""
+        evidence({"table": table, "name": name, "checksum_ok": sealed(data), "size": len(data),
+                  "same": data == resealed_bytes(table, args.dictionary)})
 
 
 def read_dp(args):
@@ -365,13 +454,16 @@ def main():
     p.add_argument("--port", type=int, default=50000)
     p.set_defaults(fn=reset)
     p = sub.add_parser("write-table")
-    p.add_argument("table", choices=sorted(tables()))
+    p.add_argument("table", choices=sorted(set(tables()) | set(RESEALED)))
+    p.add_argument("dictionary")
     p.set_defaults(fn=write_table)
     p = sub.add_parser("write-notional")
     p.add_argument("logs")
+    p.add_argument("dictionary")
     p.add_argument("--delay", type=int, default=20)
     p.set_defaults(fn=write_notional)
     p = sub.add_parser("compare-tables")
+    p.add_argument("dictionary")
     p.add_argument("pairs", nargs="+", help="TABLE or TABLE=file")
     p.set_defaults(fn=compare_tables)
     p = sub.add_parser("remove-files")
@@ -393,7 +485,11 @@ def main():
     p.set_defaults(fn=manifest_versions)
     p = sub.add_parser("read-table")
     p.add_argument("name")
+    p.add_argument("dictionary")
     p.set_defaults(fn=read_table)
+    p = sub.add_parser("check-sealed")
+    p.add_argument("dictionary")
+    p.set_defaults(fn=check_sealed)
     p = sub.add_parser("read-dp")
     p.add_argument("dictionary")
     p.set_defaults(fn=read_dp)
