@@ -2364,6 +2364,25 @@ void SeqSchedulerTester::ToleranceParameterInvalid() {
     ASSERT_from_seqRunOut_SIZE(0);
 }
 
+void SeqSchedulerTester::ToleranceDefault() {
+    // SDD 3.5.1, 5.2: the default LATE_TOLERANCE_SEC is 2 s, two periods of the 1 s tick
+    this->component.loadParameters();  // no stored value: the default of the model
+    this->startEmpty();
+    U32 due = (this->m_seconds - T0) + 1;
+    this->absRow(0, due, "a.bin");
+    this->tickBatch(3);  // found 2 s past due: within the default
+    ASSERT_EVENTS_RowLate_SIZE(0);
+    this->assertRun(0, 0, "a.bin");
+    this->done();
+    this->clearHistory();
+    due = (this->m_seconds - T0) + 1;
+    this->absRow(1, due, "b.bin");
+    this->tickBatch(4);  // found 3 s past due: beyond the default
+    ASSERT_EVENTS_RowLate_SIZE(1);
+    ASSERT_EVENTS_RowLate(0, 1);
+    ASSERT_from_seqRunOut_SIZE(0);
+}
+
 void SeqSchedulerTester::QueryRelative() {
     // REQ-SeqScheduler-046, 061: relative time due is fixed at the origin tick's system time
     this->startEmpty();
