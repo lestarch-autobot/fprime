@@ -1345,3 +1345,15 @@ def test_sealed_files():
     assert not holds(sc.sealed_files(case([(t, t != "T-V1", True) for t in names])))
     assert not holds(sc.sealed_files(case([(t, True, t != "T-EXTRA") for t in names])))
     assert not holds(sc.sealed_files(simple()))
+
+
+def test_badmode_file_sealed():
+    def case(rows):
+        return simple(evidence={"check_sealed": [{"table": "T", "name": name, "checksum_ok": ok, "same": same,
+                                                  "size": 9} for name, ok, same in rows]})
+    assert holds(sc.badmode_file_sealed(case([("t_badmode.tbl", True, True), ("t_v1.tbl", False, False)])))
+    assert not holds(sc.badmode_file_sealed(case([("t_badmode.tbl", False, True)])))
+    assert not holds(sc.badmode_file_sealed(case([("t_badmode.tbl", True, False)])))
+    assert not holds(sc.badmode_file_sealed(case([("t_v1.tbl", True, True)])))
+    assert not holds(sc.badmode_file_sealed(case([("t_badmode.tbl", True, True)] * 2)))
+    assert not holds(sc.badmode_file_sealed(simple()))

@@ -50,8 +50,9 @@ def test_L7_1(window, send, bench, check, require):
         check("last(seqSched.RowsExecuted) == 0")
         check("last(seqSched.RowsSkipped) == 2")
         check("last(seqSched.RowsPending) == 14")
-        check("table file on the bench file system is byte for byte the file the table script writes for T-FINAL "
-              "from the bench's dictionary", table_is_script_final)
+        check("table file on the bench file system reads as T-FINAL with the table script and the bench's dictionary, "
+              "the script writes the rows read as the bytes of the file, and the file has the size of 16 rows "
+              "without padding", table_is_script_final)
         check("table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING "
               "enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state",
               table_is_final)

@@ -1081,6 +1081,13 @@ def sealed_files(h):
     return (len(rows) == 5 and len(good) == 5, f"{shown}")
 
 
+def badmode_file_sealed(h):
+    """L5-7: the bench found the checksum of t_badmode.tbl to match its bytes, and the file as written."""
+    rows = [r for r in h.evidence("check_sealed") if r and r["name"] == "t_badmode.tbl"]
+    good = [r for r in rows if r["checksum_ok"] is True and r["same"] is True]
+    return (len(rows) == 1 and len(good) == 1, f"{[(r['checksum_ok'], r['same'], r['size']) for r in rows]}")
+
+
 def table_names_notional(h):
     """L3-1: the saved table file holds row 2 naming notional.bin, and no file notional.bin is on the bench."""
     rows = [r for r in h.evidence("read_table") if r]
