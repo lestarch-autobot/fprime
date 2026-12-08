@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("065 066 068 064 042"))
+@pytest.mark.req(*reqs("065 066 068 064 042 071"))
 def test_L5_7(window, send, bench, check, require):
     bench.action("remove_files")
     with window(560, 561):
@@ -12,17 +12,20 @@ def test_L5_7(window, send, bench, check, require):
         standard_requires(require, fresh=True)
         bench.action("write_T_BASE_B")
         bench.action("write_T_OVER")
+        bench.action("write_T_BADMODE")
         send("Ref.seqSchedB.LOAD_TABLE")
         send("Ref.seqSchedB.SET_ROW", [0, abs_time(bench, 14), "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"])
         send("Ref.seqSchedB.VALIDATE_TABLE", ["missing.tbl"])
         send("Ref.seqSchedB.VALIDATE_TABLE", ["t_over.tbl"])
+        send("Ref.seqSchedB.VALIDATE_TABLE", ["t_badmode.tbl"])
         send("Ref.seqSchedB.VALIDATE_TABLE", [""])
         bench.wait(18)
         bracket_both(bench)
         require(SET_AHEAD, rows_set_ahead)
-        check("event cmdDisp.OpCodeError count == 2")
+        check("event cmdDisp.OpCodeError count == 3")
         check("event seqSchedB.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1")
-        check("event seqSchedB.TableValidationFailed count == 1")
+        check("event seqSchedB.TableValidationFailed(fileName=t_badmode.tbl, reason=ROW_CONTENT) count == 1")
+        check("event seqSchedB.TableValidationFailed count == 2")
         check("event seqSchedB.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1")
         check("event seqSchedB.TableValidationRowsOver count == 1")
         check("event seqSchedB.TableValidationSeqFileNotOpened count == 0")
