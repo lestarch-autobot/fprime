@@ -1358,3 +1358,23 @@ def test_badmode_file_sealed():
     assert not holds(sc.badmode_file_sealed(case([("t_v1.tbl", True, True)])))
     assert not holds(sc.badmode_file_sealed(case([("t_badmode.tbl", True, True)] * 2)))
     assert not holds(sc.badmode_file_sealed(simple()))
+
+
+def test_stored_parameters_hold_the_plan_values():
+    """The parameter file the bench installs (files/PrmDb.dat) holds the values of files/params.json, which are
+    the plan values: a stored value overrides the default of the model, and no test sets a parameter."""
+    files = Path(__file__).resolve().parent.parent / "int" / "files"
+    wanted = json.loads((files / "params.json").read_text())
+    for instance, short in (("Ref.seqSched", "seqSched"), ("Ref.seqSchedB", "seqSchedB")):
+        for name, value in wanted[instance].items():
+            assert sc.PLAN_PARAMS[f"{short}.{name}_PRM_SET"] == value
+    assert sum(len(v) for v in wanted.values()) == len(sc.PLAN_PARAMS)
+    data = (files / "PrmDb.dat").read_bytes()
+    stored, at = [], 4  # after the checksum: records of 0xA5, U32 size, U32 id, value
+    while at < len(data):
+        assert data[at] == 0xA5
+        size = int.from_bytes(data[at + 1:at + 5], "big")
+        value = data[at + 9:at + 5 + size]
+        stored.append(int.from_bytes(value, "big") if size == 8 else value[8:].decode())  # U32, or length + text
+        at += 5 + size
+    assert stored == [v for params in wanted.values() for v in sorted(params.values(), key=lambda v: isinstance(v, str))]
