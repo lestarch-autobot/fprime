@@ -145,6 +145,6 @@ PASS [D6] FPP compiles and generates auto-code: /home/ubuntu/campaign/uut/Svc/Se
 PASS [I4] Passes static analysis: /home/ubuntu/campaign/uut/Svc/SeqScheduler (0 finding(s) in module; threshold medium)
 PASS [I2] Compiles without warnings: /home/ubuntu/campaign/uut/Svc/SeqScheduler (1 log(s) scanned)
 PASS [U5] Sufficient code coverage: /home/ubuntu/campaign/uut/Svc/SeqScheduler (line coverage 98.45% (threshold 80.00%))
-previous checklist ../out/g11/checklist.prev.md: 11 recorded decision(s) applied (11 stale), 0 audit(s) lapsed []
-previous checklist ../out/g11/checklist.prev.md: carried 0 Markdown review decision(s) []
-stage implementation: 11 row(s) queued for review, 0 deferred
+previous checklist Svc/SeqScheduler/docs/checklist.md: 11 recorded decision(s) applied (0 stale), 0 audit(s) lapsed []
+previous checklist Svc/SeqScheduler/docs/checklist.md: carried 0 Markdown review decision(s) []
+stage implementation: 0 row(s) queued for review, 0 deferred
