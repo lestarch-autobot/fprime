@@ -313,9 +313,12 @@ with `RowLate`. This was observed on `Ref` with a tolerance of 1 s and a 1 s tic
 handled at 646.994 s and 648.004 s, the row found 1.004 s past due and skipped. With two tick periods the
 row is skipped only when a tick is handled a whole period late.
 
+This applies to `ABSOLUTE` rows, which are judged by system time. A relative row is judged by the ticks
+counted (§3.5) and is not skipped by tick jitter.
+
 | Tolerance | Effect |
 |---|---|
-| Below one tick period | Treated as one tick period (REQ-SeqScheduler-044) |
+| Below one tick period | Treated as one tick period (REQ-SeqScheduler-044), with the effect of the next row. Not advised |
 | One tick period up to less than two | A row may be skipped by tick jitter alone, as above. Not advised |
 | Two tick periods or more | A row is skipped only when ticks are delayed or lost by a period or more. A larger value also widens the time after a restart or a `LOAD_TABLE` within which a row is run again (§7) |
 
