@@ -113,6 +113,8 @@ void SeqSchedulerTester::done(Fw::CmdResponse::T response) {
 
 FwSizeType SeqSchedulerTester::buildFile(U8* bytes, FwSizeType capacity, const FileRow* rows, FwSizeType count) {
     // Layout of SDD section 4.2, written here independently of the component and of the generated serializers
+    static_assert(sizeof(FwSizeStoreType) == 8, "buildFile writes a string length of 8 bytes");
+    static_assert(sizeof(FwTimeBaseStoreType) == 2, "buildFile writes a time base of 2 bytes");
     FW_ASSERT(FILE_HEADER_SIZE + HASH_DIGEST_LENGTH <= capacity);
     bytes[0] = 2;
     bytes[1] = static_cast<U8>(count >> 8);
@@ -142,9 +144,9 @@ FwSizeType SeqSchedulerTester::buildFile(U8* bytes, FwSizeType capacity, const F
         }
         (void)memcpy(&r[FILE_NAME_AT], row.fileName, length);
         r[FILE_NAME_AT + length] = row.policy;
-        // A bool is 0xFF when true
+        // Fw.Enabled: DISABLED is 0, ENABLED is 1
         r[FILE_NAME_AT + length + 1] =
-            (row.enabledByte >= 0) ? static_cast<U8>(row.enabledByte) : ((row.enabled != 0) ? 0xFF : 0x00);
+            (row.enabledByte >= 0) ? static_cast<U8>(row.enabledByte) : ((row.enabled != 0) ? 0x01 : 0x00);
         at += FILE_ROW_FIXED_SIZE + length;
     }
     const FwSizeType size = at + HASH_DIGEST_LENGTH;
@@ -194,12 +196,14 @@ void SeqSchedulerTester::cmdSetRow(FwSizeType row,
 }
 
 void SeqSchedulerTester::cmdRowEnabled(FwSizeType row, bool enabled) {
-    this->sendCmd_SET_ROW_ENABLED(0, ++this->m_cmdSeq, row, enabled);
+    this->sendCmd_SET_ROW_ENABLED(0, ++this->m_cmdSeq, row,
+                                  Fw::Enabled(enabled ? Fw::Enabled::ENABLED : Fw::Enabled::DISABLED));
     this->component.doDispatch();
 }
 
 void SeqSchedulerTester::cmdSeqEnabled(const char* fileName, bool enabled) {
-    this->sendCmd_SET_SEQ_ENABLED(0, ++this->m_cmdSeq, Fw::String(fileName), enabled);
+    this->sendCmd_SET_SEQ_ENABLED(0, ++this->m_cmdSeq, Fw::String(fileName),
+                                  Fw::Enabled(enabled ? Fw::Enabled::ENABLED : Fw::Enabled::DISABLED));
     this->component.doDispatch();
 }
 
@@ -225,12 +229,12 @@ void SeqSchedulerTester::cmdValidate(const char* fileName) {
 
 void SeqSchedulerTester::assertFlags(const bool* flags) const {
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        ASSERT_EQ(this->component.m_table[i].get_row().get_enabled(), flags[i]) << "row " << i;
+        ASSERT_EQ(this->component.m_table[i].get_row().get_enabled() == Fw::Enabled::ENABLED, flags[i]) << "row " << i;
     }
 }
 
 void SeqSchedulerTester::cmdEnabled(bool enabled) {
-    this->sendCmd_SET_ENABLED(0, ++this->m_cmdSeq, enabled);
+    this->sendCmd_SET_ENABLED(0, ++this->m_cmdSeq, Fw::Enabled(enabled ? Fw::Enabled::ENABLED : Fw::Enabled::DISABLED));
     this->component.doDispatch();
 }
 
@@ -968,13 +972,13 @@ void SeqSchedulerTester::ComponentDisabled() {
     // The enabled flags before the disable: rows 0 to 3 enabled, row 4 disabled, the rest empty
     bool flags[SeqScheduler::MAX_ROWS];
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        flags[i] = this->component.m_table[i].get_row().get_enabled();
+        flags[i] = this->component.m_table[i].get_row().get_enabled() == Fw::Enabled::ENABLED;
         ASSERT_EQ(flags[i], i < 4);
     }
     this->cmdEnabled(false);
     this->assertFlags(flags);
     ASSERT_EVENTS_EnabledSet_SIZE(1);
-    ASSERT_EVENTS_EnabledSet(0, false);
+    ASSERT_EVENTS_EnabledSet(0, Fw::Enabled::DISABLED);
     Fw::Time timeDue;
     Fw::String name;
     ASSERT_FALSE(this->query(0, timeDue, name));
@@ -1017,11 +1021,11 @@ void SeqSchedulerTester::EnableByIndex() {
     this->cmdSetRow(0, Mode::ABSOLUTE, T0 + 50, "a.bin");
     this->cmdRowEnabled(0, true);
     ASSERT_EVENTS_RowEnabledSet_SIZE(1);
-    ASSERT_EVENTS_RowEnabledSet(0, 0, true);
-    ASSERT_TRUE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_EVENTS_RowEnabledSet(0, 0, Fw::Enabled::ENABLED);
+    ASSERT_EQ(this->component.m_table[0].get_row().get_enabled(), Fw::Enabled::ENABLED);
     ASSERT_EQ(this->state(0), State::PENDING);
     this->cmdRowEnabled(0, false);
-    ASSERT_FALSE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[0].get_row().get_enabled(), Fw::Enabled::DISABLED);
     ASSERT_EQ(this->state(0), State::PENDING);
 }
 
@@ -1036,13 +1040,13 @@ void SeqSchedulerTester::EnableByName() {
     }
     this->cmdSeqEnabled("a.bin", true);
     ASSERT_EVENTS_SeqEnabledSet_SIZE(1);
-    ASSERT_EVENTS_SeqEnabledSet(0, "a.bin", true, 2);
-    ASSERT_TRUE(this->component.m_table[0].get_row().get_enabled());
-    ASSERT_FALSE(this->component.m_table[1].get_row().get_enabled());
-    ASSERT_TRUE(this->component.m_table[2].get_row().get_enabled());
+    ASSERT_EVENTS_SeqEnabledSet(0, "a.bin", Fw::Enabled::ENABLED, 2);
+    ASSERT_EQ(this->component.m_table[0].get_row().get_enabled(), Fw::Enabled::ENABLED);
+    ASSERT_EQ(this->component.m_table[1].get_row().get_enabled(), Fw::Enabled::DISABLED);
+    ASSERT_EQ(this->component.m_table[2].get_row().get_enabled(), Fw::Enabled::ENABLED);
     ASSERT_EQ(this->state(0), State::PENDING);
     this->cmdSeqEnabled("a.bin", false);
-    ASSERT_FALSE(this->component.m_table[2].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[2].get_row().get_enabled(), Fw::Enabled::DISABLED);
 }
 
 void SeqSchedulerTester::SetRow() {
@@ -1065,16 +1069,16 @@ void SeqSchedulerTester::SetRow() {
     ASSERT_EQ(row.get_time().get_seconds(), 77U);
     ASSERT_EQ(row.get_time().get_useconds(), 5U);
     ASSERT_STREQ(row.get_fileName().toChar(), "b.bin");
-    ASSERT_TRUE(row.get_enabled());
+    ASSERT_EQ(row.get_enabled(), Fw::Enabled::ENABLED);
     // A disabled row is enabled by the command
     this->cmdRowEnabled(0, false);
-    ASSERT_FALSE(row.get_enabled());
+    ASSERT_EQ(row.get_enabled(), Fw::Enabled::DISABLED);
     this->cmdSetRow(0, Mode::ABSOLUTE, T0 + 3, "c.bin");
-    ASSERT_TRUE(row.get_enabled());
+    ASSERT_EQ(row.get_enabled(), Fw::Enabled::ENABLED);
     // An empty row is enabled by the command, and runs when due with no enable command
-    ASSERT_FALSE(this->component.m_table[1].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[1].get_row().get_enabled(), Fw::Enabled::DISABLED);
     this->cmdSetRow(1, Mode::ABSOLUTE, T0 + 4, "d.bin");
-    ASSERT_TRUE(this->component.m_table[1].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[1].get_row().get_enabled(), Fw::Enabled::ENABLED);
     ASSERT_EVENTS_RowEnabledSet_SIZE(1);
     this->clearHistory();
     this->tick(2);
@@ -1130,7 +1134,7 @@ void SeqSchedulerTester::ArgumentErrors() {
     // Table unchanged
     ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "a.bin");
     ASSERT_EQ(this->component.m_table[0].get_row().get_time().get_seconds(), T0 + 50);
-    ASSERT_FALSE(this->component.m_table[1].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[1].get_row().get_enabled(), Fw::Enabled::DISABLED);
     // The limits themselves are accepted: the last row, 999999 microseconds, the longest file name a command
     // carries (FW_CMD_STRING_MAX_SIZE characters; a longer argument is cut to it by the framework)
     char longest[FW_CMD_STRING_MAX_SIZE + 1];
@@ -1244,7 +1248,7 @@ void SeqSchedulerTester::RowFields() {
         ASSERT_EQ(row.get_time().get_useconds(), rows[i].useconds);
         ASSERT_EQ(static_cast<U8>(row.get_mode()), rows[i].mode);
         ASSERT_EQ(static_cast<U8>(row.get_busyPolicy()), rows[i].policy);
-        ASSERT_EQ(row.get_enabled(), rows[i].enabled == 1);
+        ASSERT_EQ(row.get_enabled() == Fw::Enabled::ENABLED, rows[i].enabled == 1);
         ASSERT_STREQ(row.get_fileName().toChar(), rows[i].fileName);
         ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING);
     }
@@ -1314,7 +1318,7 @@ void SeqSchedulerTester::ShortTableFile() {
     ASSERT_EVENTS_TableFileRowsDropped_SIZE(0);
     for (FwSizeType i = 1; i < this->m_rows; i++) {
         ASSERT_EQ(this->component.m_table[i].get_row().get_fileName().length(), 0U);
-        ASSERT_FALSE(this->component.m_table[i].get_row().get_enabled());
+        ASSERT_EQ(this->component.m_table[i].get_row().get_enabled(), Fw::Enabled::DISABLED);
     }
     this->tick(5);
     ASSERT_from_seqRunOut_SIZE(1);
@@ -1341,7 +1345,7 @@ void SeqSchedulerTester::ShortTableFile() {
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), 0);
     for (FwSizeType i = 0; i < this->m_rows; i++) {
         ASSERT_EQ(this->component.m_table[i].get_row().get_fileName().length(), 0U);
-        ASSERT_FALSE(this->component.m_table[i].get_row().get_enabled());
+        ASSERT_EQ(this->component.m_table[i].get_row().get_enabled(), Fw::Enabled::DISABLED);
     }
     for (U32 i = 0; i < 12; i++) {
         this->clearHistory();
@@ -1467,8 +1471,8 @@ FwSizeType SeqSchedulerTester::badFile(FwSizeType index,
             row.policy = 3;
             size = this->buildFile(bytes, capacity, &row, 1);
             break;
-        case 11:  // an enabled byte that is neither false nor true
-            row.enabledByte = 0x01;
+        case 11:  // an enabled byte that is no member of Fw.Enabled
+            row.enabledByte = 0x02;
             size = this->buildFile(bytes, capacity, &row, 1);
             break;
         case 12:  // microseconds of a second or more
@@ -1657,6 +1661,26 @@ void SeqSchedulerTester::LoadRowsNotEndingAtChecksum() {
         ASSERT_EVENTS_SIZE(2);
         ASSERT_EVENTS_TableValidationFailed(0, name, SeqScheduler_LoadFailure(reason));
     }
+    // A last row whose name takes its own last two bytes, and whose busy policy and bool would then be the first two
+    // bytes of the checksum: the time is searched until those two bytes are a valid policy and a valid enabled value
+    FileRow row = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0, Mode::ABSOLUTE, 'A', 0, "ab"};
+    row.enabledByte = 'B';
+    row.lengthField = 4;
+    FwSizeType size = 0;
+    bool found = false;
+    for (U32 tries = 0; (tries < 1000000) && !found; tries++) {
+        row.seconds = T0 + 1 + tries;
+        size = buildFile(bytes, sizeof(bytes), &row, 1);
+        const U8 policy = bytes[size - HASH_DIGEST_LENGTH];
+        const U8 enabled = bytes[size - HASH_DIGEST_LENGTH + 1];
+        found = (policy <= Policy::SKIP_WHEN_RUNNING) && (enabled <= 0x01);
+    }
+    ASSERT_TRUE(found);
+    this->writeBytes(this->defaultFile(), bytes, size);
+    this->clearHistory();
+    this->cmdLoad();
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure::ROW_CONTENT);
     this->removeFile(name);
     this->removeFile(seq);
 }
@@ -1706,7 +1730,7 @@ void SeqSchedulerTester::CommandedLoad() {
     this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
     ASSERT_EVENTS_TableLoaded_SIZE(1);
     ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "file.bin");
-    ASSERT_FALSE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[0].get_row().get_enabled(), Fw::Enabled::DISABLED);
     ASSERT_EQ(this->component.m_table[3].get_row().get_fileName().length(), 0U);
 }
 
@@ -1760,7 +1784,7 @@ void SeqSchedulerTester::SaveTable() {
     file.close();
     ASSERT_EQ(memcmp(want, got, size), 0);
     // The component enable is not saved: a fresh instance starts enabled
-    ASSERT_TRUE(SeqSchedulerTester().component.m_enabled);
+    ASSERT_EQ(SeqSchedulerTester().component.m_enabled, Fw::Enabled::ENABLED);
 }
 
 void SeqSchedulerTester::SaveFailures() {
@@ -2039,7 +2063,7 @@ void SeqSchedulerTester::QueryLargeTable() {
             Fw::TimeValue(TimeBase::TB_WORKSTATION_TIME, 0, T0 + 10 + static_cast<U32>((rows - 1 - row) / 2), 0));
         entry.set_mode(Mode::ABSOLUTE);
         entry.set_fileName(Fw::String("q.bin"));
-        entry.set_enabled(true);
+        entry.set_enabled(Fw::Enabled::ENABLED);
     }
     this->tick();
     for (FwSizeType i = 0; i < rows; i++) {
@@ -2096,7 +2120,8 @@ void SeqSchedulerTester::QueryStaleOrder() {
     this->startEmpty();
     this->absRow(0, 5, "r0.bin");
     this->absRow(1, 9, "r1.bin");
-    this->component.m_table[0].get_row().set_enabled(false);  // changed behind the order: no command, no rebuild
+    this->component.m_table[0].get_row().set_enabled(
+        Fw::Enabled::DISABLED);  // changed behind the order: no command, no rebuild
     Fw::Time timeDue(TimeBase::TB_SC_TIME, 0, 77, 7);
     Fw::String name;
     ASSERT_TRUE(this->query(0, timeDue, name));
@@ -2140,7 +2165,7 @@ void SeqSchedulerTester::LoadExchange() {
     ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "one.bin");
     for (FwSizeType row = 1; row < this->component.m_rows; row++) {
         ASSERT_STREQ(this->component.m_table[row].get_row().get_fileName().toChar(), "") << row;
-        ASSERT_FALSE(this->component.m_table[row].get_row().get_enabled()) << row;
+        ASSERT_EQ(this->component.m_table[row].get_row().get_enabled(), Fw::Enabled::DISABLED) << row;
         ASSERT_EQ(this->state(row), State::PENDING) << row;
     }
     ASSERT_TRUE(this->query(0, timeDue, name));
@@ -2405,7 +2430,7 @@ void SeqSchedulerTester::Telemetry() {
     // REQ-SeqScheduler-041
     this->tick();
     ASSERT_LAST_TLM(TableLoaded, true);
-    ASSERT_LAST_TLM(Enabled, true);
+    ASSERT_LAST_TLM(Enabled, Fw::Enabled::ENABLED);
     ASSERT_LAST_TLM(NextRow, this->m_rows);
     ASSERT_LAST_TLM(NextTimeDue, Fw::TimeValue(TimeBase::TB_NONE, 0, 0, 0));
     ASSERT_LAST_TLM(RunningRow, this->m_rows);
@@ -2435,7 +2460,7 @@ void SeqSchedulerTester::Telemetry() {
     ASSERT_LAST_TLM(NextRow, 2U);
     ASSERT_LAST_TLM(NextTimeDue, Fw::TimeValue(TimeBase::TB_WORKSTATION_TIME, 0, T0 + 50, 0));
     this->cmdEnabled(false);
-    ASSERT_LAST_TLM(Enabled, false);
+    ASSERT_LAST_TLM(Enabled, Fw::Enabled::DISABLED);
 }
 
 void SeqSchedulerTester::TwoInstances() {
@@ -2564,7 +2589,7 @@ void SeqSchedulerTester::RandomOperations() {
             const SeqScheduler_Row& r = this->component.m_table[i].get_row();
             const Model& m = model[i];
             ASSERT_STREQ(r.get_fileName().toChar(), m.name) << "step " << step;
-            ASSERT_EQ(r.get_enabled(), m.enabled) << "step " << step << " row " << i;
+            ASSERT_EQ(r.get_enabled() == Fw::Enabled::ENABLED, m.enabled) << "step " << step << " row " << i;
             if (!m.used) {
                 ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING);
                 ASSERT_FALSE(this->component.m_rowDue[i].due);
@@ -2696,7 +2721,7 @@ void SeqSchedulerTester::ClearTable() {
     for (FwSizeType i = 0; i < this->m_rows; i++) {
         const SeqScheduler_Row& row = this->component.m_table[i].get_row();
         ASSERT_EQ(row.get_fileName().length(), 0U) << "row " << i;
-        ASSERT_FALSE(row.get_enabled()) << "row " << i;
+        ASSERT_EQ(row.get_enabled(), Fw::Enabled::DISABLED) << "row " << i;
         ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING) << "row " << i;
         ASSERT_EQ(row.get_time(), empty.get_time()) << "row " << i;
         ASSERT_EQ(row.get_time().get_seconds(), 0U);
@@ -2723,7 +2748,7 @@ void SeqSchedulerTester::ClearTable() {
     ASSERT_TLM_RowsExecuted(this->tlmHistory_RowsExecuted->size() - 1, 0);
     ASSERT_TLM_RowsSkipped(this->tlmHistory_RowsSkipped->size() - 1, 0);
     ASSERT_TLM_TableLoaded(this->tlmHistory_TableLoaded->size() - 1, true);
-    ASSERT_TLM_Enabled(this->tlmHistory_Enabled->size() - 1, true);
+    ASSERT_TLM_Enabled(this->tlmHistory_Enabled->size() - 1, Fw::Enabled::ENABLED);
     // A row set afterwards runs when due, with no enable command; the start-relative origin is kept
     this->cmdSetRow(0, Mode::START_RELATIVE, 75, "again.bin");
     ASSERT_TRUE(this->query(0, timeDue, name));
@@ -2746,8 +2771,8 @@ void SeqSchedulerTester::ClearTable() {
     this->cmdClear();
     ASSERT_EVENTS_TableCleared_SIZE(3);
     ASSERT_EVENTS_TableCleared(2, 1);
-    ASSERT_FALSE(this->component.m_enabled);
-    ASSERT_TLM_Enabled(this->tlmHistory_Enabled->size() - 1, false);
+    ASSERT_EQ(this->component.m_enabled, Fw::Enabled::DISABLED);
+    ASSERT_TLM_Enabled(this->tlmHistory_Enabled->size() - 1, Fw::Enabled::DISABLED);
     // As the first command it is preceded by the start-up load
     SeqSchedulerTester first;
     const FileRow rows[] = {
@@ -2917,7 +2942,7 @@ void SeqSchedulerTester::ValidateTouchesNothing() {
         ASSERT_EQ(this->component.m_table, tableBefore) << "file " << f;
         ASSERT_EQ(this->component.m_loadState, loadStateBefore) << "file " << f;
         ASSERT_EQ(this->component.m_due.getSize(), 1U) << "file " << f;
-        ASSERT_TRUE(this->component.m_enabled);
+        ASSERT_EQ(this->component.m_enabled, Fw::Enabled::ENABLED);
         for (FwSizeType i = 0; i < this->m_rows; i++) {
             ASSERT_EQ(this->component.m_table[i], rowsBefore[i]) << "file " << f << " row " << i;
             ASSERT_EQ(this->component.m_rowDue[i].due, dueBefore[i]) << "file " << f << " row " << i;
@@ -3199,7 +3224,7 @@ void SeqSchedulerTester::LoadNotionalSeqFiles() {
     this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableLoaded_SIZE(1);
-    ASSERT_TRUE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[0].get_row().get_enabled(), Fw::Enabled::ENABLED);
     ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), notional);
     // VALIDATE_TABLE of the same file fails
     this->clearHistory();

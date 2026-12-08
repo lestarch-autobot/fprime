@@ -196,7 +196,7 @@ def manifest_versions(args):
 
 def base_rows(file_name="short.bin"):
     return [{"timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "mode": "ABSOLUTE", "fileName": file_name,
-             "busyPolicy": "WAIT_FOR_RUNNING", "enabled": False} for _ in range(16)]
+             "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED"} for _ in range(16)]
 
 
 def tables():
@@ -205,18 +205,18 @@ def tables():
     t_base_b[0]["fileName"] = "short2.bin"
     t_fields = base_rows()
     t_fields[14] = {"timeBase": "TB_SC_TIME", "seconds": YEAR_2100, "mode": "ABSOLUTE", "fileName": "short2.bin",
-                    "busyPolicy": "CANCEL_RUNNING", "enabled": True}
+                    "busyPolicy": "CANCEL_RUNNING", "enabled": "ENABLED"}
     t_fields[15] = {"timeBase": "TB_NONE", "seconds": 1000000, "mode": "START_RELATIVE", "fileName": "short.bin",
-                    "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": False}
+                    "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": "DISABLED"}
     t_other = base_rows()
     t_other[5]["fileName"] = "short2.bin"
     t_noseq = base_rows()
     for row in range(6):
         t_noseq[row]["fileName"] = f"nosuch{row}.bin"
-    t_noseq[1]["enabled"] = True
+    t_noseq[1]["enabled"] = "ENABLED"
     t_noseq[6] = {}
     t_notional = base_rows()
-    t_notional[0].update({"fileName": "notional.bin", "enabled": True})  # its time is set when written
+    t_notional[0].update({"fileName": "notional.bin", "enabled": "ENABLED"})  # its time is set when written
     return {"T-BASE": ("seq_sched.tbl", t_base), "T-BASE-B": ("seq_sched_b.tbl", t_base_b),
             "T-FIELDS": ("seq_sched.tbl", t_fields),
             "T-TRUNC": ("t_trunc.tbl", base_rows()), "T-BADCRC": ("t_badcrc.tbl", base_rows()),
@@ -230,7 +230,7 @@ def tables():
 # or every byte removed
 DAMAGED = {"T-TRUNC": "truncate", "T-BADCRC": "invert", "T-BADSUM": "invert3", "T-ZERO": "empty"}
 # Table files written as T-BASE, one thing changed, and the checksum then computed over the changed bytes
-RESEALED = {"T-LONGNAME": "t_longname.tbl", "T-BADMODE": "t_badmode.tbl", "T-BADBOOL": "t_badbool.tbl",
+RESEALED = {"T-LONGNAME": "t_longname.tbl", "T-BADMODE": "t_badmode.tbl", "T-BADENABLED": "t_badenabled.tbl",
             "T-EXTRA": "t_extra.tbl", "T-V1": "t_v1.tbl"}
 DIGEST_SIZE = 4
 V1_NAME_SIZE = 241  # file version 1: FileNameStringSize + 1 bytes of name, NUL padded
@@ -266,7 +266,7 @@ def version_1_file(rows):
         body += V1_ROW_HEAD.pack(V1_TIME_BASES[row.get("timeBase", "TB_NONE")], 0, row["seconds"],
                                  row.get("useconds", 0), V1_MODES.index(row["mode"]),
                                  V1_POLICIES.index(row["busyPolicy"]),
-                                 1 if row["enabled"] else 0)
+                                 1 if row["enabled"] == "ENABLED" else 0)
         body += row["fileName"].encode("ascii").ljust(V1_NAME_SIZE, b"\0")
     return seal(body)
 
@@ -291,8 +291,8 @@ def resealed_bytes(table, dictionary):
         row[name_at - length_size: name_at + len(name)] = (241).to_bytes(length_size, "big") + b"n" * 241
     elif table == "T-BADMODE":
         row[name_at - length_size - 1] = 3
-    elif table == "T-BADBOOL":
-        row[-1] = 0x01
+    elif table == "T-BADENABLED":
+        row[-1] = 0xFF
     elif table == "T-EXTRA":
         extra = b"\0"
     else:
