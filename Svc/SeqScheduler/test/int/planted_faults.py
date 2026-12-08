@@ -208,6 +208,31 @@ def missing_file_present(test_id, command_name, args):
 
 
 @planted_fault(
+    "bad_row_file_valid",
+    applies_to=["L5-8"],
+    cls="stimulus",
+    mechanism="TABLE_FILE_PRM_SET(t_badmode.tbl) is sent with the path of T-BASE; the load the plan expects to fail with ROW_CONTENT succeeds and replaces the table, so row 0 is not run",
+    fails={
+        "L5-8": [
+            "event cmdDisp.OpCodeError count == 6",
+            "event seqSched.TableLoadFailed(fileName=t_badmode.tbl, reason=ROW_CONTENT) count == 1",
+            "event seqSched.TableLoadFailed count == 5",
+            "event seqSched.TableLoaded count == 1",
+            "event seqSched.SeqRun(row=0, fileName=short.bin) count == 1",
+            "event seqSched.SeqRun count == 1",
+            "event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1",
+            "last(seqSched.RowsPending) == 15",
+            "last(seqSched.RowsExecuted) == 1",
+        ]
+    },
+)
+def bad_row_file_valid(test_id, command_name, args):
+    if command_name == S + ".TABLE_FILE_PRM_SET" and args[0] == "t_badmode.tbl":
+        return [T_BASE_PATH]
+    return None
+
+
+@planted_fault(
     "no_clear",
     applies_to=["L2-18"],
     cls="stimulus",

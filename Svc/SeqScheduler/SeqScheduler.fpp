@@ -29,24 +29,38 @@ module Svc {
       SKIP_WHEN_RUNNING = 2 @< Become SKIPPED; the sequence is not run
     }
 
-    @ One row of the table; a row with an empty file name is an empty row
+    @ Version of the table file format; a file of another version is not loaded
+    dictionary constant TableFileVersion = 2
+
+    @ Start of a table file
+    dictionary struct TableFileHeader {
+      version: U8 @< TableFileVersion
+      rowCount: U16 @< Number of rows that follow
+    }
+
+    @ One row of the table, and one row of a table file; a row with an empty file name is an empty row
     struct Row {
       $time: Fw.TimeValue @< Time or delay of the row
       mode: TimeMode @< Interpretation of time
       fileName: string size FileNameStringSize @< Sequence file
       busyPolicy: BusyPolicy @< Action when due while a sequence is running
       enabled: bool @< Row is run when due
-      $state: RowState @< Row state; not held in the table file
     } default { enabled = false, busyPolicy = BusyPolicy.WAIT_FOR_RUNNING }
+
+    @ One row of the table in memory and of the data product: the row and its state
+    struct RowStatus {
+      row: Row @< The row, as a table file holds it
+      $state: RowState @< Row state; not held in the table file
+    }
 
     @ Reason a table load failed
     enum LoadFailure : U8 {
       OPEN = 0 @< File cannot be opened, or does not exist on a load or validate command
       READ = 1 @< File cannot be read
-      SIZE = 2 @< File size is wrong
+      SIZE = 2 @< File shorter than a header and a checksum, or its rows do not end where its checksum starts
       VERSION = 3 @< File version is not supported
       CHECKSUM = 4 @< Checksum does not match
-      ROW_CONTENT = 5 @< A row holds an invalid value
+      ROW_CONTENT = 5 @< A row does not deserialize or holds an invalid value
     }
 
     @ Reason a table save failed
@@ -338,7 +352,7 @@ module Svc {
     # ----------------------------------------------------------------------
 
     @ One row of the current table; one record per row, in index order
-    product record RowRecord: Row id 0
+    product record RowRecord: RowStatus id 0
 
     @ Container of the current table
     product container TableContainer id 0 default priority 10

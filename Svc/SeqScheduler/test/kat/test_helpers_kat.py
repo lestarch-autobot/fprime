@@ -1270,3 +1270,78 @@ def test_precedes_last():
     same = (20.0, "seqSched.TableValidated", {})
     assert holds(judge(case([done, same])))  # one time tag: the order of the record decides
     assert not holds(judge(case([same, done])))
+
+
+def test_samples_after_last():
+    def case(values, loads=(5.0, 10.0), row=2, set_at=20.0):
+        def build(rec):
+            rows = [(T0 + t, "ch", ("seqSchedB.RowsPending", v)) for t, v in values]
+            rows += [(T0 + t, "ev", ("seqSchedB.TableLoaded", {})) for t in loads]
+            if set_at is not None:
+                rows.append((T0 + set_at, "ev", ("seqSchedB.RowSet", {"row": row})))
+            for t, kind, (name, value) in sorted(rows, key=lambda r: r[0]):
+                if kind == "ch":
+                    rec.ch(name, t, value)
+                else:
+                    rec.ev(name, t, **value)
+        return simple(build)
+    judge = sc.samples_after_last(("seqSchedB.RowsPending",), ("seqSchedB.TableLoaded", {}),
+                                  ("seqSchedB.RowSet", {"row": 2}), 0, 5)
+    zeros = [(11 + i, 0) for i in range(5)]
+    assert holds(judge(case(zeros)))
+    assert holds(judge(case([(7, 16)] + zeros + [(21, 1)])))  # samples before the last load and after the set
+    assert not holds(judge(case(zeros[:4])))
+    assert not holds(judge(case(zeros + [(18, 1)])))
+    assert not holds(judge(case(zeros, loads=())))
+    assert not holds(judge(case(zeros, set_at=None)))
+    assert not holds(judge(case(zeros, row=3)))
+    assert not holds(judge(case(zeros, loads=(5.0, 30.0))))  # the last load lies after the set
+
+
+def test_table_file_size_and_table_ends_at_row_2():
+    assert sc.table_file_size([]) == 7
+    assert sc.table_file_size(sc.t_final()) == 504
+    row2 = {"timeBase": "TB_WORKSTATION_TIME", "seconds": sc.YEAR_2100, "useconds": 0, "mode": "ABSOLUTE",
+            "fileName": "short2.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": True}
+
+    def case(rows, size=83, valid=True):
+        return simple(evidence={"read_table_b_last": [{"name": "seq_sched_b.tbl", "valid": valid, "rows": rows,
+                                                       "error": "bad", "repacked": True, "size": size}]})
+    good = sc.empty_rows()[:2] + [row2]
+    assert holds(sc.table_ends_at_row_2(case(good)))
+    assert not holds(sc.table_ends_at_row_2(case(sc.empty_rows()[:2] + [row2] + sc.empty_rows()[:13], size=369)))
+    assert not holds(sc.table_ends_at_row_2(case([row2], size=39)))  # only the row that is not empty
+    assert not holds(sc.table_ends_at_row_2(case(good, size=84)))
+    assert not holds(sc.table_ends_at_row_2(case(sc.empty_rows()[:2] + [dict(row2, enabled=False)])))
+    assert not holds(sc.table_ends_at_row_2(case([row2] + sc.empty_rows()[:2])))
+    assert not holds(sc.table_ends_at_row_2(case(None, valid=False)))
+    assert not holds(sc.table_ends_at_row_2(simple()))
+
+
+def test_table_is_script_final():
+    def case(rows, size=504, repacked=True, valid=True):
+        return simple(evidence={"read_table": [{"name": "seq_sched.tbl", "valid": valid, "rows": rows, "error": "bad",
+                                                "repacked": repacked, "size": size}]})
+    other_times = sc.t_final()
+    other_times[6]["seconds"] = other_times[8]["seconds"] = 1800000000  # the times of rows 6 and 8 are the test's
+    assert holds(sc.table_is_script_final(case(sc.t_final())))
+    assert holds(sc.table_is_script_final(case(other_times)))
+    assert not holds(sc.table_is_script_final(case(sc.t_base())))
+    assert not holds(sc.table_is_script_final(case(sc.t_final(), repacked=False)))
+    assert not holds(sc.table_is_script_final(case(sc.t_final(), repacked=None)))
+    assert not holds(sc.table_is_script_final(case(sc.t_final(), size=4087)))
+    assert not holds(sc.table_is_script_final(case(None, valid=False)))
+    assert not holds(sc.table_is_script_final(simple()))
+
+
+def test_sealed_files():
+    names = ["T-BADBOOL", "T-BADMODE", "T-EXTRA", "T-LONGNAME", "T-V1"]
+
+    def case(rows):
+        return simple(evidence={"check_sealed": [{"table": t, "name": t.lower(), "checksum_ok": ok, "same": same,
+                                                  "size": 9} for t, ok, same in rows]})
+    assert holds(sc.sealed_files(case([(t, True, True) for t in names])))
+    assert not holds(sc.sealed_files(case([(t, True, True) for t in names[:4]])))
+    assert not holds(sc.sealed_files(case([(t, t != "T-V1", True) for t in names])))
+    assert not holds(sc.sealed_files(case([(t, True, t != "T-EXTRA") for t in names])))
+    assert not holds(sc.sealed_files(simple()))

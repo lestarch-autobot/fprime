@@ -112,17 +112,17 @@ void SeqSchedulerTester::done(Fw::CmdResponse::T response) {
 }
 
 FwSizeType SeqSchedulerTester::buildFile(U8* bytes, FwSizeType capacity, const FileRow* rows, FwSizeType count) {
-    const FwSizeType rowSize = SeqScheduler::TABLE_FILE_ROW_SIZE;
-    const FwSizeType size = SeqScheduler::TABLE_FILE_HEADER_SIZE + count * rowSize + HASH_DIGEST_LENGTH;
-    FW_ASSERT(size <= capacity);
-    (void)memset(bytes, 0, size);
-    bytes[0] = 1;
+    // Layout of SDD section 4.2, written here independently of the component and of the generated serializers
+    FW_ASSERT(FILE_HEADER_SIZE + HASH_DIGEST_LENGTH <= capacity);
+    bytes[0] = 2;
     bytes[1] = static_cast<U8>(count >> 8);
     bytes[2] = static_cast<U8>(count & 0xFF);
+    FwSizeType at = FILE_HEADER_SIZE;
     for (FwSizeType i = 0; i < count; i++) {
-        U8* const r = &bytes[SeqScheduler::TABLE_FILE_HEADER_SIZE + i * rowSize];
         const FileRow& row = rows[i];
-        // Layout of SDD section 4.2, written here independently of the component
+        const FwSizeType length = strlen(row.fileName);
+        FW_ASSERT(at + FILE_ROW_FIXED_SIZE + length + HASH_DIGEST_LENGTH <= capacity);
+        U8* const r = &bytes[at];
         r[0] = static_cast<U8>(static_cast<U16>(row.base) >> 8);
         r[1] = static_cast<U8>(static_cast<U16>(row.base) & 0xFF);
         r[2] = 0;
@@ -135,13 +135,20 @@ FwSizeType SeqSchedulerTester::buildFile(U8* bytes, FwSizeType capacity, const F
         r[9] = static_cast<U8>(row.useconds >> 8);
         r[10] = static_cast<U8>(row.useconds);
         r[11] = row.mode;
-        r[12] = row.policy;
-        r[13] = row.enabled;
-        (void)strncpy(reinterpret_cast<char*>(&r[14]), row.fileName, FileNameStringSize);
+        // The length of the name in FwSizeStoreType, then its characters with no terminator
+        const U64 lengthField = (row.lengthField < 0) ? length : static_cast<U64>(row.lengthField);
+        for (FwSizeType b = 0; b < 8; b++) {
+            r[12 + b] = static_cast<U8>(lengthField >> (8 * (7 - b)));
+        }
+        (void)memcpy(&r[FILE_NAME_AT], row.fileName, length);
+        r[FILE_NAME_AT + length] = row.policy;
+        // A bool is 0xFF when true
+        r[FILE_NAME_AT + length + 1] =
+            (row.enabledByte >= 0) ? static_cast<U8>(row.enabledByte) : ((row.enabled != 0) ? 0xFF : 0x00);
+        at += FILE_ROW_FIXED_SIZE + length;
     }
-    Utils::HashBuffer digest;
-    Utils::Hash::hash(bytes, size - HASH_DIGEST_LENGTH, digest);
-    (void)memcpy(&bytes[size - HASH_DIGEST_LENGTH], digest.getBuffAddr(), HASH_DIGEST_LENGTH);
+    const FwSizeType size = at + HASH_DIGEST_LENGTH;
+    rehash(bytes, size);
     return size;
 }
 
@@ -218,7 +225,7 @@ void SeqSchedulerTester::cmdValidate(const char* fileName) {
 
 void SeqSchedulerTester::assertFlags(const bool* flags) const {
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        ASSERT_EQ(this->component.m_table[i].get_enabled(), flags[i]) << "row " << i;
+        ASSERT_EQ(this->component.m_table[i].get_row().get_enabled(), flags[i]) << "row " << i;
     }
 }
 
@@ -317,7 +324,7 @@ void SeqSchedulerTester::MissingTableFile() {
     ASSERT_EVENTS_TableLoadFailed_SIZE(1);
     ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure::OPEN);
     ASSERT_EVENTS_TableFileMissing_SIZE(0);
-    ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), "a.bin");
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "a.bin");
 
     // A first LOAD_TABLE is the start-up load: a missing file gives an empty table
     SeqSchedulerTester second;
@@ -961,7 +968,7 @@ void SeqSchedulerTester::ComponentDisabled() {
     // The enabled flags before the disable: rows 0 to 3 enabled, row 4 disabled, the rest empty
     bool flags[SeqScheduler::MAX_ROWS];
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        flags[i] = this->component.m_table[i].get_enabled();
+        flags[i] = this->component.m_table[i].get_row().get_enabled();
         ASSERT_EQ(flags[i], i < 4);
     }
     this->cmdEnabled(false);
@@ -1011,10 +1018,10 @@ void SeqSchedulerTester::EnableByIndex() {
     this->cmdRowEnabled(0, true);
     ASSERT_EVENTS_RowEnabledSet_SIZE(1);
     ASSERT_EVENTS_RowEnabledSet(0, 0, true);
-    ASSERT_TRUE(this->component.m_table[0].get_enabled());
+    ASSERT_TRUE(this->component.m_table[0].get_row().get_enabled());
     ASSERT_EQ(this->state(0), State::PENDING);
     this->cmdRowEnabled(0, false);
-    ASSERT_FALSE(this->component.m_table[0].get_enabled());
+    ASSERT_FALSE(this->component.m_table[0].get_row().get_enabled());
     ASSERT_EQ(this->state(0), State::PENDING);
 }
 
@@ -1030,12 +1037,12 @@ void SeqSchedulerTester::EnableByName() {
     this->cmdSeqEnabled("a.bin", true);
     ASSERT_EVENTS_SeqEnabledSet_SIZE(1);
     ASSERT_EVENTS_SeqEnabledSet(0, "a.bin", true, 2);
-    ASSERT_TRUE(this->component.m_table[0].get_enabled());
-    ASSERT_FALSE(this->component.m_table[1].get_enabled());
-    ASSERT_TRUE(this->component.m_table[2].get_enabled());
+    ASSERT_TRUE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_FALSE(this->component.m_table[1].get_row().get_enabled());
+    ASSERT_TRUE(this->component.m_table[2].get_row().get_enabled());
     ASSERT_EQ(this->state(0), State::PENDING);
     this->cmdSeqEnabled("a.bin", false);
-    ASSERT_FALSE(this->component.m_table[2].get_enabled());
+    ASSERT_FALSE(this->component.m_table[2].get_row().get_enabled());
 }
 
 void SeqSchedulerTester::SetRow() {
@@ -1051,8 +1058,8 @@ void SeqSchedulerTester::SetRow() {
     ASSERT_EVENTS_RowSet_SIZE(1);
     ASSERT_EVENTS_RowSet(0, 0, Fw::TimeValue(TimeBase::TB_WORKSTATION_TIME, 0, 77, 5), Mode::START_RELATIVE, "b.bin",
                          Policy::SKIP_WHEN_RUNNING);
-    const SeqScheduler_Row& row = this->component.m_table[0];
-    ASSERT_EQ(row.get_state(), State::PENDING);
+    const SeqScheduler_Row& row = this->component.m_table[0].get_row();
+    ASSERT_EQ(this->component.m_table[0].get_state(), State::PENDING);
     ASSERT_EQ(row.get_mode(), Mode::START_RELATIVE);
     ASSERT_EQ(row.get_busyPolicy(), Policy::SKIP_WHEN_RUNNING);
     ASSERT_EQ(row.get_time().get_seconds(), 77U);
@@ -1065,9 +1072,9 @@ void SeqSchedulerTester::SetRow() {
     this->cmdSetRow(0, Mode::ABSOLUTE, T0 + 3, "c.bin");
     ASSERT_TRUE(row.get_enabled());
     // An empty row is enabled by the command, and runs when due with no enable command
-    ASSERT_FALSE(this->component.m_table[1].get_enabled());
+    ASSERT_FALSE(this->component.m_table[1].get_row().get_enabled());
     this->cmdSetRow(1, Mode::ABSOLUTE, T0 + 4, "d.bin");
-    ASSERT_TRUE(this->component.m_table[1].get_enabled());
+    ASSERT_TRUE(this->component.m_table[1].get_row().get_enabled());
     ASSERT_EVENTS_RowEnabledSet_SIZE(1);
     this->clearHistory();
     this->tick(2);
@@ -1121,9 +1128,9 @@ void SeqSchedulerTester::ArgumentErrors() {
     ASSERT_EVENTS_CmdRejected_SIZE(7);
     ASSERT_EVENTS_SIZE(7);
     // Table unchanged
-    ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), "a.bin");
-    ASSERT_EQ(this->component.m_table[0].get_time().get_seconds(), T0 + 50);
-    ASSERT_FALSE(this->component.m_table[1].get_enabled());
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "a.bin");
+    ASSERT_EQ(this->component.m_table[0].get_row().get_time().get_seconds(), T0 + 50);
+    ASSERT_FALSE(this->component.m_table[1].get_row().get_enabled());
     // The limits themselves are accepted: the last row, 999999 microseconds, the longest file name a command
     // carries (FW_CMD_STRING_MAX_SIZE characters; a longer argument is cut to it by the framework)
     char longest[FW_CMD_STRING_MAX_SIZE + 1];
@@ -1132,8 +1139,8 @@ void SeqSchedulerTester::ArgumentErrors() {
     this->cmdSetRow(this->m_rows - 1, Mode::ABSOLUTE, T0 + 500, longest, Policy::WAIT_FOR_RUNNING, 999999);
     this->assertLastCmd(SeqScheduler::OPCODE_SET_ROW, Fw::CmdResponse::OK);
     ASSERT_EVENTS_CmdRejected_SIZE(7);
-    ASSERT_EQ(this->component.m_table[this->m_rows - 1].get_time().get_useconds(), 999999U);
-    ASSERT_EQ(this->component.m_table[this->m_rows - 1].get_fileName().length(),
+    ASSERT_EQ(this->component.m_table[this->m_rows - 1].get_row().get_time().get_useconds(), 999999U);
+    ASSERT_EQ(this->component.m_table[this->m_rows - 1].get_row().get_fileName().length(),
               static_cast<FwSizeType>(FW_CMD_STRING_MAX_SIZE));
 }
 
@@ -1163,46 +1170,43 @@ void SeqSchedulerTester::FailedLoadKeepsTable() {
     this->absRow(1, 2, "b.bin");
     this->absRow(2, 4, "c.bin");
     this->tick(2);
-    const U8 bad[] = {9, 0, 0, 0, 0, 0, 0};
-    this->writeBytes(this->defaultFile(), bad, sizeof(bad));
-    this->clearHistory();
     const SeqScheduler::LoadState loadState = this->component.m_loadState;
-    this->cmdLoad();
-    this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
-    ASSERT_EVENTS_TableLoadFailed_SIZE(1);
-    ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure::VERSION);
-    ASSERT_EQ(this->component.m_loadState, loadState);  // SDD 5.3: unchanged by a failed load command
-    ASSERT_EQ(this->state(0), State::EXECUTING);
-    ASSERT_EQ(this->component.m_due.getSize(), 1U);
-    ASSERT_STREQ(this->component.m_table[2].get_fileName().toChar(), "c.bin");
-    // Failures found after rows were decoded into the load copy: a bad checksum, then an invalid mode in row 1
+    // Failures found before any row is read (VERSION, CHECKSUM), then after rows were read into the load copy:
+    // an invalid mode in row 1 (ROW_CONTENT) and a row fewer than the header counts (SIZE)
     const FileRow rows[] = {
         {TimeBase::TB_WORKSTATION_TIME, T0 + 50, 0, Mode::ABSOLUTE, Policy::WAIT_FOR_RUNNING, 1, "x.bin"},
         {TimeBase::TB_WORKSTATION_TIME, T0 + 60, 0, Mode::ABSOLUTE, Policy::WAIT_FOR_RUNNING, 1, "y.bin"}};
-    U8 bytes[SeqScheduler::TABLE_FILE_HEADER_SIZE + 2 * SeqScheduler::TABLE_FILE_ROW_SIZE + HASH_DIGEST_LENGTH];
-    const FwSizeType size = this->buildFile(bytes, sizeof(bytes), rows, 2);
-    const FwSizeType modeAt = SeqScheduler::TABLE_FILE_HEADER_SIZE + SeqScheduler::TABLE_FILE_ROW_SIZE + 11;
-    const SeqScheduler_LoadFailure::T reasons[] = {SeqScheduler_LoadFailure::CHECKSUM,
-                                                   SeqScheduler_LoadFailure::ROW_CONTENT};
-    for (U32 i = 0; i < 2; i++) {
-        bytes[modeAt] = (i == 0) ? static_cast<U8>(bytes[modeAt] ^ 0xFF) : 3;
-        if (i == 1) {
-            Utils::HashBuffer digest;
-            Utils::Hash::hash(bytes, size - HASH_DIGEST_LENGTH, digest);
-            (void)memcpy(&bytes[size - HASH_DIGEST_LENGTH], digest.getBuffAddr(), HASH_DIGEST_LENGTH);
+    U8 bytes[256];
+    const FwSizeType modeAt = FILE_HEADER_SIZE + FILE_ROW_FIXED_SIZE + 5 + 11;
+    const SeqScheduler_LoadFailure::T reasons[] = {
+        SeqScheduler_LoadFailure::VERSION, SeqScheduler_LoadFailure::CHECKSUM, SeqScheduler_LoadFailure::ROW_CONTENT,
+        SeqScheduler_LoadFailure::SIZE};
+    for (U32 i = 0; i < 4; i++) {
+        const FwSizeType size = this->buildFile(bytes, sizeof(bytes), rows, 2);
+        if (i == 0) {
+            bytes[0] = 9;
+        } else if (i == 1) {
+            bytes[modeAt] = static_cast<U8>(bytes[modeAt] ^ 0xFF);
+        } else if (i == 2) {
+            bytes[modeAt] = 3;
+        } else {
+            bytes[2] = 3;
+        }
+        if (i != 1) {
+            rehash(bytes, size);
         }
         this->writeBytes(this->defaultFile(), bytes, size);
         this->clearHistory();
         this->cmdLoad();
         this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
         ASSERT_EVENTS_TableLoadFailed_SIZE(1);
-        ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), reasons[i]);
-        ASSERT_EQ(this->component.m_loadState, loadState);
+        ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure(reasons[i]));
+        ASSERT_EQ(this->component.m_loadState, loadState);  // SDD 5.3: unchanged by a failed load command
         ASSERT_EQ(this->state(0), State::EXECUTING);
         ASSERT_EQ(this->component.m_due.getSize(), 1U);
-        ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), "a.bin");
-        ASSERT_STREQ(this->component.m_table[1].get_fileName().toChar(), "b.bin");
-        ASSERT_STREQ(this->component.m_table[2].get_fileName().toChar(), "c.bin");
+        ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "a.bin");
+        ASSERT_STREQ(this->component.m_table[1].get_row().get_fileName().toChar(), "b.bin");
+        ASSERT_STREQ(this->component.m_table[2].get_row().get_fileName().toChar(), "c.bin");
     }
     this->done();
     this->tick();
@@ -1234,7 +1238,7 @@ void SeqSchedulerTester::RowFields() {
     ASSERT_EVENTS_TableLoaded_SIZE(1);
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), 3);
     for (FwSizeType i = 0; i < 3; i++) {
-        const SeqScheduler_Row& row = this->component.m_table[i];
+        const SeqScheduler_Row& row = this->component.m_table[i].get_row();
         ASSERT_EQ(row.get_time().get_timeBase(), rows[i].base);
         ASSERT_EQ(row.get_time().get_seconds(), rows[i].seconds);
         ASSERT_EQ(row.get_time().get_useconds(), rows[i].useconds);
@@ -1242,10 +1246,10 @@ void SeqSchedulerTester::RowFields() {
         ASSERT_EQ(static_cast<U8>(row.get_busyPolicy()), rows[i].policy);
         ASSERT_EQ(row.get_enabled(), rows[i].enabled == 1);
         ASSERT_STREQ(row.get_fileName().toChar(), rows[i].fileName);
-        ASSERT_EQ(row.get_state(), State::PENDING);
+        ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING);
     }
     // Rows beyond the file are empty
-    ASSERT_EQ(this->component.m_table[3].get_fileName().length(), 0U);
+    ASSERT_EQ(this->component.m_table[3].get_row().get_fileName().length(), 0U);
 }
 
 void SeqSchedulerTester::Configure() {
@@ -1309,8 +1313,8 @@ void SeqSchedulerTester::ShortTableFile() {
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), 1);
     ASSERT_EVENTS_TableFileRowsDropped_SIZE(0);
     for (FwSizeType i = 1; i < this->m_rows; i++) {
-        ASSERT_EQ(this->component.m_table[i].get_fileName().length(), 0U);
-        ASSERT_FALSE(this->component.m_table[i].get_enabled());
+        ASSERT_EQ(this->component.m_table[i].get_row().get_fileName().length(), 0U);
+        ASSERT_FALSE(this->component.m_table[i].get_row().get_enabled());
     }
     this->tick(5);
     ASSERT_from_seqRunOut_SIZE(1);
@@ -1327,7 +1331,7 @@ void SeqSchedulerTester::ShortTableFile() {
     this->cmdLoad();
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), 8);
     ASSERT_EVENTS_TableFileRowsDropped_SIZE(0);
-    ASSERT_STREQ(this->component.m_table[7].get_fileName().toChar(), "f.bin");
+    ASSERT_STREQ(this->component.m_table[7].get_row().get_fileName().toChar(), "f.bin");
     // A file of zero rows replaces the filled table with an empty one
     this->writeFile(this->defaultFile(), nullptr, 0);
     this->clearHistory();
@@ -1336,8 +1340,8 @@ void SeqSchedulerTester::ShortTableFile() {
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), 0);
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        ASSERT_EQ(this->component.m_table[i].get_fileName().length(), 0U);
-        ASSERT_FALSE(this->component.m_table[i].get_enabled());
+        ASSERT_EQ(this->component.m_table[i].get_row().get_fileName().length(), 0U);
+        ASSERT_FALSE(this->component.m_table[i].get_row().get_enabled());
     }
     for (U32 i = 0; i < 12; i++) {
         this->clearHistory();
@@ -1353,7 +1357,7 @@ void SeqSchedulerTester::ShortTableFile() {
     this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure::SIZE);
-    ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), "keep.bin");
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "keep.bin");
     // At the start-up load it is a failed load, not a missing file
     SeqSchedulerTester start;
     start.writeBytes(start.defaultFile(), &none, 0);
@@ -1376,71 +1380,150 @@ void SeqSchedulerTester::LongTableFile() {
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), this->m_rows);
     ASSERT_EVENTS_TableFileRowsDropped_SIZE(1);
     ASSERT_EVENTS_TableFileRowsDropped(0, this->defaultFile(), 10, this->m_rows);
-    ASSERT_EQ(this->component.m_table[this->m_rows - 1].get_time().get_seconds(), T0 + 100 + 7);
+    ASSERT_EQ(this->component.m_table[this->m_rows - 1].get_row().get_time().get_seconds(), T0 + 100 + 7);
+    // REQ-SeqScheduler-071: an unknown mode in a row beyond the table fails the load
+    rows[9].mode = 3;
+    SeqSchedulerTester bad;
+    bad.writeFile(bad.defaultFile(), rows, 10);
+    bad.tick();
+    ASSERT_EQ(bad.eventHistory_TableLoaded->size(), 0U);
+    ASSERT_EQ(bad.eventHistory_TableFileRowsDropped->size(), 0U);
+    ASSERT_EQ(bad.eventHistory_TableLoadFailed->size(), 1U);
+    ASSERT_EQ(bad.eventHistory_TableLoadFailed->at(0).reason, SeqScheduler_LoadFailure::ROW_CONTENT);
+    ASSERT_EQ(bad.component.m_table[0].get_row().get_fileName().length(), 0U);
+}
+
+void SeqSchedulerTester::rehash(U8* bytes, FwSizeType size) {
+    FW_ASSERT(size >= HASH_DIGEST_LENGTH);
+    Utils::HashBuffer digest;
+    Utils::Hash::hash(bytes, size - HASH_DIGEST_LENGTH, digest);
+    (void)memcpy(&bytes[size - HASH_DIGEST_LENGTH], digest.getBuffAddr(), HASH_DIGEST_LENGTH);
+}
+
+FwSizeType SeqSchedulerTester::badFile(FwSizeType index,
+                                       U8* bytes,
+                                       FwSizeType capacity,
+                                       const char* seqName,
+                                       SeqScheduler_LoadFailure::T& reason) {
+    FileRow row = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0, Mode::ABSOLUTE, Policy::WAIT_FOR_RUNNING, 1, seqName};
+    const FwSizeType nameAt = FILE_HEADER_SIZE + FILE_NAME_AT;
+    static char longName[FileNameStringSize + 2];
+    (void)memset(longName, 'x', FileNameStringSize + 1);
+    longName[FileNameStringSize + 1] = 0;
+    FwSizeType size = 0;
+    reason = SeqScheduler_LoadFailure::ROW_CONTENT;
+    switch (index) {
+        case 0:  // shorter than header and checksum by one byte
+            size = this->buildFile(bytes, capacity, nullptr, 0) - 1;
+            reason = SeqScheduler_LoadFailure::SIZE;
+            break;
+        case 1:  // a file of zero bytes
+            reason = SeqScheduler_LoadFailure::SIZE;
+            break;
+        case 2:  // cut by one byte after it was written
+            size = this->buildFile(bytes, capacity, &row, 1) - 1;
+            reason = SeqScheduler_LoadFailure::CHECKSUM;
+            break;
+        case 3:  // a byte appended after it was written
+            size = this->buildFile(bytes, capacity, &row, 1) + 1;
+            FW_ASSERT(size <= capacity);
+            bytes[size - 1] = 0;
+            reason = SeqScheduler_LoadFailure::CHECKSUM;
+            break;
+        case 4:  // a row byte changed after it was written
+            size = this->buildFile(bytes, capacity, &row, 1);
+            bytes[FILE_HEADER_SIZE + 5] = static_cast<U8>(~bytes[FILE_HEADER_SIZE + 5]);
+            reason = SeqScheduler_LoadFailure::CHECKSUM;
+            break;
+        case 5:  // the version byte changed after it was written
+            size = this->buildFile(bytes, capacity, &row, 1);
+            bytes[0] = 1;
+            reason = SeqScheduler_LoadFailure::CHECKSUM;
+            break;
+        case 6:  // another version, with its checksum
+            size = this->buildFile(bytes, capacity, &row, 1);
+            bytes[0] = 3;
+            rehash(bytes, size);
+            reason = SeqScheduler_LoadFailure::VERSION;
+            break;
+        case 7:  // one row fewer than the header counts
+            size = this->buildFile(bytes, capacity, &row, 1);
+            bytes[2] = 2;
+            rehash(bytes, size);
+            reason = SeqScheduler_LoadFailure::SIZE;
+            break;
+        case 8:  // one byte between the last row and the checksum
+            size = this->buildFile(bytes, capacity, &row, 1) + 1;
+            FW_ASSERT(size <= capacity);
+            bytes[size - HASH_DIGEST_LENGTH - 1] = 0;
+            rehash(bytes, size);
+            reason = SeqScheduler_LoadFailure::SIZE;
+            break;
+        case 9:  // mode one above its last member
+            row.mode = 3;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 10:  // busy policy one above its last member
+            row.policy = 3;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 11:  // an enabled byte that is neither false nor true
+            row.enabledByte = 0x01;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 12:  // microseconds of a second or more
+            row.useconds = 1000000;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 13:  // a time base that is no member of TimeBase
+            row.base = static_cast<TimeBase::T>(4);
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 14:  // enabled with an empty name
+            row.fileName = "";
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 15:  // a name one character longer than a row holds, its characters present
+            row.fileName = longName;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 16:  // a name length greater than the bytes left
+            row.lengthField = 1000;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        case 17:  // a NUL character inside the name
+            size = this->buildFile(bytes, capacity, &row, 1);
+            bytes[nameAt + 1] = 0;
+            rehash(bytes, size);
+            break;
+        case 18:  // a last row ending past the start of the checksum
+            row.lengthField = static_cast<I64>(strlen(seqName)) + 3;
+            size = this->buildFile(bytes, capacity, &row, 1);
+            break;
+        default:
+            FW_ASSERT(0, static_cast<FwAssertArgType>(index));
+            break;
+    }
+    return size;
 }
 
 void SeqSchedulerTester::LoadFailures() {
-    // REQ-SeqScheduler-003: each load-failure reason warns once; at start-up the table is left empty
+    // REQ-SeqScheduler-003, 071: each load-failure reason warns once; at start-up the table is left empty
     static U8 bytes[4096];
-    const FileRow good = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0,      Mode::ABSOLUTE,
-                          Policy::WAIT_FOR_RUNNING,      1,      "a.bin"};
-    const FwSizeType rowAt = SeqScheduler::TABLE_FILE_HEADER_SIZE;
-    struct Case {
-        SeqScheduler_LoadFailure::T reason;
-        I32 offset;    //!< Byte to change before the checksum is computed; -1 for none
-        U8 value;      //!< Its new value
-        I32 truncate;  //!< Bytes to remove from the end
-        bool corrupt;  //!< Invert a row byte after the checksum
-    };
-    const Case cases[] = {
-        {SeqScheduler_LoadFailure::SIZE, -1, 0, 1, false},
-        {SeqScheduler_LoadFailure::SIZE, -1, 0, static_cast<I32>(SeqScheduler::TABLE_FILE_ROW_SIZE) + 3, false},
-        {SeqScheduler_LoadFailure::VERSION, 0, 2, 0, false},
-        {SeqScheduler_LoadFailure::CHECKSUM, -1, 0, 0, true},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 11, 3, 0, false},    // mode
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 12, 3, 0, false},    // busy policy
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 13, 2, 0, false},    // enabled
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 7, 0x7F, 0, false},  // microseconds
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 1, 9, 0, false},     // time base
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 14, 0, 0, false},    // enabled, empty name
-    };
-    for (FwSizeType c = 0; c < FW_NUM_ARRAY_ELEMENTS(cases); c++) {
+    for (FwSizeType c = 0; c < BAD_FILE_COUNT; c++) {
         SeqSchedulerTester t;
-        FwSizeType size = t.buildFile(bytes, sizeof(bytes), &good, 1);
-        if (cases[c].offset >= 0) {
-            bytes[cases[c].offset] = cases[c].value;
-            Utils::HashBuffer digest;
-            Utils::Hash::hash(bytes, size - HASH_DIGEST_LENGTH, digest);
-            (void)memcpy(&bytes[size - HASH_DIGEST_LENGTH], digest.getBuffAddr(), HASH_DIGEST_LENGTH);
-        }
-        if (cases[c].corrupt) {
-            bytes[rowAt + 5] = static_cast<U8>(~bytes[rowAt + 5]);
-        }
-        size -= static_cast<FwSizeType>(cases[c].truncate);
+        SeqScheduler_LoadFailure::T reason = SeqScheduler_LoadFailure::OPEN;
+        const FwSizeType size = t.badFile(c, bytes, sizeof(bytes), "a.bin", reason);
         t.writeBytes(t.defaultFile(), bytes, size);
         t.tick();
         ASSERT_EQ(t.eventHistory_TableLoadFailed->size(), 1U) << "case " << c;
-        ASSERT_EQ(t.eventHistory_TableLoadFailed->at(0).reason, SeqScheduler_LoadFailure(cases[c].reason))
-            << "case " << c;
+        ASSERT_EQ(t.eventHistory_TableLoadFailed->at(0).reason, SeqScheduler_LoadFailure(reason)) << "case " << c;
         ASSERT_EQ(t.eventHistory_TableLoaded->size(), 0U);
-        ASSERT_EQ(t.component.m_table[0].get_fileName().length(), 0U) << "case " << c;
+        ASSERT_EQ(t.component.m_table[0].get_row().get_fileName().length(), 0U) << "case " << c;
         t.tick(3);
         ASSERT_EQ(t.eventHistory_TableLoadFailed->size(), 1U);
         ASSERT_EQ(t.fromPortHistory_seqRunOut->size(), 0U);
         ASSERT_EQ(t.tlmHistory_TableLoaded->at(t.tlmHistory_TableLoaded->size() - 1).arg, false);
-    }
-    // A name with no NUL in its field
-    {
-        SeqSchedulerTester t;
-        const FwSizeType size = t.buildFile(bytes, sizeof(bytes), &good, 1);
-        (void)memset(&bytes[rowAt + 14], 'x', FileNameStringSize + 1);
-        Utils::HashBuffer digest;
-        Utils::Hash::hash(bytes, size - HASH_DIGEST_LENGTH, digest);
-        (void)memcpy(&bytes[size - HASH_DIGEST_LENGTH], digest.getBuffAddr(), HASH_DIGEST_LENGTH);
-        t.writeBytes(t.defaultFile(), bytes, size);
-        t.tick();
-        ASSERT_EQ(t.eventHistory_TableLoadFailed->size(), 1U);
-        ASSERT_EQ(t.eventHistory_TableLoadFailed->at(0).reason, SeqScheduler_LoadFailure::ROW_CONTENT);
     }
     // A file that cannot be opened: the name is a directory
     {
@@ -1451,6 +1534,164 @@ void SeqSchedulerTester::LoadFailures() {
         ASSERT_EQ(t.eventHistory_TableLoadFailed->size(), 1U);
         ASSERT_EQ(t.eventHistory_TableFileMissing->size(), 0U);
     }
+}
+
+void SeqSchedulerTester::TableFileForm() {
+    // REQ-SeqScheduler-070, 032, 023: the file is the generated serialized form of the header and the rows
+    static U8 want[2048];
+    static U8 got[2048];
+    char longName[FileNameStringSize + 1];
+    (void)memset(longName, 'n', FileNameStringSize);
+    longName[FileNameStringSize] = 0;
+    this->startEmpty();
+    this->absRow(0, 1, "a.bin");
+    this->cmdSetRow(2, Mode::TIME_BASE_RELATIVE, 500, "c.bin", Policy::SKIP_WHEN_RUNNING, 7, TimeBase::TB_SC_TIME);
+    // A command argument is shorter than a row's name: the longest name is set in the table
+    this->component.m_table[2].get_row().set_fileName(Fw::FileNameString(longName));
+    this->tick();
+    this->done();
+    ASSERT_EQ(this->state(0), State::EXECUTED);  // a state other than PENDING, which the file does not hold
+    this->cmdSave();
+    ASSERT_EVENTS_TableSaved_SIZE(1);
+    ASSERT_EVENTS_TableSaved(0, this->defaultFile(), 3);
+    // The same content through the generated serializers
+    Fw::ExternalSerializeBuffer buffer(want, sizeof(want));
+    const SeqScheduler_TableFileHeader header(2, 3);
+    ASSERT_EQ(header.serializeTo(buffer), Fw::FW_SERIALIZE_OK);
+    ASSERT_EQ(buffer.getSize(), 3U);
+    const FwSizeType names[] = {5, 0, FileNameStringSize};
+    for (FwSizeType i = 0; i < 3; i++) {
+        const FwSizeType before = buffer.getSize();
+        ASSERT_EQ(this->component.m_table[i].get_row().serializeTo(buffer), Fw::FW_SERIALIZE_OK);
+        ASSERT_EQ(buffer.getSize() - before, 22 + names[i]) << "row " << i;  // a row is 22 bytes and its name
+    }
+    FwSizeType size = buffer.getSize();
+    ASSERT_EQ(size, 3U + 27U + 22U + 22U + FileNameStringSize);
+    size += HASH_DIGEST_LENGTH;
+    rehash(want, size);
+    ASSERT_EQ(this->readBytes(this->defaultFile(), got, sizeof(got)), size);
+    ASSERT_EQ(memcmp(want, got, size), 0);
+    // The name of FileNameStringSize characters is held whole, with its length before it and no terminator
+    const FwSizeType longAt = 3 + 27 + 22 + FILE_NAME_AT;
+    ASSERT_EQ(got[longAt - 1], FileNameStringSize);
+    ASSERT_EQ(memcmp(&got[longAt], longName, FileNameStringSize), 0);
+    ASSERT_EQ(got[longAt + FileNameStringSize], Policy::SKIP_WHEN_RUNNING);
+    // A file written by the test with the same serializers loads the same table
+    SeqSchedulerTester other;
+    other.writeBytes(other.defaultFile(), want, size);
+    other.tick();
+    ASSERT_EQ(other.eventHistory_TableLoaded->size(), 1U);
+    for (FwSizeType i = 0; i < this->m_rows; i++) {
+        ASSERT_EQ(other.component.m_table[i].get_row(), this->component.m_table[i].get_row()) << "row " << i;
+        ASSERT_EQ(other.component.m_table[i].get_state(), State::PENDING) << "row " << i;
+    }
+}
+
+void SeqSchedulerTester::LoadBadRowBytes() {
+    // REQ-SeqScheduler-071, 003, 065: with a valid checksum, row bytes the deserializers refuse fail the load and
+    // the validation, and the table is unchanged
+    static U8 bytes[4096];
+    const char seq[] = "seqsched_ut_bad_row.bin";
+    const char name[] = "seqsched_ut_bad_row.tbl";
+    this->makeSeqFile(seq);
+    this->startEmpty();
+    this->absRow(0, 500, "keep.bin");
+    const SeqScheduler_RowStatus kept = this->component.m_table[0];
+    FwSizeType checked = 0;
+    for (FwSizeType c = 0; c < BAD_FILE_COUNT; c++) {
+        SeqScheduler_LoadFailure::T reason = SeqScheduler_LoadFailure::OPEN;
+        const FwSizeType size = this->badFile(c, bytes, sizeof(bytes), seq, reason);
+        if ((reason != SeqScheduler_LoadFailure::ROW_CONTENT) || (c == 12) || (c == 14)) {
+            continue;  // not a fault of the serialized bytes
+        }
+        checked++;
+        this->writeBytes(this->defaultFile(), bytes, size);
+        this->writeBytes(name, bytes, size);
+        this->clearHistory();
+        this->cmdLoad();
+        this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure::ROW_CONTENT);
+        this->cmdValidate(name);
+        this->assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_SIZE(2);
+        ASSERT_EVENTS_TableValidationFailed(0, name, SeqScheduler_LoadFailure::ROW_CONTENT);
+        ASSERT_EQ(this->component.m_table[0], kept) << "case " << c;
+        ASSERT_EQ(this->component.m_table[1].get_row().get_fileName().length(), 0U) << "case " << c;
+    }
+    ASSERT_EQ(checked, 8U);
+    // The same row with the fault removed loads and validates
+    const FileRow good = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0, Mode::ABSOLUTE, Policy::WAIT_FOR_RUNNING, 1, seq};
+    this->writeFile(this->defaultFile(), &good, 1);
+    this->clearHistory();
+    this->cmdValidate();
+    this->assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::OK);
+    this->cmdLoad();
+    this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), seq);
+    this->removeFile(name);
+    this->removeFile(seq);
+}
+
+void SeqSchedulerTester::LoadRowsNotEndingAtChecksum() {
+    // REQ-SeqScheduler-003, 065: SIZE and CHECKSUM of a file whose length and rows disagree
+    static U8 bytes[4096];
+    const char seq[] = "seqsched_ut_end.bin";
+    const char name[] = "seqsched_ut_end.tbl";
+    this->makeSeqFile(seq);
+    this->startEmpty();
+    const FwSizeType cases[] = {7, 8, 0, 2, 3};
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(cases); i++) {
+        SeqScheduler_LoadFailure::T reason = SeqScheduler_LoadFailure::OPEN;
+        const FwSizeType size = this->badFile(cases[i], bytes, sizeof(bytes), seq, reason);
+        ASSERT_EQ(reason, (i < 3) ? SeqScheduler_LoadFailure::SIZE : SeqScheduler_LoadFailure::CHECKSUM);
+        this->writeBytes(this->defaultFile(), bytes, size);
+        this->writeBytes(name, bytes, size);
+        this->clearHistory();
+        this->cmdLoad();
+        this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_SIZE(1);
+        ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure(reason));
+        this->cmdValidate(name);
+        this->assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_SIZE(2);
+        ASSERT_EVENTS_TableValidationFailed(0, name, SeqScheduler_LoadFailure(reason));
+    }
+    this->removeFile(name);
+    this->removeFile(seq);
+}
+
+void SeqSchedulerTester::LoadOldVersionFile() {
+    // REQ-SeqScheduler-003: a file of another version is not loaded
+    static U8 bytes[4096];
+    this->startEmpty();
+    // The earlier format: version 1, one row of 255 bytes with a padded name
+    const FwSizeType oldSize = 3 + 255 + HASH_DIGEST_LENGTH;
+    (void)memset(bytes, 0, oldSize);
+    bytes[0] = 1;
+    bytes[2] = 1;
+    bytes[3 + 1] = static_cast<U8>(TimeBase::TB_WORKSTATION_TIME);
+    bytes[3 + 13] = 1;
+    (void)memcpy(&bytes[3 + 14], "a.bin", 5);
+    rehash(bytes, oldSize);
+    this->writeBytes(this->defaultFile(), bytes, oldSize);
+    this->cmdLoad();
+    ASSERT_EVENTS_TableLoadFailed_SIZE(1);
+    ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure::VERSION);
+    const FwSizeType cases[] = {6, 5};
+    const SeqScheduler_LoadFailure::T reasons[] = {SeqScheduler_LoadFailure::VERSION,
+                                                   SeqScheduler_LoadFailure::CHECKSUM};
+    for (FwSizeType i = 0; i < 2; i++) {
+        SeqScheduler_LoadFailure::T reason = SeqScheduler_LoadFailure::OPEN;
+        const FwSizeType size = this->badFile(cases[i], bytes, sizeof(bytes), "a.bin", reason);
+        this->writeBytes(this->defaultFile(), bytes, size);
+        this->clearHistory();
+        this->cmdLoad();
+        this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
+        ASSERT_EVENTS_TableLoadFailed_SIZE(1);
+        ASSERT_EVENTS_TableLoadFailed(0, this->defaultFile(), SeqScheduler_LoadFailure(reasons[i]));
+    }
+    ASSERT_EQ(this->component.m_table[0].get_row().get_fileName().length(), 0U);
 }
 
 void SeqSchedulerTester::CommandedLoad() {
@@ -1464,9 +1705,9 @@ void SeqSchedulerTester::CommandedLoad() {
     this->cmdLoad();
     this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
     ASSERT_EVENTS_TableLoaded_SIZE(1);
-    ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), "file.bin");
-    ASSERT_FALSE(this->component.m_table[0].get_enabled());
-    ASSERT_EQ(this->component.m_table[3].get_fileName().length(), 0U);
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "file.bin");
+    ASSERT_FALSE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_EQ(this->component.m_table[3].get_row().get_fileName().length(), 0U);
 }
 
 void SeqSchedulerTester::LoadKeepsOrigins() {
@@ -1709,7 +1950,7 @@ void SeqSchedulerTester::DumpTable() {
     const State::T states[] = {State::EXECUTED, State::SKIPPED, State::EXECUTING, State::PENDING};
     for (FwSizeType i = 0; i < this->m_rows; i++) {
         FwDpIdType id = 0;
-        SeqScheduler_Row row;
+        SeqScheduler_RowStatus row;
         ASSERT_EQ(reader.deserializeTo(id), Fw::FW_SERIALIZE_OK);
         ASSERT_EQ(id, this->component.getIdBase() + SeqScheduler::RecordId::RowRecord);
         ASSERT_EQ(reader.deserializeTo(row), Fw::FW_SERIALIZE_OK);
@@ -1717,7 +1958,7 @@ void SeqSchedulerTester::DumpTable() {
         if (i < FW_NUM_ARRAY_ELEMENTS(states)) {
             ASSERT_EQ(row.get_state(), states[i]) << "row " << i;
         } else {
-            ASSERT_EQ(row.get_fileName().length(), 0U);
+            ASSERT_EQ(row.get_row().get_fileName().length(), 0U);
         }
     }
     ASSERT_EQ(reader.getDeserializeSizeLeft(), HASH_DIGEST_LENGTH);  // only the data hash follows
@@ -1793,7 +2034,7 @@ void SeqSchedulerTester::QueryLargeTable() {
     ASSERT_EQ(rows, 2048U);
     for (FwSizeType row = 0; row < rows; row++) {
         // Later rows come due earlier, two rows per second: the order is the reverse of the index, in pairs
-        SeqScheduler_Row& entry = this->component.m_table[row];
+        SeqScheduler_Row& entry = this->component.m_table[row].get_row();
         entry.set_time(
             Fw::TimeValue(TimeBase::TB_WORKSTATION_TIME, 0, T0 + 10 + static_cast<U32>((rows - 1 - row) / 2), 0));
         entry.set_mode(Mode::ABSOLUTE);
@@ -1855,7 +2096,7 @@ void SeqSchedulerTester::QueryStaleOrder() {
     this->startEmpty();
     this->absRow(0, 5, "r0.bin");
     this->absRow(1, 9, "r1.bin");
-    this->component.m_table[0].set_enabled(false);  // changed behind the order: no command, no rebuild
+    this->component.m_table[0].get_row().set_enabled(false);  // changed behind the order: no command, no rebuild
     Fw::Time timeDue(TimeBase::TB_SC_TIME, 0, 77, 7);
     Fw::String name;
     ASSERT_TRUE(this->query(0, timeDue, name));
@@ -1888,7 +2129,7 @@ void SeqSchedulerTester::LoadExchange() {
     ASSERT_TRUE(this->query(1, timeDue, name));
     ASSERT_STREQ(name.toChar(), "f.bin");
     ASSERT_FALSE(this->query(2, timeDue, name));
-    ASSERT_STREQ(this->component.m_table[3].get_fileName().toChar(), "");
+    ASSERT_STREQ(this->component.m_table[3].get_row().get_fileName().toChar(), "");
     this->tick(2);
     this->done();
     ASSERT_EQ(this->state(0), State::EXECUTED);
@@ -1896,10 +2137,10 @@ void SeqSchedulerTester::LoadExchange() {
     this->writeFile(this->defaultFile(), one, 1);
     this->cmdLoad();
     ASSERT_EQ(this->state(0), State::PENDING);
-    ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), "one.bin");
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), "one.bin");
     for (FwSizeType row = 1; row < this->component.m_rows; row++) {
-        ASSERT_STREQ(this->component.m_table[row].get_fileName().toChar(), "") << row;
-        ASSERT_FALSE(this->component.m_table[row].get_enabled()) << row;
+        ASSERT_STREQ(this->component.m_table[row].get_row().get_fileName().toChar(), "") << row;
+        ASSERT_FALSE(this->component.m_table[row].get_row().get_enabled()) << row;
         ASSERT_EQ(this->state(row), State::PENDING) << row;
     }
     ASSERT_TRUE(this->query(0, timeDue, name));
@@ -1911,7 +2152,7 @@ void SeqSchedulerTester::LoadExchange() {
     for (FwSizeType row = 0; row < this->component.m_rows; row++) {
         ASSERT_EQ(this->state(row), State::PENDING) << row;
     }
-    ASSERT_STREQ(this->component.m_table[5].get_fileName().toChar(), "f.bin");
+    ASSERT_STREQ(this->component.m_table[5].get_row().get_fileName().toChar(), "f.bin");
 }
 
 void SeqSchedulerTester::QueryWaitingAfterBaseChange() {
@@ -2320,23 +2561,23 @@ void SeqSchedulerTester::RandomOperations() {
         FwSizeType executing = 0;
         FwSizeType due = 0;
         for (FwSizeType i = 0; i < this->m_rows; i++) {
-            const SeqScheduler_Row& r = this->component.m_table[i];
+            const SeqScheduler_Row& r = this->component.m_table[i].get_row();
             const Model& m = model[i];
             ASSERT_STREQ(r.get_fileName().toChar(), m.name) << "step " << step;
             ASSERT_EQ(r.get_enabled(), m.enabled) << "step " << step << " row " << i;
             if (!m.used) {
-                ASSERT_EQ(r.get_state(), State::PENDING);
+                ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING);
                 ASSERT_FALSE(this->component.m_rowDue[i].due);
                 continue;
             }
             ASSERT_EQ(r.get_time().get_seconds(), m.due);
             if (this->component.m_rowDue[i].due) {
                 due++;
-                ASSERT_EQ(r.get_state(), State::PENDING) << "step " << step << " row " << i;
+                ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING) << "step " << step << " row " << i;
                 ASSERT_TRUE(m.enabled);
                 ASSERT_LE(m.due, this->m_seconds);
             }
-            switch (r.get_state()) {
+            switch (this->component.m_table[i].get_state()) {
                 case State::EXECUTING:
                     executing++;
                     ASSERT_NE(this->component.m_seq.state, SeqScheduler::SeqState::IDLE);
@@ -2371,7 +2612,7 @@ void SeqSchedulerTester::SaveEmptyTable() {
     static U8 want[64];
     static U8 got[64];
     const FwSizeType size = this->buildFile(want, sizeof(want), nullptr, 0);
-    ASSERT_EQ(size, SeqScheduler::TABLE_FILE_HEADER_SIZE + HASH_DIGEST_LENGTH);
+    ASSERT_EQ(size, 3U + HASH_DIGEST_LENGTH);
     // After a missing start-up file
     this->startEmpty();
     this->cmdSave();
@@ -2402,7 +2643,7 @@ void SeqSchedulerTester::SaveEmptyTable() {
     ASSERT_EVENTS_TableLoaded_SIZE(1);
     ASSERT_EVENTS_TableLoaded(0, this->defaultFile(), 0);
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        ASSERT_EQ(this->component.m_table[i].get_fileName().length(), 0U);
+        ASSERT_EQ(this->component.m_table[i].get_row().get_fileName().length(), 0U);
     }
     // After a failed start-up load the save replaces the file that failed
     SeqSchedulerTester failed;
@@ -2453,10 +2694,10 @@ void SeqSchedulerTester::ClearTable() {
     ASSERT_EQ(this->component.m_loadState, loadState);
     const SeqScheduler_Row empty;
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        const SeqScheduler_Row& row = this->component.m_table[i];
+        const SeqScheduler_Row& row = this->component.m_table[i].get_row();
         ASSERT_EQ(row.get_fileName().length(), 0U) << "row " << i;
         ASSERT_FALSE(row.get_enabled()) << "row " << i;
-        ASSERT_EQ(row.get_state(), State::PENDING) << "row " << i;
+        ASSERT_EQ(this->component.m_table[i].get_state(), State::PENDING) << "row " << i;
         ASSERT_EQ(row.get_time(), empty.get_time()) << "row " << i;
         ASSERT_EQ(row.get_time().get_seconds(), 0U);
         ASSERT_EQ(row.get_time().get_useconds(), 0U);
@@ -2591,7 +2832,7 @@ void SeqSchedulerTester::ValidateGoodFile() {
     ASSERT_EVENTS_TableValidated(2, other, 0);
     // The table was not loaded from any of them
     for (FwSizeType i = 0; i < this->m_rows; i++) {
-        ASSERT_EQ(this->component.m_table[i].get_fileName().length(), 0U);
+        ASSERT_EQ(this->component.m_table[i].get_row().get_fileName().length(), 0U);
     }
     this->removeFile(seqA);
     this->removeFile(seqB);
@@ -2620,7 +2861,7 @@ void SeqSchedulerTester::ValidateTouchesNothing() {
     rows[1].fileName = "seqsched_ut_no_such.bin";
     this->writeFile(absent, rows, 3);
     FwSizeType size = this->buildFile(bytes, sizeof(bytes), rows, 2);
-    bytes[SeqScheduler::TABLE_FILE_HEADER_SIZE + 5] = static_cast<U8>(~bytes[SeqScheduler::TABLE_FILE_HEADER_SIZE + 5]);
+    bytes[FILE_HEADER_SIZE + 5] = static_cast<U8>(~bytes[FILE_HEADER_SIZE + 5]);
     this->writeBytes(corrupt, bytes, size);
 
     // A table with a row in each state, a waiting row and a running sequence
@@ -2651,14 +2892,14 @@ void SeqSchedulerTester::ValidateTouchesNothing() {
     const FwSizeType tableFileSize = this->readBytes(this->defaultFile(), tableFileBefore, sizeof(tableFileBefore));
     ASSERT_GT(tableFileSize, 0U);
     // What must not change
-    SeqScheduler_Row rowsBefore[8];
+    SeqScheduler_RowStatus rowsBefore[8];
     bool dueBefore[8];
     ASSERT_EQ(this->m_rows, 8U);
     for (FwSizeType i = 0; i < this->m_rows; i++) {
         rowsBefore[i] = this->component.m_table[i];
         dueBefore[i] = this->component.m_rowDue[i].due;
     }
-    const SeqScheduler_Row* const tableBefore = this->component.m_table;
+    const SeqScheduler_RowStatus* const tableBefore = this->component.m_table;
     const SeqScheduler::LoadState loadStateBefore = this->component.m_loadState;
     Fw::Time timeBefore[2];
     Fw::String nameBefore[2];
@@ -2714,7 +2955,7 @@ void SeqSchedulerTester::ValidateTouchesNothing() {
     first.assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
     ASSERT_EQ(first.eventHistory_TableLoaded->size(), 1U);
     ASSERT_EQ(first.eventHistory_TableValidationFailed->size(), 1U);
-    ASSERT_STREQ(first.component.m_table[0].get_fileName().toChar(), seqA);
+    ASSERT_STREQ(first.component.m_table[0].get_row().get_fileName().toChar(), seqA);
     first.tick(4);
     ASSERT_EQ(first.fromPortHistory_seqRunOut->size(), 1U);
     this->removeFile(seqA);
@@ -2730,47 +2971,18 @@ void SeqSchedulerTester::ValidateCorruptFile() {
     const char name[] = "seqsched_ut_corrupt.tbl";
     this->makeSeqFile(seqA);
     const FileRow good = {TimeBase::TB_WORKSTATION_TIME, T0 + 1, 0, Mode::ABSOLUTE, Policy::WAIT_FOR_RUNNING, 1, seqA};
-    const FwSizeType rowAt = SeqScheduler::TABLE_FILE_HEADER_SIZE;
-    struct Case {
-        SeqScheduler_LoadFailure::T reason;
-        I32 offset;    //!< Byte to change before the checksum is computed; -1 for none
-        U8 value;      //!< Its new value
-        I32 truncate;  //!< Bytes to remove from the end; -1 for a file of zero bytes
-        bool corrupt;  //!< Invert a row byte after the checksum
-    };
-    const Case cases[] = {
-        {SeqScheduler_LoadFailure::SIZE, -1, 0, 1, false},
-        {SeqScheduler_LoadFailure::SIZE, -1, 0, static_cast<I32>(SeqScheduler::TABLE_FILE_ROW_SIZE) + 3, false},
-        {SeqScheduler_LoadFailure::SIZE, -1, 0, -1, false},
-        {SeqScheduler_LoadFailure::VERSION, 0, 2, 0, false},
-        {SeqScheduler_LoadFailure::CHECKSUM, -1, 0, 0, true},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 11, 3, 0, false},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 12, 3, 0, false},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 13, 2, 0, false},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 7, 0x7F, 0, false},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 1, 9, 0, false},
-        {SeqScheduler_LoadFailure::ROW_CONTENT, static_cast<I32>(rowAt) + 14, 0, 0, false},
-    };
+    const FwSizeType rowAt = FILE_HEADER_SIZE;
     this->startEmpty();
-    for (FwSizeType c = 0; c < FW_NUM_ARRAY_ELEMENTS(cases); c++) {
-        FwSizeType size = this->buildFile(bytes, sizeof(bytes), &good, 1);
-        if (cases[c].offset >= 0) {
-            bytes[cases[c].offset] = cases[c].value;
-            Utils::HashBuffer digest;
-            Utils::Hash::hash(bytes, size - HASH_DIGEST_LENGTH, digest);
-            (void)memcpy(&bytes[size - HASH_DIGEST_LENGTH], digest.getBuffAddr(), HASH_DIGEST_LENGTH);
-        }
-        if (cases[c].corrupt) {
-            bytes[rowAt + 5] = static_cast<U8>(~bytes[rowAt + 5]);
-        }
-        size = (cases[c].truncate < 0) ? 0 : (size - static_cast<FwSizeType>(cases[c].truncate));
+    for (FwSizeType c = 0; c < BAD_FILE_COUNT; c++) {
+        SeqScheduler_LoadFailure::T reason = SeqScheduler_LoadFailure::OPEN;
+        const FwSizeType size = this->badFile(c, bytes, sizeof(bytes), seqA, reason);
         this->writeBytes(name, bytes, size);
         this->clearHistory();
         this->cmdValidate(name);
         this->assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
         ASSERT_EVENTS_SIZE(1);
         ASSERT_EVENTS_TableValidationFailed_SIZE(1);
-        ASSERT_EVENTS_TableValidationFailed(0, name, SeqScheduler_LoadFailure(cases[c].reason));
+        ASSERT_EVENTS_TableValidationFailed(0, name, SeqScheduler_LoadFailure(reason));
     }
     // A missing file, named and by the empty name: reason OPEN, not the WARNING_LO of a start-up load
     this->removeFile(name);
@@ -2987,8 +3199,8 @@ void SeqSchedulerTester::LoadNotionalSeqFiles() {
     this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableLoaded_SIZE(1);
-    ASSERT_TRUE(this->component.m_table[0].get_enabled());
-    ASSERT_STREQ(this->component.m_table[0].get_fileName().toChar(), notional);
+    ASSERT_TRUE(this->component.m_table[0].get_row().get_enabled());
+    ASSERT_STREQ(this->component.m_table[0].get_row().get_fileName().toChar(), notional);
     // VALIDATE_TABLE of the same file fails
     this->clearHistory();
     this->cmdValidate();

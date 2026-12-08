@@ -35,7 +35,7 @@ def test_L5_5(window, send, bench, check, require):
             require(SET_AHEAD, rows_set_ahead)
             check("event cmdDisp.OpCodeError count == 5")
             check("event seqSched.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1")
-            check("event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=SIZE) count == 1")
+            check("event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1")
             check("event seqSched.TableValidationFailed(fileName=t_badsum.tbl, reason=CHECKSUM) count == 1")
             check("event seqSched.TableValidationFailed count == 3")
             check("event seqSched.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1")

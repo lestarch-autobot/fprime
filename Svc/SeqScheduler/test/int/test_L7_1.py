@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("032 035 019 027 025 056 023 031 028 029 005 002"))
+@pytest.mark.req(*reqs("032 035 019 027 025 056 023 031 028 029 005 002 070"))
 def test_L7_1(window, send, bench, check, require):
     with window(700, 701):
         require("STD")
@@ -50,6 +50,8 @@ def test_L7_1(window, send, bench, check, require):
         check("last(seqSched.RowsExecuted) == 0")
         check("last(seqSched.RowsSkipped) == 2")
         check("last(seqSched.RowsPending) == 14")
+        check("table file on the bench file system is byte for byte the file the table script writes for T-FINAL "
+              "from the bench's dictionary", table_is_script_final)
         check("table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING "
               "enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state",
               table_is_final)
