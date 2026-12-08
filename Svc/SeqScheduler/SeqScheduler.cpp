@@ -771,12 +771,15 @@ bool SeqScheduler::readOpenTableFile(Os::File& file,
     Utils::Hash fileHash;
     fileHash.init();
     FwSizeType size = 0;
-    // Bounded by the file size: each read takes at least one byte or fails
-    for (FwSizeType offset = 0; offset < checksumStart; offset += size) {
-        const FwSizeType left = checksumStart - offset;
+    Os::File::Status readStatus = Os::File::OP_OK;
+    // Bounded by the file size: each pass but the last takes a whole buffer
+    const FwSizeType chunks = (checksumStart + sizeof(bytes) - 1) / sizeof(bytes);
+    for (FwSizeType chunk = 0; chunk < chunks; chunk++) {
+        const FwSizeType left = checksumStart - (chunk * sizeof(bytes));
         const FwSizeType wanted = (left < sizeof(bytes)) ? left : sizeof(bytes);
         size = wanted;
-        if ((file.read(bytes, size) != Os::File::OP_OK) || (size != wanted)) {
+        readStatus = file.read(bytes, size);
+        if ((readStatus != Os::File::OP_OK) || (size != wanted)) {
             reason = SeqScheduler_LoadFailure::READ;
             return false;
         }
@@ -784,7 +787,8 @@ bool SeqScheduler::readOpenTableFile(Os::File& file,
     }
     U8 storedBytes[HASH_DIGEST_LENGTH];
     size = HASH_DIGEST_LENGTH;
-    if ((file.read(storedBytes, size) != Os::File::OP_OK) || (size != HASH_DIGEST_LENGTH)) {
+    readStatus = file.read(storedBytes, size);
+    if ((readStatus != Os::File::OP_OK) || (size != HASH_DIGEST_LENGTH)) {
         reason = SeqScheduler_LoadFailure::READ;
         return false;
     }
@@ -802,7 +806,8 @@ bool SeqScheduler::readOpenTableFile(Os::File& file,
         return false;
     }
     size = headerSize;
-    if ((file.read(bytes, size) != Os::File::OP_OK) || (size != headerSize)) {
+    readStatus = file.read(bytes, size);
+    if ((readStatus != Os::File::OP_OK) || (size != headerSize)) {
         reason = SeqScheduler_LoadFailure::READ;
         return false;
     }
@@ -831,7 +836,9 @@ bool SeqScheduler::readOpenTableFile(Os::File& file,
         }
         SeqScheduler_Row entry;
         FwSizeType consumed = 0;
-        if (!readRow(file, offset, checksumStart - offset, bytes, sizeof(bytes), entry, consumed, reason)) {
+        const bool rowRead =
+            readRow(file, offset, checksumStart - offset, bytes, sizeof(bytes), entry, consumed, reason);
+        if (!rowRead) {
             return false;
         }
         rowHash.update(bytes, consumed);
@@ -865,8 +872,12 @@ bool SeqScheduler::readRow(Os::File& file,
     FW_ASSERT(available > 0);
     const FwSizeType wanted = (available < capacity) ? available : capacity;
     FwSizeType size = wanted;
-    if ((file.seek(static_cast<FwSignedSizeType>(offset), Os::File::ABSOLUTE) != Os::File::OP_OK) ||
-        (file.read(bytes, size) != Os::File::OP_OK) || (size != wanted)) {
+    if (file.seek(static_cast<FwSignedSizeType>(offset), Os::File::ABSOLUTE) != Os::File::OP_OK) {
+        reason = SeqScheduler_LoadFailure::READ;
+        return false;
+    }
+    const Os::File::Status readStatus = file.read(bytes, size);
+    if ((readStatus != Os::File::OP_OK) || (size != wanted)) {
         reason = SeqScheduler_LoadFailure::READ;
         return false;
     }

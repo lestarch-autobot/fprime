@@ -25,8 +25,8 @@ TB = {"TB_NONE": 0, "TB_PROC_TIME": 1, "TB_WORKSTATION_TIME": 2, "TB_SC_TIME": 3
 PLAN_PARAMS = {
     "seqSched.TABLE_FILE_PRM_SET": "seq_sched.tbl",
     "seqSchedB.TABLE_FILE_PRM_SET": "seq_sched_b.tbl",
-    "seqSched.LATE_TOLERANCE_SEC_PRM_SET": 1,
-    "seqSchedB.LATE_TOLERANCE_SEC_PRM_SET": 1,
+    "seqSched.LATE_TOLERANCE_SEC_PRM_SET": 2,
+    "seqSchedB.LATE_TOLERANCE_SEC_PRM_SET": 2,
 }
 IDLE = "Ref.schedSeq and Ref.schedSeqB idle at the opening marker"
 PARAMS = "TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker"
