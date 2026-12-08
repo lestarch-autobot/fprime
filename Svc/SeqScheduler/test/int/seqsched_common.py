@@ -136,6 +136,18 @@ def plan_params(h):
     return (not wrong, f"{len(last)} plan parameters set before the window; off plan: {wrong}")
 
 
+STORED = ("the parameter file Ref was started from stores the plan values of TABLE_FILE and LATE_TOLERANCE_SEC "
+          "of Ref.seqSched and Ref.seqSchedB")
+
+
+def stored_params(h):
+    """A bench condition: no test sets a parameter, so the values in effect are those of the file Ref starts from."""
+    rows = [r for r in h.evidence("stored_params") if r]
+    wanted = {"Ref." + k[:-len("_PRM_SET")]: v for k, v in PLAN_PARAMS.items()}
+    stored = rows[0].get("stored") if len(rows) == 1 else None
+    return (stored == wanted, f"{len(rows)} readings; stored {stored}, plan {wanted}")
+
+
 def standard_requires(require, fresh=False):
     require(IDLE, sequencers_idle)
     require(PARAMS, plan_params)
