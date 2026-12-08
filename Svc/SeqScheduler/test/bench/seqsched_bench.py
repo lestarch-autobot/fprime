@@ -181,6 +181,23 @@ def ref_start(args):
     evidence({"start": float(START_FILE.read_text()), "pid": int(PID_FILE.read_text())})
 
 
+def stored_params(args):
+    """Parameters stored in the parameter file of the work directory, the one Ref was started from, by name.
+
+    Decoded by the ground system's own reader of that file, which refuses a wrong checksum or an unknown id."""
+    from fprime_gds.common.loaders.prm_json_loader import PrmJsonLoader
+    from fprime_gds.common.models.dictionaries import Dictionaries
+    from fprime_gds.common.tools.params import decode_dat_to_params
+    Dictionaries.load_dictionaries_into_config(args.dictionary)
+    by_id = PrmJsonLoader(args.dictionary).construct_dicts(args.dictionary)[0]
+    try:
+        stored = decode_dat_to_params((WORK / "PrmDb.dat").read_bytes(), by_id)
+    except (OSError, RuntimeError) as error:
+        evidence({"stored": None, "error": str(error)})
+        return
+    evidence({"stored": {template.get_full_name(): value for template, value in stored}})
+
+
 def manifest_versions(args):
     """Describe strings of the repositories the run's manifest pins (`fth run` names the manifest in FTH_MANIFEST)."""
     path = os.environ.get("FTH_MANIFEST")
@@ -492,6 +509,9 @@ def main():
     p.set_defaults(fn=next_due)
     p = sub.add_parser("ref-start")
     p.set_defaults(fn=ref_start)
+    p = sub.add_parser("stored-params")
+    p.add_argument("dictionary")
+    p.set_defaults(fn=stored_params)
     p = sub.add_parser("manifest-versions")
     p.set_defaults(fn=manifest_versions)
     p = sub.add_parser("read-table")

@@ -1378,3 +1378,19 @@ def test_stored_parameters_hold_the_plan_values():
         stored.append(int.from_bytes(value, "big") if size == 8 else value[8:].decode())  # U32, or length + text
         at += 5 + size
     assert stored == [v for params in wanted.values() for v in sorted(params.values(), key=lambda v: isinstance(v, str))]
+
+
+def test_stored_params():
+    plan = {"Ref.seqSched.TABLE_FILE": "seq_sched.tbl", "Ref.seqSched.LATE_TOLERANCE_SEC": 2,
+            "Ref.seqSchedB.TABLE_FILE": "seq_sched_b.tbl", "Ref.seqSchedB.LATE_TOLERANCE_SEC": 2}
+
+    def case(*rows):
+        return sc.stored_params(simple(evidence={"stored_params": list(rows)}))
+    assert holds(case({"stored": plan}))
+    assert not holds(case({"stored": dict(plan, **{"Ref.seqSched.LATE_TOLERANCE_SEC": 1})}))  # the stale file of cb838b3a6
+    assert not holds(case({"stored": dict(plan, **{"Ref.seqSchedB.LATE_TOLERANCE_SEC": 1})}))
+    assert not holds(case({"stored": {k: v for k, v in plan.items() if "LATE" not in k}}))  # default, not stored
+    assert not holds(case({"stored": dict(plan, **{"Ref.other.PARAM": 1})}))
+    assert not holds(case({"stored": None, "error": "CRC mismatch"}))
+    assert not holds(case())  # no reading
+    assert not holds(case({"stored": plan}, {"stored": plan}))
