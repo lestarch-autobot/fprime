@@ -83,3 +83,21 @@ def test_sealed():
     assert bench.sealed(seal(b"abc"))
     assert not bench.sealed(seal(b"abc")[:-1] + b"\0")
     assert not bench.sealed(b"abc")
+
+
+def test_product_row_is_flat():
+    """A record as fprime-dp decodes it (struct RowStatus: the row, then its state) becomes one flat row."""
+    def field(value):
+        return {"format": "{}", "description": "text", "value": value, "type": "T"}
+    record = {"Record": {"record_name": "Ref.seqSched.RowRecord"},
+              "Data": {"row": {"format": "{}", "description": "text",
+                               "time": {"format": "{}", "description": "text",
+                                        "timeBase": field("TB_WORKSTATION_TIME"), "timeContext": field(0),
+                                        "seconds": field(YEAR_2100), "useconds": field(7)},
+                               "mode": field("ABSOLUTE"), "fileName": field("short.bin"),
+                               "busyPolicy": field("WAIT_FOR_RUNNING"), "enabled": field("DISABLED")},
+                       "state": field("PENDING")}}
+    assert bench.product_row(record) == {
+        "mode": "ABSOLUTE", "fileName": "short.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED",
+        "timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "useconds": 7, "state": "PENDING",
+        "record": "Ref.seqSched.RowRecord"}

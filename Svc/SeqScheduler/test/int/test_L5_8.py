@@ -6,7 +6,7 @@ from seqsched_common import *  # noqa: F401,F403
 
 @pytest.mark.req(*reqs("071 003 065"))
 def test_L5_8(window, send, bench, check, require):
-    for table in ("LONGNAME", "BADMODE", "BADBOOL", "EXTRA", "V1"):
+    for table in ("LONGNAME", "BADMODE", "BADENABLED", "EXTRA", "V1"):
         bench.action("write_T_" + table)
     bench.action("check_sealed")
     try:
