@@ -673,8 +673,8 @@ def test_differing():
     assert sc.differing(sc.t_base()[:15], sc.t_base(), sc.FIELDS) != []
     assert sc.differing(None, sc.t_base(), sc.FIELDS) != []
     got = sc.t_base()
-    got[3]["enabled"] = True
-    assert sc.differing(got, sc.t_base(), sc.FIELDS) == ["row 3 enabled: True != False"]
+    got[3]["enabled"] = "ENABLED"
+    assert sc.differing(got, sc.t_base(), sc.FIELDS) == ["row 3 enabled: 'ENABLED' != 'DISABLED'"]
     assert sc.differing(got, sc.t_base(), sc.FIELDS, skip=((3, "enabled"),)) == []
 
 
@@ -711,7 +711,7 @@ def test_table_is_final():
             change(rows)
         return simple(evidence={"read_table": [{"valid": valid, "rows": rows, "error": "crc"}]})
     assert holds(sc.table_is_final(case()))
-    assert not holds(sc.table_is_final(case(lambda rows: rows[5].update(enabled=False))))
+    assert not holds(sc.table_is_final(case(lambda rows: rows[5].update(enabled="DISABLED"))))
     assert not holds(sc.table_is_final(case(lambda rows: rows[0].update(state="PENDING"))))
     assert not holds(sc.table_is_final(case(lambda rows: rows[6].update(seconds=sc.YEAR_2100))))  # not a past time
     assert not holds(sc.table_is_final(case(valid=False)))
@@ -1062,7 +1062,7 @@ def test_flags_in_products():
     def table(enabled):
         rows = dump_rows(sc.t_base())
         for i in enabled:
-            rows[i]["enabled"] = True
+            rows[i]["enabled"] = "ENABLED"
         return rows
     def case(*tables):
         return simple(evidence={"read_dp": [dp(t, i + 2) for i, t in enumerate(tables)]})
@@ -1079,11 +1079,11 @@ def test_dumps_around_disable():
         def build(rec):
             rows = [(T0 + t, "seqSched.TableDumped", {}) for t in dumps]
             if off is not None:
-                rows.append((T0 + off, "seqSched.EnabledSet", {"enabled": False}))
+                rows.append((T0 + off, "seqSched.EnabledSet", {"enabled": "DISABLED"}))
             if skip is not None:
                 rows.append((T0 + skip, "seqSched.RowSkippedDisabled", {"row": 0}))
             if on is not None:
-                rows.append((T0 + on, "seqSched.EnabledSet", {"enabled": True}))
+                rows.append((T0 + on, "seqSched.EnabledSet", {"enabled": "ENABLED"}))
             for t, name, args in sorted(rows, key=lambda r: r[0]):
                 rec.ev(name, t, **args)
         return simple(build)
@@ -1302,7 +1302,7 @@ def test_table_file_size_and_table_ends_at_row_2():
     assert sc.table_file_size([]) == 7
     assert sc.table_file_size(sc.t_final()) == 504
     row2 = {"timeBase": "TB_WORKSTATION_TIME", "seconds": sc.YEAR_2100, "useconds": 0, "mode": "ABSOLUTE",
-            "fileName": "short2.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": True}
+            "fileName": "short2.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "ENABLED"}
 
     def case(rows, size=83, valid=True):
         return simple(evidence={"read_table_b_last": [{"name": "seq_sched_b.tbl", "valid": valid, "rows": rows,
@@ -1312,7 +1312,7 @@ def test_table_file_size_and_table_ends_at_row_2():
     assert not holds(sc.table_ends_at_row_2(case(sc.empty_rows()[:2] + [row2] + sc.empty_rows()[:13], size=369)))
     assert not holds(sc.table_ends_at_row_2(case([row2], size=39)))  # only the row that is not empty
     assert not holds(sc.table_ends_at_row_2(case(good, size=84)))
-    assert not holds(sc.table_ends_at_row_2(case(sc.empty_rows()[:2] + [dict(row2, enabled=False)])))
+    assert not holds(sc.table_ends_at_row_2(case(sc.empty_rows()[:2] + [dict(row2, enabled="DISABLED")])))
     assert not holds(sc.table_ends_at_row_2(case([row2] + sc.empty_rows()[:2])))
     assert not holds(sc.table_ends_at_row_2(case(None, valid=False)))
     assert not holds(sc.table_ends_at_row_2(simple()))
@@ -1335,7 +1335,7 @@ def test_table_is_script_final():
 
 
 def test_sealed_files():
-    names = ["T-BADBOOL", "T-BADMODE", "T-EXTRA", "T-LONGNAME", "T-V1"]
+    names = ["T-BADENABLED", "T-BADMODE", "T-EXTRA", "T-LONGNAME", "T-V1"]
 
     def case(rows):
         return simple(evidence={"check_sealed": [{"table": t, "name": t.lower(), "checksum_ok": ok, "same": same,

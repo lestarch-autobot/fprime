@@ -72,7 +72,7 @@ def test_L2_20(window, send, bench, check, require):
             check("event seqSched.TableCleared count == 0")
             check("last(seqSched.RowsPending) == 16")
             check("event seqSched.SeqRun count == 0")
-            check("last(seqSched.Enabled) == True")
+            check("last(seqSched.Enabled) == ENABLED")
             require("SeqSchedB samples >= 2", samples_b)
     finally:
         with window(361, 362):

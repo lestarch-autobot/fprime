@@ -768,16 +768,16 @@ FIELDS = ("timeBase", "seconds", "useconds", "mode", "fileName", "busyPolicy", "
 def t_base():
     """Table T-BASE as the plan authors it: 16 rows, all disabled, ABSOLUTE, year 2100, short.bin."""
     return [{"timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "useconds": 0, "mode": "ABSOLUTE",
-             "fileName": "short.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": False} for _ in range(16)]
+             "fileName": "short.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED"} for _ in range(16)]
 
 
 def t_fields():
     """Table T-FIELDS: T-BASE with rows 14 and 15 holding the other value of every field."""
     rows = t_base()
     rows[14] = {"timeBase": "TB_SC_TIME", "seconds": YEAR_2100, "useconds": 0, "mode": "ABSOLUTE",
-                "fileName": "short2.bin", "busyPolicy": "CANCEL_RUNNING", "enabled": True}
+                "fileName": "short2.bin", "busyPolicy": "CANCEL_RUNNING", "enabled": "ENABLED"}
     rows[15] = {"timeBase": "TB_NONE", "seconds": 1000000, "useconds": 0, "mode": "START_RELATIVE",
-                "fileName": "short.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": False}
+                "fileName": "short.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": "DISABLED"}
     return rows
 
 
@@ -825,9 +825,9 @@ PAST_TIMES = ((6, "seconds"), (8, "seconds"))
 def t_final():
     """Table T-FINAL: T-BASE with row 5 short2.bin SKIP_WHEN_RUNNING enabled, rows 6 and 7 enabled."""
     rows = t_base()
-    rows[5].update({"fileName": "short2.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": True})
-    rows[6]["enabled"] = True
-    rows[7]["enabled"] = True
+    rows[5].update({"fileName": "short2.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": "ENABLED"})
+    rows[6]["enabled"] = "ENABLED"
+    rows[7]["enabled"] = "ENABLED"
     return rows
 
 
@@ -855,13 +855,13 @@ def table_is_final(h):
 def empty_rows():
     """16 empty rows as a dump shows them."""
     return [{"timeBase": "TB_NONE", "seconds": 0, "useconds": 0, "mode": "ABSOLUTE", "fileName": "",
-             "busyPolicy": "WAIT_FOR_RUNNING", "enabled": False} for _ in range(16)]
+             "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED"} for _ in range(16)]
 
 
 def t_base_row2():
     """T-BASE with row 2 as SET_ROW(2, ..., short2.bin, SKIP_WHEN_RUNNING) leaves it; its time is the test's."""
     rows = t_base()
-    rows[2].update({"fileName": "short2.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": True})
+    rows[2].update({"fileName": "short2.bin", "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": "ENABLED"})
     return rows
 
 
@@ -912,7 +912,7 @@ def flags_in_products(count, enabled):
         rows = products(h)
         if len(rows) != count or any(r["rows"] is None or len(r["rows"]) != 16 for r in rows):
             return (False, f"{len(rows)} decoded products, {count} wanted")
-        got = [[i for i, row in enumerate(r["rows"]) if row.get("enabled")] for r in rows]
+        got = [[i for i, row in enumerate(r["rows"]) if row.get("enabled") == "ENABLED"] for r in rows]
         return (all(g == list(enabled) for g in got), f"enabled rows per product {got}")
     return judge
 
@@ -940,9 +940,9 @@ def precedes_last(a, b):
 def dumps_around_disable(h):
     """L2-15: one dump before the disable, one between the skip of row 0 and the enable, one after the enable."""
     dumps = [e.fsw for e in h.window.events("seqSched.TableDumped")]
-    off = first_event(h, "seqSched.EnabledSet", enabled=False)
+    off = first_event(h, "seqSched.EnabledSet", enabled="DISABLED")
     skip = first_event(h, "seqSched.RowSkippedDisabled", row=0)
-    on = first_event(h, "seqSched.EnabledSet", enabled=True)
+    on = first_event(h, "seqSched.EnabledSet", enabled="ENABLED")
     if len(dumps) != 3 or off is None or skip is None or on is None:
         return (False, f"{len(dumps)} dumps, disable {off is not None}, skip {skip is not None}, enable {on is not None}")
     return (dumps[0] < off.fsw and skip.fsw < dumps[1] < on.fsw and on.fsw < dumps[2],
@@ -1051,7 +1051,7 @@ def table_ends_at_row_2(h):
         return (False, f"table file not valid: {rows[0]['error'] if len(rows) == 1 else len(rows)}")
     want = empty_rows()[:2] + [{"timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "useconds": 0,
                                 "mode": "ABSOLUTE", "fileName": "short2.bin", "busyPolicy": "WAIT_FOR_RUNNING",
-                                "enabled": True}]
+                                "enabled": "ENABLED"}]
     wrong = differing(rows[0]["rows"], want, FIELDS)
     if not wrong and rows[0]["size"] != table_file_size(want):
         wrong = [f"{rows[0]['size']} bytes, {table_file_size(want)} wanted"]
