@@ -34,7 +34,16 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
         U8 policy;
         U8 enabled;
         const char* fileName;
+        I64 lengthField = -1;  //!< Name length written in place of the length of fileName; -1 for none
+        I32 enabledByte = -1;  //!< Byte written in place of the bool of enabled; -1 for none
     };
+
+    //! Sizes of the table file, stated here independently of the component
+    static constexpr FwSizeType FILE_HEADER_SIZE = 3;
+    static constexpr FwSizeType FILE_ROW_FIXED_SIZE = 22;
+    static constexpr FwSizeType FILE_NAME_AT = 20;
+    //! Number of files badFile builds
+    static constexpr FwSizeType BAD_FILE_COUNT = 19;
 
   public:
     //! Construct a tester with a table of the given row count
@@ -60,6 +69,14 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void writeFile(const char* name, const FileRow* rows, FwSizeType count);
     //! Build table file bytes
     FwSizeType buildFile(U8* bytes, FwSizeType capacity, const FileRow* rows, FwSizeType count);
+    //! Write the checksum of the bytes before it at the end of table file bytes
+    static void rehash(U8* bytes, FwSizeType size);
+    //! Build table file index of the files a load refuses; \return its size, with the reason of the refusal
+    FwSizeType badFile(FwSizeType index,
+                       U8* bytes,
+                       FwSizeType capacity,
+                       const char* seqName,
+                       SeqScheduler_LoadFailure::T& reason);
     //! Write raw bytes to a file
     void writeBytes(const char* name, const U8* bytes, FwSizeType size);
     //! Read up to capacity bytes of a file; the count read, 0 on error
@@ -113,6 +130,10 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void LongTableFile();
     void MissingTableFile();
     void LoadFailures();
+    void TableFileForm();
+    void LoadBadRowBytes();
+    void LoadRowsNotEndingAtChecksum();
+    void LoadOldVersionFile();
     void SetRowAfterFailedLoad();
     void CommandedLoad();
     void LoadKeepsOrigins();

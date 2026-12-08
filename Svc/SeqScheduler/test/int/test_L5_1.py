@@ -28,7 +28,7 @@ def test_L5_1(window, send, bench, check, require):
             check("event cmdDisp.OpCodeError count == 3")
             check("event seqSched.TableLoadFailed(reason=OPEN) count == 1")
             check("event seqSched.TableFileMissing count == 0")
-            check("event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=SIZE) count == 1")
+            check("event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1")
             check("event seqSched.TableLoadFailed(fileName=t_zero.tbl, reason=SIZE) count == 1")
             check("event seqSched.TableLoadFailed count == 3")
             check("event seqSched.TableLoaded count == 1")
