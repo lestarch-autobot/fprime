@@ -10,13 +10,13 @@
   "owner": "",
   "contributors": "",
   "project": "/home/ubuntu/campaign/uut",
-  "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+  "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
   "fingerprints": {
-    "1": "c9de084bf418",
-    "2": "213c6a5a4056",
+    "1": "9689965842fa",
+    "2": "42d521f6e5c2",
     "3": "fe203f8266ba",
     "4": "e02c3f37e810",
-    "5": "e0aa915118bf"
+    "5": "5c50a881631f"
   },
   "stage": "implementation",
   "summary": {
@@ -43,8 +43,8 @@
           "REQ-001..072 (055 removed, 062 unused) define the behaviour, incl. the serialized table file (070-072) and the late tolerance (021, 044; its default and configuration in SDD 3.5.1, 5.2)."
         ],
         "kind": "review",
-        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
-        "fingerprint": "c9de084bf418",
+        "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
+        "fingerprint": "9689965842fa",
         "stage": "implementation",
         "date": "2026-12-08"
       }
@@ -65,8 +65,8 @@
           "Inputs: table file (003, 005, 051-054, 069, 070, 071), commands (025-034, 057, 058, 063-068), schedule tick (010), completion report (018, 020), query (037-039), parameter LATE_TOLERANCE_SEC (021, 044)."
         ],
         "kind": "review",
-        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
-        "fingerprint": "c9de084bf418",
+        "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
+        "fingerprint": "9689965842fa",
         "stage": "implementation",
         "date": "2026-12-08"
       }
@@ -87,8 +87,8 @@
           "Outputs: sequence run and cancel (012, 015), events and telemetry (040, 041, 065-068), table file (032, 070, 072), data product (035), query reply (037)."
         ],
         "kind": "review",
-        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
-        "fingerprint": "c9de084bf418",
+        "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
+        "fingerprint": "9689965842fa",
         "stage": "implementation",
         "date": "2026-12-08"
       }
@@ -109,8 +109,8 @@
           "Fixed table and one allocation at configure (004, 049); a load reads the file through one row-sized stack buffer whatever the file size (SDD 4.2); no allocation afterwards."
         ],
         "kind": "review",
-        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
-        "fingerprint": "c9de084bf418",
+        "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
+        "fingerprint": "9689965842fa",
         "stage": "implementation",
         "date": "2026-12-08"
       }
@@ -133,8 +133,8 @@
           "No hardware I/O: no driver port; files go through the OS file abstraction (SDD 4.2)."
         ],
         "kind": "review",
-        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
-        "fingerprint": "c9de084bf418",
+        "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
+        "fingerprint": "9689965842fa",
         "stage": "implementation",
         "date": "2026-12-08"
       }
@@ -157,8 +157,8 @@
           "The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044), default 2 s, configured per SDD 3.5.1."
         ],
         "kind": "review",
-        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
-        "fingerprint": "c9de084bf418",
+        "commit": "bd4cdf450fe9e875d979325110a9fbcddcf753f8",
+        "fingerprint": "9689965842fa",
         "stage": "implementation",
         "date": "2026-12-08"
       }
@@ -1561,6 +1561,42 @@
       "cpp/uninitialized-local"
     ],
     "autocode_findings": 0,
-    "findings": {}
+    "findings": {
+      "cpp/fprime/jpl-c/loop-bounds": [],
+      "cpp/fprime/unthrottled-cyclic-event": [],
+      "cpp/fprime/switch-default": [],
+      "cpp/fprime/switch-case-fallthrough": [],
+      "cpp/fprime/global-mutable-variable": [],
+      "cpp/fprime/public-data-member": [],
+      "cpp/fprime/float-equality": [],
+      "cpp/fprime/float-narrowing": [],
+      "cpp/fprime/float-loop-control": [],
+      "cpp/fprime/uninitialized-member": [],
+      "cpp/uninitialized-local": [],
+      "cpp/fprime/command-response": [],
+      "cpp/fprime/validation-failure-return": [],
+      "cpp/fprime/internal-port-invoke": [],
+      "cpp/fprime/checking-parameter-values": [],
+      "cpp/fprime/jpl-c/use-of-assertions-density": [],
+      "cpp/fprime/assert-on-untrusted-input": [],
+      "cpp/fprime/no-float-in-isr": [],
+      "cpp/fprime/isr-complexity": [],
+      "cpp/fprime/no-blocking-in-isr": [],
+      "cpp/fprime/no-blocking-in-sched-handler": [],
+      "cpp/fprime/no-file-access-in-critical": [],
+      "cpp/fprime/compound-statements": [],
+      "cpp/fprime/division-guard": [],
+      "cpp/fprime/float-division-guard": [],
+      "cpp/fprime/unchecked-array-index": [],
+      "cpp/fprime/no-function-decl-in-function": [],
+      "cpp/fprime/for-header-flow-control": [],
+      "cpp/fprime/signed-overflow": [],
+      "cpp/fprime/jpl-c/checking-return-values": [],
+      "cpp/fprime/magic-numbers": [],
+      "cpp/fprime/define-constant": [],
+      "cpp/fprime/no-printf": [],
+      "cpp/fprime/jpl-c/basic-int-types": [],
+      "cpp/fprime/incomplete-code": []
+    }
   }
 }
