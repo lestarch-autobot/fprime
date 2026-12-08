@@ -12,7 +12,9 @@
 #include "Fw/Types/FileNameString.hpp"
 #include "Fw/Types/MemAllocator.hpp"
 #include "Os/File.hpp"
+#include "Svc/SeqScheduler/FppConstantsAc.hpp"
 #include "Svc/SeqScheduler/SeqSchedulerComponentAc.hpp"
+#include "Svc/SeqScheduler/SeqScheduler_TableFileHeaderSerializableAc.hpp"
 #include "Utils/Hash/Hash.hpp"
 
 namespace Svc {
@@ -33,16 +35,6 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
   public:
     //! Largest table, in rows: the table file stores its row count in 16 bits
     static constexpr FwSizeType MAX_ROWS = 65535;
-
-    //! Version of the table file layout
-    static constexpr U8 TABLE_FILE_VERSION = 1;
-
-    //! Size of the table file header: version and row count
-    static constexpr FwSizeType TABLE_FILE_HEADER_SIZE = 3;
-
-    //! Size of one row in the table file
-    static constexpr FwSizeType TABLE_FILE_ROW_SIZE =
-        sizeof(FwTimeBaseStoreType) + sizeof(FwTimeContextStoreType) + 2 * sizeof(U32) + 3 + FileNameStringSize + 1;
 
     //! Construct SeqScheduler object
     SeqScheduler(const char* const compName  //!< The component name
@@ -188,11 +180,25 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
                        FwSizeType& loadedRows             //!< Rows read into the load copy
     );
 
-    //! Decode one table file row into a row; \return true when the content is valid
-    static bool decodeRow(const U8* buffer, SeqScheduler_Row& row);
+    //! Check an open table file and deserialize its rows into the load copy
+    //! \return true when the file was read and checked
+    bool readOpenTableFile(Os::File& file,                    //!< The open table file
+                           SeqScheduler_LoadFailure& reason,  //!< Set on failure
+                           FwSizeType& fileRows,              //!< Rows the file holds
+                           FwSizeType& loadedRows             //!< Rows read into the load copy
+    );
 
-    //! Encode one row for the table file
-    static void encodeRow(const SeqScheduler_Row& row, U8* buffer);
+    //! Read and deserialize one row of the table file
+    //! \return true when the row deserializes and is valid
+    static bool readRow(Os::File& file,                   //!< The open table file
+                        FwSizeType offset,                //!< Offset of the row in the file
+                        FwSizeType available,             //!< Bytes from the offset to the checksum
+                        U8* bytes,                        //!< Buffer of the largest serialized row
+                        FwSizeType capacity,              //!< Size of the buffer
+                        SeqScheduler_Row& row,            //!< The row read
+                        FwSizeType& consumed,             //!< Bytes the row takes in the file
+                        SeqScheduler_LoadFailure& reason  //!< Set on failure
+    );
 
     //! Write the table file; \return true on success
     bool writeTableFile(const Fw::StringBase& name, FwSizeType rows, SeqScheduler_SaveFailure& reason);
@@ -259,8 +265,8 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
     // State
     // ----------------------------------------------------------------------
 
-    SeqScheduler_Row* m_table = nullptr;                //!< The rows
-    SeqScheduler_Row* m_loadRows = nullptr;             //!< Rows of the file being loaded
+    SeqScheduler_RowStatus* m_table = nullptr;          //!< The rows
+    SeqScheduler_RowStatus* m_loadRows = nullptr;       //!< Rows of the file being loaded
     RowDue* m_rowDue = nullptr;                         //!< Per-row due records
     FwSizeType m_rows = 0;                              //!< Row count given to configure
     Fw::ExternalRedBlackTreeSet<DueRow> m_due;          //!< The due rows
