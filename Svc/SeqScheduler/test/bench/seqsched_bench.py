@@ -407,16 +407,22 @@ def read_dp(args):
     decoded = json.loads(out.read_text()) if done.returncode == 0 and out.is_file() else None
     rows = None
     if decoded is not None:
-        rows = []
-        for record in decoded["Records"]:
-            row = {key: plain(value) for key, value in record["Data"].items() if key != "time"}
-            for key in ("timeBase", "seconds", "useconds"):
-                row[key] = plain(record["Data"]["time"][key])
-            row["record"] = record["Record"]["record_name"]
-            rows.append(row)
+        rows = [product_row(record) for record in decoded["Records"]]
     container = plain(decoded["Header"]["Id"]) if decoded else None
     evidence({"file": files[-1].name, "files": len(files), "container": container,
               "rows": rows, "error": done.stderr.strip()[-300:]})
+
+
+def product_row(record):
+    """One decoded record of the data product, as one flat row."""
+    data = record["Data"]
+    held = {key: value for key, value in data["row"].items() if key not in ("format", "description")}
+    row = {key: plain(value) for key, value in held.items() if key != "time"}
+    for key in ("timeBase", "seconds", "useconds"):
+        row[key] = plain(held["time"][key])
+    row["state"] = plain(data["state"])
+    row["record"] = record["Record"]["record_name"]
+    return row
 
 
 def plain(field):
