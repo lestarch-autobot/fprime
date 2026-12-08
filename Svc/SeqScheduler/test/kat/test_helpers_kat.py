@@ -180,11 +180,12 @@ def test_plan_params():
         ctx = rec.ctx(rec.win(start, rec.mark(101, T0 + 60)))
         ctx.window.cmds = rec.commands[1:]
         return ctx
-    assert holds(sc.plan_params(with_set("['1']")))
-    assert holds(sc.plan_params(with_set("[1]")))
+    assert holds(sc.plan_params(with_set("['2']")))
+    assert holds(sc.plan_params(with_set("[2]")))
+    assert not holds(sc.plan_params(with_set("['1']")))  # the default before the ruling of 2026-12-08
     assert not holds(sc.plan_params(with_set("['5']")))
-    assert not holds(sc.plan_params(with_set("['10']")))  # holds the plan value as a substring only
-    assert not holds(sc.plan_params(with_set("['1', '1']")))
+    assert not holds(sc.plan_params(with_set("['20']")))  # holds the plan value as a substring only
+    assert not holds(sc.plan_params(with_set("['2', '2']")))
     assert not holds(sc.plan_params(with_set("not a list")))
     assert holds(sc.plan_params(simple()))  # no parameter command before the window: the start-up values stand
 

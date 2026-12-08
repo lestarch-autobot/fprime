@@ -10,13 +10,13 @@
   "owner": "",
   "contributors": "",
   "project": "/home/ubuntu/campaign/uut",
-  "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
+  "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
   "fingerprints": {
-    "1": "8200cc071ef8",
-    "2": "e08e6b2a80a4",
-    "3": "89140b51dbc8",
-    "4": "0836ea983872",
-    "5": "733fd8e37053"
+    "1": "c9de084bf418",
+    "2": "213c6a5a4056",
+    "3": "fe203f8266ba",
+    "4": "e02c3f37e810",
+    "5": "e0aa915118bf"
   },
   "stage": "implementation",
   "summary": {
@@ -40,13 +40,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "REQ-001..069 (055 removed, 062 unused) define the behaviour, incl. SET_ROW enables (027), component disable (058), clear (063), validate (064-068), notional sequence files (069)."
+          "REQ-001..072 (055 removed, 062 unused) define the behaviour, incl. the serialized table file (070-072) and the late tolerance (021, 044; its default and configuration in SDD 3.5.1, 5.2)."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "8200cc071ef8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "c9de084bf418",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -62,13 +62,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "Inputs: table file (003, 005, 051-054, 069), commands incl. CLEAR and VALIDATE (025-034, 057, 058, 063-068), schedule tick (010), completion report (018, 020), query (037-039)."
+          "Inputs: table file (003, 005, 051-054, 069, 070, 071), commands (025-034, 057, 058, 063-068), schedule tick (010), completion report (018, 020), query (037-039), parameter LATE_TOLERANCE_SEC (021, 044)."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "8200cc071ef8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "c9de084bf418",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -84,13 +84,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "Outputs: sequence run and cancel (012, 015), events and telemetry (040, 041, 065-068), table file (032), data product (035), query reply (037)."
+          "Outputs: sequence run and cancel (012, 015), events and telemetry (040, 041, 065-068), table file (032, 070, 072), data product (035), query reply (037)."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "8200cc071ef8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "c9de084bf418",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -106,13 +106,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "Fixed table and one allocation at configure (004, 049); VALIDATE_TABLE reuses the load copy (SDD 3.4, 4.2); no allocation afterwards."
+          "Fixed table and one allocation at configure (004, 049); a load reads the file through one row-sized stack buffer whatever the file size (SDD 4.2); no allocation afterwards."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "8200cc071ef8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "c9de084bf418",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -133,10 +133,10 @@
           "No hardware I/O: no driver port; files go through the OS file abstraction (SDD 4.2)."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "8200cc071ef8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "c9de084bf418",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -145,7 +145,7 @@
       "text": "Do requirements exist in the component SDD for all relevant runtime performance constraints for the component?",
       "status": "N/A",
       "notes": [
-        "The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044)."
+        "The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044), default 2 s, configured per SDD 3.5.1."
       ],
       "tool_status": "REVIEW",
       "tool_notes": [
@@ -154,13 +154,13 @@
       "decision": {
         "status": "N/A",
         "notes": [
-          "The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044)."
+          "The request gives no throughput or latency figure; timing is set by the schedule tick (REQ-010) and LATE_TOLERANCE_SEC (REQ-021, REQ-044), default 2 s, configured per SDD 3.5.1."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "8200cc071ef8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "c9de084bf418",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -169,11 +169,11 @@
       "text": "Does every requirement specify a verification method?",
       "status": "YES",
       "notes": [
-        "R8 pass (62 requirement(s) checked)"
+        "R8 pass (65 requirement(s) checked)"
       ],
       "tool_status": "YES",
       "tool_notes": [
-        "R8 pass (62 requirement(s) checked)"
+        "R8 pass (65 requirement(s) checked)"
       ]
     },
     {
@@ -351,12 +351,12 @@
       "text": "Does each component port in the FPP model have a known/planned use-case?",
       "status": "YES",
       "notes": [
-        "R6 pass (7 port(s) traced against 62 requirement(s); 7 covered by companion/SDD evidence)",
+        "R6 pass (7 port(s) traced against 65 requirement(s); 7 covered by companion/SDD evidence)",
         "D10 pass (4 input port(s) checked)"
       ],
       "tool_status": "YES",
       "tool_notes": [
-        "R6 pass (7 port(s) traced against 62 requirement(s); 7 covered by companion/SDD evidence)",
+        "R6 pass (7 port(s) traced against 65 requirement(s); 7 covered by companion/SDD evidence)",
         "D10 pass (4 input port(s) checked)"
       ]
     },
@@ -392,11 +392,11 @@
       "text": "Are all the component requirements mapped to design description and/or artifacts?",
       "status": "YES",
       "notes": [
-        "D5 pass (62 requirement(s) checked)"
+        "D5 pass (65 requirement(s) checked)"
       ],
       "tool_status": "YES",
       "tool_notes": [
-        "D5 pass (62 requirement(s) checked)"
+        "D5 pass (65 requirement(s) checked)"
       ]
     },
     {
@@ -698,10 +698,10 @@
           "No interrupt service routine in the component."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "89140b51dbc8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "fe203f8266ba",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -735,10 +735,10 @@
           "No interrupt is enabled or used by the component."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "89140b51dbc8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "fe203f8266ba",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -875,13 +875,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "m_tickPeriodUsec, LATE_TOLERANCE_SEC; the new members and constants (MAX_VALIDATE_SEQ_EVENTS, m_loadRows) hold counts, not physical quantities."
+          "m_tickPeriodUsec, lateToleranceUsec, dueUsec, lateUsec, LATE_TOLERANCE_SEC, USEC_PER_SEC; the members added by the file redesign (chunk and row counts, byte sizes named ...Size) hold counts."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "89140b51dbc8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "fe203f8266ba",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -951,13 +951,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "027 SET_ROW_cmdHandler; 058 SET_ENABLED_cmdHandler and tick; 063 CLEAR_TABLE_cmdHandler; 064-068 VALIDATE_TABLE_cmdHandler and validateTableFile; 069, 051 load path; 032 SAVE_TABLE_cmdHandler; 030 completion handler. Independent code review at 0f425f50d: no must-fix."
+          "070-072 readOpenTableFile, readRow, writeTableFile through the generated serializers; 071 readRow; 021, 044 lateToleranceUsec with the model default of 2 (SDD 3.5.1). Read at this commit against SDD 3.5, 4.2 and 5.2; independent code review of this commit is recorded in the campaign ledger."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "89140b51dbc8",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "fe203f8266ba",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -999,13 +999,13 @@
       "decision": {
         "status": "YES",
         "notes": [
-          "ValidateRowsOver (rows = capacity and capacity + 1), ValidateSeqFileNotOpened (4 and 5 unopened files against the event limit), SaveEmptyTable and zero-row / zero-byte loads, ClearTable (last row), ValidateCorruptFile (each size and checksum fault)."
+          "ToleranceDefault (2 s run, 3 s skipped), ToleranceFloor, ToleranceParameterInvalid; LoadBadRowBytes (name one over the capacity, enum and enabled bytes just outside the members, 0xFF), LoadRowsNotEndingAtChecksum, LoadFailures (sizes around header plus checksum), ValidateRowsOver (capacity and capacity + 1), SaveEmptyTable."
         ],
         "kind": "review",
-        "commit": "0f425f50d07314f212ead035b5a4313e22f3ee87",
-        "fingerprint": "0836ea983872",
+        "commit": "a2da1eda8ad76907665f85a583c2a475b046ac49",
+        "fingerprint": "e02c3f37e810",
         "stage": "implementation",
-        "date": "2026-12-03"
+        "date": "2026-12-08"
       }
     },
     {
@@ -1027,11 +1027,11 @@
       "text": "Is there sufficient code coverage?",
       "status": "YES",
       "notes": [
-        "U5 pass (line coverage 98.94% (threshold 80.00%))"
+        "U5 pass (line coverage 98.45% (threshold 80.00%))"
       ],
       "tool_status": "YES",
       "tool_notes": [
-        "U5 pass (line coverage 98.94% (threshold 80.00%))"
+        "U5 pass (line coverage 98.45% (threshold 80.00%))"
       ]
     },
     {
@@ -1130,7 +1130,7 @@
         "command 'CLEAR_TABLE' has no requirement referencing it (add a requirement mentioning 'CLEAR_TABLE')",
         "command 'VALIDATE_TABLE' has no requirement referencing it (add a requirement mentioning 'VALIDATE_TABLE')"
       ],
-      "detail": "10 command(s) traced against 62 requirement(s)"
+      "detail": "10 command(s) traced against 65 requirement(s)"
     },
     "R2": {
       "id": "R2",
@@ -1149,7 +1149,7 @@
         "telemetry channel 'RowsExecuted' has no requirement referencing it (add a requirement mentioning 'RowsExecuted')",
         "telemetry channel 'RowsSkipped' has no requirement referencing it (add a requirement mentioning 'RowsSkipped')"
       ],
-      "detail": "10 telemetry channel(s) traced against 62 requirement(s)"
+      "detail": "10 telemetry channel(s) traced against 65 requirement(s)"
     },
     "R3": {
       "id": "R3",
@@ -1191,7 +1191,7 @@
         "event 'TableValidationSeqFileNotOpened' has no requirement referencing it (add a requirement mentioning 'TableValidationSeqFileNotOpened')",
         "event 'TableValidationSeqFilesNotReported' has no requirement referencing it (add a requirement mentioning 'TableValidationSeqFilesNotReported')"
       ],
-      "detail": "32 event(s) traced against 62 requirement(s)"
+      "detail": "32 event(s) traced against 65 requirement(s)"
     },
     "R4": {
       "id": "R4",
@@ -1200,7 +1200,7 @@
       "module": "/home/ubuntu/campaign/uut/Svc/SeqScheduler",
       "status": "pass",
       "failures": [],
-      "detail": "2 parameter(s) traced against 62 requirement(s)"
+      "detail": "2 parameter(s) traced against 65 requirement(s)"
     },
     "R5": {
       "id": "R5",
@@ -1212,7 +1212,7 @@
         "data product 'RowRecord' has no requirement referencing it (add a requirement mentioning 'RowRecord')",
         "data product 'TableContainer' has no requirement referencing it (add a requirement mentioning 'TableContainer')"
       ],
-      "detail": "2 data product(s) traced against 62 requirement(s)"
+      "detail": "2 data product(s) traced against 65 requirement(s)"
     },
     "R6": {
       "id": "R6",
@@ -1221,7 +1221,7 @@
       "module": "/home/ubuntu/campaign/uut/Svc/SeqScheduler",
       "status": "pass",
       "failures": [],
-      "detail": "7 port(s) traced against 62 requirement(s); 7 covered by companion/SDD evidence"
+      "detail": "7 port(s) traced against 65 requirement(s); 7 covered by companion/SDD evidence"
     },
     "R7": {
       "id": "R7",
@@ -1291,9 +1291,12 @@
         "requirement 'REQ-SeqScheduler-066' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:74) has no parent trace (add a Parent/Trace column entry linking a parent requirement)",
         "requirement 'REQ-SeqScheduler-067' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:75) has no parent trace (add a Parent/Trace column entry linking a parent requirement)",
         "requirement 'REQ-SeqScheduler-068' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:76) has no parent trace (add a Parent/Trace column entry linking a parent requirement)",
-        "requirement 'REQ-SeqScheduler-069' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:77) has no parent trace (add a Parent/Trace column entry linking a parent requirement)"
+        "requirement 'REQ-SeqScheduler-069' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:77) has no parent trace (add a Parent/Trace column entry linking a parent requirement)",
+        "requirement 'REQ-SeqScheduler-070' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:78) has no parent trace (add a Parent/Trace column entry linking a parent requirement)",
+        "requirement 'REQ-SeqScheduler-071' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:79) has no parent trace (add a Parent/Trace column entry linking a parent requirement)",
+        "requirement 'REQ-SeqScheduler-072' (/home/ubuntu/campaign/uut/Svc/SeqScheduler/docs/sdd.md:80) has no parent trace (add a Parent/Trace column entry linking a parent requirement)"
       ],
-      "detail": "62 requirement(s) checked"
+      "detail": "65 requirement(s) checked"
     },
     "R8": {
       "id": "R8",
@@ -1302,7 +1305,7 @@
       "module": "/home/ubuntu/campaign/uut/Svc/SeqScheduler",
       "status": "pass",
       "failures": [],
-      "detail": "62 requirement(s) checked"
+      "detail": "65 requirement(s) checked"
     },
     "D1": {
       "id": "D1",
@@ -1347,7 +1350,7 @@
       "module": "/home/ubuntu/campaign/uut/Svc/SeqScheduler",
       "status": "pass",
       "failures": [],
-      "detail": "62 requirement(s) checked"
+      "detail": "65 requirement(s) checked"
     },
     "D7": {
       "id": "D7",
@@ -1459,7 +1462,7 @@
       "module": "/home/ubuntu/campaign/uut/Svc/SeqScheduler",
       "status": "pass",
       "failures": [],
-      "detail": "line coverage 98.94% (threshold 80.00%)"
+      "detail": "line coverage 98.45% (threshold 80.00%)"
     },
     "U4": {
       "id": "U4",
@@ -1558,42 +1561,6 @@
       "cpp/uninitialized-local"
     ],
     "autocode_findings": 0,
-    "findings": {
-      "cpp/fprime/jpl-c/loop-bounds": [],
-      "cpp/fprime/unthrottled-cyclic-event": [],
-      "cpp/fprime/switch-default": [],
-      "cpp/fprime/switch-case-fallthrough": [],
-      "cpp/fprime/global-mutable-variable": [],
-      "cpp/fprime/public-data-member": [],
-      "cpp/fprime/float-equality": [],
-      "cpp/fprime/float-narrowing": [],
-      "cpp/fprime/float-loop-control": [],
-      "cpp/fprime/uninitialized-member": [],
-      "cpp/uninitialized-local": [],
-      "cpp/fprime/command-response": [],
-      "cpp/fprime/validation-failure-return": [],
-      "cpp/fprime/internal-port-invoke": [],
-      "cpp/fprime/checking-parameter-values": [],
-      "cpp/fprime/jpl-c/use-of-assertions-density": [],
-      "cpp/fprime/assert-on-untrusted-input": [],
-      "cpp/fprime/no-float-in-isr": [],
-      "cpp/fprime/isr-complexity": [],
-      "cpp/fprime/no-blocking-in-isr": [],
-      "cpp/fprime/no-blocking-in-sched-handler": [],
-      "cpp/fprime/no-file-access-in-critical": [],
-      "cpp/fprime/compound-statements": [],
-      "cpp/fprime/division-guard": [],
-      "cpp/fprime/float-division-guard": [],
-      "cpp/fprime/unchecked-array-index": [],
-      "cpp/fprime/no-function-decl-in-function": [],
-      "cpp/fprime/for-header-flow-control": [],
-      "cpp/fprime/signed-overflow": [],
-      "cpp/fprime/jpl-c/checking-return-values": [],
-      "cpp/fprime/magic-numbers": [],
-      "cpp/fprime/define-constant": [],
-      "cpp/fprime/no-printf": [],
-      "cpp/fprime/jpl-c/basic-int-types": [],
-      "cpp/fprime/incomplete-code": []
-    }
+    "findings": {}
   }
 }
