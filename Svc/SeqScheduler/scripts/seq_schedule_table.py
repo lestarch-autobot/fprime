@@ -7,11 +7,11 @@
 Each row is a JSON object:
 
   {"timeBase": "TB_WORKSTATION_TIME", "seconds": 1800000000, "useconds": 0,
-   "mode": "ABSOLUTE", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": true,
+   "mode": "ABSOLUTE", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "ENABLED",
    "fileName": "/seq/downlink.bin"}
 
 "timeBase" and "useconds" default to TB_NONE and 0, "busyPolicy" to WAIT_FOR_RUNNING and
-"enabled" to true when the row has a file name. An empty object is an empty row.
+"enabled" to ENABLED when the row has a file name, else DISABLED. An empty object is an empty row.
 
 The file is the serialized Svc.SeqScheduler.TableFileHeader, the serialized Svc.SeqScheduler.Row of each row and a
 checksum. The header, the row and every size in them come from the JSON dictionary of the deployment the file is
@@ -63,7 +63,7 @@ def check_row(row, index):
         raise TableError(f"row {index}: fileName must be ASCII with no NUL character")
     if not 0 <= row["time"]["useconds"] <= 999999:
         raise TableError(f"row {index}: useconds must be from 0 to 999999")
-    if row["enabled"] and not row["fileName"]:
+    if row["enabled"] == "ENABLED" and not row["fileName"]:
         raise TableError(f"row {index}: an enabled row needs a fileName")
 
 
@@ -85,7 +85,7 @@ def pack_row(model, row, index):
         "mode": row.get("mode", "ABSOLUTE"),
         "fileName": file_name,
         "busyPolicy": row.get("busyPolicy", "WAIT_FOR_RUNNING"),
-        "enabled": row.get("enabled", bool(file_name)),
+        "enabled": row.get("enabled", "ENABLED" if file_name else "DISABLED"),
     }
     try:
         serialized = model.row(value).serialize()

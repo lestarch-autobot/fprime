@@ -44,8 +44,8 @@ module Svc {
       mode: TimeMode @< Interpretation of time
       fileName: string size FileNameStringSize @< Sequence file
       busyPolicy: BusyPolicy @< Action when due while a sequence is running
-      enabled: bool @< Row is run when due
-    } default { enabled = false, busyPolicy = BusyPolicy.WAIT_FOR_RUNNING }
+      enabled: Fw.Enabled @< Row is run when due
+    } default { enabled = Fw.Enabled.DISABLED, busyPolicy = BusyPolicy.WAIT_FOR_RUNNING }
 
     @ One row of the table in memory and of the data product: the row and its state
     struct RowStatus {
@@ -126,13 +126,13 @@ module Svc {
     @ Enable or disable a row
     async command SET_ROW_ENABLED(
       row: FwSizeType @< Row index
-      enabled: bool @< New enabled flag
+      enabled: Fw.Enabled @< New enabled flag
     )
 
     @ Enable or disable every row holding a sequence file name
     async command SET_SEQ_ENABLED(
       fileName: string size FileNameStringSize @< Sequence file
-      enabled: bool @< New enabled flag
+      enabled: Fw.Enabled @< New enabled flag
     )
 
     @ Set a row and enable it; the row returns to PENDING
@@ -152,7 +152,7 @@ module Svc {
 
     @ Enable or disable the whole component; while disabled every row is treated as disabled; no row's enabled flag is changed
     async command SET_ENABLED(
-      enabled: bool @< New enabled flag
+      enabled: Fw.Enabled @< New enabled flag
     )
 
     @ Make every row of the table in memory empty; the table file is not changed
@@ -250,11 +250,11 @@ module Svc {
 
 
     @ Row enabled flag set
-    event RowEnabledSet(row: FwSizeType, enabled: bool) \
+    event RowEnabledSet(row: FwSizeType, enabled: Fw.Enabled) \
       severity activity high format "Row {} enabled flag set to {}"
 
     @ Rows holding a sequence file enabled or disabled
-    event SeqEnabledSet(fileName: string size FileNameStringSize, enabled: bool, rows: FwSizeType) \
+    event SeqEnabledSet(fileName: string size FileNameStringSize, enabled: Fw.Enabled, rows: FwSizeType) \
       severity activity high format "Sequence {} enabled flag set to {} in {} rows"
 
     @ Row set and enabled
@@ -274,7 +274,7 @@ module Svc {
       severity activity high format "No row is upcoming"
 
     @ Component enabled or disabled
-    event EnabledSet(enabled: bool) \
+    event EnabledSet(enabled: Fw.Enabled) \
       severity activity high format "Sequence scheduler enabled flag set to {}"
 
     @ Table data product sent
@@ -327,7 +327,7 @@ module Svc {
     telemetry TableLoaded: bool
 
     @ The component is enabled
-    telemetry Enabled: bool
+    telemetry Enabled: Fw.Enabled
 
     @ Row whose sequence was last reported complete; not written until there is one
     telemetry LastExecutedRow: FwSizeType

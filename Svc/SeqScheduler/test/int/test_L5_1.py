@@ -14,7 +14,7 @@ def test_L5_1(window, send, bench, check, require):
             bench.action("write_T_TRUNC")
             bench.action("write_T_ZERO")
             send("Ref.seqSched.LOAD_TABLE")
-            send("Ref.seqSched.SET_ROW_ENABLED", [0, True])
+            send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
             send("Ref.seqSched.SET_ROW", [0, abs_time(bench, 15), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
             send("Ref.seqSched.TABLE_FILE_PRM_SET", ["missing.tbl"])
             send("Ref.seqSched.LOAD_TABLE")

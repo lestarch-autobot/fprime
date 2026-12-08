@@ -16,11 +16,11 @@ import seq_schedule_table as table  # noqa: E402
 
 DICTIONARY = ROOT / "TestDeploymentsProject" / "build-artifacts" / "Linux" / "Ref" / "dict" / "RefTopologyDictionary.json"
 ROW = {"timeBase": "TB_WORKSTATION_TIME", "seconds": 1800000000, "useconds": 5, "mode": "ABSOLUTE",
-       "busyPolicy": "CANCEL_RUNNING", "enabled": True, "fileName": "/seq/a.bin"}
+       "busyPolicy": "CANCEL_RUNNING", "enabled": "ENABLED", "fileName": "/seq/a.bin"}
 EMPTY = {"timeBase": "TB_NONE", "seconds": 0, "useconds": 0, "mode": "ABSOLUTE",
-         "busyPolicy": "WAIT_FOR_RUNNING", "enabled": False, "fileName": ""}
-# ROW in the default configuration: time base, context, seconds, microseconds, mode, name length, name, policy, bool
-ROW_BYTES = struct.pack(">HBIIBQ", 2, 0, 1800000000, 5, 0, 10) + b"/seq/a.bin" + bytes([1, 0xFF])
+         "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED", "fileName": ""}
+# ROW in the default configuration: time base, context, seconds, microseconds, mode, name length, name, policy, enabled
+ROW_BYTES = struct.pack(">HBIIBQ", 2, 0, 1800000000, 5, 0, 10) + b"/seq/a.bin" + bytes([1, 1])
 NAME_AT = 3 + 20
 
 
@@ -42,7 +42,7 @@ def test_round_trip_and_defaults(model):
     assert rows[1] == EMPTY
     # "enabled" defaults to "has a file name"
     assert rows[2] == {"timeBase": "TB_NONE", "seconds": 7, "useconds": 0, "mode": "START_RELATIVE",
-                       "busyPolicy": "WAIT_FOR_RUNNING", "enabled": True, "fileName": "b.bin"}
+                       "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "ENABLED", "fileName": "b.bin"}
     # A row is 22 bytes and its name; nothing is padded
     assert len(data) == 3 + (22 + 10) + 22 + (22 + 5) + 4
 
@@ -66,7 +66,8 @@ def test_longest_name_is_held_whole(model):
     (3, struct.pack(">H", 4)),             # time base that is no member
     (3 + 11, b"\x03"),                     # mode
     (NAME_AT + 10, b"\x03"),               # busy policy
-    (NAME_AT + 11, b"\x01"),               # bool that is neither 0x00 nor 0xFF
+    (NAME_AT + 11, b"\x02"),               # enabled value that is no member of Fw.Enabled
+    (NAME_AT + 11, b"\xff"),               # the serialized true of a bool
     (NAME_AT + 2, b"\0"),                  # NUL inside the name
     (NAME_AT + 2, b"\xff"),                # not ASCII
     (3 + 12, struct.pack(">Q", 241)),      # name longer than a row holds
@@ -83,7 +84,7 @@ def test_read_rejects_what_the_component_rejects(model, offset, value):
 
 
 def test_read_rejects_an_enabled_row_with_no_name(model):
-    body = bytes([2, 0, 1]) + struct.pack(">HBIIBQ", 2, 0, 5, 0, 0, 0) + bytes([0, 0xFF])
+    body = bytes([2, 0, 1]) + struct.pack(">HBIIBQ", 2, 0, 5, 0, 0, 0) + bytes([0, 1])
     with pytest.raises(table.TableError):
         table.unpack_table(model, resealed(body + bytes(4)))
 
@@ -97,7 +98,7 @@ def test_read_rejects_a_damaged_file(model):
 
 
 @pytest.mark.parametrize("row", [dict(ROW, useconds=1000000), dict(ROW, mode="NEVER"), dict(ROW, fileName=""),
-                                 dict(ROW, fileName="x" * 241), dict(ROW, extra=1), dict(ROW, enabled=1),
+                                 dict(ROW, fileName="x" * 241), dict(ROW, extra=1), dict(ROW, enabled=True), dict(ROW, enabled="ON"),
                                  dict(ROW, fileName="a\0b"), dict(ROW, timeBase="TB_OTHER"), dict(ROW, seconds=-1),
                                  dict(ROW, seconds=2**32), dict(ROW, busyPolicy=7), "row", dict(ROW, fileName=5)])
 def test_write_rejects_an_invalid_row(model, row):

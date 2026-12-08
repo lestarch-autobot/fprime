@@ -35,7 +35,7 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
         U8 enabled;
         const char* fileName;
         I64 lengthField = -1;  //!< Name length written in place of the length of fileName; -1 for none
-        I32 enabledByte = -1;  //!< Byte written in place of the bool of enabled; -1 for none
+        I32 enabledByte = -1;  //!< Byte written in place of the value of enabled; -1 for none
     };
 
     //! Sizes of the table file, stated here independently of the component

@@ -12,7 +12,7 @@ def test_L2_4(window, send, bench, check, require):
         bench.action("ref_start")
         bench.action("write_T_BASE")
         send("Ref.seqSched.LOAD_TABLE")
-        send("Ref.seqSched.SET_ROW_ENABLED", [0, True])
+        send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
         send("Ref.seqSched.SET_ROW", [0, time_value("TB_NONE", 1000000), "START_RELATIVE", "short.bin", "WAIT_FOR_RUNNING"])
         bench.wait(4)
         bracket(bench)

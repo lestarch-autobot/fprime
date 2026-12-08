@@ -49,11 +49,11 @@ def test_bad_mode_file(dictionary):
     assert bench.resealed_bytes("T-BADMODE", dictionary) == seal(want)
 
 
-def test_bad_bool_file(dictionary):
+def test_bad_enabled_file(dictionary):
     want = base()
     assert want[126] == 0
-    want[126] = 0x01
-    assert bench.resealed_bytes("T-BADBOOL", dictionary) == seal(want)
+    want[126] = 0xFF
+    assert bench.resealed_bytes("T-BADENABLED", dictionary) == seal(want)
 
 
 def test_long_name_file(dictionary):

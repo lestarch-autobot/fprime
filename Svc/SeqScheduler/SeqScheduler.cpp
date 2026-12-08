@@ -211,20 +211,23 @@ void SeqScheduler::SAVE_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
     }
 }
 
-void SeqScheduler::SET_ROW_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, FwSizeType row, bool enabled) {
+void SeqScheduler::SET_ROW_ENABLED_cmdHandler(FwOpcodeType opCode,
+                                              U32 cmdSeq,
+                                              FwSizeType row,
+                                              const Fw::Enabled& enabled) {
     FW_ASSERT(this->m_memory != nullptr);
     this->loadIfNotTried();
     if (row >= this->m_rows) {
         this->reject(opCode, cmdSeq, SeqScheduler_CmdRejection::ROW_INDEX);
         return;
     }
-    if (enabled && this->isEmpty(row)) {
+    if ((enabled == Fw::Enabled::ENABLED) && this->isEmpty(row)) {
         this->reject(opCode, cmdSeq, SeqScheduler_CmdRejection::FILE_NAME);
         return;
     }
     this->lock();
     this->m_table[row].get_row().set_enabled(enabled);
-    if (!enabled) {
+    if (enabled == Fw::Enabled::DISABLED) {
         this->removeDue(row);
     }
     this->unLock();
@@ -236,7 +239,7 @@ void SeqScheduler::SET_ROW_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, F
 void SeqScheduler::SET_SEQ_ENABLED_cmdHandler(FwOpcodeType opCode,
                                               U32 cmdSeq,
                                               const Fw::CmdStringArg& fileName,
-                                              bool enabled) {
+                                              const Fw::Enabled& enabled) {
     FW_ASSERT(this->m_memory != nullptr);
     this->loadIfNotTried();
     if (fileName.length() == 0) {
@@ -248,7 +251,7 @@ void SeqScheduler::SET_SEQ_ENABLED_cmdHandler(FwOpcodeType opCode,
     for (FwSizeType row = 0; row < this->m_rows; row++) {
         if (this->m_table[row].get_row().get_fileName() == fileName) {
             this->m_table[row].get_row().set_enabled(enabled);
-            if (!enabled) {
+            if (enabled == Fw::Enabled::DISABLED) {
                 this->removeDue(row);
             }
             count++;
@@ -291,7 +294,7 @@ void SeqScheduler::SET_ROW_cmdHandler(FwOpcodeType opCode,
     entry.set_mode(mode);
     entry.set_fileName(fileName);
     entry.set_busyPolicy(busyPolicy);
-    entry.set_enabled(true);
+    entry.set_enabled(Fw::Enabled::ENABLED);
     this->m_table[row].set_state(SeqScheduler_RowState::PENDING);
     this->removeDue(row);
     this->unLock();
@@ -345,13 +348,13 @@ void SeqScheduler::REPORT_ACTIVE_ROW_cmdHandler(FwOpcodeType opCode, U32 cmdSeq)
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
-void SeqScheduler::SET_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enabled) {
+void SeqScheduler::SET_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const Fw::Enabled& enabled) {
     FW_ASSERT(this->m_memory != nullptr);
     this->loadIfNotTried();
     this->lock();
     this->m_enabled = enabled;
     this->unLock();
-    if (!enabled) {
+    if (enabled == Fw::Enabled::DISABLED) {
         // A waiting row at a disable is skipped for good: an enable before the next tick does not revive it
         this->skipDueRowsWhileDisabled();
         this->reportSkipsWithoutEvent();
@@ -417,7 +420,7 @@ void SeqScheduler::runInternal_internalInterfaceHandler() {
     this->loadIfNotTried();
     const bool quiet = (this->m_loadState == LoadState::LOADED_NEW);
 
-    if (!this->m_enabled) {
+    if (this->m_enabled == Fw::Enabled::DISABLED) {
         this->skipDueRowsWhileDisabled();
     }
     this->evaluatePendingRows(quiet);
@@ -463,10 +466,10 @@ void SeqScheduler::evaluatePendingRows(bool quiet) {
         if (!info.due) {
             continue;
         }
-        if ((!this->m_enabled) || (!entry.get_enabled())) {
+        if ((this->m_enabled == Fw::Enabled::DISABLED) || (entry.get_enabled() == Fw::Enabled::DISABLED)) {
             this->setRowState(row, SeqScheduler_RowState::SKIPPED);
             if ((!quiet) && this->skipEventAllowed(MAX_EARLY_SKIP_EVENTS)) {
-                this->log_ACTIVITY_LO_RowSkippedDisabled(row, this->m_enabled
+                this->log_ACTIVITY_LO_RowSkippedDisabled(row, (this->m_enabled == Fw::Enabled::ENABLED)
                                                                   ? SeqScheduler_SkipCause::ROW_DISABLED
                                                                   : SeqScheduler_SkipCause::SCHEDULER_DISABLED);
             }
@@ -880,7 +883,7 @@ bool SeqScheduler::readRow(Os::File& file,
         return false;
     }
     return (row.get_time().get_useconds() < USEC_PER_SEC) &&
-           ((!row.get_enabled()) || (row.get_fileName().length() > 0));
+           ((row.get_enabled() == Fw::Enabled::DISABLED) || (row.get_fileName().length() > 0));
 }
 
 bool SeqScheduler::writeTableFile(const Fw::StringBase& name, FwSizeType rows, SeqScheduler_SaveFailure& reason) {
@@ -1077,8 +1080,8 @@ U64 SeqScheduler::lateToleranceUsec() {
 bool SeqScheduler::upcomingKey(FwSizeType row, DueRow& key, Fw::Time& timeDue) const {
     FW_ASSERT(row < this->m_rows, static_cast<FwAssertArgType>(row));
     const SeqScheduler_Row& entry = this->m_table[row].get_row();
-    if ((!this->m_enabled) || (!entry.get_enabled()) || this->isEmpty(row) ||
-        (this->m_table[row].get_state() != SeqScheduler_RowState::PENDING)) {
+    if ((this->m_enabled == Fw::Enabled::DISABLED) || (entry.get_enabled() == Fw::Enabled::DISABLED) ||
+        this->isEmpty(row) || (this->m_table[row].get_state() != SeqScheduler_RowState::PENDING)) {
         return false;
     }
     key.row = static_cast<U16>(row);

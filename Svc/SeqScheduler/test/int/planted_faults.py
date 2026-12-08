@@ -79,7 +79,7 @@ def _seen(test_id, name):
     applies_to=["L2-2", "L7-1"],
     cls="uut-state",
     kind="insert",
-    mechanism="SET_ROW_ENABLED(row, False) is sent after the SET_ROW of row 0 (L2-2) or row 6 (L7-1); the row reaches its time disabled and is skipped",
+    mechanism="SET_ROW_ENABLED(row, DISABLED) is sent after the SET_ROW of row 0 (L2-2) or row 6 (L7-1); the row reaches its time disabled and is skipped",
     fails={
         "L2-2": L2_2_NOT_RUN,
         "L7-1": [
@@ -90,7 +90,7 @@ def _seen(test_id, name):
 )
 def disable_row(test_id, command_name, args):
     if command_name == S + ".SET_ROW" and int(args[ROW]) in (0, 6):
-        return [(command_name, args), (S + ".SET_ROW_ENABLED", [args[ROW], False])]
+        return [(command_name, args), (S + ".SET_ROW_ENABLED", [args[ROW], "DISABLED"])]
     return None
 
 
@@ -120,7 +120,7 @@ def wrong_seq(test_id, command_name, args):
     applies_to=["L2-1"],
     cls="uut-state",
     kind="insert",
-    mechanism="SET_ROW_ENABLED(2, True) is sent before DUMP_TABLE; row 2 (TB_WORKSTATION_TIME, year 2100) becomes the upcoming row and the dumped table differs from the authored one in one flag",
+    mechanism="SET_ROW_ENABLED(2, ENABLED) is sent before DUMP_TABLE; row 2 (TB_WORKSTATION_TIME, year 2100) becomes the upcoming row and the dumped table differs from the authored one in one flag",
     fails={
         "L2-1": [
             "last(seqSched.NextRow) == 16",
@@ -130,7 +130,7 @@ def wrong_seq(test_id, command_name, args):
 )
 def stray_edit(test_id, command_name, args):
     if command_name == S + ".DUMP_TABLE":
-        return [(S + ".SET_ROW_ENABLED", [2, True]), (command_name, args)]
+        return [(S + ".SET_ROW_ENABLED", [2, "ENABLED"]), (command_name, args)]
     return None
 
 
@@ -325,14 +325,14 @@ NO_OP_OPCODE = 0x1000000  # CdhCore.cmdDisp.CMD_NO_OP: the only command the sequ
     "no_disable",
     applies_to=["L2-17"],
     cls="stimulus",
-    mechanism="SET_ENABLED(False) is sent as SET_ENABLED(True); the waiting row is not skipped and runs when long.bin completes",
+    mechanism="SET_ENABLED(DISABLED) is sent as SET_ENABLED(ENABLED); the waiting row is not skipped and runs when long.bin completes",
     fails={
         "L2-17": [
-            "event seqSched.EnabledSet(enabled=False) count == 1",
-            "event seqSched.EnabledSet(enabled=True) count == 1",
+            "event seqSched.EnabledSet(enabled=DISABLED) count == 1",
+            "event seqSched.EnabledSet(enabled=ENABLED) count == 1",
             "event seqSched.RowSkippedDisabled(row=1) count == 1",
             "event seqSched.RowSkippedDisabled(row=1, cause=WAITING_AT_DISABLE) count == 1",
-            "event seqSched.RowSkippedDisabled(row=1) precedes event seqSched.EnabledSet(enabled=False)",
+            "event seqSched.RowSkippedDisabled(row=1) precedes event seqSched.EnabledSet(enabled=DISABLED)",
             "event seqSched.RowSkippedDisabled count == 1",
             "event seqSched.SeqRun(row=1) count == 0",
             "event seqSched.SeqRun count == 1",
@@ -342,8 +342,8 @@ NO_OP_OPCODE = 0x1000000  # CdhCore.cmdDisp.CMD_NO_OP: the only command the sequ
     },
 )
 def no_disable(test_id, command_name, args):
-    if command_name == S + ".SET_ENABLED" and args[0] is False:
-        return [True]
+    if command_name == S + ".SET_ENABLED" and args[0] == "DISABLED":
+        return ["ENABLED"]
     return None
 
 
@@ -355,10 +355,10 @@ SQB = "Ref.seqQueryB"
     "disabled_row_enabled",
     applies_to=["L2-21"],
     cls="uut-state",
-    mechanism="SET_ROW_ENABLED(9, False) is sent as SET_ROW_ENABLED(9, True): the row the plan disables stays enabled, is upcoming and is the soonest",
+    mechanism="SET_ROW_ENABLED(9, DISABLED) is sent as SET_ROW_ENABLED(9, ENABLED): the row the plan disables stays enabled, is upcoming and is the soonest",
     fails={
         "L2-21": [
-            "event seqSched.RowEnabledSet(row=9, enabled=False) count == 1",
+            "event seqSched.RowEnabledSet(row=9, enabled=DISABLED) count == 1",
             "event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2",
             "event seqQuery.UpcomingRow(position=1, seconds=4102444900, fileName=long.bin) count == 2",
             "event seqQuery.UpcomingRow(position=2, seconds=4102445000, fileName=short.bin) count == 1",
@@ -371,7 +371,7 @@ SQB = "Ref.seqQueryB"
 )
 def disabled_row_enabled(test_id, command_name, args):
     if command_name == S + ".SET_ROW_ENABLED" and int(args[0]) == 9:
-        return [args[0], True]
+        return [args[0], "ENABLED"]
     return None
 
 
