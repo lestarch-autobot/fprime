@@ -6,8 +6,8 @@
 **Review Date:** 2026-12-08  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.1.0 for `Svc/SeqScheduler` at `a2da1eda8ad7`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 4._
-_Section fingerprints (inputs each section judges): 1=c9de084bf418 2=213c6a5a4056 3=fe203f8266ba 4=e02c3f37e810 5=e0aa915118bf_
+_Pre-filled by fprime-auto-checklist 0.1.0 for `Svc/SeqScheduler` at `bd4cdf450fe9`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 4._
+_Section fingerprints (inputs each section judges): 1=9689965842fa 2=42d521f6e5c2 3=fe203f8266ba 4=e02c3f37e810 5=5c50a881631f_
 _Stage: **implementation** (implementation and unit test); sections due: 1, 2, 3, 4_
 
 ## Status Legend
