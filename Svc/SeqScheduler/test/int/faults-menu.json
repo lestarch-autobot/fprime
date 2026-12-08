@@ -72,7 +72,7 @@
           "event seqSched.RowSkippedDisabled count == 1"
         ]
       },
-      "mechanism": "SET_ROW_ENABLED(row, False) is sent after the SET_ROW of row 0 (L2-2) or row 6 (L7-1); the row reaches its time disabled and is skipped",
+      "mechanism": "SET_ROW_ENABLED(row, DISABLED) is sent after the SET_ROW of row 0 (L2-2) or row 6 (L7-1); the row reaches its time disabled and is skipped",
       "kind": "insert",
       "ripples_to": {}
     },
@@ -84,7 +84,7 @@
       ],
       "fails": {
         "L2-21": [
-          "event seqSched.RowEnabledSet(row=9, enabled=False) count == 1",
+          "event seqSched.RowEnabledSet(row=9, enabled=DISABLED) count == 1",
           "event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2",
           "event seqQuery.UpcomingRow(position=1, seconds=4102444900, fileName=long.bin) count == 2",
           "event seqQuery.UpcomingRow(position=2, seconds=4102445000, fileName=short.bin) count == 1",
@@ -94,7 +94,7 @@
           "last(seqSched.NextRow) == 2"
         ]
       },
-      "mechanism": "SET_ROW_ENABLED(9, False) is sent as SET_ROW_ENABLED(9, True): the row the plan disables stays enabled, is upcoming and is the soonest",
+      "mechanism": "SET_ROW_ENABLED(9, DISABLED) is sent as SET_ROW_ENABLED(9, ENABLED): the row the plan disables stays enabled, is upcoming and is the soonest",
       "kind": "rewrite",
       "ripples_to": {}
     },
@@ -175,11 +175,11 @@
       ],
       "fails": {
         "L2-17": [
-          "event seqSched.EnabledSet(enabled=False) count == 1",
-          "event seqSched.EnabledSet(enabled=True) count == 1",
+          "event seqSched.EnabledSet(enabled=DISABLED) count == 1",
+          "event seqSched.EnabledSet(enabled=ENABLED) count == 1",
           "event seqSched.RowSkippedDisabled(row=1) count == 1",
           "event seqSched.RowSkippedDisabled(row=1, cause=WAITING_AT_DISABLE) count == 1",
-          "event seqSched.RowSkippedDisabled(row=1) precedes event seqSched.EnabledSet(enabled=False)",
+          "event seqSched.RowSkippedDisabled(row=1) precedes event seqSched.EnabledSet(enabled=DISABLED)",
           "event seqSched.RowSkippedDisabled count == 1",
           "event seqSched.SeqRun(row=1) count == 0",
           "event seqSched.SeqRun count == 1",
@@ -187,7 +187,7 @@
           "last(seqSched.RowsExecuted) == 1"
         ]
       },
-      "mechanism": "SET_ENABLED(False) is sent as SET_ENABLED(True); the waiting row is not skipped and runs when long.bin completes",
+      "mechanism": "SET_ENABLED(DISABLED) is sent as SET_ENABLED(ENABLED); the waiting row is not skipped and runs when long.bin completes",
       "kind": "rewrite",
       "ripples_to": {}
     },
@@ -276,7 +276,7 @@
           "data product file decodes to table T-FIELDS, every field of every row as authored"
         ]
       },
-      "mechanism": "SET_ROW_ENABLED(2, True) is sent before DUMP_TABLE; row 2 (TB_WORKSTATION_TIME, year 2100) becomes the upcoming row and the dumped table differs from the authored one in one flag",
+      "mechanism": "SET_ROW_ENABLED(2, ENABLED) is sent before DUMP_TABLE; row 2 (TB_WORKSTATION_TIME, year 2100) becomes the upcoming row and the dumped table differs from the authored one in one flag",
       "kind": "insert",
       "ripples_to": {}
     },
