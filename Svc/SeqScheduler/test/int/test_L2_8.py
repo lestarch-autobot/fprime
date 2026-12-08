@@ -11,9 +11,9 @@ def test_L2_8(window, send, bench, check, require):
         standard_requires(require, fresh=True)
         bench.action("write_T_BASE")
         send("Ref.seqSched.LOAD_TABLE")
-        send("Ref.seqSched.SET_ROW_ENABLED", [0, True])
-        send("Ref.seqSched.SET_ROW_ENABLED", [1, True])
-        send("Ref.seqSched.SET_ROW_ENABLED", [2, True])
+        send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
+        send("Ref.seqSched.SET_ROW_ENABLED", [1, "ENABLED"])
+        send("Ref.seqSched.SET_ROW_ENABLED", [2, "ENABLED"])
         base = fsw_now(bench)  # one reading for the rows below: their spacing does not depend on the commands
         send("Ref.seqSched.SET_ROW", [2, row_time(base, 42), "ABSOLUTE", "short2.bin", "SKIP_WHEN_RUNNING"])
         send("Ref.seqSched.SET_ROW", [1, row_time(base, 20), "ABSOLUTE", "short.bin", "SKIP_WHEN_RUNNING"])

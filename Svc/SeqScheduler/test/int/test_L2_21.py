@@ -19,7 +19,7 @@ def test_L2_21(window, send, bench, check, require):
                               "WAIT_FOR_RUNNING"])
         send("Ref.seqSched.SET_ROW", [9, time_value("TB_WORKSTATION_TIME", YEAR_2100 + 50), "ABSOLUTE", "long.bin",
                               "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW_ENABLED", [9, False])
+        send("Ref.seqSched.SET_ROW_ENABLED", [9, "DISABLED"])
         send("Ref.seqSched.SET_ROW", [11, time_value("TB_SC_TIME", YEAR_2100 + 10), "ABSOLUTE", "short.bin",
                               "WAIT_FOR_RUNNING"])
         send("Ref.seqQuery.QUERY_UPCOMING", [8])
@@ -28,7 +28,7 @@ def test_L2_21(window, send, bench, check, require):
         bracket(bench)
         check("ABS")
         check("event seqSched.RowSet count == 5")
-        check("event seqSched.RowEnabledSet(row=9, enabled=False) count == 1")
+        check("event seqSched.RowEnabledSet(row=9, enabled=DISABLED) count == 1")
         check("event seqQuery.UpcomingRow(position=0, seconds=4102444900, fileName=short2.bin) count == 2")
         check("event seqQuery.UpcomingRow(position=1, seconds=4102444900, fileName=long.bin) count == 2")
         check("event seqQuery.UpcomingRow(position=2, seconds=4102445000, fileName=short.bin) count == 1")

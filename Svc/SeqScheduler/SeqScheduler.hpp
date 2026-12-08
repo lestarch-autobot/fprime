@@ -122,12 +122,15 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
 
     void SAVE_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
 
-    void SET_ROW_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, FwSizeType row, bool enabled) override;
+    void SET_ROW_ENABLED_cmdHandler(FwOpcodeType opCode,
+                                    U32 cmdSeq,
+                                    FwSizeType row,
+                                    const Fw::Enabled& enabled) override;
 
     void SET_SEQ_ENABLED_cmdHandler(FwOpcodeType opCode,
                                     U32 cmdSeq,
                                     const Fw::CmdStringArg& fileName,
-                                    bool enabled) override;
+                                    const Fw::Enabled& enabled) override;
 
     void SET_ROW_cmdHandler(FwOpcodeType opCode,
                             U32 cmdSeq,
@@ -141,7 +144,7 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
 
     void REPORT_ACTIVE_ROW_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
 
-    void SET_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enabled) override;
+    void SET_ENABLED_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const Fw::Enabled& enabled) override;
 
     void CLEAR_TABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
 
@@ -279,7 +282,7 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
     void* m_memory = nullptr;                           //!< The allocation
     Fw::FileNameString m_defaultTableFile;              //!< Table file name given to configure
     U32 m_tickPeriodUsec = 0;                           //!< Tick period in microseconds
-    bool m_enabled = true;                              //!< The component is enabled
+    Fw::Enabled m_enabled = Fw::Enabled::ENABLED;       //!< The component is enabled
     LoadState m_loadState = LoadState::NOT_TRIED;       //!< Load state
     U64 m_tick = 0;                                     //!< Schedule ticks that have arrived
     std::atomic<U32> m_ticksPending{0};                 //!< Ticks counted by run and not yet handled
