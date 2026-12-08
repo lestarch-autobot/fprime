@@ -68,8 +68,7 @@ def flash(args):
     os.chmod(WORK / "Ref", 0o755)
     for name in os.listdir(FILES):
         shutil.copyfile(FILES / name, WORK / name)
-    for table in ("T-BASE", "T-BASE-B"):
-        write_table(argparse.Namespace(table=table))
+    # The two table files Ref loads at start are written by `gds`, which is given the dictionary
     # No debugger on a native bench: the host name stands where the tool expects a probe serial
     print(f"Serial# = {socket.gethostname()}")
 
@@ -92,6 +91,10 @@ def gds(args):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     time.sleep(args.delay)
+    # The table files of a flashed bench: the layout comes from the dictionary, which `flash` is not given
+    for table in ("T-BASE", "T-BASE-B"):
+        if not (WORK / tables()[table][0]).is_file():
+            write_table(argparse.Namespace(table=table, dictionary=args.dictionary))
     start_ref(args.port)
     ground.wait()
     stop_ref()
@@ -314,7 +317,8 @@ def table_bytes(table, dictionary, rows=None):
     elif damage == "invert":
         data[model.header().getMaxSize()] ^= 0xFF  # first byte of row 0
     elif damage == "invert3":
-        at = model.header().getMaxSize() + sum(len(script.pack_row(model, row, i)) for i, row in enumerate(authored[:3]))
+        before = sum(len(script.pack_row(model, row, i)) for i, row in enumerate(authored[:3]))
+        at = model.header().getMaxSize() + before
         data[at] ^= 0xFF  # first byte of row 3
     elif damage == "empty":
         del data[:]
@@ -410,7 +414,8 @@ def read_dp(args):
                 row[key] = plain(record["Data"]["time"][key])
             row["record"] = record["Record"]["record_name"]
             rows.append(row)
-    evidence({"file": files[-1].name, "files": len(files), "container": plain(decoded["Header"]["Id"]) if decoded else None,
+    container = plain(decoded["Header"]["Id"]) if decoded else None
+    evidence({"file": files[-1].name, "files": len(files), "container": container,
               "rows": rows, "error": done.stderr.strip()[-300:]})
 
 
