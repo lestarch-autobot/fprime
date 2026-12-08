@@ -13,6 +13,8 @@ def test_L5_7(window, send, bench, check, require):
         bench.action("write_T_BASE_B")
         bench.action("write_T_OVER")
         bench.action("write_T_BADMODE")
+        bench.action("check_sealed")
+        require("file t_badmode.tbl has a checksum that matches its bytes", badmode_file_sealed)
         send("Ref.seqSchedB.LOAD_TABLE")
         send("Ref.seqSchedB.SET_ROW", [0, abs_time(bench, 14), "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"])
         send("Ref.seqSchedB.VALIDATE_TABLE", ["missing.tbl"])
