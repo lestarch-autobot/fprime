@@ -197,6 +197,7 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void QueryFromSecondThread();
     void SkipEventsBounded();
     void ToleranceParameterInvalid();
+    void ToleranceDefault();
     void QueryRelative();
     void QueryNotUpcoming();
     void QueryInvalid();

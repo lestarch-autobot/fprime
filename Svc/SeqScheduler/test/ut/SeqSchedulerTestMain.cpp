@@ -346,6 +346,11 @@ TEST(SeqScheduler, QueryByPosition) {
     tester.QueryByPosition();
 }
 
+TEST(SeqScheduler, ToleranceDefault) {
+    Svc::SeqSchedulerTester tester;
+    tester.ToleranceDefault();
+}
+
 TEST(SeqScheduler, QueryRelative) {
     Svc::SeqSchedulerTester tester;
     tester.QueryRelative();
