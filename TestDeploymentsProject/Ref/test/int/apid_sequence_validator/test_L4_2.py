@@ -19,11 +19,11 @@ def test_L4_2(window, send, bench, check, require):
         bracket(bench)
         check("ABS")
         check("event apidSequenceTester.ValidateDone count == 5")
-        check("event ComCcsds.apidSequenceValidator.ReportingSet(enabled=DISABLED) count == 1")
-        check("event ComCcsds.apidSequenceValidator.ReportingSet count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.ReportingSet(enabled=DISABLED) count == 1")
+        check("event apidSequenceValidator.ReportingSet count == 1")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 1")
         check(rise(2), mismatch_rise(2))
         check(reporting("DISABLED"), reporting_sample("DISABLED"))
     with window(45, 46):
@@ -38,12 +38,12 @@ def test_L4_2(window, send, bench, check, require):
         bracket(bench)
         check("ABS")
         check("event apidSequenceTester.ValidateDone count == 4")
-        check("event ComCcsds.apidSequenceValidator.ReportingSet(enabled=ENABLED) count == 1")
-        check("event ComCcsds.apidSequenceValidator.ReportingSet count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_TELEM, received=400, "
+        check("event apidSequenceValidator.ReportingSet(enabled=ENABLED) count == 1")
+        check("event apidSequenceValidator.ReportingSet count == 1")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_TELEM, received=400, "
               "expected=302) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 2")
         check(rise(1), mismatch_rise(1))
         check(reporting("ENABLED"), reporting_sample("ENABLED"))

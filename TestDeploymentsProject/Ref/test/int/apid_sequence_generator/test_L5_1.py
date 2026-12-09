@@ -17,7 +17,7 @@ def test_L5_1(window, send, bench, check, require):
         bracket(bench, 2)
         link_rows(bench)
         check("ABS")
-        check("event FileHandling.fileDownlink.FileSent count == 1")
+        check("event fileDownlink.FileSent count == 1")
         check("event apidSequenceTester.ValidateDone count == 4")
         check(FILE_OVERLAP, link_counts.file_packets_between("apidSequenceTester.ValidateDone"))
         check(FILE_AFTER, link_counts.file_packets_after("apidSequenceTester.ValidateDone"))

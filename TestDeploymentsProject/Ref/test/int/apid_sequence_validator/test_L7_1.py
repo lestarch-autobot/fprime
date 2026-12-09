@@ -20,14 +20,14 @@ def test_L7_1(window, send, bench, check, require):
         bracket(bench)
         link_rows(bench)
         check("ABS")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=7000, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=7000, "
               "expected=502) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=5000, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=5000, "
               "expected=4030) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=700, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=700, "
               "expected=601) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 5")
         check(EXPECTED_MODEL, expected_counts_recomputed)
         check(COUNT_MODEL, mismatch_count_recomputed)
