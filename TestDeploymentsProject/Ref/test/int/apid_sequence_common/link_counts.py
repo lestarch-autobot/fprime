@@ -16,6 +16,7 @@ could not be decoded.
 The module computes modulo 16384 with its own literal, not with the code under test.
 """
 import ast
+import binascii
 import struct
 
 MODULUS = 16384  # CCSDS 133.0-B-2 section 4.1.3.4.3: the count is 14 bits
@@ -38,12 +39,7 @@ FILL = "SPP_IDLE_PACKET"
 
 def crc16(data):
     """CRC-16 of the CCSDS frame error control field: polynomial 0x1021, initial value 0xFFFF."""
-    crc = 0xFFFF
-    for byte in data:
-        crc ^= byte << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
-    return crc
+    return binascii.crc_hqx(bytes(data), 0xFFFF)
 
 
 def packet_header(data):
