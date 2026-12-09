@@ -12,7 +12,6 @@
  "event_patterns": {
   "CdhCore.cmdDisp.NoOpStringReceived": "Received a NO-OP string=(?P<id>\\d+)$|Received a NO-OP string=(?P<message>\\S+)$",
   "CdhCore.cmdDisp.NoOpReceived": "Received a NO-OP command$",
-  "CdhCore.cmdDisp.TestCmd1Args": "TEST_CMD_1 args: I32: (?P<arg1>-?\\d+), F32: (?P<arg2>\\S+), U8: (?P<arg3>\\d+)$",
   "CdhCore.cmdDisp.OpCodeDispatched": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) dispatched to port (?P<port>\\d+)$",
   "CdhCore.cmdDisp.OpCodeError": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) completed with error (?P<error>\\w+)$",
   "CdhCore.version.FrameworkVersion": "Framework Version: \\[(?P<version>.*)\\]$",
