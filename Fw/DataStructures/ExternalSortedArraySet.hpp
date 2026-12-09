@@ -144,7 +144,7 @@ class ExternalSortedArraySet final : public SetBase<T> {
     // Public static functions
     // ----------------------------------------------------------------------
 
-    //! Get the alignment of the storage for an SortedArraySetOrMapImpl
+    //! Get the alignment of the storage for a SortedArraySetOrMapImpl
     //! \return The alignment
     static constexpr U8 getByteArrayAlignment() { return SortedArraySetOrMapImpl<T, Nil>::getByteArrayAlignment(); }
 

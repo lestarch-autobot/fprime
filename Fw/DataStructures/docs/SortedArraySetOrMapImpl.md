@@ -303,7 +303,7 @@ index in `[i, m_size)` has a key or element less than `keyOrElement`.
 
 1. Set `low = 0` and `high = m_size`.
 
-1. While `low < high`
+1. For `i` in `[0, m_size)`, while `low < high`
 
     1. Set `mid = low + (high - low) / 2`.
 
@@ -311,10 +311,13 @@ index in `[i, m_size)` has a key or element less than `keyOrElement`.
 
     1. Otherwise set `high = mid`.
 
+1. Assert that `low == high`.
+
 1. Return `low`.
 
-Each iteration at least halves `high - low`, so the loop runs at most
-_floor_(log<sub>2</sub> `m_size`) + 1 times.
+Each iteration at least halves `high - low`, so the loop exits with
+`low == high` after at most _floor_(log<sub>2</sub> `m_size`) + 1
+iterations. The bound of `m_size` iterations makes the loop a counted loop.
 
 ### 7.2. matchesAt
 
