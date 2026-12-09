@@ -44,8 +44,12 @@ void ApidSequenceValidatorTester ::setReporting(Fw::Enabled::T enabled) {
     this->sendCmd_SET_REPORTING(0, this->m_cmdSeq, enabled);
     ASSERT_CMD_RESPONSE_SIZE(1);
     ASSERT_CMD_RESPONSE(0, ApidSequenceValidator::OPCODE_SET_REPORTING, this->m_cmdSeq, Fw::CmdResponse::OK);
-    ASSERT_EVENTS_SIZE(0);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_ReportingSet_SIZE(1);
+    ASSERT_EVENTS_ReportingSet(0, enabled);
     ASSERT_EQ(this->component.m_reporting, enabled);
+    // The command's own event is not a mismatch event: the tests count those from here
+    this->clearEvents();
 }
 
 void ApidSequenceValidatorTester ::assertMismatchEvents(U32 count) {

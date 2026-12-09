@@ -75,12 +75,16 @@ void ApidSequenceTesterTester::testValidateStep() {
 void ApidSequenceTesterTester::testValidateZeroLength() {
     this->sendCmd_VALIDATE(0, 7, ComCfg::Apid::FW_PACKET_HAND, 100, 0);
     ASSERT_from_validateOut_SIZE(0);
-    ASSERT_EVENTS_SIZE(0);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_LengthInvalid_SIZE(1);
+    ASSERT_EVENTS_LengthInvalid(0, ApidSequenceTester::OPCODE_VALIDATE);
     this->checkResponse(ApidSequenceTester::OPCODE_VALIDATE, Fw::CmdResponse::VALIDATION_ERROR);
     this->clearHistory();
     this->sendCmd_VALIDATE_STEP(0, 8, ComCfg::Apid::FW_PACKET_HAND, 100, 2, 0);
     ASSERT_from_validateOut_SIZE(0);
-    ASSERT_EVENTS_SIZE(0);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_LengthInvalid_SIZE(1);
+    ASSERT_EVENTS_LengthInvalid(0, ApidSequenceTester::OPCODE_VALIDATE_STEP);
     this->checkResponse(ApidSequenceTester::OPCODE_VALIDATE_STEP, Fw::CmdResponse::VALIDATION_ERROR);
 }
 
@@ -122,7 +126,9 @@ void ApidSequenceTesterTester::testRequestBreaks() {
 void ApidSequenceTesterTester::testRequestZeroLength() {
     this->sendCmd_REQUEST(0, 7, ComCfg::Apid::FW_PACKET_PARAM, 0);
     ASSERT_from_requestOut_SIZE(0);
-    ASSERT_EVENTS_SIZE(0);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_LengthInvalid_SIZE(1);
+    ASSERT_EVENTS_LengthInvalid(0, ApidSequenceTester::OPCODE_REQUEST);
     this->checkResponse(ApidSequenceTester::OPCODE_REQUEST, Fw::CmdResponse::VALIDATION_ERROR);
 }
 

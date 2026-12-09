@@ -8,7 +8,7 @@
 
 #include "Fw/DataStructures/ArrayMap.hpp"
 #include "Svc/Ccsds/ApidSequenceValidator/ApidSequenceValidatorComponentAc.hpp"
-#include "Svc/Ccsds/Utils/ApidChecks.hpp"
+#include "Svc/Ccsds/Utils/ApidChecks.hpp"  // compile-time checks of ComCfg::Apid this component relies on
 
 namespace Svc {
 

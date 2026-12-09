@@ -10,17 +10,39 @@ from apid_sequence_common import link_counts
 from apid_sequence_common.names import *  # noqa: F401,F403
 from apid_sequence_common.names import MISMATCH, VALIDATE, VALIDATE_STEP
 
-SAMPLE = "apidSequenceValidator.MismatchCount"  # a channel of the plan's telemetry packet `apidval`
+SAMPLE = "apidSequenceValidator.MismatchCount"
+REPORTING = "apidSequenceValidator.ReportingEnabled"
+LINK_SAMPLE = "comQueue.comQueueDepth"  # the channel of the plan's telemetry packet `link`: written every second
 MISMATCH_EVENT = "apidSequenceValidator.SequenceCountMismatch"
+REPORTING_EVENT = "apidSequenceValidator.ReportingSet"
+DONE_EVENT = "apidSequenceTester.ValidateDone"
+SENTINEL_APID = "FW_PACKET_LOG"  # the plan's sentinel: VALIDATE(FW_PACKET_LOG, 0, 1), one mismatch of 0 against 1
 MODULUS = 16384  # written out: the checks do not use the code under test
 IGNORED = ("SPP_IDLE_PACKET", "INVALID_UNINITIALIZED")  # SDD 3.5.1: counts on these APIDs are not validated
-JOIN = ("the second SequenceCountMismatch received == the link-capture count of the command after VALIDATE, and the "
-        "first expected == the link-capture count of the VALIDATE command + 1 (check function over link_counts evidence)")
+JOIN = ("the second FW_PACKET_COMMAND SequenceCountMismatch received == the link-capture count of the command after "
+        "VALIDATE(FW_PACKET_COMMAND), and the first expected == the link-capture count of that VALIDATE command + 1 "
+        "(check function over link_counts evidence)")
 EXPECTED_MODEL = ("each SequenceCountMismatch expected == that APID's expected count recomputed from every VALIDATE and "
                   "VALIDATE_STEP since the restart (check function: 14-bit model over commands.jsonl)")
 COUNT_MODEL = ("last(MismatchCount) == mismatches recomputed from every VALIDATE, VALIDATE_STEP and uplinked command "
                "since the restart (check function: 14-bit model over commands.jsonl and link_counts evidence)")
 AFTER_RESTART = "first uplink FW_PACKET_COMMAND count after the restart is not 0 in the link capture (check function over link_counts evidence)"
+FIRST_IS_ONE = ("the first MismatchCount sample of the window is 1 (check function; with both sentinels done, no sample "
+                "is a failure)")
+FILE_OVERLAP_FILE = ("at least 20 downlink FW_PACKET_FILE packets lie between the first and the last "
+                     "ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)")
+
+
+def rise(n):
+    """Name of the plan's count check of a window whose test makes `n` mismatches."""
+    return (f"MismatchCount rises by {n + 1} from its first to its last sample of the window: {n} from the test and 1 "
+            "from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)")
+
+
+def reporting(value):
+    """Name of the plan's check of the ReportingEnabled channel in a window that sends SET_REPORTING."""
+    return (f"a ReportingEnabled sample of the window follows ReportingSet and its last value is {value} (check "
+            "function; with ReportingSet in the window, no sample is a failure)")
 
 
 def reqs(numbers):
@@ -28,25 +50,92 @@ def reqs(numbers):
     return ["REQ-ApidSequenceValidator-" + n for n in numbers.split()]
 
 
-def bracket(bench, n=2):
-    """The plan's "bracket (n apidval samples)", then the link rows of the window so far into the record."""
-    bench.wait_samples(SAMPLE, n)
+def bracket(bench, n=3):
+    """The plan's "bracket (3 link samples)": `n` more samples of a channel Ref writes every second whatever the
+    validator does, so the wait does not depend on the unit and the telemetry cycle after a sentinel has run."""
+    bench.wait_samples(LINK_SAMPLE, n)
+
+
+def link_rows(bench):
+    """The link rows of the test so far into the record, for the checks over the link capture."""
     bench.action("link_counts")
 
 
+def _sentinels_done(h):
+    """The window's sentinel ValidateDone events: they show the helper made the sentinel calls."""
+    return [e for e in h.window.events(DONE_EVENT)
+            if e.args.get("apid") == SENTINEL_APID and e.args.get("first") == 0 and e.args.get("length") == 1]
+
+
+def _count_samples(h):
+    """(MismatchCount samples of the window, None) or (None, an UNVERIFIED result) when a sentinel did not complete.
+
+    A window opens and closes with a sentinel. With both done and the plan's STD holding, the uplink, the helper
+    and the telemetry path worked, so what the samples show, or their absence, is the validator's."""
+    done = _sentinels_done(h)
+    if len(done) < 2:
+        return None, (False, f"{len(done)} sentinel ValidateDone events in the window: not judged", [], True)
+    return h.window.channel(SAMPLE), None
+
+
+def mismatch_rise(n):
+    """Check function of `rise(n)`: last minus first MismatchCount sample of the window is n + 1."""
+    def judge(h):
+        samples, unjudged = _count_samples(h)
+        if unjudged:
+            return unjudged
+        if len(samples) < 2:
+            return (False, f"{len(samples)} MismatchCount samples in a window with both sentinels done")
+        got = samples[-1].value - samples[0].value
+        return (got == n + 1, f"first {samples[0].value}, last {samples[-1].value}, rise {got}; {len(samples)} samples")
+    return judge
+
+
+def first_sample_is_one(h):
+    """Check function of FIRST_IS_ONE: the opening sentinel's sample is the first mismatch since the start."""
+    samples, unjudged = _count_samples(h)
+    if unjudged:
+        return unjudged
+    if not samples:
+        return (False, "no MismatchCount sample in a window with both sentinels done")
+    return (samples[0].value == 1, f"first sample {samples[0].value}")
+
+
+def reporting_sample(value):
+    """Check function of `reporting(value)`: after the window's ReportingSet event the channel was sent, and its
+    last sample is `value`. The event shows the command ran, so a missing sample is the validator's."""
+    def judge(h):
+        events = h.window.events(REPORTING_EVENT)
+        if not events:
+            return (False, "no ReportingSet event in the window: the command is not shown to have run", [], True)
+        samples = h.window.channel(REPORTING)
+        if not samples:
+            return (False, "no ReportingEnabled sample in a window with a ReportingSet event")
+        return (str(samples[-1].value) == value, f"last sample {samples[-1].value}; {len(samples)} samples")
+    return judge
+
+
+def _command_apid(cmd):
+    """First argument of a recorded VALIDATE command: its APID name."""
+    return str(ast.literal_eval(cmd.raw.strip())[0])
+
+
 def mismatch_joins_link(h):
-    """L2-3: the two mismatch events carry the counts the link capture shows around the VALIDATE command."""
+    """L2-3: the two FW_PACKET_COMMAND mismatch events carry the counts the link capture shows around the
+    VALIDATE(FW_PACKET_COMMAND) command. The sentinels are VALIDATE commands too: the one judged is found by its
+    place among the window's VALIDATE commands."""
     rows = link_counts.window_rows(h)
-    validate = [c.opcode for c in h.window.cmds if c.name == VALIDATE]
-    events = h.window.events(MISMATCH_EVENT)
-    if rows is None or len(validate) != 1 or len(events) != 2:
-        return (False, f"{len(events)} mismatch events, {len(validate)} VALIDATE commands, link rows of the window "
-                       f"{'found' if rows is not None else 'not found'}")
+    validates = [c for c in h.window.cmds if c.name == VALIDATE]
+    place = [i for i, c in enumerate(validates) if _command_apid(c) == link_counts.COMMAND]
+    events = [e for e in h.window.events(MISMATCH_EVENT) if e.args.get("apid") == link_counts.COMMAND]
+    if rows is None or len(place) != 1 or len(events) != 2:
+        return (False, f"{len(events)} FW_PACKET_COMMAND mismatch events, {len(place)} VALIDATE(FW_PACKET_COMMAND) "
+                       f"commands, link rows of the window {'found' if rows is not None else 'not found'}")
     uplinked = [row for row in rows if link_counts.command_of(row) is not None]
-    at = [i for i, row in enumerate(uplinked) if link_counts.command_of(row)[0] == validate[0]]
-    if len(at) != 1 or at[0] + 1 >= len(uplinked):
+    at = [i for i, row in enumerate(uplinked) if link_counts.command_of(row)[0] == validates[0].opcode]
+    if len(at) != len(validates) or at[place[0]] + 1 >= len(uplinked):
         return (False, f"{len(at)} VALIDATE packets among {len(uplinked)} uplinked command packets of the window")
-    count, following = uplinked[at[0]]["count"], uplinked[at[0] + 1]["count"]
+    count, following = uplinked[at[place[0]]]["count"], uplinked[at[place[0]] + 1]["count"]
     first, second = events[0].args, events[1].args
     return (first.get("expected") == (count + 1) % MODULUS and second.get("received") == following,
             f"VALIDATE packet count {count}, following command count {following}; first event expected "

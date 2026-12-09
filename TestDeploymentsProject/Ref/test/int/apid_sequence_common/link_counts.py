@@ -277,19 +277,20 @@ def apids_downlinked(least=2):
     return judge
 
 
-def _file_rows_and_done_times(h, done_event):
+def _file_rows_and_done_times(h, done_event, apid=None):
     rows = window_rows(h) or []
     files = [row for row in rows if "error" not in row and row["dir"] == "down" and row["name"] == FILE]
-    return files, [e.fsw for e in h.window.events(done_event)]
+    return files, [e.fsw for e in h.window.events(done_event) if apid is None or e.args.get("apid") == apid]
 
 
-def file_packets_between(done_event, least=20):
-    """Check function: at least `least` file packets were captured between the first and the last `done_event`.
+def file_packets_between(done_event, least=20, apid=None):
+    """Check function: at least `least` file packets were captured between the first and the last `done_event`
+    (of those naming `apid`, when one is given).
 
     The event time is the time Ref logged it and the row time is the time the bench captured the packet; both
     are the clock of the one host this bench is."""
     def judge(h):
-        files, times = _file_rows_and_done_times(h, done_event)
+        files, times = _file_rows_and_done_times(h, done_event, apid)
         if len(times) < 2:
             return (False, f"{len(times)} {done_event} events in the window")
         inside = [row for row in files if times[0] <= row["t"] <= times[-1]]
