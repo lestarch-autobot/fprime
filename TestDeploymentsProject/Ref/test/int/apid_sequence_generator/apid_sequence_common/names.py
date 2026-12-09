@@ -13,6 +13,7 @@ MISMATCH = "ComCcsds.apidSequenceValidator.SequenceCountMismatch"
 MISMATCH_COUNT = "ComCcsds.apidSequenceValidator.MismatchCount"
 REPORTING_ENABLED = "ComCcsds.apidSequenceValidator.ReportingEnabled"
 SET_REPORTING = "ComCcsds.apidSequenceValidator.SET_REPORTING"
+REPORTING_SET = "ComCcsds.apidSequenceValidator.ReportingSet"
 NO_OP_STRING = "CdhCore.cmdDisp.CMD_NO_OP_STRING"
 
 #: Name of the check that the downlink counts of one APID (or of every downlinked APID) are consecutive.

@@ -63,6 +63,7 @@ U16 ApidSequenceValidator ::validateApidSeqCountIn_handler(FwIndexType portNum,
 void ApidSequenceValidator ::SET_REPORTING_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const Fw::Enabled& enabled) {
     this->m_reporting = enabled;
     this->tlmWrite_ReportingEnabled(this->m_reporting);
+    this->log_ACTIVITY_HI_ReportingSet(this->m_reporting);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 

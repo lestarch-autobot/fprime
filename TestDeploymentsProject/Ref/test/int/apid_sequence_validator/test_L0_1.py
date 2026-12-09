@@ -8,7 +8,7 @@ def test_L0_1(window, send, bench, check, require):
     with window(10, 11):
         require("STD")
         send("CdhCore.version.VERSION", ["ALL"])
-        bench.wait(2)
+        bracket(bench)
         bench.action("manifest_versions")
         check("ABS")
         check("event CdhCore.version.FrameworkVersion count == 1")

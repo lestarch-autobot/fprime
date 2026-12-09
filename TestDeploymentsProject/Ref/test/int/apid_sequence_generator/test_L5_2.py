@@ -8,7 +8,7 @@ from apidgen_common import *  # noqa: F401,F403
 def test_L5_2(window, send, bench, check, require):
     with window(52, 53):
         require("STD")
-        send("FileHandling.fileDownlink.SendFile", ["apidseq_512k.bin", "apidseq_g52.bin"], wait_completion=False)
+        send("FileHandling.fileDownlink.SendFile", ["apidseq_16m.bin", "apidseq_g52.bin"], wait_completion=False)
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 100, 5])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 9000, 5])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 16383, 2])
@@ -17,7 +17,7 @@ def test_L5_2(window, send, bench, check, require):
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
-        bench.wait(20)
+        bench.wait(40)
         bracket(bench)
         check("ABS")
         check("event FileHandling.fileDownlink.FileSent count == 1")

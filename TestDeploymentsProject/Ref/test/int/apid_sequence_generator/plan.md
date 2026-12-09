@@ -17,8 +17,8 @@
 - Shared test code: `apid_sequence_common/` is listed under `stimulus.files` of this plan's manifest; no copy of its functions exists in this plan's directory.
 - Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).
 - Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING("<id>")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.
-- Downlink budget: no window adds more than 10 events; L5-1/L5-2 add one 512 KiB file downlink each, paced by FileDownlink.
-- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_512k.bin`.
+- Downlink budget: no window adds more than 10 events; L5-1/L5-2 add one 16 MiB file downlink each, about 32 s on this bench; FileDownlink does not pace it (bench smoke of 2026-12-09).
+- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_16m.bin` (16 MiB).
 - Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1.
 - The helper APIDs (`FW_PACKET_HAND`, `FW_PACKET_PARAM`, `FW_PACKET_COMMAND`, `FW_PACKET_IDLE`, `FW_PACKET_UNKNOWN`, `SPP_IDLE_PACKET`, `INVALID_UNINITIALIZED`) are not downlinked by Ref: shown by an idle link capture before the run.
 
@@ -114,8 +114,8 @@ ID:        L5-1
 Title:     Downlink counts while the same APID is uplinked
 Purpose:   Proves downlinked file packets carry consecutive counts while counts arrive on the file APID.
 Covers:    REQ-ApidSequenceGenerator-002, REQ-ApidSequenceGenerator-007
-Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory.
-Procedure: MARK(50); FileHandling.fileDownlink.SendFile("apidseq_512k.bin", "apidseq_g51.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50); wait 20 s; bracket (2 link samples); MARK(51).
+Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_16m.bin` (16 MiB, written by the bench recipe) present in Ref's run directory.
+Procedure: MARK(50); FileHandling.fileDownlink.SendFile("apidseq_16m.bin", "apidseq_g51.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50); wait 40 s; bracket (2 link samples); MARK(51).
 Window:    Marker(id=50) … Marker(id=51)
 Pass rule: named checks declared in the integration test (test_L5_1).
 Evidence:  FileSent EVR; the FW_PACKET_FILE count list of the link capture is consecutive across the four ValidateDone EVRs.
@@ -126,7 +126,7 @@ Title:     Downlink counts while the uplink has gaps
 Purpose:   Proves gaps in counts received on the file APID do not disturb its downlinked counts.
 Covers:    REQ-ApidSequenceGenerator-003, REQ-ApidSequenceGenerator-007, REQ-ApidSequenceGenerator-008
 Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author).
-Procedure: MARK(52); FileHandling.fileDownlink.SendFile("apidseq_512k.bin", "apidseq_g52.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 100, 5); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 9000, 5); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 16383, 2); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); wait 20 s; bracket (2 link samples); MARK(53).
+Procedure: MARK(52); FileHandling.fileDownlink.SendFile("apidseq_16m.bin", "apidseq_g52.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 100, 5); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 9000, 5); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 16383, 2); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); wait 40 s; bracket (2 link samples); MARK(53).
 Window:    Marker(id=52) … Marker(id=53)
 Pass rule: named checks declared in the integration test (test_L5_2).
 Evidence:  FileSent EVR; every downlinked APID's count list in the link capture is consecutive although the uplink side saw jumps.
@@ -196,3 +196,4 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 13. 2026-12-09 designer — the helper computes `breaks` with its own literal arithmetic and does not include `SequenceCount.hpp`: an independent oracle, a stated exception to the shared-helper rule for the approver at gate 1.
 14. 2026-12-09 designer — L5-1/L5-2 require file packets after the last ValidateDone, so a count taken during the downlink is always followed by a judged packet (review round 1).
 15. 2026-12-09 approver (gate 1) — the test configuration, proposal P7, the shared `Svc/Ccsds/Utils` helper, `Ref.ApidSequenceTester` and proposals T1 to T8 are approved; this plan and the Generator are approved unchanged. The two changes the approver required are to the Validator only.
+16. 2026-12-09 approver — after the harness build showed the 512 KiB file downlinked in 1.0 s, unpaced: the file is 16 MiB (`apidseq_16m.bin`, about 32 s) and L5-1/L5-2 wait 40 s; no check changed.

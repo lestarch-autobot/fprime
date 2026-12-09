@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 
 INT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_link_counts_kat import MARK, cmd, context, up, up_marker  # noqa: E402
+from test_link_counts_kat import MARK, cmd, context, down, lc, up, up_marker  # noqa: E402
 
 VALIDATE, STEP, REQUEST = 0x10008000, 0x10008001, 0x10008002
 
@@ -75,19 +75,89 @@ def test_validator_model_ignores_the_reserved_apids():
     assert [m[:3] for m in val.model(h)] == [("FW_PACKET_COMMAND", 4, 3)]
 
 
-def join_record(first_expected, second_received):
-    rows = [up_marker(0, 100, 24), up(1, 101, 0x500), up(2, 102, VALIDATE), up(3, 103, 0x500)]
-    cmds = [cmd(1, "CdhCore.cmdDisp.CMD_NO_OP_STRING", MARK), cmd(2, "CdhCore.cmdDisp.CMD_NO_OP", 0x500),
-            cmd(3, "Ref.apidSequenceTester.VALIDATE", VALIDATE, "['FW_PACKET_COMMAND', 9000, 1]"),
-            cmd(4, "CdhCore.cmdDisp.CMD_NO_OP", 0x500), cmd(5, "CdhCore.cmdDisp.CMD_NO_OP_STRING", MARK)]
+def join_record(first_expected, second_received, sentinel_events=True):
+    """A window as the plan sends it: sentinel, NO_OP, VALIDATE(FW_PACKET_COMMAND, 9000, 1), NO_OP, sentinel."""
+    rows = [up_marker(0, 100, 24), up(1, 101, VALIDATE), up(2, 102, 0x500), up(3, 103, VALIDATE), up(4, 104, 0x500),
+            up(5, 105, VALIDATE)]
+    sentinel = "['FW_PACKET_LOG', 0, 1]"
+    cmds = [cmd(1, "CdhCore.cmdDisp.CMD_NO_OP_STRING", MARK),
+            cmd(2, "Ref.apidSequenceTester.VALIDATE", VALIDATE, sentinel), cmd(3, "CdhCore.cmdDisp.CMD_NO_OP", 0x500),
+            cmd(4, "Ref.apidSequenceTester.VALIDATE", VALIDATE, "['FW_PACKET_COMMAND', 9000, 1]"),
+            cmd(5, "CdhCore.cmdDisp.CMD_NO_OP", 0x500), cmd(6, "Ref.apidSequenceTester.VALIDATE", VALIDATE, sentinel),
+            cmd(7, "CdhCore.cmdDisp.CMD_NO_OP_STRING", MARK)]
     events = [mismatch("FW_PACKET_COMMAND", 9000, first_expected), mismatch("FW_PACKET_COMMAND", second_received, 9001)]
+    if sentinel_events:
+        events = [mismatch("FW_PACKET_LOG", 0, 1)] + events + [mismatch("FW_PACKET_LOG", 0, 1)]
     return context(rows, cmds, events, start=24, end=25)
 
 
 def test_mismatch_joins_link():
-    assert val.mismatch_joins_link(join_record(103, 103))[0]
-    assert not val.mismatch_joins_link(join_record(104, 103))[0]
-    assert not val.mismatch_joins_link(join_record(103, 104))[0]
+    assert val.mismatch_joins_link(join_record(104, 104))[0]
+    assert val.mismatch_joins_link(join_record(104, 104, sentinel_events=False))[0]
+    assert not val.mismatch_joins_link(join_record(105, 104))[0]
+    assert not val.mismatch_joins_link(join_record(104, 105))[0]
+    assert not val.mismatch_joins_link(join_record(102, 102))[0]  # the counts around a sentinel, not the judged command
+
+
+def sentinel_done():
+    return NS(short=val.DONE_EVENT, args={"apid": val.SENTINEL_APID, "first": 0, "length": 1, "lastReturned": 0})
+
+
+def count_record(values, sentinels=2, reporting=(), reporting_events=0):
+    """A window with `sentinels` sentinel ValidateDone events and the given MismatchCount samples."""
+    events = [sentinel_done() for _ in range(sentinels)]
+    events.append(NS(short=val.DONE_EVENT, args={"apid": "FW_PACKET_HAND", "first": 0, "length": 1, "lastReturned": 0}))
+    events += [NS(short=val.REPORTING_EVENT, args={"enabled": "DISABLED"}) for _ in range(reporting_events)]
+    h = context([], events=events)
+    samples = {val.SAMPLE: [sample(v) for v in values], val.REPORTING: [NS(value=v) for v in reporting]}
+    h.window.channel = lambda short: samples.get(short, [])
+    return h
+
+
+def unverified(result):
+    return len(result) > 3 and result[3]
+
+
+def test_mismatch_rise():
+    assert val.mismatch_rise(0)(count_record([4, 5]))[0]
+    assert val.mismatch_rise(2)(count_record([4, 5, 7]))[0]
+    for values in ([4, 4], [4, 6], [5]):  # the sentinel not counted, a mismatch too many, one sample
+        result = val.mismatch_rise(0)(count_record(values))
+        assert not result[0] and not unverified(result)
+    result = val.mismatch_rise(0)(count_record([]))  # the helper ran both sentinels and no sample came: a failure
+    assert not result[0] and not unverified(result)
+    assert unverified(val.mismatch_rise(0)(count_record([4, 5], sentinels=1)))  # a sentinel did not complete
+    assert val.rise(0) != val.rise(1) and "rises by 1 " in val.rise(0)
+
+
+def test_first_sample_is_one():
+    assert val.first_sample_is_one(count_record([1, 2]))[0]
+    for values in ([0, 1], [2, 3], []):
+        result = val.first_sample_is_one(count_record(values))
+        assert not result[0] and not unverified(result)
+    assert unverified(val.first_sample_is_one(count_record([1, 2], sentinels=0)))
+
+
+def test_reporting_sample():
+    judge = val.reporting_sample("DISABLED")
+    assert judge(count_record([], reporting=["ENABLED", "DISABLED"], reporting_events=1))[0]
+    for samples in (["DISABLED", "ENABLED"], []):  # the wrong last value; the event without a sample
+        result = judge(count_record([], reporting=samples, reporting_events=1))
+        assert not result[0] and not unverified(result)
+    assert unverified(judge(count_record([], reporting=["DISABLED"])))  # no ReportingSet: the command did not run
+
+
+def test_file_overlap_counts_only_the_named_apid():
+    """The sentinels' ValidateDone events span the window; only those on FW_PACKET_FILE bound the overlap."""
+    def done(apid, when):
+        return NS(short=val.DONE_EVENT, fsw=when, args={"apid": apid})
+    rows = [up_marker(0, 0, 20)] + [down(i, "FW_PACKET_FILE", i, when=50.0 + i) for i in range(1, 31)]
+    events = [done("FW_PACKET_LOG", 10.0), done("FW_PACKET_FILE", 60.0), done("FW_PACKET_FILE", 62.0),
+              done("FW_PACKET_LOG", 90.0)]
+    h = context(rows, events=events)
+    assert lc.file_packets_between(val.DONE_EVENT)(h)[0]  # every ValidateDone: the sentinels make it hold
+    assert not lc.file_packets_between(val.DONE_EVENT, apid="FW_PACKET_FILE")(h)[0]  # 3 packets between 60 and 62
+    assert lc.file_packets_between(val.DONE_EVENT, least=3, apid="FW_PACKET_FILE")(h)[0]
 
 
 def request_done(apid, first, last):

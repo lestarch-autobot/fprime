@@ -29,8 +29,8 @@ WORK = Path("bench-work")
 PID_FILE = WORK / "ref.pid"
 STATE_FILE = WORK / "link-counts.next"
 CAPTURE = "link-capture.jsonl"
-FILE_NAME = "apidseq_512k.bin"
-FILE_SIZE = 512 * 1024
+FILE_NAME = "apidseq_16m.bin"
+FILE_SIZE = 16 * 1024 * 1024  # about 32 s of downlink on this bench, so commands can overlap it
 FALLBACK_TM_FRAME_SIZE = 1024
 
 
@@ -68,8 +68,8 @@ def flash(args):
     WORK.mkdir(parents=True)
     shutil.copyfile(args.image, WORK / "Ref")
     os.chmod(WORK / "Ref", 0o755)
-    # The file the plans downlink: 512 KiB of a fixed byte pattern
-    (WORK / FILE_NAME).write_bytes(bytes(i % 251 for i in range(FILE_SIZE)))
+    # The file the plans downlink: 16 MiB of a fixed byte pattern
+    (WORK / FILE_NAME).write_bytes((bytes(range(251)) * (FILE_SIZE // 251 + 1))[:FILE_SIZE])
     # No debugger on a native bench: the host name stands where the tool expects a probe serial
     print(f"Serial# = {socket.gethostname()}")
 

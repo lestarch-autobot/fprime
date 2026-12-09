@@ -16,6 +16,13 @@ module Ccsds {
             format "Sequence count mismatch for APID {}: packets dropped, repeated or reordered. Received: {} | Expected: {}" \
             throttle 5
 
+        @ A SET_REPORTING command was carried out
+        event ReportingSet(
+            enabled: Fw.Enabled @< State of mismatch event reporting after the command
+        ) \
+            severity activity high \
+            format "Sequence count mismatch reporting {}"
+
         @ Mismatches detected since startup, including those with no event; holds at 4294967295
         telemetry MismatchCount: U32 update on change
 

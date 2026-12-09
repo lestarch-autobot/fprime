@@ -40,6 +40,13 @@ module Ref {
             severity activity high \
             format "ApidSequenceTester validate done apid {} first {} length {} returned {}"
 
+        @ A command was rejected because its length is 0; no call was made
+        event LengthInvalid(
+            opCode: FwOpcodeType @< Opcode of the rejected command
+        ) \
+            severity warning low \
+            format "ApidSequenceTester command {} rejected: length is 0"
+
         @ A REQUEST command made all its calls
         event RequestDone(
             apid: ComCfg.Apid @< APID of the command

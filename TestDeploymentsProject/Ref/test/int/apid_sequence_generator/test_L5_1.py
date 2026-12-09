@@ -8,12 +8,12 @@ from apidgen_common import *  # noqa: F401,F403
 def test_L5_1(window, send, bench, check, require):
     with window(50, 51):
         require("STD")
-        send("FileHandling.fileDownlink.SendFile", ["apidseq_512k.bin", "apidseq_g51.bin"], wait_completion=False)
+        send("FileHandling.fileDownlink.SendFile", ["apidseq_16m.bin", "apidseq_g51.bin"], wait_completion=False)
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 3000, 50])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 3050, 50])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 3100, 50])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 3150, 50])
-        bench.wait(20)
+        bench.wait(40)
         bracket(bench)
         check("ABS")
         check("event FileHandling.fileDownlink.FileSent count == 1")

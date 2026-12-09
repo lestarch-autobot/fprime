@@ -36,6 +36,7 @@ void ApidSequenceTester::VALIDATE_STEP_cmdHandler(FwOpcodeType opCode,
 
 void ApidSequenceTester::REQUEST_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const ComCfg::Apid& apid, U16 length) {
     if (length == 0) {
+        this->log_WARNING_LO_LengthInvalid(opCode);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
@@ -66,6 +67,7 @@ void ApidSequenceTester::validate(FwOpcodeType opCode,
                                   U16 step,
                                   U16 length) {
     if (length == 0) {
+        this->log_WARNING_LO_LengthInvalid(opCode);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }

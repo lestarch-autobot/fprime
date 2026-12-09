@@ -8,16 +8,21 @@ from apidval_common import *  # noqa: F401,F403
 def test_L2_4(window, send, bench, check, require):
     with window(26, 27):
         require("STD")
+        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
+        bracket(bench)
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_PARAM", 10, 2])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_UNKNOWN", 500, 2])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_PARAM", 20, 1])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_UNKNOWN", 502, 2])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_PARAM", 21, 1])
+        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         check("ABS")
         check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, "
               "expected=12) count == 1")
         check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0")
         check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 0")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1")
-        check("delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1")
+        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+              "expected=1) count == 2")
+        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3")
+        check(rise(1), mismatch_rise(1))

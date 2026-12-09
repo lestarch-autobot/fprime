@@ -19,18 +19,18 @@
   "apidSequenceTester.ValidateDone": "ApidSequenceTester validate done apid (?P<apid>\\w+) first (?P<first>\\d+) length (?P<length>\\d+) returned (?P<lastReturned>\\d+)$",
   "apidSequenceTester.RequestDone": "ApidSequenceTester request done apid (?P<apid>\\w+) length (?P<length>\\d+) first (?P<first>\\d+) last (?P<last>\\d+) breaks (?P<breaks>\\d+)$",
   "FileHandling.fileDownlink.FileSent": "Sent file (?P<source>\\S+) to file (?P<dest>\\S+)$",
+  "ComCcsds.apidSequenceValidator.ReportingSet": "Sequence count mismatch reporting (?P<enabled>\\w+)$",
   "ComCcsds.apidSequenceValidator.SequenceCountMismatch": "Sequence count mismatch for APID (?P<apid>\\w+): packets dropped, repeated or reordered\\. Received: (?P<received>\\d+) \\| Expected: (?P<expected>\\d+)$"
  },
  "packets": {
-  "apidval": [
-   "ComCcsds.apidSequenceValidator.MismatchCount",
-   "ComCcsds.apidSequenceValidator.ReportingEnabled"
+  "link": [
+   "ComCcsds.comQueue.comQueueDepth"
   ]
  },
  "std_complete": [
   "both markers present",
   "commands_sent == count(event CdhCore.cmdDisp.OpCodeDispatched)",
-  "apidval samples >= 2"
+  "link samples >= 2"
  ],
  "abs": {
   "ABS": [
@@ -64,9 +64,10 @@
   "- Shared test code: `apid_sequence_common/` is listed under `stimulus.files` of this plan's manifest; no copy of its functions exists in this plan's directory.",
   "- Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).",
   "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"<id>\")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.",
-  "- Telemetry: the Ref packet carrying `MismatchCount` and `ReportingEnabled` is downlinked at 1 Hz or faster with no uplink traffic other than the markers, shown at stage 2; the marker commands are validated counts, so both channels are written in every window.",
-  "- Downlink budget: the densest window (L4-1 W2) emits 7 validator events and 7 helper events; far below the Ref TCP link's capacity.",
-  "- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_512k.bin`.",
+  "- Telemetry: Ref sends telemetry through `Svc.TlmChan` once a second, and only channels whose value was sent to it since the last cycle. `MismatchCount` and `ReportingEnabled` are `update on change` (kept by the approver's ruling of 2026-12-09), so a sample of either exists only after its value changed, or after its first write since a start (bench smoke of 2026-12-09: 4 `MismatchCount` samples in about 50 s). `ComCcsds.comQueue.comQueueDepth` (packet `link`) is written every second whatever the unit does and is the telemetry-path completeness channel.",
+  "- Evidence with on-change telemetry (approver's ruling of 2026-12-09: restructure the tests, keep `update on change`). (a) Sentinel: `apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)`. FW_PACKET_LOG is used for nothing else; its first count after a start (L0-2, L3-1 W2) is accepted and leaves the expected count 1, and every later sentinel is then one mismatch of 0 against 1, which leaves the expected count 1 again. Each sentinel raises `MismatchCount` by exactly 1, so the unit must send a sample. (b) Every window that judges `MismatchCount` opens with a sentinel and closes with one, each followed by `bracket (3 link samples)`: three more `comQueueDepth` samples on the ground mean at least two more telemetry cycles ran, so the sentinel's sample was sent, and the test's own changes are sent after the opening sample. The bracket waits on a channel that does not depend on the unit. (c) Count evidence: the check `MismatchCount rises by N+1 …` is last sample minus first sample of the window: the first is the opening sentinel's, the last the closing sentinel's, so the rise is the test's N mismatches plus 1. A no-mismatch claim is therefore a rise of exactly 1 between two samples that must both exist, never an unchanged channel being re-sent; a mismatch the unit did not count, or counted twice, gives another number. (d) Event evidence: both sentinels emit `SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1)` while reporting is enabled; the checks count them and the total, so a no-event claim reads `count == 2` in all. (e) UNVERIFIED against FAIL: STD (markers, every command dispatched, `link samples >= 2`) and the two sentinel `ValidateDone` events show that the uplink, the telemetry path and the helper worked; without them the window is UNVERIFIED. With them, a missing `MismatchCount` sample, a wrong rise or a wrong event count is a failure of the unit. The check functions return UNVERIFIED only when a sentinel `ValidateDone` is missing. (f) `ReportingEnabled` is judged only in windows whose SET_REPORTING changes it (a sample must follow `ReportingSet`) and in L3-1 R (first write after a start).",
+  "- Downlink budget: the densest window (L4-1 W2) emits 9 validator events and 9 helper events; far below the Ref TCP link's capacity.",
+  "- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_16m.bin` (16 MiB).",
   "- Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1."
  ],
  "levels": [
@@ -79,7 +80,8 @@
   "4. `MismatchCount` holding at 4294967295: not reachable on the bench; unit test.",
   "5. The throttle left uncleared by an APID's first count, and a throttle cleared by a match arriving on another thread between two mismatches: not controllable from the ground; unit test.",
   "6. Mismatches from a lossy physical link: the TCP link does not drop packets; gaps are injected through the helper.",
-  "7. L0 is desk-checked; marker round-trip, the telemetry packet carrying `MismatchCount`, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh."
+  "7. L0 is desk-checked; marker round-trip, the telemetry packet carrying `MismatchCount`, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh.",
+  "8. `ReportingEnabled` = ENABLED as a telemetry sample before any command changes it: the channel is sent on change and its only sample of a start is written by the first validated count, before any window that could hold it except L3-1 R. At first start the state is shown by behaviour (L0-2: events with no SET_REPORTING sent); the sample is judged after the restart (L3-1 R)."
  ],
  "decision_log": [
   "1. 2026-12-09 designer — configuration proposed by the orchestrator (Ref on native Linux, fprime-gds over TCP, no hardware); approved by the human at gate 1 on 2026-12-09.",
@@ -88,14 +90,17 @@
   "4. 2026-12-09 designer — stimulus = helper `Ref.ApidSequenceTester` as a second caller of the validation port; markers and `CMD_NO_OP` are the real uplink path on `FW_PACKET_COMMAND` (L2-1, L2-3, L3-1). One helper serves both plans (proposal T1).",
   "5. 2026-12-09 designer — evidence outside the UUT = Space Packet headers decoded from a capture of the TCP link (bench action `link_counts`, proposal T2).",
   "6. 2026-12-09 designer — no test waits for the throttle: every marker and every helper command is an uplinked command whose matching count on FW_PACKET_COMMAND clears it (SDD §3.5.1), so a planted fault's extra events cannot throttle the next test. Only L4-1 W1 reaches the throttle, with one `VALIDATE_STEP` command.",
-  "7. 2026-12-09 designer — each helper APID belongs to one test (HAND: L2-2 then, after the restart, L3-1 and L7-1; PARAM/UNKNOWN: L2-4; DP: L2-5; IDLE: L4-1; TELEM: L4-2; FILE: L5-1/L5-2), and no planted fault changes the last count a test sends on an APID, so the expected count a later test relies on is unchanged by a fault (the validator always resynchronises to the last received count).",
+  "7. 2026-12-09 designer — each helper APID belongs to one test (LOG: the sentinel of every window, see entry 15; HAND: L2-2 then, after the restart, L3-1 and L7-1; PARAM/UNKNOWN: L2-4; DP: L2-5; IDLE: L4-1; TELEM: L4-2; FILE: L5-1/L5-2), and no planted fault changes the last count a test sends on an APID, so the expected count a later test relies on is unchanged by a fault (the validator always resynchronises to the last received count).",
   "8. 2026-12-09 designer — L3-1 restart = restart of the Ref process with the GDS left running; window R is `reset: false` (wall-clock FSW time).",
   "9. 2026-12-09 designer — max_count = 2; five planted faults over five tests (≥ 2 × max_count), each test also covered by a fault-free test or holding no sole-covered requirement, so every fault can be drawn; two are `uut-state` (`disturb_expected`, `disturb_file_expected`). L4-1 and L4-2 carry no planted fault.",
   "10. 2026-12-09 designer — GDS file uplink is not used as stimulus (not-covered item 2, proposal T3).",
   "11. 2026-12-09 designer — final state = `MismatchCount` recomputed by the auditor from `commands.jsonl` and the link capture with the 14-bit model of SDD §3.5.1.",
   "12. 2026-12-09 designer — REQ-001 and REQ-008 gain L7-1 as a second, fault-free system test; REQ-006, -009, -015 and -016 keep one fault-free system test each plus unit tests; REQ-010/-011/-013 are unit test only (waivers: no test named).",
   "13. 2026-12-09 designer — code used by both plans lives once in `apid_sequence_common/` (human rule: a helper used in both components is shared); the helper's own `breaks` arithmetic is the stated exception.",
-  "14. 2026-12-09 approver (gate 1) — approved on two Validator changes, both made here: a command that disables mismatch reporting while mismatches are still tracked (`SET_REPORTING`, REQ-015 to -018, L4-2), and a plain throttle of five cleared on a successful receive in place of the 60 s window (REQ-006, L4-1)."
+  "14. 2026-12-09 approver (gate 1) — approved on two Validator changes, both made here: a command that disables mismatch reporting while mismatches are still tracked (`SET_REPORTING`, REQ-015 to -018, L4-2), and a plain throttle of five cleared on a successful receive in place of the 60 s window (REQ-006, L4-1).",
+  "15. 2026-12-09 approver — rulings after the harness build: every command emits an event (`ReportingSet`, REQ-019, checked in L3-1 and L4-2); `update on change` stays and the tests are restructured (sentinel brackets, entry gate 'Evidence with on-change telemetry'; packet `apidval` replaced by `link`; `delta(MismatchCount)` replaced by the rise check; `last(ReportingEnabled)` replaced by the sample-follows-ReportingSet check); the 16 MiB file and `wait 40 s` are approved (L5-1, L5-2).",
+  "16. 2026-12-09 designer — consequences of entry 15: every window gains two sentinel commands, so its event and ValidateDone totals rise by the sentinels' share; L0-2 no longer reads `ReportingEnabled` (REQ-018 moves to L3-1 and L4-2, not-covered item 8); L3-1 gains REQ-014 (count zeroed by the restart); the file-overlap check counts only ValidateDone on FW_PACKET_FILE, because the sentinels' ValidateDone would otherwise span the whole window, and L5-2 gains it.",
+  "17. 2026-12-09 designer — the planted faults are unchanged in mechanism; their `fails` lists name the restructured checks. A fault's inserted or moved mismatch changes the rise and the event total exactly as it changed the delta and the total before."
  ],
  "coverage": {
   "ut": {
@@ -224,11 +229,12 @@
     "L0-2",
     "L2-2",
     "L2-3",
+    "L3-1",
     "L4-1",
     "L4-2",
     "L7-1"
    ],
-   "verification": "UT + L0-2, L2-2, L2-3, L4-1, L4-2, L7-1",
+   "verification": "UT + L0-2, L2-2, L2-3, L3-1, L4-1, L4-2, L7-1",
    "note": ""
   },
   "REQ-ApidSequenceValidator-015": {
@@ -253,16 +259,23 @@
     "L7-1"
    ],
    "verification": "UT + L0-2, L2-2, L3-1, L7-1",
-   "note": "L3-1 disables reporting before the restart; L7-1 gets events with no SET_REPORTING(ENABLED) sent since it"
+   "note": "L0-2 and L3-1 W2 get sentinel events with no SET_REPORTING sent since the start; L3-1 disables reporting before the restart; L7-1 gets events with no SET_REPORTING(ENABLED) sent since it"
   },
   "REQ-ApidSequenceValidator-018": {
    "tests": [
-    "L0-2",
     "L3-1",
     "L4-2"
    ],
-   "verification": "UT + L0-2, L3-1, L4-2",
-   "note": ""
+   "verification": "UT + L3-1, L4-2",
+   "note": "the channel is sent on change, so it is judged where SET_REPORTING or a restart changes it; L0-2 no longer reads it"
+  },
+  "REQ-ApidSequenceValidator-019": {
+   "tests": [
+    "L3-1",
+    "L4-2"
+   ],
+   "verification": "UT + L3-1, L4-2",
+   "note": "carries the approver's ruling of 2026-12-09: every command emits an event"
   }
  },
  "tests": [
@@ -275,7 +288,7 @@
    "procedure": [
     "MARK(10)",
     "CdhCore.version.VERSION(ALL)",
-    "wait 2 s",
+    "bracket (3 link samples)",
     "MARK(11)"
    ],
    "windows": [
@@ -301,17 +314,20 @@
   {
    "id": "L0-2",
    "title": "Marker round-trip and quiet validator",
-   "purpose": "Proves the marker round-trips and a fresh validator reports zero mismatches with reporting enabled.",
+   "purpose": "Proves the marker round-trips and a fresh validator counts from zero with reporting enabled.",
    "covers": [
     "REQ-ApidSequenceValidator-003",
     "REQ-ApidSequenceValidator-014",
-    "REQ-ApidSequenceValidator-017",
-    "REQ-ApidSequenceValidator-018"
+    "REQ-ApidSequenceValidator-017"
    ],
-   "setup": "Directly after L0-1; no mismatch has been stimulated since start.",
+   "setup": "Directly after L0-1; no mismatch has been stimulated since start; FW_PACKET_LOG not yet validated.",
    "procedure": [
     "MARK(12)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(13)"
    ],
    "windows": [
@@ -325,20 +341,31 @@
    "checks": [
     "STD",
     "ABS",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-    "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
-    "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED",
+    "event apidSequenceTester.ValidateDone count == 3",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+    "event ComCcsds.apidSequenceValidator.ReportingSet count == 0",
+    "the first MismatchCount sample of the window is 1 (check function; with both sentinels done, no sample is a failure)",
+    "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
     "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
    ],
    "metrics": [],
    "rationale": [
     {
-     "pred": "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
-     "text": "boot-zero counter written on every validated count (SDD §3.5.1), so a sample exists once one command has been uplinked; REQ-014 counts since startup"
+     "pred": "the first MismatchCount sample of the window is 1 (check function; with both sentinels done, no sample is a failure)",
+     "text": "the first VALIDATE(FW_PACKET_LOG, 0, 1) is that APID's first count (accepted); the opening sentinel is then the first mismatch since startup, so the sample it causes is 1 only if the count started at 0 and L0-1's marker and VERSION commands were not counted (REQ-003, REQ-014)"
+    },
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+     "text": "both sentinels are reported with no SET_REPORTING since start (event ComCcsds.apidSequenceValidator.ReportingSet count == 0): reporting is enabled at startup (REQ-017)"
+    },
+    {
+     "pred": "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a missing sentinel event, a third event, a first sample other than 1, a rise other than 1, or no MismatchCount sample after a sentinel that completed, is the unit's."
     }
    ],
    "knobs": [],
-   "evidence": "Telemetry strip MismatchCount = 0 and ReportingEnabled = ENABLED; no validator EVR; uplink counts of the link capture."
+   "evidence": "Two sentinel SequenceCountMismatch EVRs with no SET_REPORTING sent; MismatchCount samples 1 then 2; uplink counts of the link capture."
   },
   {
    "id": "L2-1",
@@ -351,6 +378,8 @@
    "setup": "L0-2 passed.",
    "procedure": [
     "MARK(20)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
@@ -361,7 +390,8 @@
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(21)"
    ],
    "windows": [
@@ -377,21 +407,22 @@
     "ABS",
     "event CdhCore.cmdDisp.NoOpReceived count == 9",
     "event CdhCore.cmdDisp.NoOpStringReceived(message=APIDVAL) count == 1",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+    "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
     "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
    ],
    "metrics": [],
    "rationale": [
     {
-     "pred": "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
-     "text": "counter is boot-cumulative; only the change over the window is judged"
+     "pred": "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, any SequenceCountMismatch other than the two sentinels, or a rise other than 1 between the two sentinel samples, is a mismatch the ten in-order commands caused in the unit; a rise of 0 or a missing sample is a mismatch the unit did not count."
     }
    ],
    "knobs": [
     "disturb_expected"
    ],
-   "evidence": "Nine NoOpReceived EVRs and one NoOpStringReceived(APIDVAL), no SequenceCountMismatch, MismatchCount flat; the link capture shows the uplink counts were consecutive."
+   "evidence": "Nine NoOpReceived EVRs and one NoOpStringReceived(APIDVAL); only the two sentinel SequenceCountMismatch EVRs; MismatchCount +1 (the closing sentinel) between its two samples; the link capture shows the uplink counts were consecutive."
   },
   {
    "id": "L2-2",
@@ -407,10 +438,13 @@
    "setup": "FW_PACKET_HAND not yet validated since start.",
    "procedure": [
     "MARK(22)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 100, 3)",
     "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 105, 2)",
     "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 107, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(23)"
    ],
    "windows": [
@@ -424,22 +458,27 @@
    "checks": [
     "STD",
     "ABS",
-    "event apidSequenceTester.ValidateDone count == 3",
+    "event apidSequenceTester.ValidateDone count == 5",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+    "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
    ],
    "metrics": [],
    "rationale": [
     {
      "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1",
      "text": "100 is the APID's first count (accepted, REQ-002); 100,101,102 leave expected 103 (REQ-004); 105,106 then 107 in order"
+    },
+    {
+     "pred": "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a missing or different FW_PACKET_HAND event, an extra event, or a rise other than 2 is the unit's."
     }
    ],
    "knobs": [
     "no_gap"
    ],
-   "evidence": "One SequenceCountMismatch(FW_PACKET_HAND, 105, 103) between the second and third ValidateDone; MismatchCount +1."
+   "evidence": "One SequenceCountMismatch(FW_PACKET_HAND, 105, 103) besides the two sentinel EVRs; MismatchCount +2 between its first and last sample (the gap and the closing sentinel)."
   },
   {
    "id": "L2-3",
@@ -453,12 +492,15 @@
    "setup": "None.",
    "procedure": [
     "MARK(24)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "apidSequenceTester.VALIDATE(FW_PACKET_COMMAND, 9000, 1)",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(25)"
    ],
    "windows": [
@@ -475,20 +517,26 @@
     "event CdhCore.cmdDisp.NoOpReceived count == 4",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, received=9000) count == 1",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, expected=9001) count == 1",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 4",
+    "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
     "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)",
-    "the second SequenceCountMismatch received == the link-capture count of the command after VALIDATE, and the first expected == the link-capture count of the VALIDATE command + 1 (check function over link_counts evidence)"
+    "the second FW_PACKET_COMMAND SequenceCountMismatch received == the link-capture count of the command after VALIDATE(FW_PACKET_COMMAND), and the first expected == the link-capture count of that VALIDATE command + 1 (check function over link_counts evidence)"
    ],
    "metrics": [],
    "rationale": [
     {
      "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, expected=9001) count == 1",
      "text": "the injected 9000 sets expected to 9001 (REQ-004); the next real command carries the ground's own count, read from the link capture; the run sends fewer than 9000 commands"
+    },
+    {
+     "pred": "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a missing FW_PACKET_COMMAND event, a third one (no resynchronisation), a rise other than 3, or event counts that do not join the link capture, is the unit's."
     }
    ],
    "knobs": [],
-   "evidence": "Two SequenceCountMismatch EVRs on FW_PACKET_COMMAND: the injected 9000, then the next real command against expected 9001; none for the two commands after it."
+   "evidence": "Two SequenceCountMismatch EVRs on FW_PACKET_COMMAND: the injected 9000, then the next real command against expected 9001; none for the commands after it except the two sentinels; MismatchCount +3 between its first and last sample."
   },
   {
    "id": "L2-4",
@@ -502,12 +550,15 @@
    "setup": "FW_PACKET_PARAM and FW_PACKET_UNKNOWN used by no other test.",
    "procedure": [
     "MARK(26)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 10, 2)",
     "apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 500, 2)",
     "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 20, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 502, 2)",
     "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 21, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(27)"
    ],
    "windows": [
@@ -524,15 +575,21 @@
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, expected=12) count == 1",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 0",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+    "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
    ],
    "metrics": [],
-   "rationale": [],
+   "rationale": [
+    {
+     "pred": "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, an event on FW_PACKET_UNKNOWN or FW_PACKET_COMMAND, a missing FW_PACKET_PARAM event, or a rise other than 2 is the unit's."
+    }
+   ],
    "knobs": [
     "cross_apid"
    ],
-   "evidence": "One SequenceCountMismatch(FW_PACKET_PARAM, 20, 12); FW_PACKET_UNKNOWN continues 500..503 with no EVR."
+   "evidence": "One SequenceCountMismatch(FW_PACKET_PARAM, 20, 12) besides the two sentinel EVRs; FW_PACKET_UNKNOWN continues 500..503 with no EVR; MismatchCount +2 between its first and last sample."
   },
   {
    "id": "L2-5",
@@ -546,10 +603,13 @@
    "setup": "FW_PACKET_DP not validated by another test.",
    "procedure": [
     "MARK(28)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_DP, 16382, 3)",
     "apidSequenceTester.VALIDATE(FW_PACKET_DP, 32769, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_DP, 16389, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(29)"
    ],
    "windows": [
@@ -564,8 +624,9 @@
     "STD",
     "ABS",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_DP, received=5, expected=2) count == 1",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+    "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
     "event apidSequenceTester.ValidateDone(first=32769, lastReturned=1) count == 1"
    ],
    "metrics": [],
@@ -573,12 +634,16 @@
     {
      "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_DP, received=5, expected=2) count == 1",
      "text": "16384 = 2^14 (CCSDS 133.0-B-2 §4.1.3.4.3, 14-bit field); 16389 mod 16384 = 5; expected after low bits 1 is 2"
+    },
+    {
+     "pred": "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, an event at the wrap, a missing or different FW_PACKET_DP event, a returned value other than 1 for raw 32769, or a rise other than 2 is the unit's."
     }
    ],
    "knobs": [
     "wrap_break"
    ],
-   "evidence": "No EVR for raw 16382, 16383, 16384 (low bits 16382, 16383, 0) nor for 32769 (low bits 1); one SequenceCountMismatch(FW_PACKET_DP, 5, 2) for raw 16389."
+   "evidence": "No EVR for raw 16382, 16383, 16384 (low bits 16382, 16383, 0) nor for 32769 (low bits 1); one SequenceCountMismatch(FW_PACKET_DP, 5, 2) for raw 16389, besides the two sentinel EVRs; MismatchCount +2 between its first and last sample."
   },
   {
    "id": "L4-1",
@@ -591,10 +656,15 @@
    "setup": "FW_PACKET_IDLE used by no other test.",
    "procedure": [
     "MARK(40)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 0, 1)",
     "apidSequenceTester.VALIDATE_STEP(FW_PACKET_IDLE, 10, 10, 7)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(41)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 100, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 110, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 120, 1)",
@@ -602,7 +672,8 @@
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 140, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 150, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 160, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(42)"
    ],
    "windows": [
@@ -623,37 +694,45 @@
     "W1": [
      "STD",
      "ABS",
-     "event apidSequenceTester.ValidateDone count == 2",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5",
+     "event apidSequenceTester.ValidateDone count == 4",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 5",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=10, expected=1) count == 1",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=50, expected=41) count == 1",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=60) count == 0",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=70) count == 0",
-     "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 7"
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 7",
+     "MismatchCount rises by 8 from its first to its last sample of the window: 7 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
     ],
     "W2": [
      "STD",
      "ABS",
-     "event apidSequenceTester.ValidateDone count == 7",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 7",
+     "event apidSequenceTester.ValidateDone count == 9",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 7",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=100, expected=71) count == 1",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=160, expected=151) count == 1",
-     "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 7"
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 9",
+     "MismatchCount rises by 8 from its first to its last sample of the window: 7 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
     ]
    },
    "metrics": [],
    "rationale": [
     {
-     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5",
-     "text": "FPP `throttle 5` (model); one VALIDATE_STEP command sends 10, 20, … 70 in one handler call, so no uplinked command, and so no matching count, falls between the seven mismatches"
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 5",
+     "text": "FPP `throttle 5` (model); one VALIDATE_STEP command sends 10, 20, … 70 in one handler call, so no uplinked command, and so no matching count, falls between the seven mismatches. The closing sentinel is a new uplinked command: its own matching count clears the throttle, so its event is emitted"
     },
     {
-     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 7",
-     "text": "each VALIDATE is an uplinked command whose own count matches on FW_PACKET_COMMAND and clears the throttle (SDD §3.5.1: a match on any non-ignored APID), so seven mismatches alternating with matches give seven events; the first also shows the marker's match cleared the W1 throttle"
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 7",
+     "text": "each VALIDATE is an uplinked command whose own count matches on FW_PACKET_COMMAND and clears the throttle (SDD §3.5.1: a match on any non-ignored APID), so seven mismatches alternating with matches give seven events"
+    },
+    {
+     "pred": "MismatchCount rises by 8 from its first to its last sample of the window: 7 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, W1: a sixth FW_PACKET_IDLE event (no throttle), fewer than five, a missing closing-sentinel event (throttle not cleared by a match), or a rise other than 8 (throttled mismatches not counted). W2: fewer than seven FW_PACKET_IDLE events or a rise other than 8."
     }
    ],
    "knobs": [],
-   "evidence": "W1: five SequenceCountMismatch EVRs (10, 20, 30, 40, 50), none for 60 and 70, MismatchCount +7. W2: seven EVRs (100 to 160), MismatchCount +7."
+   "evidence": "W1: five FW_PACKET_IDLE SequenceCountMismatch EVRs (10, 20, 30, 40, 50), none for 60 and 70, the two sentinel EVRs, MismatchCount +8 between its first and last sample. W2: seven FW_PACKET_IDLE EVRs (100 to 160), two sentinel EVRs, MismatchCount +8."
   },
   {
    "id": "L4-2",
@@ -663,21 +742,28 @@
     "REQ-ApidSequenceValidator-014",
     "REQ-ApidSequenceValidator-015",
     "REQ-ApidSequenceValidator-016",
-    "REQ-ApidSequenceValidator-018"
+    "REQ-ApidSequenceValidator-018",
+    "REQ-ApidSequenceValidator-019"
    ],
    "setup": "FW_PACKET_TELEM used by no other test. Reporting enabled.",
    "procedure": [
     "MARK(44)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 200, 1)",
     "ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED)",
     "apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 210, 2)",
     "apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 300, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(45)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "ComCcsds.apidSequenceValidator.SET_REPORTING(ENABLED)",
     "apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 301, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 400, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(46)"
    ],
    "windows": [
@@ -698,51 +784,74 @@
     "W1": [
      "STD",
      "ABS",
-     "event apidSequenceTester.ValidateDone count == 3",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-     "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 2",
-     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == DISABLED"
+     "event apidSequenceTester.ValidateDone count == 5",
+     "event ComCcsds.apidSequenceValidator.ReportingSet(enabled=DISABLED) count == 1",
+     "event ComCcsds.apidSequenceValidator.ReportingSet count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+     "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "a ReportingEnabled sample of the window follows ReportingSet and its last value is DISABLED (check function; with ReportingSet in the window, no sample is a failure)"
     ],
     "W2": [
      "STD",
      "ABS",
-     "event apidSequenceTester.ValidateDone count == 2",
+     "event apidSequenceTester.ValidateDone count == 4",
+     "event ComCcsds.apidSequenceValidator.ReportingSet(enabled=ENABLED) count == 1",
+     "event ComCcsds.apidSequenceValidator.ReportingSet count == 1",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_TELEM, received=400, expected=302) count == 1",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
-     "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1",
-     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED"
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+     "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "a ReportingEnabled sample of the window follows ReportingSet and its last value is ENABLED (check function; with ReportingSet in the window, no sample is a failure)"
     ]
    },
    "metrics": [],
    "rationale": [
     {
-     "pred": "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 2",
-     "text": "210 (against 201) and 300 (against 212) are mismatches counted while disabled (REQ-016)"
+     "pred": "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "210 (against 201) and 300 (against 212) are mismatches counted while disabled (REQ-016); the closing sentinel, also sent while disabled, is the third"
     },
     {
-     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
      "text": "301 follows the 300 received while disabled, so no event for it shows the expected count was tracked (REQ-016); 400 against 302 shows the event is back (REQ-015)"
+    },
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.ReportingSet(enabled=DISABLED) count == 1",
+     "text": "every command emits an event (approver's ruling of 2026-12-09, REQ-019); the event carries the state after the command"
+    },
+    {
+     "pred": "a ReportingEnabled sample of the window follows ReportingSet and its last value is DISABLED (check function; with ReportingSet in the window, no sample is a failure)",
+     "text": "`ReportingEnabled` is sent on change, and SET_REPORTING changes it in each window, so a sample must follow each ReportingSet (REQ-018)"
+    },
+    {
+     "pred": "a ReportingEnabled sample of the window follows ReportingSet and its last value is ENABLED (check function; with ReportingSet in the window, no sample is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, W1: any event for 210, 300 or the closing sentinel (not disabled), a rise other than 3 (not counted while disabled), a missing ReportingSet, or no DISABLED sample after ReportingSet. W2: an event for 301 (expected count not tracked), no event for 400 or the closing sentinel (not re-enabled), a rise other than 2, a missing ReportingSet, or no ENABLED sample after it."
     }
    ],
    "knobs": [],
-   "evidence": "W1: no SequenceCountMismatch EVR for 210 and 300, MismatchCount +2, ReportingEnabled = DISABLED. W2: no EVR for 301, one EVR (400 against 302), ReportingEnabled = ENABLED."
+   "evidence": "W1: ReportingSet(DISABLED); one sentinel EVR (the opening one, sent while enabled), none for 210, 300 or the closing sentinel; MismatchCount +3 between its first and last sample; ReportingEnabled sample DISABLED. W2: ReportingSet(ENABLED); no EVR for the opening sentinel (still disabled) nor for 301, one EVR (400 against 302) and the closing sentinel's; MismatchCount +2; ReportingEnabled sample ENABLED."
   },
   {
    "id": "L3-1",
    "title": "First count after a flight software restart",
-   "purpose": "Proves a restart accepts the first count and re-enables reporting that was disabled before it.",
+   "purpose": "Proves a restart accepts the first count, zeroes the mismatch count and re-enables reporting that was disabled before it.",
    "covers": [
     "REQ-ApidSequenceValidator-002",
     "REQ-ApidSequenceValidator-003",
+    "REQ-ApidSequenceValidator-014",
     "REQ-ApidSequenceValidator-017",
-    "REQ-ApidSequenceValidator-018"
+    "REQ-ApidSequenceValidator-018",
+    "REQ-ApidSequenceValidator-019"
    ],
    "setup": "At least 30 commands uplinked since the GDS started, so its command count is not 0. GDS keeps running across the restart.",
    "procedure": [
     "MARK(30)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(31)",
     "action: restart the Ref process",
     "MARK(32)",
@@ -751,8 +860,12 @@
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 500, 2)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(33)"
    ],
    "windows": [
@@ -779,19 +892,28 @@
     "W1": [
      "STD",
      "ABS",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == DISABLED"
+     "event ComCcsds.apidSequenceValidator.ReportingSet(enabled=DISABLED) count == 1",
+     "event ComCcsds.apidSequenceValidator.ReportingSet count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+     "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "a ReportingEnabled sample of the window follows ReportingSet and its last value is DISABLED (check function; with ReportingSet in the window, no sample is a failure)"
     ],
     "R": [
-     "both markers present"
+     "both markers present",
+     "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED"
     ],
     "W2": [
      "STD",
      "ABS",
      "event CdhCore.cmdDisp.NoOpReceived count == 5",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-     "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
-     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED",
+     "event apidSequenceTester.ValidateDone count == 4",
+     "event ComCcsds.apidSequenceValidator.ReportingSet count == 0",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+     "the first MismatchCount sample of the window is 1 (check function; with both sentinels done, no sample is a failure)",
+     "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
      "first uplink FW_PACKET_COMMAND count after the restart is not 0 in the link capture (check function over link_counts evidence)",
      "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
     ]
@@ -800,19 +922,31 @@
    "rationale": [
     {
      "pred": "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
-     "text": "REQ-014 counts since startup; the restart zeroes it"
+     "text": "REQ-014 counts since startup. After a start the first validated count writes both channels and the first write of a channel is always sent. That count is MARK(32)'s own command, validated before it is dispatched, so both samples carry a time just before the marker's event and lie in window R (bench smoke of 2026-12-09: 87 µs before). A missing sample here reads UNVERIFIED, since a sample at the window edge cannot be told from one not sent; W2 then judges the same two facts without that edge"
     },
     {
      "pred": "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED",
-     "text": "reporting was DISABLED when the process stopped, so ENABLED afterwards is the startup state and not a kept one (REQ-017); L7-1 then gets events with no SET_REPORTING(ENABLED) sent since the restart"
+     "text": "reporting was DISABLED when the process stopped, so ENABLED afterwards is the startup state and not a kept one (REQ-017, REQ-018)"
+    },
+    {
+     "pred": "the first MismatchCount sample of the window is 1 (check function; with both sentinels done, no sample is a failure)",
+     "text": "after the restart VALIDATE(FW_PACKET_LOG, 0, 1) is again a first count; the opening sentinel is the first mismatch since the restart, so its sample is 1 only if the restart zeroed the count (REQ-014) and the first command count, far from 0, was accepted (REQ-002, REQ-003)"
+    },
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+     "text": "both sentinels are reported with no SET_REPORTING since the restart (event ComCcsds.apidSequenceValidator.ReportingSet count == 0), so reporting is enabled at startup and was not kept DISABLED (REQ-017); L7-1 shows the same"
     },
     {
      "pred": "both markers present",
      "text": "window R holds only the restart; FSW time is host wall-clock time, so no clock backstep marks the restart (reset: false) — the bench action log is the evidence of the restart"
+    },
+    {
+     "pred": "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, W1: a missing ReportingSet or DISABLED sample, an event for the closing sentinel, or a rise other than 1. R: a MismatchCount sample other than 0 or a ReportingEnabled sample other than ENABLED. W2: a missing sentinel event (reporting kept DISABLED), any other mismatch event (first count not accepted), a first sample other than 1 (count kept), or a rise other than 1."
     }
    ],
    "knobs": [],
-   "evidence": "Before the restart: ReportingEnabled = DISABLED. After it: ReportingEnabled = ENABLED with no SET_REPORTING sent, no SequenceCountMismatch, MismatchCount 0, while the link capture shows the first command count was far from 0."
+   "evidence": "Before the restart: ReportingSet(DISABLED) and a ReportingEnabled sample DISABLED. Window R: the samples written by the first count validated after the restart, MismatchCount 0 and ReportingEnabled ENABLED. After it: both sentinel EVRs with no SET_REPORTING sent, no other SequenceCountMismatch, first MismatchCount sample 1, while the link capture shows the first command count was far from 0."
   },
   {
    "id": "L5-1",
@@ -821,16 +955,19 @@
    "covers": [
     "REQ-ApidSequenceValidator-012"
    ],
-   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.",
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_16m.bin` (16 MiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.",
    "procedure": [
     "MARK(50)",
-    "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_l51.bin\")",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
+    "FileHandling.fileDownlink.SendFile(\"apidseq_16m.bin\", \"apidseq_l51.bin\")",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50)",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50)",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50)",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50)",
-    "wait 20 s",
-    "bracket (2 apidval samples)",
+    "wait 40 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(51)"
    ],
    "windows": [
@@ -845,22 +982,27 @@
     "STD",
     "ABS",
     "event FileHandling.fileDownlink.FileSent count == 1",
-    "event apidSequenceTester.ValidateDone count == 4",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
-    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)"
+    "event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE) count == 4",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+    "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)"
    ],
    "metrics": [],
    "rationale": [
     {
-     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
-     "text": "the overlap is what REQ-012 demands; 512 KiB at the Ref file-downlink packet size is several hundred packets — packet size and rate confirmed at stage 2"
+     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)",
+     "text": "the overlap is what REQ-012 demands. The 16 MiB file takes about 32 s to downlink on this bench (bench smoke of 2026-12-09: 512 KiB, 1053 file packets, in 1.0 s; the downlink is not paced), and the four commands are sent within about 2 s of SendFile; approved by the approver on 2026-12-09. The sentinels' ValidateDone events are on FW_PACKET_LOG and are not counted: the opening one precedes SendFile"
+    },
+    {
+     "pred": "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a SequenceCountMismatch other than the two sentinels or a rise other than 1 is the unit's. Fewer than 20 file packets between the four validations is a bench timing failure and is reported as FAIL of the overlap check, never as a pass."
     }
    ],
    "knobs": [
     "disturb_file_expected"
    ],
-   "evidence": "FileSent EVR, four ValidateDone EVRs, no SequenceCountMismatch; link capture shows file packets downlinked between the validations."
+   "evidence": "FileSent EVR, four ValidateDone EVRs on FW_PACKET_FILE, only the two sentinel SequenceCountMismatch EVRs, MismatchCount +1 (the closing sentinel); link capture shows file packets downlinked between the validations."
   },
   {
    "id": "L5-2",
@@ -874,11 +1016,14 @@
    "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). L5-1 left FW_PACKET_FILE expecting 3200.",
    "procedure": [
     "MARK(52)",
-    "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_l52.bin\")",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
+    "FileHandling.fileDownlink.SendFile(\"apidseq_16m.bin\", \"apidseq_l52.bin\")",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4000, 10)",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4020, 10)",
-    "wait 20 s",
-    "bracket (2 apidval samples)",
+    "wait 40 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(53)"
    ],
    "windows": [
@@ -896,18 +1041,28 @@
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=4020, expected=4010) count == 1",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE) count == 2",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 0",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 2"
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 4",
+    "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)"
    ],
    "metrics": [],
    "rationale": [
     {
      "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE) count == 2",
      "text": "the first is the jump to 4000 from the count L5-1 left; its expected value is not judged because a planted fault on L5-1 changes it; the second (4020 vs 4010) is fixed by this test alone"
+    },
+    {
+     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)",
+     "text": "new with the 16 MiB file: the two validations must lie inside the downlink for the test to show what its title says"
+    },
+    {
+     "pred": "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a missing FW_PACKET_FILE event, an event on FW_PACKET_COMMAND, or a rise other than 3 is the unit's."
     }
    ],
    "knobs": [],
-   "evidence": "Two SequenceCountMismatch EVRs on FW_PACKET_FILE (4000 against the expected count left by L5-1, then 4020 against 4010), none on FW_PACKET_COMMAND, during the downlink."
+   "evidence": "Two SequenceCountMismatch EVRs on FW_PACKET_FILE (4000 against the expected count left by L5-1, then 4020 against 4010), none on FW_PACKET_COMMAND, the two sentinel EVRs, during the downlink; MismatchCount +3."
   },
   {
    "id": "L6-1",
@@ -919,12 +1074,15 @@
    "setup": "None.",
    "procedure": [
     "MARK(60)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1)",
     "apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1)",
     "apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 16391, 1)",
     "apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 7, 1)",
     "apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 3, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(61)"
    ],
    "windows": [
@@ -938,20 +1096,25 @@
    "checks": [
     "STD",
     "ABS",
-    "event apidSequenceTester.ValidateDone count == 5",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
-    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+    "event apidSequenceTester.ValidateDone count == 7",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+    "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
     "event apidSequenceTester.ValidateDone(apid=SPP_IDLE_PACKET, first=16391, lastReturned=7) count == 1"
    ],
    "metrics": [],
    "rationale": [
     {
-     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
      "text": "F Prime idle packets carry a constant count 0 (Svc/Ccsds/Utils/IdlePacket.cpp); repeated and out-of-order counts are used on purpose"
+    },
+    {
+     "pred": "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, an event on an ignored APID, a rise other than 1 (an ignored count was counted, or the sentinel was not), or a returned value other than 7 is the unit's."
     }
    ],
    "knobs": [],
-   "evidence": "Five ValidateDone EVRs, no SequenceCountMismatch, MismatchCount flat; raw 16391 on an ignored APID returns 7."
+   "evidence": "Seven ValidateDone EVRs, only the two sentinel SequenceCountMismatch EVRs, MismatchCount +1 (the closing sentinel); raw 16391 on an ignored APID returns 7."
   },
   {
    "id": "L7-1",
@@ -967,12 +1130,15 @@
    "setup": "End of run. Since the restart: FW_PACKET_HAND expects 502 (L3-1), FW_PACKET_FILE expects 4030 (L5-2), FW_PACKET_PARAM not validated.",
    "procedure": [
     "MARK(80)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23384, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23385, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 5000, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 600, 1)",
     "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 700, 1)",
-    "bracket (2 apidval samples)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)",
+    "bracket (3 link samples)",
     "MARK(81)"
    ],
    "windows": [
@@ -989,7 +1155,8 @@
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=7000, expected=502) count == 1",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=5000, expected=4030) count == 1",
     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=700, expected=601) count == 1",
-    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5",
     "each SequenceCountMismatch expected == that APID's expected count recomputed from every VALIDATE and VALIDATE_STEP since the restart (check function: 14-bit model over commands.jsonl)",
     "last(MismatchCount) == mismatches recomputed from every VALIDATE, VALIDATE_STEP and uplinked command since the restart (check function: 14-bit model over commands.jsonl and link_counts evidence)"
    ],
@@ -1004,12 +1171,16 @@
      "text": "L5-2 ends with 4020..4029 on FW_PACKET_FILE whether or not a fault was planted on L5-1"
     },
     {
-     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5",
      "text": "three APIDs hold three different expected counts at once (REQ-001); each VALIDATE is an uplinked command whose matching count clears the throttle, so no event is throttled"
+    },
+    {
+     "pred": "last(MismatchCount) == mismatches recomputed from every VALIDATE, VALIDATE_STEP and uplinked command since the restart (check function: 14-bit model over commands.jsonl and link_counts evidence)",
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or a sentinel's ValidateDone is missing (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a missing or different event, or a last sample that differs from the recomputed count (the model counts the sentinels and the mismatches made while reporting was disabled), is the unit's; the closing sentinel makes the last sample exist, so no sample is a failure too."
     }
    ],
    "knobs": [],
-   "evidence": "Three SequenceCountMismatch EVRs, one per APID, each with its own expected count; final MismatchCount beside the count recomputed from commands.jsonl and the uplink counts of the link capture."
+   "evidence": "Three SequenceCountMismatch EVRs, one per APID, each with its own expected count, and the two sentinel EVRs; final MismatchCount beside the count recomputed from commands.jsonl and the uplink counts of the link capture."
   }
  ]
 }

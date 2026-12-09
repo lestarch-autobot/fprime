@@ -19,7 +19,7 @@ commands, and is not meant for a flight deployment.
 | REQ-ApidSequenceTester-003 | After the calls of `VALIDATE` or `VALIDATE_STEP` the component shall emit `ValidateDone` with the APID, the first count, the length and the value the port returned for the last call. | Unit test |
 | REQ-ApidSequenceTester-004 | On `REQUEST(apid, length)` the component shall call the generation port `length` times with `apid`. | Unit test |
 | REQ-ApidSequenceTester-005 | After the calls of `REQUEST` the component shall emit `RequestDone` with the APID, the length, the first and the last count returned, and the number of returned counts that are not the count before them plus one modulo 16384. | Unit test |
-| REQ-ApidSequenceTester-006 | The component shall answer a command whose `length` is 0 with a validation error, make no port call and emit no event. | Unit test |
+| REQ-ApidSequenceTester-006 | The component shall answer a command whose `length` is 0 with a validation error and the event `LengthInvalid`, and make no port call. | Unit test |
 
 ## 2. Design
 
@@ -49,6 +49,9 @@ response follows the event.
 |---|---|---|---|
 | `ValidateDone` | activity high | `apid`, `first`, `length`, `lastReturned` | A `VALIDATE` or `VALIDATE_STEP` command made all its calls |
 | `RequestDone` | activity high | `apid`, `length`, `first`, `last`, `breaks` | A `REQUEST` command made all its calls |
+| `LengthInvalid` | warning low | `opCode` | A command was rejected because its `length` is 0 |
+
+Every command emits one event (approver's ruling of 2026-12-09).
 
 ### 2.4 Behavior
 

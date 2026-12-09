@@ -17,9 +17,10 @@
 - Shared test code: `apid_sequence_common/` is listed under `stimulus.files` of this plan's manifest; no copy of its functions exists in this plan's directory.
 - Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).
 - Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING("<id>")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.
-- Telemetry: the Ref packet carrying `MismatchCount` and `ReportingEnabled` is downlinked at 1 Hz or faster with no uplink traffic other than the markers, shown at stage 2; the marker commands are validated counts, so both channels are written in every window.
-- Downlink budget: the densest window (L4-1 W2) emits 7 validator events and 7 helper events; far below the Ref TCP link's capacity.
-- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_512k.bin`.
+- Telemetry: Ref sends telemetry through `Svc.TlmChan` once a second, and only channels whose value was sent to it since the last cycle. `MismatchCount` and `ReportingEnabled` are `update on change` (kept by the approver's ruling of 2026-12-09), so a sample of either exists only after its value changed, or after its first write since a start (bench smoke of 2026-12-09: 4 `MismatchCount` samples in about 50 s). `ComCcsds.comQueue.comQueueDepth` (packet `link`) is written every second whatever the unit does and is the telemetry-path completeness channel.
+- Evidence with on-change telemetry (approver's ruling of 2026-12-09: restructure the tests, keep `update on change`). (a) Sentinel: `apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)`. FW_PACKET_LOG is used for nothing else; its first count after a start (L0-2, L3-1 W2) is accepted and leaves the expected count 1, and every later sentinel is then one mismatch of 0 against 1, which leaves the expected count 1 again. Each sentinel raises `MismatchCount` by exactly 1, so the unit must send a sample. (b) Every window that judges `MismatchCount` opens with a sentinel and closes with one, each followed by `bracket (3 link samples)`: three more `comQueueDepth` samples on the ground mean at least two more telemetry cycles ran, so the sentinel's sample was sent, and the test's own changes are sent after the opening sample. The bracket waits on a channel that does not depend on the unit. (c) Count evidence: the check `MismatchCount rises by N+1 …` is last sample minus first sample of the window: the first is the opening sentinel's, the last the closing sentinel's, so the rise is the test's N mismatches plus 1. A no-mismatch claim is therefore a rise of exactly 1 between two samples that must both exist, never an unchanged channel being re-sent; a mismatch the unit did not count, or counted twice, gives another number. (d) Event evidence: both sentinels emit `SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1)` while reporting is enabled; the checks count them and the total, so a no-event claim reads `count == 2` in all. (e) UNVERIFIED against FAIL: STD (markers, every command dispatched, `link samples >= 2`) and the two sentinel `ValidateDone` events show that the uplink, the telemetry path and the helper worked; without them the window is UNVERIFIED. With them, a missing `MismatchCount` sample, a wrong rise or a wrong event count is a failure of the unit. The check functions return UNVERIFIED only when a sentinel `ValidateDone` is missing. (f) `ReportingEnabled` is judged only in windows whose SET_REPORTING changes it (a sample must follow `ReportingSet`) and in L3-1 R (first write after a start).
+- Downlink budget: the densest window (L4-1 W2) emits 9 validator events and 9 helper events; far below the Ref TCP link's capacity.
+- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_16m.bin` (16 MiB).
 - Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1.
 
 ## 2 Test levels
@@ -29,16 +30,16 @@ L0 provenance/feasibility · L2 functional · L3 persistence/reset · L4 enduran
 
 Window rule: rows from the **last** `CdhCore.cmdDisp.NoOpStringReceived(id=START)` row that precedes the first `CdhCore.cmdDisp.NoOpStringReceived(id=END)` row following it, through that END row plus the END `CdhCore.cmdDisp.CMD_NO_OP_STRING` command's own `cmdDisp` rows (at most two), inclusive; ordering key `t = epoch·1e6 + fsw`, archive index on ties. Channel rows are those with `t` between the first and last window event. `commands_sent` = commands from the matching START sending (its last sending if re-sent) through the END sending, inclusive.
 
-Standard `complete` block (STD): both markers present; commands_sent == count(event CdhCore.cmdDisp.OpCodeDispatched); apidval samples >= 2.
+Standard `complete` block (STD): both markers present; commands_sent == count(event CdhCore.cmdDisp.OpCodeDispatched); link samples >= 2.
 Standard absence block (ABS): event CdhCore.cmdDisp.OpCodeError count == 0.
-Packets (named channel sets for `<packet> samples >= n`): apidval = ComCcsds.apidSequenceValidator.MismatchCount, ComCcsds.apidSequenceValidator.ReportingEnabled.
+Packets (named channel sets for `<packet> samples >= n`): link = ComCcsds.comQueue.comQueueDepth.
 
 ID:        L0-1
 Title:     Image identity
 Purpose:   Confirms the running Ref image is the manifest's build, from its Svc.Version payloads.
 Covers:    —
 Setup:     Ref started fresh from the manifest build; GDS attached; dictionary from the same build.
-Procedure: MARK(10); CdhCore.version.VERSION(ALL); wait 2 s; MARK(11).
+Procedure: MARK(10); CdhCore.version.VERSION(ALL); bracket (3 link samples); MARK(11).
 Window:    Marker(id=10) … Marker(id=11)
 Pass rule: named checks declared in the integration test (test_L0_1).
 Evidence:  EVRs FrameworkVersion / ProjectVersion beside manifest.json repos[].describe.
@@ -46,13 +47,13 @@ Planted faults:none
 
 ID:        L0-2
 Title:     Marker round-trip and quiet validator
-Purpose:   Proves the marker round-trips and a fresh validator reports zero mismatches with reporting enabled.
-Covers:    REQ-ApidSequenceValidator-003, REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-017, REQ-ApidSequenceValidator-018
-Setup:     Directly after L0-1; no mismatch has been stimulated since start.
-Procedure: MARK(12); bracket (2 apidval samples); MARK(13).
+Purpose:   Proves the marker round-trips and a fresh validator counts from zero with reporting enabled.
+Covers:    REQ-ApidSequenceValidator-003, REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-017
+Setup:     Directly after L0-1; no mismatch has been stimulated since start; FW_PACKET_LOG not yet validated.
+Procedure: MARK(12); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(13).
 Window:    Marker(id=12) … Marker(id=13)
 Pass rule: named checks declared in the integration test (test_L0_2).
-Evidence:  Telemetry strip MismatchCount = 0 and ReportingEnabled = ENABLED; no validator EVR; uplink counts of the link capture.
+Evidence:  Two sentinel SequenceCountMismatch EVRs with no SET_REPORTING sent; MismatchCount samples 1 then 2; uplink counts of the link capture.
 Planted faults:none
 
 ID:        L2-1
@@ -60,10 +61,10 @@ Title:     In-order commands through the uplink path
 Purpose:   Proves ten in-order commands through the real uplink path produce no mismatch.
 Covers:    REQ-ApidSequenceValidator-003, REQ-ApidSequenceValidator-004
 Setup:     L0-2 passed.
-Procedure: MARK(20); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP_STRING("APIDVAL"); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); bracket (2 apidval samples); MARK(21).
+Procedure: MARK(20); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP_STRING("APIDVAL"); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(21).
 Window:    Marker(id=20) … Marker(id=21)
 Pass rule: named checks declared in the integration test (test_L2_1).
-Evidence:  Nine NoOpReceived EVRs and one NoOpStringReceived(APIDVAL), no SequenceCountMismatch, MismatchCount flat; the link capture shows the uplink counts were consecutive.
+Evidence:  Nine NoOpReceived EVRs and one NoOpStringReceived(APIDVAL); only the two sentinel SequenceCountMismatch EVRs; MismatchCount +1 (the closing sentinel) between its two samples; the link capture shows the uplink counts were consecutive.
 Planted faults:disturb_expected
 
 ID:        L2-2
@@ -71,10 +72,10 @@ Title:     Gap detection and resynchronisation
 Purpose:   Proves a skipped count raises one mismatch event; validation continues from the received count.
 Covers:    REQ-ApidSequenceValidator-002, REQ-ApidSequenceValidator-004, REQ-ApidSequenceValidator-005, REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-017
 Setup:     FW_PACKET_HAND not yet validated since start.
-Procedure: MARK(22); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 100, 3); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 105, 2); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 107, 1); bracket (2 apidval samples); MARK(23).
+Procedure: MARK(22); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 100, 3); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 105, 2); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 107, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(23).
 Window:    Marker(id=22) … Marker(id=23)
 Pass rule: named checks declared in the integration test (test_L2_2).
-Evidence:  One SequenceCountMismatch(FW_PACKET_HAND, 105, 103) between the second and third ValidateDone; MismatchCount +1.
+Evidence:  One SequenceCountMismatch(FW_PACKET_HAND, 105, 103) besides the two sentinel EVRs; MismatchCount +2 between its first and last sample (the gap and the closing sentinel).
 Planted faults:no_gap
 
 ID:        L2-3
@@ -82,10 +83,10 @@ Title:     Mismatch through the uplink path
 Purpose:   Proves an out-of-order count is reported for commands arriving through SpacePacketDeframer.
 Covers:    REQ-ApidSequenceValidator-004, REQ-ApidSequenceValidator-005, REQ-ApidSequenceValidator-014
 Setup:     None.
-Procedure: MARK(24); CdhCore.cmdDisp.CMD_NO_OP(); apidSequenceTester.VALIDATE(FW_PACKET_COMMAND, 9000, 1); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); bracket (2 apidval samples); MARK(25).
+Procedure: MARK(24); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); CdhCore.cmdDisp.CMD_NO_OP(); apidSequenceTester.VALIDATE(FW_PACKET_COMMAND, 9000, 1); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(25).
 Window:    Marker(id=24) … Marker(id=25)
 Pass rule: named checks declared in the integration test (test_L2_3).
-Evidence:  Two SequenceCountMismatch EVRs on FW_PACKET_COMMAND: the injected 9000, then the next real command against expected 9001; none for the two commands after it.
+Evidence:  Two SequenceCountMismatch EVRs on FW_PACKET_COMMAND: the injected 9000, then the next real command against expected 9001; none for the commands after it except the two sentinels; MismatchCount +3 between its first and last sample.
 Planted faults:none
 
 ID:        L2-4
@@ -93,10 +94,10 @@ Title:     APID independence
 Purpose:   Proves a gap on one APID is reported for it alone, leaving another APID undisturbed.
 Covers:    REQ-ApidSequenceValidator-001, REQ-ApidSequenceValidator-002, REQ-ApidSequenceValidator-007
 Setup:     FW_PACKET_PARAM and FW_PACKET_UNKNOWN used by no other test.
-Procedure: MARK(26); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 10, 2); apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 500, 2); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 20, 1); apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 502, 2); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 21, 1); bracket (2 apidval samples); MARK(27).
+Procedure: MARK(26); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 10, 2); apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 500, 2); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 20, 1); apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 502, 2); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 21, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(27).
 Window:    Marker(id=26) … Marker(id=27)
 Pass rule: named checks declared in the integration test (test_L2_4).
-Evidence:  One SequenceCountMismatch(FW_PACKET_PARAM, 20, 12); FW_PACKET_UNKNOWN continues 500..503 with no EVR.
+Evidence:  One SequenceCountMismatch(FW_PACKET_PARAM, 20, 12) besides the two sentinel EVRs; FW_PACKET_UNKNOWN continues 500..503 with no EVR; MismatchCount +2 between its first and last sample.
 Planted faults:cross_apid
 
 ID:        L2-5
@@ -104,10 +105,10 @@ Title:     Fourteen-bit comparison and wrap
 Purpose:   Proves only the low 14 bits are compared and the expected count wraps to 0.
 Covers:    REQ-ApidSequenceValidator-004, REQ-ApidSequenceValidator-005, REQ-ApidSequenceValidator-008
 Setup:     FW_PACKET_DP not validated by another test.
-Procedure: MARK(28); apidSequenceTester.VALIDATE(FW_PACKET_DP, 16382, 3); apidSequenceTester.VALIDATE(FW_PACKET_DP, 32769, 1); apidSequenceTester.VALIDATE(FW_PACKET_DP, 16389, 1); bracket (2 apidval samples); MARK(29).
+Procedure: MARK(28); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_DP, 16382, 3); apidSequenceTester.VALIDATE(FW_PACKET_DP, 32769, 1); apidSequenceTester.VALIDATE(FW_PACKET_DP, 16389, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(29).
 Window:    Marker(id=28) … Marker(id=29)
 Pass rule: named checks declared in the integration test (test_L2_5).
-Evidence:  No EVR for raw 16382, 16383, 16384 (low bits 16382, 16383, 0) nor for 32769 (low bits 1); one SequenceCountMismatch(FW_PACKET_DP, 5, 2) for raw 16389.
+Evidence:  No EVR for raw 16382, 16383, 16384 (low bits 16382, 16383, 0) nor for 32769 (low bits 1); one SequenceCountMismatch(FW_PACKET_DP, 5, 2) for raw 16389, besides the two sentinel EVRs; MismatchCount +2 between its first and last sample.
 Planted faults:wrap_break
 
 ID:        L4-1
@@ -115,43 +116,43 @@ Title:     Event throttle and its clearing
 Purpose:   Proves seven mismatches with no match between give five events; a match clears the throttle.
 Covers:    REQ-ApidSequenceValidator-006, REQ-ApidSequenceValidator-014
 Setup:     FW_PACKET_IDLE used by no other test.
-Procedure: MARK(40); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 0, 1); apidSequenceTester.VALIDATE_STEP(FW_PACKET_IDLE, 10, 10, 7); bracket (2 apidval samples); MARK(41); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 100, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 110, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 120, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 130, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 140, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 150, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 160, 1); bracket (2 apidval samples); MARK(42).
+Procedure: MARK(40); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 0, 1); apidSequenceTester.VALIDATE_STEP(FW_PACKET_IDLE, 10, 10, 7); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(41); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 100, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 110, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 120, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 130, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 140, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 150, 1); apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 160, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(42).
 Window:    W1 = Marker(id=40) … Marker(id=41); W2 = Marker(id=41) … Marker(id=42)
 Pass rule: named checks declared in the integration test (test_L4_1).
-Evidence:  W1: five SequenceCountMismatch EVRs (10, 20, 30, 40, 50), none for 60 and 70, MismatchCount +7. W2: seven EVRs (100 to 160), MismatchCount +7.
+Evidence:  W1: five FW_PACKET_IDLE SequenceCountMismatch EVRs (10, 20, 30, 40, 50), none for 60 and 70, the two sentinel EVRs, MismatchCount +8 between its first and last sample. W2: seven FW_PACKET_IDLE EVRs (100 to 160), two sentinel EVRs, MismatchCount +8.
 Planted faults:none
 
 ID:        L4-2
 Title:     Reporting disabled by command
 Purpose:   Proves a disabled validator emits no mismatch event, yet still counts mismatches and tracks expected counts.
-Covers:    REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-015, REQ-ApidSequenceValidator-016, REQ-ApidSequenceValidator-018
+Covers:    REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-015, REQ-ApidSequenceValidator-016, REQ-ApidSequenceValidator-018, REQ-ApidSequenceValidator-019
 Setup:     FW_PACKET_TELEM used by no other test. Reporting enabled.
-Procedure: MARK(44); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 200, 1); ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 210, 2); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 300, 1); bracket (2 apidval samples); MARK(45); ComCcsds.apidSequenceValidator.SET_REPORTING(ENABLED); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 301, 1); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 400, 1); bracket (2 apidval samples); MARK(46).
+Procedure: MARK(44); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 200, 1); ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 210, 2); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 300, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(45); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); ComCcsds.apidSequenceValidator.SET_REPORTING(ENABLED); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 301, 1); apidSequenceTester.VALIDATE(FW_PACKET_TELEM, 400, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(46).
 Window:    W1 = Marker(id=44) … Marker(id=45); W2 = Marker(id=45) … Marker(id=46)
 Pass rule: named checks declared in the integration test (test_L4_2).
-Evidence:  W1: no SequenceCountMismatch EVR for 210 and 300, MismatchCount +2, ReportingEnabled = DISABLED. W2: no EVR for 301, one EVR (400 against 302), ReportingEnabled = ENABLED.
+Evidence:  W1: ReportingSet(DISABLED); one sentinel EVR (the opening one, sent while enabled), none for 210, 300 or the closing sentinel; MismatchCount +3 between its first and last sample; ReportingEnabled sample DISABLED. W2: ReportingSet(ENABLED); no EVR for the opening sentinel (still disabled) nor for 301, one EVR (400 against 302) and the closing sentinel's; MismatchCount +2; ReportingEnabled sample ENABLED.
 Planted faults:none
 
 ID:        L3-1
 Title:     First count after a flight software restart
-Purpose:   Proves a restart accepts the first count and re-enables reporting that was disabled before it.
-Covers:    REQ-ApidSequenceValidator-002, REQ-ApidSequenceValidator-003, REQ-ApidSequenceValidator-017, REQ-ApidSequenceValidator-018
+Purpose:   Proves a restart accepts the first count, zeroes the mismatch count and re-enables reporting that was disabled before it.
+Covers:    REQ-ApidSequenceValidator-002, REQ-ApidSequenceValidator-003, REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-017, REQ-ApidSequenceValidator-018, REQ-ApidSequenceValidator-019
 Setup:     At least 30 commands uplinked since the GDS started, so its command count is not 0. GDS keeps running across the restart.
-Procedure: MARK(30); CdhCore.cmdDisp.CMD_NO_OP(); ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED); bracket (2 apidval samples); MARK(31); action: restart the Ref process; MARK(32); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 500, 2); bracket (2 apidval samples); MARK(33).
+Procedure: MARK(30); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); CdhCore.cmdDisp.CMD_NO_OP(); ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(31); action: restart the Ref process; MARK(32); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 500, 2); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(33).
 Window:    W1 = Marker(id=30) … Marker(id=31); R = Marker(id=31) … Marker(id=32); W2 = Marker(id=32) … Marker(id=33)
 Pass rule: named checks declared in the integration test (test_L3_1).
-Evidence:  Before the restart: ReportingEnabled = DISABLED. After it: ReportingEnabled = ENABLED with no SET_REPORTING sent, no SequenceCountMismatch, MismatchCount 0, while the link capture shows the first command count was far from 0.
+Evidence:  Before the restart: ReportingSet(DISABLED) and a ReportingEnabled sample DISABLED. Window R: the samples written by the first count validated after the restart, MismatchCount 0 and ReportingEnabled ENABLED. After it: both sentinel EVRs with no SET_REPORTING sent, no other SequenceCountMismatch, first MismatchCount sample 1, while the link capture shows the first command count was far from 0.
 Planted faults:none
 
 ID:        L5-1
 Title:     In-order uplink while the same APID is downlinked
 Purpose:   Proves in-order counts on the file APID raise no mismatch during a file downlink.
 Covers:    REQ-ApidSequenceValidator-012
-Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.
-Procedure: MARK(50); FileHandling.fileDownlink.SendFile("apidseq_512k.bin", "apidseq_l51.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50); wait 20 s; bracket (2 apidval samples); MARK(51).
+Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_16m.bin` (16 MiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.
+Procedure: MARK(50); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); FileHandling.fileDownlink.SendFile("apidseq_16m.bin", "apidseq_l51.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50); wait 40 s; apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(51).
 Window:    Marker(id=50) … Marker(id=51)
 Pass rule: named checks declared in the integration test (test_L5_1).
-Evidence:  FileSent EVR, four ValidateDone EVRs, no SequenceCountMismatch; link capture shows file packets downlinked between the validations.
+Evidence:  FileSent EVR, four ValidateDone EVRs on FW_PACKET_FILE, only the two sentinel SequenceCountMismatch EVRs, MismatchCount +1 (the closing sentinel); link capture shows file packets downlinked between the validations.
 Planted faults:disturb_file_expected
 
 ID:        L5-2
@@ -159,10 +160,10 @@ Title:     Uplink gap while the same APID is downlinked
 Purpose:   Proves a real gap on the file APID is still reported during a file downlink.
 Covers:    REQ-ApidSequenceValidator-005, REQ-ApidSequenceValidator-007, REQ-ApidSequenceValidator-012
 Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). L5-1 left FW_PACKET_FILE expecting 3200.
-Procedure: MARK(52); FileHandling.fileDownlink.SendFile("apidseq_512k.bin", "apidseq_l52.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4000, 10); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4020, 10); wait 20 s; bracket (2 apidval samples); MARK(53).
+Procedure: MARK(52); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); FileHandling.fileDownlink.SendFile("apidseq_16m.bin", "apidseq_l52.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4000, 10); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4020, 10); wait 40 s; apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(53).
 Window:    Marker(id=52) … Marker(id=53)
 Pass rule: named checks declared in the integration test (test_L5_2).
-Evidence:  Two SequenceCountMismatch EVRs on FW_PACKET_FILE (4000 against the expected count left by L5-1, then 4020 against 4010), none on FW_PACKET_COMMAND, during the downlink.
+Evidence:  Two SequenceCountMismatch EVRs on FW_PACKET_FILE (4000 against the expected count left by L5-1, then 4020 against 4010), none on FW_PACKET_COMMAND, the two sentinel EVRs, during the downlink; MismatchCount +3.
 Planted faults:none
 
 ID:        L6-1
@@ -170,10 +171,10 @@ Title:     Ignored APIDs
 Purpose:   Proves counts for SPP_IDLE_PACKET and INVALID_UNINITIALIZED are ignored: no event and no counted mismatch.
 Covers:    REQ-ApidSequenceValidator-009
 Setup:     None.
-Procedure: MARK(60); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 16391, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 7, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 3, 1); bracket (2 apidval samples); MARK(61).
+Procedure: MARK(60); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 16391, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 7, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 3, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(61).
 Window:    Marker(id=60) … Marker(id=61)
 Pass rule: named checks declared in the integration test (test_L6_1).
-Evidence:  Five ValidateDone EVRs, no SequenceCountMismatch, MismatchCount flat; raw 16391 on an ignored APID returns 7.
+Evidence:  Seven ValidateDone EVRs, only the two sentinel SequenceCountMismatch EVRs, MismatchCount +1 (the closing sentinel); raw 16391 on an ignored APID returns 7.
 Planted faults:none
 
 ID:        L7-1
@@ -181,10 +182,10 @@ Title:     Final state
 Purpose:   Leaves a mismatch count and per-APID expected counts the auditor recomputes independently.
 Covers:    REQ-ApidSequenceValidator-001, REQ-ApidSequenceValidator-004, REQ-ApidSequenceValidator-008, REQ-ApidSequenceValidator-014, REQ-ApidSequenceValidator-017
 Setup:     End of run. Since the restart: FW_PACKET_HAND expects 502 (L3-1), FW_PACKET_FILE expects 4030 (L5-2), FW_PACKET_PARAM not validated.
-Procedure: MARK(80); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23384, 1); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23385, 1); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 5000, 1); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 600, 1); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 700, 1); bracket (2 apidval samples); MARK(81).
+Procedure: MARK(80); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23384, 1); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23385, 1); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 5000, 1); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 600, 1); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 700, 1); apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1); bracket (3 link samples); MARK(81).
 Window:    Marker(id=80) … Marker(id=81)
 Pass rule: named checks declared in the integration test (test_L7_1).
-Evidence:  Three SequenceCountMismatch EVRs, one per APID, each with its own expected count; final MismatchCount beside the count recomputed from commands.jsonl and the uplink counts of the link capture.
+Evidence:  Three SequenceCountMismatch EVRs, one per APID, each with its own expected count, and the two sentinel EVRs; final MismatchCount beside the count recomputed from commands.jsonl and the uplink counts of the link capture.
 Planted faults:none
 
 ## 4 Traceability
@@ -203,11 +204,12 @@ Planted faults:none
 | REQ-ApidSequenceValidator-011 | waived: UT only | thread interleaving cannot be forced or observed from the ground; L2-3 mixes two calling threads without proving concurrency |
 | REQ-ApidSequenceValidator-012 | L5-1, L5-2 | Integration Test row; stimulus through the helper, not through GDS file uplink (not-covered item 2) |
 | REQ-ApidSequenceValidator-013 | waived: UT only | a Packet Name is indistinguishable from a count on the wire; the behaviour is the absence of a mode, shown by the unit test |
-| REQ-ApidSequenceValidator-014 | UT + L0-2, L2-2, L2-3, L4-1, L4-2, L7-1 |  |
+| REQ-ApidSequenceValidator-014 | UT + L0-2, L2-2, L2-3, L3-1, L4-1, L4-2, L7-1 |  |
 | REQ-ApidSequenceValidator-015 | UT + L4-2 | one system test, which carries no planted fault, so no draw can remove it; the unit tests are the second verification |
 | REQ-ApidSequenceValidator-016 | UT + L4-2 | one system test, which carries no planted fault, so no draw can remove it; the unit tests are the second verification |
-| REQ-ApidSequenceValidator-017 | UT + L0-2, L2-2, L3-1, L7-1 | L3-1 disables reporting before the restart; L7-1 gets events with no SET_REPORTING(ENABLED) sent since it |
-| REQ-ApidSequenceValidator-018 | UT + L0-2, L3-1, L4-2 |  |
+| REQ-ApidSequenceValidator-017 | UT + L0-2, L2-2, L3-1, L7-1 | L0-2 and L3-1 W2 get sentinel events with no SET_REPORTING sent since the start; L3-1 disables reporting before the restart; L7-1 gets events with no SET_REPORTING(ENABLED) sent since it |
+| REQ-ApidSequenceValidator-018 | UT + L3-1, L4-2 | the channel is sent on change, so it is judged where SET_REPORTING or a restart changes it; L0-2 no longer reads it |
+| REQ-ApidSequenceValidator-019 | UT + L3-1, L4-2 | carries the approver's ruling of 2026-12-09: every command emits an event |
 
 ## 5 Metrics
 - (none)
@@ -223,6 +225,7 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 5. The throttle left uncleared by an APID's first count, and a throttle cleared by a match arriving on another thread between two mismatches: not controllable from the ground; unit test.
 6. Mismatches from a lossy physical link: the TCP link does not drop packets; gaps are injected through the helper.
 7. L0 is desk-checked; marker round-trip, the telemetry packet carrying `MismatchCount`, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh.
+8. `ReportingEnabled` = ENABLED as a telemetry sample before any command changes it: the channel is sent on change and its only sample of a start is written by the first validated count, before any window that could hold it except L3-1 R. At first start the state is shown by behaviour (L0-2: events with no SET_REPORTING sent); the sample is judged after the restart (L3-1 R).
 
 ## 8 Decision log
 1. 2026-12-09 designer — configuration proposed by the orchestrator (Ref on native Linux, fprime-gds over TCP, no hardware); approved by the human at gate 1 on 2026-12-09.
@@ -231,7 +234,7 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 4. 2026-12-09 designer — stimulus = helper `Ref.ApidSequenceTester` as a second caller of the validation port; markers and `CMD_NO_OP` are the real uplink path on `FW_PACKET_COMMAND` (L2-1, L2-3, L3-1). One helper serves both plans (proposal T1).
 5. 2026-12-09 designer — evidence outside the UUT = Space Packet headers decoded from a capture of the TCP link (bench action `link_counts`, proposal T2).
 6. 2026-12-09 designer — no test waits for the throttle: every marker and every helper command is an uplinked command whose matching count on FW_PACKET_COMMAND clears it (SDD §3.5.1), so a planted fault's extra events cannot throttle the next test. Only L4-1 W1 reaches the throttle, with one `VALIDATE_STEP` command.
-7. 2026-12-09 designer — each helper APID belongs to one test (HAND: L2-2 then, after the restart, L3-1 and L7-1; PARAM/UNKNOWN: L2-4; DP: L2-5; IDLE: L4-1; TELEM: L4-2; FILE: L5-1/L5-2), and no planted fault changes the last count a test sends on an APID, so the expected count a later test relies on is unchanged by a fault (the validator always resynchronises to the last received count).
+7. 2026-12-09 designer — each helper APID belongs to one test (LOG: the sentinel of every window, see entry 15; HAND: L2-2 then, after the restart, L3-1 and L7-1; PARAM/UNKNOWN: L2-4; DP: L2-5; IDLE: L4-1; TELEM: L4-2; FILE: L5-1/L5-2), and no planted fault changes the last count a test sends on an APID, so the expected count a later test relies on is unchanged by a fault (the validator always resynchronises to the last received count).
 8. 2026-12-09 designer — L3-1 restart = restart of the Ref process with the GDS left running; window R is `reset: false` (wall-clock FSW time).
 9. 2026-12-09 designer — max_count = 2; five planted faults over five tests (≥ 2 × max_count), each test also covered by a fault-free test or holding no sole-covered requirement, so every fault can be drawn; two are `uut-state` (`disturb_expected`, `disturb_file_expected`). L4-1 and L4-2 carry no planted fault.
 10. 2026-12-09 designer — GDS file uplink is not used as stimulus (not-covered item 2, proposal T3).
@@ -239,3 +242,6 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 12. 2026-12-09 designer — REQ-001 and REQ-008 gain L7-1 as a second, fault-free system test; REQ-006, -009, -015 and -016 keep one fault-free system test each plus unit tests; REQ-010/-011/-013 are unit test only (waivers: no test named).
 13. 2026-12-09 designer — code used by both plans lives once in `apid_sequence_common/` (human rule: a helper used in both components is shared); the helper's own `breaks` arithmetic is the stated exception.
 14. 2026-12-09 approver (gate 1) — approved on two Validator changes, both made here: a command that disables mismatch reporting while mismatches are still tracked (`SET_REPORTING`, REQ-015 to -018, L4-2), and a plain throttle of five cleared on a successful receive in place of the 60 s window (REQ-006, L4-1).
+15. 2026-12-09 approver — rulings after the harness build: every command emits an event (`ReportingSet`, REQ-019, checked in L3-1 and L4-2); `update on change` stays and the tests are restructured (sentinel brackets, entry gate 'Evidence with on-change telemetry'; packet `apidval` replaced by `link`; `delta(MismatchCount)` replaced by the rise check; `last(ReportingEnabled)` replaced by the sample-follows-ReportingSet check); the 16 MiB file and `wait 40 s` are approved (L5-1, L5-2).
+16. 2026-12-09 designer — consequences of entry 15: every window gains two sentinel commands, so its event and ValidateDone totals rise by the sentinels' share; L0-2 no longer reads `ReportingEnabled` (REQ-018 moves to L3-1 and L4-2, not-covered item 8); L3-1 gains REQ-014 (count zeroed by the restart); the file-overlap check counts only ValidateDone on FW_PACKET_FILE, because the sentinels' ValidateDone would otherwise span the whole window, and L5-2 gains it.
+17. 2026-12-09 designer — the planted faults are unchanged in mechanism; their `fails` lists name the restructured checks. A fault's inserted or moved mismatch changes the rise and the event total exactly as it changed the delta and the total before.
