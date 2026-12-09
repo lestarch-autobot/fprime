@@ -40,7 +40,8 @@ The component has no special ports.
 |---|---|---|---|
 | `getApidSeqCountIn` | `guarded input` | `Ccsds.ApidSequenceCount` | Return the next count for one APID |
 
-`getApidSeqCountIn` is guarded so that callers on different threads each receive a distinct count.
+`getApidSeqCountIn` is guarded so that callers on different threads each receive a distinct count. The handler
+runs in the caller's thread (`SpacePacketFramer`), under the port's lock.
 
 ### 3.3. State
 
@@ -50,8 +51,11 @@ The component has no special ports.
 
 ### 3.4. Configuration and Setup
 
-The component has no configuration constants and no setup call. The 14-bit width comes from
-`SpacePacketSubfields::SeqCountWidth`. The instance needs only a base identifier:
+The component has no configuration constants and no setup call. The next-count calculation (plus one, modulo 2 to
+the power `SpacePacketSubfields::SeqCountWidth`) is `Svc::Ccsds::Utils::SequenceCount::next` in
+`Svc/Ccsds/Utils/SequenceCount.hpp` (library `Svc_Ccsds_Utils`), shared with `ApidSequenceValidator`; neither component
+defines its own. The APID membership check and the table are direct uses of `ComCfg::Apid::isValid` and
+`Fw::ArrayMap`. The instance needs only a base identifier:
 
 ```fpp
 instance apidSequenceGenerator: Svc.Ccsds.ApidSequenceGenerator base id 0x4100
@@ -62,8 +66,7 @@ instance apidSequenceGenerator: Svc.Ccsds.ApidSequenceGenerator base id 0x4100
 #### 3.5.1. getApidSeqCountIn
 
 Any `ComCfg.Apid` member is admitted, another value asserts, and the `sequenceCount` argument is not read. The
-handler returns the APID's entry, or 0 when there is none, and sets the entry to the returned count plus one modulo
-16384.
+handler returns the APID's entry, or 0 when there is none, and sets the entry to the next count.
 
 ## 4. Ground Interface
 
@@ -92,4 +95,5 @@ sequenceDiagram
 |---|---|
 | Counts restart at 0 after a flight software restart | Ground system: expect a discontinuity |
 | A count issued for a packet that is then not sent leaves a gap | Caller: request a count only for a packet it sends |
+| A packet descriptor that is not a `ComCfg.Apid` member halts the software by assertion (`ApidManager` tolerated it) | Deployment: add every descriptor it sends to `ComCfg.Apid` |
 | Reserved APIDs `SPP_IDLE_PACKET` and `INVALID_UNINITIALIZED` are counted like any other | Caller: do not request counts for them |
