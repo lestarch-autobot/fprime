@@ -23,6 +23,14 @@ size of the set or map:
 
 The storage is one [`Entry`](#Public-Type-Aliases) per unit of capacity.
 
+Inserting a new key or element copies every entry above it, so filling
+a set or map of capacity _c_ in descending order takes _c_(_c_ + 1) / 2
+entry copies. Filling it in ascending order takes _c_ entry copies.
+
+Inserting or removing an entry shifts the entries above it.
+Do not insert or remove entries while iterating: the iterator may then
+visit an entry twice or skip an entry.
+
 ## 1. Template Parameters
 
 `SortedArraySetOrMapImpl` has the following template parameters.
@@ -33,7 +41,14 @@ The storage is one [`Entry`](#Public-Type-Aliases) per unit of capacity.
 |`typename`|`VN`|The type of a value in a map or Nil for set|
 
 `KE` must provide `operator==` and `operator<`, and `operator<` must be
-a strict total order on the keys or elements.
+a strict total order on the keys or elements that is consistent with
+`operator==`.
+
+**WARNING:** If `operator<` is not a strict total order (for example,
+`KE` is a floating-point type and a key or element is NaN), then
+entries can become unreachable by `find` and `remove`, and no assertion
+fails. Use an [array-based implementation](ArraySetOrMapImpl.md) for
+such types.
 
 <a name="Public-Types"></a>
 ## 2. Public Types
@@ -52,7 +67,7 @@ a strict total order on the keys or elements.
 `ConstIterator` is a public inner class of `SortedArraySetOrMapImpl`.
 It provides non-modifying iteration over the elements of a `SortedArraySetOrMapImpl`
 instance.
-It is a base class of [`SetOrMapImplConstIterator<KE, 
+It is derived from [`SetOrMapImplConstIterator<KE,
 VN>`](SetOrMapImplConstIterator.md).
 
 ## 3. Private Member Variables
@@ -96,17 +111,17 @@ SortedArraySetOrMapImpl(ByteArray data, FwSizeType capacity)
 
 `data` must be aligned according to
 [`getByteArrayAlignment()`](#getByteArrayAlignment) and must
-contain at least [`getByteArraySize(size)`](#getByteArraySize) bytes.
+contain at least [`getByteArraySize(capacity)`](#getByteArraySize) bytes.
 
 Call `setStorage(data, capacity)`.
 
 ### 4.4. Copy Constructor
 
 ```c++
-SortedArraySetOrMapImpl(const SortedArraySetOrMapImpl<KE, VN>& map)
+SortedArraySetOrMapImpl(const SortedArraySetOrMapImpl<KE, VN>& impl)
 ```
 
-Set `*this = map`.
+Set `*this = impl`.
 
 ### 4.5. Destructor
 
@@ -186,15 +201,15 @@ FwSizeType getCapacity() const
 
 Return `m_entries.getSize()`.
 
-### 5.8. getSize
+### 5.7. getSize
 
 ```c++
-FwSizeType getSize()
+FwSizeType getSize() const
 ```
 
 Return `m_size`.
 
-### 5.9. insert
+### 5.8. insert
 
 ```c++
 Success insert(const KE& keyOrElement, const VN& valueOrNil)
@@ -223,7 +238,7 @@ Success insert(const KE& keyOrElement, const VN& valueOrNil)
 
 1. Return `status`.
 
-### 5.10. remove
+### 5.9. remove
 
 ```c++
 Success remove(const KE& keyOrElement, VN& valueOrNil)
@@ -246,7 +261,7 @@ Success remove(const KE& keyOrElement, VN& valueOrNil)
 
 1. Return `status`.
 
-### 5.11. setStorage (Typed Data)
+### 5.10. setStorage (Typed Data)
 
 ```c++
 void setStorage(Entry* entries, FwSizeType capacity)
@@ -256,7 +271,7 @@ void setStorage(Entry* entries, FwSizeType capacity)
 
 1. Call `clear()`.
 
-### 5.12. setStorage (Untyped Data)
+### 5.11. setStorage (Untyped Data)
 
 ```c++
 void setStorage(ByteArray data, FwSizeType capacity)
@@ -264,7 +279,7 @@ void setStorage(ByteArray data, FwSizeType capacity)
 
 `data` must be aligned according to
 [`getByteArrayAlignment()`](#getByteArrayAlignment) and must
-contain at least [`getByteArraySize(size)`](#getByteArraySize) bytes.
+contain at least [`getByteArraySize(capacity)`](#getByteArraySize) bytes.
 
 1. Call `m_entries.setStorage(data, capacity)`.
 
@@ -290,7 +305,7 @@ static constexpr FwSizeType getByteArraySize(FwSizeType capacity)
 
 Return `ExternalArray<Entry>::getByteArraySize(capacity)`.
 
-## 7. Private Member Functions
+## 7. Private Helper Functions
 
 ### 7.1. lowerBound
 

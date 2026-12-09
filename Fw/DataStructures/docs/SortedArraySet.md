@@ -8,7 +8,17 @@ The set stores its elements in ascending order.
 Lookup takes _O_(log _n_) time, where _n_ is the size of the set.
 Insertion of a new element and removal take _O_(_n_) time.
 Iteration visits the elements in ascending order.
-`T` must provide `operator==` and `operator<`.
+`T` must provide `operator==` and `operator<`, and `operator<` must be
+a strict total order consistent with `operator==`.
+
+**WARNING:** If `operator<` is not a strict total order (for example,
+`T` is a floating-point type and a value is NaN), then entries can
+become unreachable by `find` and `remove`, and no assertion fails.
+Use [`ArraySet`](ArraySet.md) for such types.
+
+Do not insert into or remove from the set while iterating over it:
+the iterator may then visit an entry twice or skip an entry.
+
 See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 
 ## 1. Template Parameters
@@ -36,6 +46,7 @@ See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 |----|----------|
 |`ConstIterator`|Alias of [`SetConstIterator<T>`](SetConstIterator.md)|
 |`Entry`|Alias of [`SetOrMapImplEntry<T, Nil>`](SetOrMapImplEntry.md)|
+|`Entries`|Alias of `Entry[C]`|
 
 The type `Nil` is defined [in this file](Nil.md).
 
@@ -46,7 +57,7 @@ The type `Nil` is defined [in this file](Nil.md).
 |Name|Type|Purpose|Default Value|
 |----|----|-------|-------------|
 |`m_extSet`|[`ExternalSortedArraySet<T>`](ExternalSortedArraySet.md)|The external set implementation|C++ default initialization|
-|`m_entries`|`Entry[C]`|The array providing the backing memory for `m_extSet`|C++ default initialization|
+|`m_entries`|`Entries`|The array providing the backing memory for `m_extSet`|C++ default initialization|
 
 The type `Entry` is defined [in this section](SortedArraySet.md#Public-Types).
 
@@ -89,7 +100,7 @@ const U32 element = 42;
 const auto status = s1.insert(element);
 ASSERT_EQ(status, Success::SUCCESS);
 // Call the copy constructor
-Set s2;
+Set s2(s1);
 ASSERT_EQ(s2.getSize(), 1);
 ```
 
@@ -109,7 +120,11 @@ Defined as `= default`.
 SortedArraySet<T, C>& operator=(const SortedArraySet<T, C>& set)
 ```
 
-Return `m_extSet.copyDataFrom(set)`.
+1. If `&set != this`
+
+    1. Call `m_extSet.copyDataFrom(set)`.
+
+1. Return `*this`.
 
 _Example:_
 ```c++
@@ -117,7 +132,7 @@ using Set = SortedArraySet<U32, 10>;
 Set s1;
 // Insert an item
 U32 element = 42;
-const auto status = s1.insert(element);
+auto status = s1.insert(element);
 ASSERT_EQ(status, Success::SUCCESS);
 // Call the default constructor
 Set s2;
@@ -132,7 +147,7 @@ ASSERT_EQ(status, Success::SUCCESS);
 ### 6.2. begin
 
 ```c++
-ConstIterator begin() const
+ConstIterator begin() const override
 ```
 
 Return `m_extSet.begin()`.
@@ -171,7 +186,7 @@ ASSERT_EQ(set.getSize(), 0);
 ### 6.4. end
 
 ```c++
-ConstIterator end() const
+ConstIterator end() const override
 ```
 
 Return `m_extSet.end()`.
@@ -197,7 +212,7 @@ ASSERT_EQ(iter, set.end());
 ### 6.5. find
 
 ```c++
-Success find(const K& element, V& value) override
+Success find(const T& element) const override
 ```
 
 Return `m_extSet.find(element)`.
@@ -290,9 +305,9 @@ ASSERT_EQ(size, 1);
 // Element does not exist
 status = set.remove(0);
 ASSERT_EQ(status, Success::FAILURE);
-ASSERT_EQ(size, 1);
+ASSERT_EQ(set.getSize(), 1);
 // Element exists
 status = set.remove(42);
 ASSERT_EQ(status, Success::SUCCESS);
-ASSERT_EQ(size, 0);
+ASSERT_EQ(set.getSize(), 0);
 ```

@@ -51,6 +51,9 @@ TEST(SortedArrayMap, CopyConstructor) {
     // Call the copy constructor
     Map m2(m1);
     ASSERT_EQ(m2.getSize(), 1);
+    State::ValueType copiedValue = 0;
+    ASSERT_EQ(m2.find(key, copiedValue), Success::SUCCESS);
+    ASSERT_EQ(copiedValue, value);
 }
 
 TEST(SortedArrayMap, CopyAssignmentOperator) {
@@ -70,6 +73,23 @@ TEST(SortedArrayMap, CopyAssignmentOperator) {
     status = m2.find(key, value);
     ASSERT_EQ(status, Success::SUCCESS);
     ASSERT_EQ(value, 42);
+}
+
+TEST(SortedArrayMap, SelfAssignment) {
+    Map m1;
+    const State::KeyType keys[] = {30, 10, 20};
+    for (const auto key : keys) {
+        ASSERT_EQ(m1.insert(key, key + 1U), Success::SUCCESS);
+    }
+    // Assign the map to itself through a reference
+    const Map& ref = m1;
+    m1 = ref;
+    ASSERT_EQ(m1.getSize(), FW_NUM_ARRAY_ELEMENTS(keys));
+    for (const auto key : keys) {
+        State::ValueType value = 0;
+        ASSERT_EQ(m1.find(key, value), Success::SUCCESS);
+        ASSERT_EQ(value, key + 1U);
+    }
 }
 
 TEST(SortedArrayMap, CopyDataFrom) {

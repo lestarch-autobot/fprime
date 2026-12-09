@@ -61,7 +61,9 @@ class SortedArrayMap final : public MapBase<K, V> {
 
     //! operator=
     SortedArrayMap<K, V, C>& operator=(const SortedArrayMap<K, V, C>& map) {
-        this->m_extMap.copyDataFrom(map);
+        if (&map != this) {
+            this->m_extMap.copyDataFrom(map);
+        }
         return *this;
     }
 

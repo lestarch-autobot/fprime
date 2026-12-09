@@ -101,6 +101,9 @@ struct InsertFull : public Rule {
         const auto expectedStatus = state.modelMapContains(key) ? Success::SUCCESS : Success::FAILURE;
         const auto status = state.impl.insert(key, value);
         ASSERT_EQ(status, expectedStatus);
+        if (expectedStatus == Success::SUCCESS) {
+            state.modelMap[key] = value;
+        }
         ASSERT_EQ(state.impl.getSize(), size);
         state.checkAgainstModel();
     }

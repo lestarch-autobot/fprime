@@ -1,7 +1,8 @@
 # SetConstIterator
 
 `SetConstIterator` is a class for performing immutable iteration over a set.
-The iteration order is not specified.
+The iteration order depends on the set implementation.
+See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
 
 ## 1. Template Parameters
 

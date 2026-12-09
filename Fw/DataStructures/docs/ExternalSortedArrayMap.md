@@ -10,7 +10,17 @@ The map stores its entries in ascending key order.
 Lookup takes _O_(log _n_) time, where _n_ is the size of the map.
 Insertion of a new key and removal take _O_(_n_) time.
 Iteration visits the entries in ascending key order.
-`K` must provide `operator==` and `operator<`.
+`K` must provide `operator==` and `operator<`, and `operator<` must be
+a strict total order consistent with `operator==`.
+
+**WARNING:** If `operator<` is not a strict total order (for example,
+`K` is a floating-point type and a value is NaN), then entries can
+become unreachable by `find` and `remove`, and no assertion fails.
+Use [`ExternalArrayMap`](ExternalArrayMap.md) for such types.
+
+Do not insert into or remove from the map while iterating over it:
+the iterator may then visit an entry twice or skip an entry.
+
 See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 
 ## 1. Template Parameters
@@ -163,10 +173,10 @@ Map m1(entries, capacity);
 // Insert an item
 U16 key = 0;
 U32 value = 42;
-const auto status = m1.insert(key, value);
+auto status = m1.insert(key, value);
 ASSERT_EQ(status, Success::SUCCESS);
 // Call the default constructor
-ExternalSortedArrayMap m2;
+Map m2;
 ASSERT_EQ(m2.getSize(), 0);
 // Call the copy assignment operator
 m2 = m1;
@@ -180,7 +190,7 @@ ASSERT_EQ(value, 42);
 ### 6.2. begin
 
 ```c++
-ConstIterator begin() const
+ConstIterator begin() const override
 ```
 
 Return `m_impl.begin()`.
@@ -227,7 +237,7 @@ ASSERT_EQ(map.getSize(), 0);
 ### 6.4. end
 
 ```c++
-ConstIterator end() const
+ConstIterator end() const override
 ```
 
 Return `m_impl.end()`.
@@ -255,7 +265,7 @@ ASSERT_EQ(iter, map.end());
 ### 6.5. find
 
 ```c++
-Success find(const K& key, V& value) override
+Success find(const K& key, V& value) const override
 ```
 
 Return `m_impl.find(key, value)`.
@@ -361,11 +371,11 @@ ASSERT_EQ(size, 1);
 U32 value = 0;
 status = map.remove(10, value);
 ASSERT_EQ(status, Success::FAILURE);
-ASSERT_EQ(size, 1);
+ASSERT_EQ(map.getSize(), 1);
 // Key exists
 status = map.remove(0, value);
 ASSERT_EQ(status, Success::SUCCESS);
-ASSERT_EQ(size, 0);
+ASSERT_EQ(map.getSize(), 0);
 ASSERT_EQ(value, 1);
 ```
 
@@ -400,10 +410,9 @@ void setStorage(ByteArray data, FwSizeType capacity)
 [`getByteArrayAlignment()`](#getByteArrayAlignment) and must
 contain at least [`getByteArraySize(capacity)`](#getByteArraySize) bytes.
 
-1. Call `m_impl.setStorage(data, capacity)`.
+Call `m_impl.setStorage(data, capacity)`.
 
-1. Call `clear()`.
-
+_Example:_
 ```c++
 using Map = ExternalSortedArrayMap<U16, U32>;
 constexpr FwSizeType capacity = 10;

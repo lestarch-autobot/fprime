@@ -43,14 +43,10 @@ struct State {
     bool useStoredKey = false;
     //! The stored key
     KeyType storedKey = 0;
-    //! Whether to use the stored value
-    bool useStoredValue = false;
-    //! The stored value
-    ValueType storedValue = 0;
     //! Get a key
     KeyType getKey() const { return useStoredKey ? storedKey : static_cast<KeyType>(STest::Pick::any()); }
     //! Get a value
-    ValueType getValue() const { return useStoredValue ? storedValue : static_cast<ValueType>(STest::Pick::any()); }
+    ValueType getValue() const { return static_cast<ValueType>(STest::Pick::any()); }
     //! Check whether the model map contains the specified key
     bool modelMapContains(KeyType key) const { return modelMap.count(key) != 0; }
     //! Check that the implementation holds exactly the entries of the model map,

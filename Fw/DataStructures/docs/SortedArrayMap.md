@@ -8,7 +8,17 @@ The map stores its entries in ascending key order.
 Lookup takes _O_(log _n_) time, where _n_ is the size of the map.
 Insertion of a new key and removal take _O_(_n_) time.
 Iteration visits the entries in ascending key order.
-`K` must provide `operator==` and `operator<`.
+`K` must provide `operator==` and `operator<`, and `operator<` must be
+a strict total order consistent with `operator==`.
+
+**WARNING:** If `operator<` is not a strict total order (for example,
+`K` is a floating-point type and a value is NaN), then entries can
+become unreachable by `find` and `remove`, and no assertion fails.
+Use [`ArrayMap`](ArrayMap.md) for such types.
+
+Do not insert into or remove from the map while iterating over it:
+the iterator may then visit an entry twice or skip an entry.
+
 See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 
 ## 1. Template Parameters
@@ -108,7 +118,11 @@ Defined as `= default`.
 SortedArrayMap<K, V, C>& operator=(const SortedArrayMap<K, V, C>& map)
 ```
 
-Call `m_extMap.copyDataFrom(map)` and return `*this`.
+1. If `&map != this`
+
+    1. Call `m_extMap.copyDataFrom(map)`.
+
+1. Return `*this`.
 
 _Example:_
 ```c++
@@ -134,7 +148,7 @@ ASSERT_EQ(value, 42);
 ### 6.2. begin
 
 ```c++
-ConstIterator begin() const
+ConstIterator begin() const override
 ```
 
 Return `m_extMap.begin()`.
@@ -176,7 +190,7 @@ ASSERT_EQ(map.getSize(), 0);
 ### 6.4. end
 
 ```c++
-ConstIterator end() const
+ConstIterator end() const override
 ```
 
 Return `m_extMap.end()`.
@@ -236,7 +250,7 @@ Map map;
 ASSERT_EQ(map.getCapacity(), 10);
 ```
 
-### 6.8. getSize
+### 6.7. getSize
 
 ```c++
 FwSizeType getSize() const override
@@ -256,7 +270,7 @@ size = map.getSize();
 ASSERT_EQ(size, 1);
 ```
 
-### 6.9. insert
+### 6.8. insert
 
 ```c++
 Success insert(const K& key, const V& value) override
@@ -276,7 +290,7 @@ size = map.getSize();
 ASSERT_EQ(size, 1);
 ```
 
-### 6.10. remove
+### 6.9. remove
 
 ```c++
 Success remove(const K& key, V& value) override
@@ -298,10 +312,10 @@ ASSERT_EQ(size, 1);
 U32 value = 0;
 status = map.remove(10, value);
 ASSERT_EQ(status, Success::FAILURE);
-ASSERT_EQ(size, 1);
+ASSERT_EQ(map.getSize(), 1);
 // Key exists
 status = map.remove(0, value);
 ASSERT_EQ(status, Success::SUCCESS);
-ASSERT_EQ(size, 0);
+ASSERT_EQ(map.getSize(), 0);
 ASSERT_EQ(value, 1);
 ```

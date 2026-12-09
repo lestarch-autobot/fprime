@@ -77,6 +77,9 @@ TEST(ExternalSortedArrayMap, CopyConstructor) {
     ASSERT_EQ(implTester2.getEntries().getElements(), entries);
     ASSERT_EQ(implTester2.getEntries().getSize(), FwSizeType(State::capacity));
     ASSERT_EQ(map2.getSize(), 1);
+    State::ValueType copiedValue = 0;
+    ASSERT_EQ(map2.find(key, copiedValue), Success::SUCCESS);
+    ASSERT_EQ(copiedValue, value);
 }
 
 TEST(ExternalSortedArrayMap, CopyAssignmentOperator) {
@@ -94,6 +97,12 @@ TEST(ExternalSortedArrayMap, CopyAssignmentOperator) {
     // Call the copy assignment operator
     map2 = map1;
     ASSERT_EQ(map2.getSize(), 1);
+    MapTester mapTester2(map2);
+    ImplTester implTester2(mapTester2.getImpl());
+    ASSERT_EQ(implTester2.getEntries().getElements(), entries);
+    State::ValueType copiedValue = 0;
+    ASSERT_EQ(map2.find(key, copiedValue), Success::SUCCESS);
+    ASSERT_EQ(copiedValue, value);
 }
 
 TEST(ExternalSortedArrayMap, CopyDataFrom) {

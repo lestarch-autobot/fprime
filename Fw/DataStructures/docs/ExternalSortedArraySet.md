@@ -10,7 +10,17 @@ The set stores its elements in ascending order.
 Lookup takes _O_(log _n_) time, where _n_ is the size of the set.
 Insertion of a new element and removal take _O_(_n_) time.
 Iteration visits the elements in ascending order.
-`T` must provide `operator==` and `operator<`.
+`T` must provide `operator==` and `operator<`, and `operator<` must be
+a strict total order consistent with `operator==`.
+
+**WARNING:** If `operator<` is not a strict total order (for example,
+`T` is a floating-point type and a value is NaN), then entries can
+become unreachable by `find` and `remove`, and no assertion fails.
+Use [`ExternalArraySet`](ExternalArraySet.md) for such types.
+
+Do not insert into or remove from the set while iterating over it:
+the iterator may then visit an entry twice or skip an entry.
+
 See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 
 ## 1. Template Parameters
@@ -33,7 +43,7 @@ See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 
 |Name|Definition|
 |----|----------|
-|`ConstIterator`|Alias of [`MapConstIterator<T>`](MapConstIterator.md)|
+|`ConstIterator`|Alias of [`SetConstIterator<T>`](SetConstIterator.md)|
 |`Entry`|Alias of [`SetOrMapImplEntry<T, Nil>`](SetOrMapImplEntry.md)|
 
 The type `Nil` is defined [in this file](Nil.md).
@@ -176,7 +186,7 @@ ASSERT_EQ(m2.getSize(), 1);
 ### 6.2. begin
 
 ```c++
-ConstIterator begin() const
+ConstIterator begin() const override
 ```
 
 Return `m_impl.begin()`.
@@ -220,7 +230,7 @@ ASSERT_EQ(set.getSize(), 0);
 ### 6.4. end
 
 ```c++
-ConstIterator end() const
+ConstIterator end() const override
 ```
 
 Return `m_impl.end()`.
@@ -248,7 +258,7 @@ ASSERT_EQ(iter, set.end());
 ### 6.5. find
 
 ```c++
-Success find(const T& element) override
+Success find(const T& element) const override
 ```
 
 1. Set `Nil nil = {}`.
@@ -286,7 +296,7 @@ Set set(entries, capacity);
 ASSERT_EQ(set.getCapacity(), capacity);
 ```
 
-### 6.8. getSize
+### 6.7. getSize
 
 ```c++
 FwSizeType getSize() const override
@@ -308,7 +318,7 @@ size = set.getSize();
 ASSERT_EQ(size, 1);
 ```
 
-### 6.9. insert
+### 6.8. insert
 
 ```c++
 Success insert(const T& element) override
@@ -330,7 +340,7 @@ size = set.getSize();
 ASSERT_EQ(size, 1);
 ```
 
-### 6.10. remove
+### 6.9. remove
 
 ```c++
 Success remove(const T& element) override
@@ -355,14 +365,14 @@ ASSERT_EQ(size, 1);
 // Element does not exist
 status = set.remove(0);
 ASSERT_EQ(status, Success::FAILURE);
-ASSERT_EQ(size, 1);
+ASSERT_EQ(set.getSize(), 1);
 // Element exists
 status = set.remove(42);
 ASSERT_EQ(status, Success::SUCCESS);
-ASSERT_EQ(size, 0);
+ASSERT_EQ(set.getSize(), 0);
 ```
 
-### 6.11. setStorage (Typed Data)
+### 6.10. setStorage (Typed Data)
 
 ```c++
 void setStorage(Entry* entries, FwSizeType capacity)
@@ -383,7 +393,7 @@ Set::Entry entries[capacity];
 set.setStorage(entries, capacity);
 ```
 
-### 6.12. setStorage (Untyped Data)
+### 6.11. setStorage (Untyped Data)
 
 ```c++
 void setStorage(ByteArray data, FwSizeType capacity)
@@ -393,10 +403,9 @@ void setStorage(ByteArray data, FwSizeType capacity)
 [`getByteArrayAlignment()`](#getByteArrayAlignment) and must
 contain at least [`getByteArraySize(capacity)`](#getByteArraySize) bytes.
 
-1. Call `m_impl.setStorage(data, capacity)`.
+Call `m_impl.setStorage(data, capacity)`.
 
-1. Call `clear()`.
-
+_Example:_
 ```c++
 using Set = ExternalSortedArraySet<U32>;
 constexpr FwSizeType capacity = 10;
