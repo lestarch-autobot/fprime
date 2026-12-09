@@ -13,6 +13,11 @@
 
 namespace Fw {
 
+//! A sorted-array-based map with external storage.
+//! Entries are kept and iterated in ascending key order.
+//! K must provide operator== and operator<, and operator< must be a
+//! strict total order consistent with operator== (a floating-point key
+//! that can be NaN is not). See docs/ExternalSortedArrayMap.md.
 template <typename K, typename V>
 class ExternalSortedArrayMap final : public MapBase<K, V> {
     // ----------------------------------------------------------------------
@@ -62,8 +67,9 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
 
     //! Copy constructor
     //! The copy shares the backing storage of the original and has its own size.
-    //! After a copy, modify at most one of the two objects, or the entries are
-    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
+    //! It is not a snapshot. After either object is modified, do not use the
+    //! other one: its entries have been shifted or overwritten.
+    //! Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArrayMap(const ExternalSortedArrayMap<K, V>& map) : MapBase<K, V>() { *this = map; }
 
     //! Destructor
@@ -76,8 +82,9 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
 
     //! operator=
     //! The copy shares the backing storage of the original and has its own size.
-    //! After a copy, modify at most one of the two objects, or the entries are
-    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
+    //! It is not a snapshot. After either object is modified, do not use the
+    //! other one: its entries have been shifted or overwritten.
+    //! Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArrayMap<K, V>& operator=(const ExternalSortedArrayMap<K, V>& map) {
         if (&map != this) {
             this->m_impl = map.m_impl;

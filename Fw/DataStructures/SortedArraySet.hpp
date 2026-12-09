@@ -11,6 +11,11 @@
 
 namespace Fw {
 
+//! A sorted-array-based set with internal storage.
+//! Entries are kept and iterated in ascending element order.
+//! T must provide operator== and operator<, and operator< must be a
+//! strict total order consistent with operator== (a floating-point element
+//! that can be NaN is not). See docs/SortedArraySet.md.
 template <typename T, FwSizeType C>
 class SortedArraySet final : public SetBase<T> {
     // ----------------------------------------------------------------------

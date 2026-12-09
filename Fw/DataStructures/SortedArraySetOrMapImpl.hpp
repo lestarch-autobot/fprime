@@ -144,8 +144,8 @@ class SortedArraySetOrMapImpl final {
 
     //! Copy constructor
     //! The copy shares the backing storage of the original and has its own size.
-    //! After a copy, modify at most one of the two objects, or the entries are
-    //! no longer sorted.
+    //! It is not a snapshot. After either object is modified, do not use the
+    //! other one: its entries have been shifted or overwritten.
     SortedArraySetOrMapImpl(const SortedArraySetOrMapImpl<KE, VN>& impl) { *this = impl; }
 
     //! Destructor
@@ -158,8 +158,8 @@ class SortedArraySetOrMapImpl final {
 
     //! operator=
     //! The copy shares the backing storage of the original and has its own size.
-    //! After a copy, modify at most one of the two objects, or the entries are
-    //! no longer sorted.
+    //! It is not a snapshot. After either object is modified, do not use the
+    //! other one: its entries have been shifted or overwritten.
     SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>& impl) {
         if (&impl != this) {
             m_entries = impl.m_entries;

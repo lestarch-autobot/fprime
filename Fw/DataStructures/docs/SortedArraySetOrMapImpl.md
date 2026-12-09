@@ -153,9 +153,10 @@ SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>
 1. Return `*this`.
 
 **WARNING:** The copy shares the backing storage of the original and
-has its own size. After a copy, modify at most one of the two objects.
-Otherwise the entries are no longer sorted, `find` and `remove` can miss
-stored entries, and no assertion fails.
+has its own size. It is not a snapshot. After either object is modified,
+do not use the other one: its entries have been shifted or overwritten, so
+its size is stale, it can hold duplicate or missing entries, `find` and
+`remove` can miss stored entries, and no assertion fails.
 
 ### 5.2. begin
 

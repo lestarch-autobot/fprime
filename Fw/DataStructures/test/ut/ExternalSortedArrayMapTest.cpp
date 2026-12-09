@@ -9,14 +9,12 @@
 #include "Fw/DataStructures/test/ut/STest/MapTestRules.hpp"
 #include "Fw/DataStructures/test/ut/STest/MapTestScenarios.hpp"
 #include "Fw/DataStructures/test/ut/SortedArraySetOrMapImplTester.hpp"
-#include "STest/STest/Pick/Pick.hpp"
-
 namespace Fw {
 
 template <typename K, typename V>
 class ExternalSortedArrayMapTester {
   public:
-    ExternalSortedArrayMapTester(const ExternalSortedArrayMap<K, V>& map) : m_map(map) {}
+    explicit ExternalSortedArrayMapTester(const ExternalSortedArrayMap<K, V>& map) : m_map(map) {}
 
     const SortedArraySetOrMapImpl<K, V>& getImpl() const { return this->m_map.m_impl; }
 

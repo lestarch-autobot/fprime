@@ -6,9 +6,6 @@
 
 #include "Fw/DataStructures/ArraySet.hpp"
 #include "Fw/DataStructures/ExternalSortedArraySet.hpp"
-#include "STest/STest/Pick/Pick.hpp"
-
-#include "Fw/DataStructures/ExternalSortedArraySet.hpp"
 #include "Fw/DataStructures/test/ut/STest/SetTestRules.hpp"
 #include "Fw/DataStructures/test/ut/STest/SetTestScenarios.hpp"
 #include "Fw/DataStructures/test/ut/SortedArraySetOrMapImplTester.hpp"
@@ -18,7 +15,7 @@ namespace Fw {
 template <typename T>
 class ExternalSortedArraySetTester {
   public:
-    ExternalSortedArraySetTester(const ExternalSortedArraySet<T>& set) : m_set(set) {}
+    explicit ExternalSortedArraySetTester(const ExternalSortedArraySet<T>& set) : m_set(set) {}
 
     const SortedArraySetOrMapImpl<T, Nil>& getImpl() const { return this->m_set.m_impl; }
 

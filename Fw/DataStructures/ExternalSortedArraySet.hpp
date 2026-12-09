@@ -14,6 +14,11 @@
 
 namespace Fw {
 
+//! A sorted-array-based set with external storage.
+//! Entries are kept and iterated in ascending element order.
+//! T must provide operator== and operator<, and operator< must be a
+//! strict total order consistent with operator== (a floating-point element
+//! that can be NaN is not). See docs/ExternalSortedArraySet.md.
 template <typename T>
 class ExternalSortedArraySet final : public SetBase<T> {
     // ----------------------------------------------------------------------
@@ -63,8 +68,9 @@ class ExternalSortedArraySet final : public SetBase<T> {
 
     //! Copy constructor
     //! The copy shares the backing storage of the original and has its own size.
-    //! After a copy, modify at most one of the two objects, or the entries are
-    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
+    //! It is not a snapshot. After either object is modified, do not use the
+    //! other one: its entries have been shifted or overwritten.
+    //! Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArraySet(const ExternalSortedArraySet<T>& set) : SetBase<T>() { *this = set; }
 
     //! Destructor
@@ -77,8 +83,9 @@ class ExternalSortedArraySet final : public SetBase<T> {
 
     //! operator=
     //! The copy shares the backing storage of the original and has its own size.
-    //! After a copy, modify at most one of the two objects, or the entries are
-    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
+    //! It is not a snapshot. After either object is modified, do not use the
+    //! other one: its entries have been shifted or overwritten.
+    //! Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArraySet<T>& operator=(const ExternalSortedArraySet<T>& set) {
         if (&set != this) {
             this->m_impl = set.m_impl;
