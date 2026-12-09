@@ -7,10 +7,7 @@
 #ifndef SortedArraySetOrMapImplTester_HPP
 #define SortedArraySetOrMapImplTester_HPP
 
-#include <map>
-
 #include "Fw/DataStructures/SortedArraySetOrMapImpl.hpp"
-#include "STest/STest/Pick/Pick.hpp"
 
 namespace Fw {
 

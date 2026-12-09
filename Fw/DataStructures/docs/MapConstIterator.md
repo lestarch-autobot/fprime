@@ -1,7 +1,8 @@
 # MapConstIterator
 
 `MapConstIterator` is a class for performing immutable iteration over a map.
-The iteration order is not specified.
+The iteration order depends on the map implementation.
+See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
 
 ## 1. Template Parameters
 

@@ -78,6 +78,7 @@ TEST(ExternalSortedArraySet, CopyConstructor) {
     ASSERT_EQ(implTester2.getEntries().getElements(), entries);
     ASSERT_EQ(implTester2.getEntries().getSize(), FwSizeType(State::capacity));
     ASSERT_EQ(set2.getSize(), 1);
+    ASSERT_EQ(set2.find(e), Success::SUCCESS);
 }
 
 TEST(ExternalSortedArraySet, CopyAssignmentOperator) {
@@ -94,6 +95,10 @@ TEST(ExternalSortedArraySet, CopyAssignmentOperator) {
     // Call the copy assignment operator
     set2 = set1;
     ASSERT_EQ(set2.getSize(), 1);
+    SetTester setTester2(set2);
+    ImplTester implTester2(setTester2.getImpl());
+    ASSERT_EQ(implTester2.getEntries().getElements(), entries);
+    ASSERT_EQ(set2.find(e), Success::SUCCESS);
 }
 
 TEST(ExternalSortedArraySet, CopyDataFrom) {

@@ -55,11 +55,13 @@ TEST(SortedArraySetOrMapImpl, CopyConstructor) {
     ASSERT_EQ(status, Success::SUCCESS);
     // Call the copy constructor
     State::Impl impl2(impl1);
-    State::Tester tester1(impl1);
     State::Tester tester2(impl2);
     ASSERT_EQ(tester2.getEntries().getElements(), entries);
     ASSERT_EQ(tester2.getEntries().getSize(), FwSizeType(State::capacity));
     ASSERT_EQ(impl2.getSize(), 1);
+    State::ValueType copiedValue = 0;
+    ASSERT_EQ(impl2.find(key, copiedValue), Success::SUCCESS);
+    ASSERT_EQ(copiedValue, value);
 }
 
 TEST(SortedArraySetOrMapImpl, CopyAssignmentOperator) {
@@ -77,11 +79,32 @@ TEST(SortedArraySetOrMapImpl, CopyAssignmentOperator) {
     // Call the copy assignment operator
     impl2 = impl1;
     ASSERT_EQ(impl2.getSize(), 1);
+    State::Tester tester2(impl2);
+    ASSERT_EQ(tester2.getEntries().getElements(), entries);
+    State::ValueType copiedValue = 0;
+    ASSERT_EQ(impl2.find(key, copiedValue), Success::SUCCESS);
+    ASSERT_EQ(copiedValue, value);
 }
 
 TEST(SortedArraySetOrMapImpl, IteratorConstruction) {
+    // An iterator over an empty implementation is at the end
     State::Impl impl;
     State::Impl::ConstIterator it(impl);
+    ASSERT_FALSE(it.isInRange());
+    ASSERT_TRUE(it.compareEqual(impl.begin()));
+    ASSERT_TRUE(it.compareEqual(impl.end()));
+    // An iterator over a nonempty implementation points to the first entry
+    State::Entry entries[State::capacity];
+    State::Impl impl1(entries, State::capacity);
+    const State::KeyType key = 7;
+    const State::ValueType value = 42;
+    ASSERT_EQ(impl1.insert(key, value), Success::SUCCESS);
+    State::Impl::ConstIterator it1(impl1);
+    ASSERT_TRUE(it1.isInRange());
+    ASSERT_EQ(it1.getEntry().getKey(), key);
+    ASSERT_EQ(it1.getEntry().getValue(), value);
+    ASSERT_TRUE(it1.compareEqual(impl1.begin()));
+    ASSERT_FALSE(it1.compareEqual(impl1.end()));
 }
 
 TEST(SortedArraySetOrMapImpl, IteratorComparison) {

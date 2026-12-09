@@ -137,8 +137,8 @@ which represents a generic container with a capacity and a size.
 
 ### 4.3. Choosing an Implementation
 
-The implementations provide the same interface and differ in time and
-memory cost. In the table, _n_ is the size and _c_ is the capacity.
+The implementations provide the same interface and differ in time cost,
+memory cost, iteration order, and the requirements on the key type. In the table, _n_ is the size and _c_ is the capacity.
 
 |Operation|Array|Sorted array|Red-black tree|
 |---------|-----|------------|--------------|
@@ -148,8 +148,31 @@ memory cost. In the table, _n_ is the size and _c_ is the capacity.
 |Remove|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
 |Clear|_O_(1)|_O_(1)|_O_(_c_)|
 |Iterate over all entries|_O_(_n_)|_O_(_n_)|_O_(_n_)|
+|Insert _c_ new keys, worst case|_O_(_c_<sup>2</sup>) comparisons|_O_(_c_<sup>2</sup>) entry copies|_O_(_c_ log _c_)|
 |Iteration order|Not specified|Ascending|Ascending|
+|Insert or remove during iteration|Not supported|Not supported|Not supported|
+|Required of the key type|`operator==`|`operator==` and `operator<`|`operator==` and `operator<`|
 |Storage per unit of capacity|One entry|One entry|One entry, three links, a color, and a free-list slot|
+
+Notes:
+
+* For the sorted array and the red-black tree, `operator<` must be a
+  strict total order consistent with `operator==`. If it is not (for
+  example, a floating-point key that can be NaN), entries can become
+  unreachable. Use the array implementation for such types.
+
+* The sorted array reaches its worst case when the keys are inserted
+  in descending order: filling a map of capacity _c_ then takes
+  _c_(_c_ + 1) / 2 entry copies. Inserting in ascending order takes _c_
+  entry copies.
+
+* The red-black tree iterates in ascending order because its iterator
+  performs an in-order traversal. See
+  [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md).
+
+* Do not insert into or remove from a map while iterating over it.
+  A sorted array shifts its entries, so the iterator can visit an entry
+  twice or skip an entry.
 
 ## 5. Sets
 
@@ -186,8 +209,8 @@ which represents a generic container with a capacity and a size.
 
 ### 5.3. Choosing an Implementation
 
-The implementations provide the same interface and differ in time and
-memory cost. In the table, _n_ is the size and _c_ is the capacity.
+The implementations provide the same interface and differ in time cost,
+memory cost, iteration order, and the requirements on the element type. In the table, _n_ is the size and _c_ is the capacity.
 
 |Operation|Array|Sorted array|Red-black tree|
 |---------|-----|------------|--------------|
@@ -197,5 +220,28 @@ memory cost. In the table, _n_ is the size and _c_ is the capacity.
 |Remove|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
 |Clear|_O_(1)|_O_(1)|_O_(_c_)|
 |Iterate over all entries|_O_(_n_)|_O_(_n_)|_O_(_n_)|
+|Insert _c_ new elements, worst case|_O_(_c_<sup>2</sup>) comparisons|_O_(_c_<sup>2</sup>) entry copies|_O_(_c_ log _c_)|
 |Iteration order|Not specified|Ascending|Ascending|
+|Insert or remove during iteration|Not supported|Not supported|Not supported|
+|Required of the element type|`operator==`|`operator==` and `operator<`|`operator==` and `operator<`|
 |Storage per unit of capacity|One entry|One entry|One entry, three links, a color, and a free-list slot|
+
+Notes:
+
+* For the sorted array and the red-black tree, `operator<` must be a
+  strict total order consistent with `operator==`. If it is not (for
+  example, a floating-point element that can be NaN), entries can become
+  unreachable. Use the array implementation for such types.
+
+* The sorted array reaches its worst case when the elements are inserted
+  in descending order: filling a set of capacity _c_ then takes
+  _c_(_c_ + 1) / 2 entry copies. Inserting in ascending order takes _c_
+  entry copies.
+
+* The red-black tree iterates in ascending order because its iterator
+  performs an in-order traversal. See
+  [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md).
+
+* Do not insert into or remove from a set while iterating over it.
+  A sorted array shifts its entries, so the iterator can visit an entry
+  twice or skip an entry.

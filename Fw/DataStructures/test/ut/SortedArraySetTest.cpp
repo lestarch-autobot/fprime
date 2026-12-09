@@ -50,6 +50,7 @@ TEST(SortedArraySet, CopyConstructor) {
     // Call the copy constructor
     Set s2(s1);
     ASSERT_EQ(s2.getSize(), 1);
+    ASSERT_EQ(s2.find(e), Success::SUCCESS);
 }
 
 TEST(SortedArraySet, CopyAssignmentOperator) {
@@ -66,6 +67,21 @@ TEST(SortedArraySet, CopyAssignmentOperator) {
     ASSERT_EQ(s2.getSize(), 1);
     status = s2.find(e);
     ASSERT_EQ(status, Success::SUCCESS);
+}
+
+TEST(SortedArraySet, SelfAssignment) {
+    Set s1;
+    const State::ElementType elements[] = {30, 10, 20};
+    for (const auto e : elements) {
+        ASSERT_EQ(s1.insert(e), Success::SUCCESS);
+    }
+    // Assign the set to itself through a reference
+    const Set& ref = s1;
+    s1 = ref;
+    ASSERT_EQ(s1.getSize(), FW_NUM_ARRAY_ELEMENTS(elements));
+    for (const auto e : elements) {
+        ASSERT_EQ(s1.find(e), Success::SUCCESS);
+    }
 }
 
 TEST(SortedArraySet, CopyDataFrom) {

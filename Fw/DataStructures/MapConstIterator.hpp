@@ -30,6 +30,7 @@ class MapConstIterator {
     using EntryBase = MapEntryBase<K, V>;
     //! The type of a red-black tree iterator
     using RedBlackTreeIterator = typename RedBlackTreeSetOrMapImpl<K, V>::ConstIterator;
+    //! The type of a sorted array iterator
     using SortedArrayIterator = typename SortedArraySetOrMapImpl<K, V>::ConstIterator;
 
   private:
@@ -48,11 +49,13 @@ class MapConstIterator {
         Impl(const ArrayIterator& it) : array(it) {}
         //! Red-black tree constructor
         Impl(const RedBlackTreeIterator& it) : redBlackTree(it) {}
-        Impl(const SortedArrayIterator& it) : sortedArray(it) {}
+        //! Sorted array constructor
+        explicit Impl(const SortedArrayIterator& it) : sortedArray(it) {}
         //! An array iterator
         ArrayIterator array;
         //! A red-black tree iterator
         RedBlackTreeIterator redBlackTree;
+        //! A sorted array iterator
         SortedArrayIterator sortedArray;
         // ! Destructor
         ~Impl() {}
@@ -70,7 +73,7 @@ class MapConstIterator {
     MapConstIterator(const RedBlackTreeIterator& it) : m_impl(it), m_implIterator(&m_impl.redBlackTree) {}
 
     //! Constructor providing a sorted array implementation
-    MapConstIterator(const SortedArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.sortedArray) {}
+    explicit MapConstIterator(const SortedArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.sortedArray) {}
 
     //! Copy constructor
     MapConstIterator(const MapConstIterator& it) : m_impl(), m_implIterator() {

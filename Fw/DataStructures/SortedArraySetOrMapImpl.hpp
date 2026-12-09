@@ -16,6 +16,10 @@
 
 namespace Fw {
 
+//! A sorted-array-based implementation of a set or map.
+//! KE must provide operator== and operator<, and operator< must be a
+//! strict total order consistent with operator==. If it is not (for example
+//! a floating-point key that can be NaN), entries can become unreachable.
 template <typename KE, typename VN>
 class SortedArraySetOrMapImpl final {
     // ----------------------------------------------------------------------
@@ -40,10 +44,10 @@ class SortedArraySetOrMapImpl final {
 
       public:
         //! Default constructor
-        ConstIterator() {}
+        ConstIterator() : SetOrMapImplConstIterator<KE, VN>() {}
 
         //! Constructor providing the implementation
-        ConstIterator(const SortedArraySetOrMapImpl<KE, VN>& impl)
+        explicit ConstIterator(const SortedArraySetOrMapImpl<KE, VN>& impl)
             : SetOrMapImplConstIterator<KE, VN>(), m_impl(&impl) {}
 
         //! Copy constructor
