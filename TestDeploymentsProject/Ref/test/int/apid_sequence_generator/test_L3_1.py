@@ -19,7 +19,7 @@ def test_L3_1(window, send, bench, check, require):
         bench.reset()
         bracket(bench, 2)
         link_rows(bench)
-        check(ZERO_AFTER_RESTART, link_counts.first_down_counts_zero)
+        check(ZERO_AFTER_RESTART, link_counts.first_down_counts_zero(in_window=True))
     with window(32, 33):
         require("STD")
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_HAND", 2])
@@ -28,5 +28,5 @@ def test_L3_1(window, send, bench, check, require):
         check("ABS")
         check("event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=2, first=0, last=1, breaks=0) "
               "count == 1")
-        check(ZERO_AFTER_RESTART, link_counts.first_down_counts_zero)
+        check(ZERO_AFTER_RESTART, link_counts.first_down_counts_zero())
         check(ALL_CONSECUTIVE, link_counts.consecutive("down"))

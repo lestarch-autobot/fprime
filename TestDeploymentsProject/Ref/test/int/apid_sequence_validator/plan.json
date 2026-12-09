@@ -70,8 +70,8 @@
   "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"<id>\")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.",
   "- Telemetry: Ref sends telemetry through `Svc.TlmChan` once a second, and only channels whose value was sent to it since the last cycle. `MismatchCount` and `ReportingEnabled` are `update on change` (kept by the approver's ruling of 2026-12-09), so a sample of either exists only after its value changed, or after its first write since a start (bench smoke of 2026-12-09: 4 `MismatchCount` samples in about 50 s). `comQueue.comQueueDepth` (packet `link`) is written every second whatever the unit does and is the telemetry-path completeness channel.",
   "- Evidence with on-change telemetry (approver's ruling of 2026-12-09: restructure the tests, keep `update on change`). (a) Sentinel: `apidSequenceTester.VALIDATE(FW_PACKET_LOG, 0, 1)`. FW_PACKET_LOG is used for nothing else; its first count after a start (L0-2, L3-1 W2) is accepted and leaves the expected count 1, and every later sentinel is then one mismatch of 0 against 1, which leaves the expected count 1 again. Each sentinel raises `MismatchCount` by exactly 1, so the unit must send a sample. (b) Every window that judges `MismatchCount` opens with a sentinel and closes with one, each followed by `bracket (3 link samples)`: three more `comQueueDepth` samples on the ground mean at least two more telemetry cycles ran, so the sentinel's sample was sent, and the test's own changes are sent after the opening sample. The bracket waits on a channel that does not depend on the unit. (c) Count evidence: the check `MismatchCount rises by N+1 …` is last sample minus first sample of the window: the first is the opening sentinel's, the last the closing sentinel's, so the rise is the test's N mismatches plus 1. A no-mismatch claim is therefore a rise of exactly 1 between two samples that must both exist, never an unchanged channel being re-sent; a mismatch the unit did not count, or counted twice, gives another number. (d) Event evidence: both sentinels emit `SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1)` while reporting is enabled; the checks count them and the total, so a no-event claim reads `count == 2` in all. (e) UNVERIFIED against FAIL: each window's required (completeness) predicates are STD (markers, every command dispatched, `link samples >= 2`) and, where the window has sentinels, `event apidSequenceTester.ValidateDone(apid=FW_PACKET_LOG, first=0, length=1) count == k`, k being the sentinels the window sends (2; 3 in L0-2 and L3-1 W2); they show that the uplink, the telemetry path and the helper worked. A required predicate that does not hold makes the window UNVERIFIED and nothing else is judged. With all of them holding the window is complete: a missing `MismatchCount` sample, a wrong rise or a wrong event count is a failure of the unit. The check functions have no unjudged branch. (f) `ReportingEnabled` is judged only in windows whose SET_REPORTING changes it (its last sample of the window is judged; `ReportingSet` in the window shows the command ran) and in L3-1 R (first write after a start, given its own telemetry cycles before MARK(32)).",
-  "- Downlink budget: the densest window (L4-1 W2) emits 9 validator events and 9 helper events; far below the Ref TCP link's capacity.",
-  "- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_16m.bin` (16 MiB).",
+  "- Downlink budget: the densest window (L4-1 W2) emits 9 validator events and 9 helper events; far below the 512 KiB/s of the bench link; L5-1/L5-2 add one 16 MiB file downlink each, about 32 s at that rate.",
+  "- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture (which passes the downlink on at no more than 512 KiB/s), the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_16m.bin` (16 MiB).",
   "- Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1."
  ],
  "levels": [
@@ -1004,29 +1004,29 @@
    "checks": [
     "STD",
     "event apidSequenceTester.ValidateDone(apid=FW_PACKET_LOG, first=0, length=1) count == 2",
+    "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
     "ABS",
     "event fileDownlink.FileSent count == 1",
     "event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE) count == 4",
     "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
     "event apidSequenceValidator.SequenceCountMismatch count == 2",
-    "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)",
-    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)"
+    "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
    ],
    "metrics": [],
    "rationale": [
     {
-     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)",
-     "text": "the overlap is what REQ-012 demands. The 16 MiB file takes about 32 s to downlink on this bench (bench smoke of 2026-12-09: 512 KiB, 1053 file packets, in 1.0 s; the downlink is not paced), and the four commands are sent within about 2 s of SendFile; approved by the approver on 2026-12-09. The sentinels' ValidateDone events are on FW_PACKET_LOG and are not counted: the opening one precedes SendFile"
+     "pred": "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
+     "text": "required, so a window without the overlap is UNVERIFIED and never a PASS or a FAIL. The overlap is what REQ-012 demands, and it is read from packet positions in the link capture alone: the capture writes a block before it relays it, so a file packet captured before a VALIDATE uplink packet was generated before Ref received that command; one framer puts every packet on the downlink, so a file packet after the ValidateDone packet was generated after the last count of that command was handed over. Five packets on each side is a margin against a packet in flight. The bench link passes the downlink on at 512 KiB/s, so the 16 MiB file takes about 32 s, the duration the approver accepted with the file size on 2026-12-09; Ref alone sends it in about 2 s (runs of 2026-12-09), in which only the first command lay inside the downlink. The sentinels are on FW_PACKET_LOG and are not judged by this predicate: the opening one precedes SendFile"
     },
     {
      "pred": "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)",
-     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or the window's required sentinel ValidateDone count does not hold (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a SequenceCountMismatch other than the two sentinels or a rise other than 1 is the unit's. Fewer than 20 file packets between the four validations is a bench timing failure and is reported as FAIL of the overlap check, never as a pass."
+     "text": "UNVERIFIED: a marker is missing, a sent command was not dispatched, fewer than 2 `link` samples arrived, or the window's required sentinel ValidateDone count does not hold (marker, uplink, telemetry path and helper are not the unit). FAIL: with all of those present, a SequenceCountMismatch other than the two sentinels or a rise other than 1 is the unit's."
     }
    ],
    "knobs": [
     "disturb_file_expected"
    ],
-   "evidence": "FileSent EVR, four ValidateDone EVRs on FW_PACKET_FILE, only the two sentinel SequenceCountMismatch EVRs, MismatchCount +1 (the closing sentinel); link capture shows file packets downlinked between the validations."
+   "evidence": "FileSent EVR, four ValidateDone EVRs on FW_PACKET_FILE, only the two sentinel SequenceCountMismatch EVRs, MismatchCount +1 (the closing sentinel); in the link capture each of the four VALIDATE commands lies between file packets."
   },
   {
    "id": "L5-2",
@@ -1061,6 +1061,7 @@
    "checks": [
     "STD",
     "event apidSequenceTester.ValidateDone(apid=FW_PACKET_LOG, first=0, length=1) count == 2",
+    "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
     "ABS",
     "event fileDownlink.FileSent count == 1",
     "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=4020, expected=4010) count == 1",
@@ -1068,8 +1069,7 @@
     "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 0",
     "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, expected=1) count == 2",
     "event apidSequenceValidator.SequenceCountMismatch count == 4",
-    "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)",
-    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)"
+    "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
    ],
    "metrics": [],
    "rationale": [
@@ -1078,8 +1078,8 @@
      "text": "the first is the jump to 4000 from the count L5-1 left; its expected value is not judged because a planted fault on L5-1 changes it; the second (4020 vs 4010) is fixed by this test alone"
     },
     {
-     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)",
-     "text": "new with the 16 MiB file: the two validations must lie inside the downlink for the test to show what its title says"
+     "pred": "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
+     "text": "required, as in L5-1: both validations must lie inside the downlink for the test to show what its title says; without that the window is UNVERIFIED"
     },
     {
      "pred": "MismatchCount rises by 3 from its first to its last sample of the window: 2 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)",

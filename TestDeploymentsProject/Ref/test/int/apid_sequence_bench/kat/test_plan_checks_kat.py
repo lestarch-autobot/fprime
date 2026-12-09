@@ -159,18 +159,6 @@ def test_reporting_sample():
     assert "last ReportingEnabled sample of the window is DISABLED" in val.reporting("DISABLED")
 
 
-def test_file_overlap_counts_only_the_named_apid():
-    """The sentinels' ValidateDone events span the window; only those on FW_PACKET_FILE bound the overlap."""
-    def done(apid, when):
-        return NS(short=val.DONE_EVENT, fsw=when, args={"apid": apid})
-    rows = [up_marker(0, 0, 20)] + [down(i, "FW_PACKET_FILE", i, when=50.0 + i) for i in range(1, 31)]
-    events = [done("FW_PACKET_LOG", 10.0), done("FW_PACKET_FILE", 60.0), done("FW_PACKET_FILE", 62.0),
-              done("FW_PACKET_LOG", 90.0)]
-    h = context(rows, events=events)
-    assert lc.file_packets_between(val.DONE_EVENT)(h)[0]  # every ValidateDone: the sentinels make it hold
-    assert not lc.file_packets_between(val.DONE_EVENT, apid="FW_PACKET_FILE")(h)[0]  # 3 packets between 60 and 62
-    assert lc.file_packets_between(val.DONE_EVENT, least=3, apid="FW_PACKET_FILE")(h)[0]
-
 
 def request_done(apid, first, last):
     return NS(short=gen.DONE_EVENT, args={"apid": apid, "first": first, "last": last})

@@ -24,8 +24,7 @@ COUNT_MODEL = ("last(MismatchCount) == mismatches recomputed from every VALIDATE
                "since the restart (check function: 14-bit model over commands.jsonl and link_counts evidence)")
 AFTER_RESTART = "first uplink FW_PACKET_COMMAND count after the restart is not 0 in the link capture (check function over link_counts evidence)"
 FIRST_IS_ONE = "the first MismatchCount sample of the window is 1 (check function; no sample is a failure)"
-FILE_OVERLAP_FILE = ("at least 20 downlink FW_PACKET_FILE packets lie between the first and the last "
-                     "ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)")
+
 
 
 def bracket(bench):

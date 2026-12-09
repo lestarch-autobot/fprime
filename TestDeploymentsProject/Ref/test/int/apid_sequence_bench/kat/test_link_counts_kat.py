@@ -174,32 +174,76 @@ def test_apids_downlinked():
     assert lc.apids_downlinked(2)(context(one + [down(3, "FW_PACKET_LOG", 0)]))[0]
 
 
-def done(when):
-    return NS(short="apidSequenceTester.ValidateDone", fsw=when, args={})
+VAL = 0x10008000
+DONE_ID = 0x10008001
+VALIDATE = "Ref.apidSequenceTester.VALIDATE"
+DONE = "apidSequenceTester.ValidateDone"
 
 
-def test_file_packets_between_and_after():
-    rows = [up_marker(0, 0, 20)] + [down(1 + i, lc.FILE, i, when=100.0 + i) for i in range(30)]
-    name = "apidSequenceTester.ValidateDone"
-    assert lc.file_packets_between(name, 20)(context(rows, events=[done(100.5), done(103.0), done(121.5)]))[0]
-    assert not lc.file_packets_between(name, 20)(context(rows, events=[done(100.5), done(110.5)]))[0]
-    assert not lc.file_packets_between(name, 20)(context(rows, events=[done(100.5)]))[0]
-    assert lc.file_packets_after(name, 5)(context(rows, events=[done(124.5)]))[0]
-    assert not lc.file_packets_after(name, 5)(context(rows, events=[done(125.5)]))[0]
-    assert not lc.file_packets_after(name, 5)(context(rows))[0]
+def done(apid="FW_PACKET_FILE"):
+    return NS(short=DONE, id=DONE_ID, args={"apid": apid})
+
+
+def down_event(n, count, event=DONE_ID):
+    row = down(n, lc.LOG, count)
+    row["data"] = struct.pack(">HI", 0, event).hex()
+    return row
+
+
+def overlap_rows(before, after):
+    """Marker, `before` file packets, one VALIDATE and its event packet, `after` file packets."""
+    rows = [up_marker(0, 0, 20)] + [down(0, lc.FILE, i) for i in range(before)]
+    rows += [up(0, 1, VAL), down(0, lc.FILE, before), down_event(0, 0)]
+    rows += [down(0, lc.FILE, before + 1 + i) for i in range(after)]
+    return [dict(row, n=n) for n, row in enumerate(rows)]
+
+
+def overlap(rows, events, apid="FW_PACKET_FILE"):
+    judge = lc.commands_during_file_downlink(VALIDATE, DONE, apid, 5)
+    return judge(context(rows, cmds=[cmd(2, VALIDATE, VAL)], events=events))[0]
+
+
+def test_commands_during_file_downlink():
+    assert overlap(overlap_rows(5, 5), [done()])
+    assert not overlap(overlap_rows(4, 5), [done()])  # the command came before the downlink was under way
+    assert not overlap(overlap_rows(5, 4), [done()])  # the downlink ended before the command was done
+    assert not overlap(overlap_rows(0, 0), [done()])
+    assert not overlap(overlap_rows(5, 5), [])  # no event in the record
+    assert not overlap(overlap_rows(5, 5), [done(), done()])  # the lists do not pair
+    assert not overlap(overlap_rows(5, 5), [done("FW_PACKET_LOG")])  # no command on the APID asked for
+    assert not overlap([dict(r, n=n) for n, r in enumerate(overlap_rows(5, 5)[1:])], [done()])  # no opening marker
+
+
+def test_commands_during_file_downlink_judges_every_command():
+    first = overlap_rows(5, 5)
+    late = [up(0, 2, VAL), down_event(0, 1)]  # a second command after the last file packet
+    rows = [dict(row, n=n) for n, row in enumerate(first + late)]
+    assert not overlap(rows, [done(), done()])
+    assert overlap(rows, [done(), done("FW_PACKET_LOG")])  # the late one is on another APID: not judged
+
+
+def test_event_of_reads_the_event_id_of_a_log_packet():
+    assert lc.event_of(down_event(0, 0)) == DONE_ID
+    assert lc.event_of(down(0, lc.FILE, 0)) is None
+    assert lc.event_of(up(0, 0)) is None
 
 
 def test_first_counts_after_a_restart():
     rows = [down(0, "FW_PACKET_TELEM", 40), up(1, 7), down(2, "SPP_IDLE_PACKET", 0, conn=2),
             down(3, "FW_PACKET_TELEM", 0, conn=2), down(4, "FW_PACKET_LOG", 0, conn=2), down(5, "FW_PACKET_TELEM", 1, conn=2),
             up(6, 8, conn=2)]
-    assert lc.first_down_counts_zero(context(rows))[0]
+    assert lc.first_down_counts_zero()(context(rows))[0]
     assert lc.first_up_count_not_zero(context(rows))[0]
     carried = rows[:3] + [down(3, "FW_PACKET_TELEM", 41, conn=2)]
-    assert not lc.first_down_counts_zero(context(carried))[0]
+    assert not lc.first_down_counts_zero()(context(carried))[0]
     assert not lc.first_up_count_not_zero(context(rows[:6] + [up(6, 0, conn=2)]))[0]
     one_connection = [r for r in rows if r["conn"] == 2]
-    assert not lc.first_down_counts_zero(context(one_connection))[0]
+    assert not lc.first_down_counts_zero()(context(one_connection))[0]
+    marked = [up_marker(0, 6, 20)] + [dict(row, n=row["n"] + 1) for row in rows]
+    assert lc.first_down_counts_zero(in_window=True)(context(marked))[0]
+    after_restart = [dict(row, n=n) for n, row in enumerate(rows[:6] + [up_marker(0, 8, 20, conn=2), down(0, "FW_PACKET_TELEM", 2, conn=2)])]
+    assert lc.first_down_counts_zero()(context(after_restart))[0]
+    assert not lc.first_down_counts_zero(in_window=True)(context(after_restart))[0]  # the restart is before the window
     assert not lc.first_up_count_not_zero(context(one_connection))[0]
 
 
