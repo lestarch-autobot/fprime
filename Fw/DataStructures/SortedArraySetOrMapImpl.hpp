@@ -259,7 +259,7 @@ class SortedArraySetOrMapImpl final {
     // Public static functions
     // ----------------------------------------------------------------------
 
-    //! Get the alignment of the storage for an SortedArraySetOrMapImpl
+    //! Get the alignment of the storage for a SortedArraySetOrMapImpl
     //! \return The alignment
     static constexpr U8 getByteArrayAlignment() { return ExternalArray<Entry>::getByteArrayAlignment(); }
 
@@ -283,8 +283,9 @@ class SortedArraySetOrMapImpl final {
     ) const {
         FwSizeType low = 0;
         FwSizeType high = this->m_size;
-        // Each iteration at least halves high - low, so the loop is bounded
-        while (low < high) {
+        // Each iteration at least halves high - low, so size iterations suffice
+        const FwSizeType size = this->m_size;
+        for (FwSizeType i = 0; (i < size) && (low < high); i++) {
             const FwSizeType mid = low + ((high - low) / 2);
             if (this->m_entries[mid].getKey() < keyOrElement) {
                 low = mid + 1;
@@ -292,6 +293,7 @@ class SortedArraySetOrMapImpl final {
                 high = mid;
             }
         }
+        FW_ASSERT(low == high, static_cast<FwAssertArgType>(low), static_cast<FwAssertArgType>(high));
         return low;
     }
 
