@@ -23,7 +23,7 @@ struct State {
     using KeyType = U16;
     //! The value type
     using ValueType = U32;
-    //! The array set or map capacity
+    //! The sorted array set or map capacity
     static constexpr FwSizeType capacity = 1024;
     //! The Impl type
     using Impl = SortedArraySetOrMapImpl<KeyType, ValueType>;
@@ -33,7 +33,7 @@ struct State {
     using Entry = SetOrMapImplEntry<U16, U32>;
     //! Constructor
     explicit State(Impl& a_impl) : impl(a_impl), tester(a_impl) {}
-    //! The array set or map under test
+    //! The sorted array set or map under test
     Impl& impl;
     //! The tester
     Tester tester;

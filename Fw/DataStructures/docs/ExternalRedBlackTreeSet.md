@@ -177,7 +177,7 @@ ASSERT_EQ(m2.getSize(), 1);
 ConstIterator begin() const
 ```
 
-Return `m_impl.begin()`.
+Return `ConstIterator(m_impl.begin())`.
 
 _Example:_
 ```c++
@@ -221,7 +221,7 @@ ASSERT_EQ(set.getSize(), 0);
 ConstIterator end() const
 ```
 
-Return `m_impl.end()`.
+Return `ConstIterator(m_impl.end())`.
 
 _Example:_
 ```c++
