@@ -32,12 +32,14 @@ struct State {
     //! The entry type
     using Entry = SetOrMapImplEntry<U16, U32>;
     //! Constructor
-    State(Impl& a_impl) : impl(a_impl), tester(a_impl) {}
+    explicit State(Impl& a_impl) : impl(a_impl), tester(a_impl) {}
     //! The array set or map under test
     Impl& impl;
     //! The tester
     Tester tester;
     //! The map for modeling correct behavior
+    //! This is a test oracle outside flight code: it is a standard library
+    //! container so that it is independent of the containers under test
     std::map<KeyType, ValueType> modelMap;
     //! Whether to use the stored key
     bool useStoredKey = false;

@@ -129,9 +129,10 @@ ExternalSortedArrayMap(const ExternalSortedArrayMap<K, V>& map)
 Set `*this = map`.
 
 **WARNING:** The copy shares the backing storage of the original and
-has its own size. After a copy, modify at most one of the two objects.
-Otherwise the entries are no longer sorted, `find` and `remove` can miss
-stored entries, and no assertion fails.
+has its own size. It is not a snapshot. After either object is modified,
+do not use the other one: its entries have been shifted or overwritten, so
+its size is stale, it can hold duplicate or missing entries, `find` and
+`remove` can miss stored entries, and no assertion fails.
 Use `copyDataFrom` to copy the entries into separate storage.
 
 _Example:_
@@ -174,9 +175,10 @@ ExternalSortedArrayMap<K, V>& operator=(const ExternalSortedArrayMap<K, V>& map)
 1. Return `*this`.
 
 **WARNING:** The copy shares the backing storage of the original and
-has its own size. After a copy, modify at most one of the two objects.
-Otherwise the entries are no longer sorted, `find` and `remove` can miss
-stored entries, and no assertion fails.
+has its own size. It is not a snapshot. After either object is modified,
+do not use the other one: its entries have been shifted or overwritten, so
+its size is stale, it can hold duplicate or missing entries, `find` and
+`remove` can miss stored entries, and no assertion fails.
 Use `copyDataFrom` to copy the entries into separate storage.
 
 _Example:_

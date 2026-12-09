@@ -8,8 +8,6 @@
 #include <limits>
 
 #include "Fw/DataStructures/SortedArraySetOrMapImpl.hpp"
-#include "STest/STest/Pick/Pick.hpp"
-
 #include "Fw/DataStructures/test/ut/STest/SortedArraySetOrMapImplTestRules.hpp"
 #include "Fw/DataStructures/test/ut/STest/SortedArraySetOrMapImplTestScenarios.hpp"
 #include "Fw/DataStructures/test/ut/SortedArraySetOrMapImplTester.hpp"
@@ -332,6 +330,8 @@ TEST(SortedArraySetOrMapImpl, RemoveFrontMiddleBack) {
 }
 
 TEST(SortedArraySetOrMapImpl, InsertNewKeyWhenFull) {
+    // The new keys below include the capacity, which must not be one of the odd keys
+    static_assert(State::capacity % 2 == 0, "test requires an even capacity");
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);
     State state(impl);

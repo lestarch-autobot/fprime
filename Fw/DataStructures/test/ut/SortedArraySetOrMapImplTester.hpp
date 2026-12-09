@@ -16,7 +16,7 @@ class SortedArraySetOrMapImplTester {
   public:
     using Entry = SetOrMapImplEntry<KE, VN>;
 
-    SortedArraySetOrMapImplTester(const SortedArraySetOrMapImpl<KE, VN>& impl) : m_impl(impl) {}
+    explicit SortedArraySetOrMapImplTester(const SortedArraySetOrMapImpl<KE, VN>& impl) : m_impl(impl) {}
 
     const ExternalArray<Entry>& getEntries() const { return this->m_impl.m_entries; }
 
