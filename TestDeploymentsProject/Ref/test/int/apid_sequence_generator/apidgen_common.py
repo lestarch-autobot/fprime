@@ -4,11 +4,9 @@ Each test sends the plan's procedure inside its windows and declares the plan's 
 computed from the record when a window closes; waits are pacing only. Check functions read the record and
 the bench evidence in it, never a file and never what a test sent.
 """
-import ast
-
 from apid_sequence_common import link_counts
 from apid_sequence_common.names import *  # noqa: F401,F403
-from apid_sequence_common.link_counts import bracket, link_rows  # noqa: F401
+from apid_sequence_common.link_counts import bracket, command_args, link_rows  # noqa: F401
 from apid_sequence_common.names import CONSECUTIVE, REQUEST
 
 DONE_EVENT = "apidSequenceTester.RequestDone"
@@ -43,7 +41,7 @@ def firsts_are_sums(h):
     for _, cmd in pairs:
         if cmd.name != REQUEST:
             continue
-        args = ast.literal_eval(cmd.raw.strip())
+        args = command_args(cmd)
         apid, length = str(args[0]), int(args[1])
         if cmd.idx >= first_of_window:
             wanted.append((apid, issued.get(apid, 0)))

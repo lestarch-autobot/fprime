@@ -11,23 +11,16 @@ last received count, so the expected count a later test relies on is the same wi
 window opens and closes with the plan's sentinel, VALIDATE(FW_PACKET_LOG, 0, 1); no fault touches it.
 """
 
-import sys
-from pathlib import Path
-
 from fth.registry import planted_fault
 
-# fth runs this file with only the plan's shared_stimulus packages importable; apidval_common.py lies beside it.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from apid_sequence_common.names import MISMATCH, NO_OP_STRING, VALIDATE, VALIDATE_DONE, is_command  # noqa: E402
-from apidval_common import rise  # noqa: E402  the one spelling of the plan's count check
+from apid_sequence_common.names import MISMATCH, TEST_CMD_1, VALIDATE, VALIDATE_DONE, is_command, rise
 
 
 @planted_fault("disturb_expected", applies_to=["L2-1"], cls="uut-state", kind="insert",
-      mechanism="a VALIDATE(FW_PACKET_COMMAND, 9000, 1) is inserted after CMD_NO_OP_STRING(APIDVAL): the validator then expects 9001 on the command APID, so the injected count and the next real command are both mismatches",
+      mechanism="a VALIDATE(FW_PACKET_COMMAND, 9000, 1) is inserted after CMD_TEST_CMD_1: the validator then expects 9001 on the command APID, so the injected count and the next real command are both mismatches",
       fails={"L2-1": [f"event {MISMATCH} count == 2", rise(0)]})
 def disturb_expected(test_id, command_name, args):
-    if test_id == "L2-1" and is_command(command_name, NO_OP_STRING) and args == ["APIDVAL"]:
+    if test_id == "L2-1" and is_command(command_name, TEST_CMD_1):
         return [(command_name, args), (VALIDATE, ["FW_PACKET_COMMAND", 9000, 1])]
     return None
 

@@ -31,7 +31,7 @@
           "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
-      "mechanism": "a VALIDATE(FW_PACKET_COMMAND, 9000, 1) is inserted after CMD_NO_OP_STRING(APIDVAL): the validator then expects 9001 on the command APID, so the injected count and the next real command are both mismatches",
+      "mechanism": "a VALIDATE(FW_PACKET_COMMAND, 9000, 1) is inserted after CMD_TEST_CMD_1: the validator then expects 9001 on the command APID, so the injected count and the next real command are both mismatches",
       "kind": "insert",
       "ripples_to": {}
     },

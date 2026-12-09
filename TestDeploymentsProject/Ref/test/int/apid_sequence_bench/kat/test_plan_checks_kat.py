@@ -202,3 +202,76 @@ def test_firsts_are_sums():
     assert gen.firsts_are_sums(sums_record((5, 2)))[0]
     assert not gen.firsts_are_sums(sums_record((5, 3)))[0]
     assert not gen.firsts_are_sums(sums_record((0, 0)))[0]
+
+
+# ---- static checks of the two plans' test modules and planted faults (no bench, no record) ----
+
+PLANS = ("apid_sequence_validator", "apid_sequence_generator")
+
+
+def _plan(directory):
+    from fth.plan import load_plan
+    return load_plan(INT / directory / "plan.json")
+
+
+def _sends(directory):
+    """Test id -> [(command, arguments)] of every send() of the test module, in source order."""
+    import ast
+    sends = {}
+    for path in sorted((INT / directory).glob("test_L*.py")):
+        calls = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Call)
+                 and getattr(n.func, "id", "") == "send"]
+        sends[path.stem[5:].replace("_", "-")] = [
+            (n.args[0].value, ast.literal_eval(n.args[1]) if len(n.args) > 1 else [])
+            for n in sorted(calls, key=lambda n: (n.lineno, n.col_offset))]
+    return sends
+
+
+def test_command_args_reads_the_recorded_arguments():
+    assert lc.command_args(NS(raw=' ["FW_PACKET_HAND", 105, 2]\n')) == ["FW_PACKET_HAND", 105, 2]
+    assert lc.command_args(NS(raw="[]")) == []
+
+
+def test_each_planted_fault_changes_one_send_of_its_test_and_no_other():
+    """The test tool's own Faults.apply over every send of every test: a planted fault that changes nothing in the
+    test it is drawn for (for one, a fault keyed on the marker command) fails here."""
+    from fth.pytest_plugin import Faults
+    seen = 0
+    for directory in PLANS:
+        plan, sends = _plan(directory), _sends(directory)
+        for name, fault in plan.registry.planted_faults.items():
+            for test_id, calls in sends.items():
+                changed = [c for c in calls
+                           if Faults(plan, {test_id: name}).apply(test_id, c[0], c[1]) != [(c[0], list(c[1]))]]
+                assert len(changed) == (1 if test_id in fault.applies_to else 0), (directory, name, test_id, changed)
+                seen += 1
+    assert seen == 5 * 14 + 4 * 11
+
+
+def test_no_planted_fault_is_keyed_on_the_marker_command_or_a_sentinel():
+    from fth.pytest_plugin import Faults
+    for directory in PLANS:
+        plan = _plan(directory)
+        marker = plan.marker_command
+        for name, fault in plan.registry.planted_faults.items():
+            for test_id in fault.applies_to:
+                faults = Faults(plan, {test_id: name})
+                assert faults.apply(test_id, marker, ["7"]) == [(marker, ["7"])]
+                sentinel = (names.VALIDATE, [names.SENTINEL_APID, 0, 1])
+                assert faults.apply(test_id, *sentinel) == [(sentinel[0], sentinel[1])], (name, test_id)
+
+
+def test_every_window_of_every_plan_test_declares_a_check_beside_its_required_predicates():
+    """A window with required predicates only is UNVERIFIED on every run."""
+    import json
+    for directory in PLANS:
+        raw = json.loads((INT / directory / "plan.json").read_text())
+        required = set(raw["std_complete"]) | {"STD"}
+        for test in raw["tests"]:
+            checks = test["checks"]
+            windows = checks if isinstance(checks, dict) else {w["name"]: checks for w in test["windows"]}
+            assert set(windows) == {w["name"] for w in test["windows"]}, (directory, test["id"])
+            for window, declared in windows.items():
+                judged = [c for c in declared if c not in required and "ValidateDone(apid=FW_PACKET_LOG, first=0, "
+                          "length=1)" not in c]
+                assert judged, (directory, test["id"], window)

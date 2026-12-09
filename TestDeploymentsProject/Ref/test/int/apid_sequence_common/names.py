@@ -14,7 +14,7 @@ MISMATCH_COUNT = "ComCcsds.apidSequenceValidator.MismatchCount"
 REPORTING_ENABLED = "ComCcsds.apidSequenceValidator.ReportingEnabled"
 SET_REPORTING = "ComCcsds.apidSequenceValidator.SET_REPORTING"
 REPORTING_SET = "ComCcsds.apidSequenceValidator.ReportingSet"
-NO_OP_STRING = "CdhCore.cmdDisp.CMD_NO_OP_STRING"
+TEST_CMD_1 = "CdhCore.cmdDisp.CMD_TEST_CMD_1"
 
 #: Name of the check that the downlink counts of one APID (or of every downlinked APID) are consecutive.
 CONSECUTIVE = "downlink counts on {} in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
@@ -33,6 +33,26 @@ FILE_OVERLAP = "at least 20 downlink FW_PACKET_FILE packets lie between the firs
 FILE_AFTER = "at least 5 downlink FW_PACKET_FILE packets follow the last ValidateDone (check function over link_counts evidence)"
 #: Name of the check that the image is the build the manifest names.
 VERSIONS = "version payloads == manifest describe (check function: FrameworkVersion/ProjectVersion text equal repos[].describe; 40-char truncation applies)"
+
+#: The APIDVAL plan's sentinel: VALIDATE(FW_PACKET_LOG, 0, 1), one mismatch of 0 against 1
+SENTINEL_APID = "FW_PACKET_LOG"
+
+
+def rise(n):
+    """Name of the plan's count check of a window whose test makes `n` mismatches."""
+    return (f"MismatchCount rises by {n + 1} from its first to its last sample of the window: {n} from the test and 1 "
+            "from the closing sentinel (check function; fewer than 2 samples is a failure)")
+
+
+def reporting(value):
+    """Name of the plan's check of the ReportingEnabled channel in a window that sends SET_REPORTING."""
+    return (f"the last ReportingEnabled sample of the window is {value} (check function; with ReportingSet in the "
+            "window, no sample is a failure)")
+
+
+def sentinels_done(k):
+    """Name of the required predicate of a window that sends `k` sentinels: the helper made every sentinel call."""
+    return f"event {VALIDATE_DONE}(apid={SENTINEL_APID}, first=0, length=1) count == {k}"
 
 
 def reqs(component, numbers):

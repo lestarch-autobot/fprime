@@ -4,20 +4,16 @@ Each test sends the plan's procedure inside its windows and declares the plan's 
 computed from the record when a window closes; waits are pacing only. Check functions read the record and
 the bench evidence in it, never a file and never what a test sent.
 """
-import ast
-
 from apid_sequence_common import link_counts
 from apid_sequence_common.names import *  # noqa: F401,F403
-from apid_sequence_common.link_counts import link_rows  # noqa: F401
-from apid_sequence_common.names import MISMATCH, VALIDATE, VALIDATE_STEP
+from apid_sequence_common.link_counts import MODULUS, command_args, link_rows  # noqa: F401
+from apid_sequence_common.names import VALIDATE, VALIDATE_STEP
 
 SAMPLE = "apidSequenceValidator.MismatchCount"
 REPORTING = "apidSequenceValidator.ReportingEnabled"
 MISMATCH_EVENT = "apidSequenceValidator.SequenceCountMismatch"
 REPORTING_EVENT = "apidSequenceValidator.ReportingSet"
 DONE_EVENT = "apidSequenceTester.ValidateDone"
-SENTINEL_APID = "FW_PACKET_LOG"  # the plan's sentinel: VALIDATE(FW_PACKET_LOG, 0, 1), one mismatch of 0 against 1
-MODULUS = 16384  # written out: the checks do not use the code under test
 IGNORED = ("SPP_IDLE_PACKET", "INVALID_UNINITIALIZED")  # SDD 3.5.1: counts on these APIDs are not validated
 JOIN = ("the second FW_PACKET_COMMAND SequenceCountMismatch received == the link-capture count of the command after "
         "VALIDATE(FW_PACKET_COMMAND), and the first expected == the link-capture count of that VALIDATE command + 1 "
@@ -30,23 +26,6 @@ AFTER_RESTART = "first uplink FW_PACKET_COMMAND count after the restart is not 0
 FIRST_IS_ONE = "the first MismatchCount sample of the window is 1 (check function; no sample is a failure)"
 FILE_OVERLAP_FILE = ("at least 20 downlink FW_PACKET_FILE packets lie between the first and the last "
                      "ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)")
-
-
-def rise(n):
-    """Name of the plan's count check of a window whose test makes `n` mismatches."""
-    return (f"MismatchCount rises by {n + 1} from its first to its last sample of the window: {n} from the test and 1 "
-            "from the closing sentinel (check function; fewer than 2 samples is a failure)")
-
-
-def reporting(value):
-    """Name of the plan's check of the ReportingEnabled channel in a window that sends SET_REPORTING."""
-    return (f"the last ReportingEnabled sample of the window is {value} (check function; with ReportingSet in the "
-            "window, no sample is a failure)")
-
-
-def sentinels_done(k):
-    """Name of the required predicate of a window that sends `k` sentinels: the helper made every sentinel call."""
-    return f"event {DONE_EVENT}(apid={SENTINEL_APID}, first=0, length=1) count == {k}"
 
 
 def bracket(bench):
@@ -89,18 +68,13 @@ def reporting_sample(value):
     return judge
 
 
-def _command_apid(cmd):
-    """First argument of a recorded VALIDATE command: its APID name."""
-    return str(ast.literal_eval(cmd.raw.strip())[0])
-
-
 def mismatch_joins_link(h):
     """L2-3: the two FW_PACKET_COMMAND mismatch events carry the counts the link capture shows around the
     VALIDATE(FW_PACKET_COMMAND) command. The sentinels are VALIDATE commands too: the one judged is found by its
     place among the window's VALIDATE commands."""
     rows = link_counts.window_rows(h)
     validates = [c for c in h.window.cmds if c.name == VALIDATE]
-    place = [i for i, c in enumerate(validates) if _command_apid(c) == link_counts.COMMAND]
+    place = [i for i, c in enumerate(validates) if str(command_args(c)[0]) == link_counts.COMMAND]
     events = [e for e in h.window.events(MISMATCH_EVENT) if e.args.get("apid") == link_counts.COMMAND]
     if rows is None or len(place) != 1 or len(events) != 2:
         return (False, f"{len(events)} FW_PACKET_COMMAND mismatch events, {len(place)} VALIDATE(FW_PACKET_COMMAND) "
@@ -140,7 +114,7 @@ def model(h):
     for up, cmd in pairs:
         validate(up["name"], up["count"], cmd.idx)
         if cmd.name in (VALIDATE, VALIDATE_STEP):
-            args = ast.literal_eval(cmd.raw.strip())
+            args = command_args(cmd)
             apid, first = str(args[0]), int(args[1])
             step, length = (int(args[2]), int(args[3])) if cmd.name == VALIDATE_STEP else (1, int(args[2]))
             for i in range(length):

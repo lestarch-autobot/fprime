@@ -105,7 +105,7 @@ Title:     Counts restart at 0
 Purpose:   Proves the first count issued on every APID after a restart is 0.
 Covers:    REQ-ApidSequenceGenerator-001
 Setup:     FW_PACKET_HAND at 5 before the restart (L2-1). GDS keeps running across the restart.
-Procedure: MARK(30); apidSequenceTester.REQUEST(FW_PACKET_HAND, 1); MARK(31); action: restart the Ref process; MARK(32); apidSequenceTester.REQUEST(FW_PACKET_HAND, 2); bracket (2 link samples); MARK(33).
+Procedure: MARK(30); apidSequenceTester.REQUEST(FW_PACKET_HAND, 1); bracket (2 link samples); MARK(31); action: restart the Ref process; bracket (2 link samples); MARK(32); apidSequenceTester.REQUEST(FW_PACKET_HAND, 2); bracket (2 link samples); MARK(33).
 Window:    W1 = Marker(id=30) … Marker(id=31); R = Marker(id=31) … Marker(id=32); W2 = Marker(id=32) … Marker(id=33)
 Pass rule: named checks declared in the integration test (test_L3_1).
 Evidence:  After the restart: RequestDone(HAND, 2, 0, 1, 0); link capture shows each APID's first packet with count 0.
@@ -199,3 +199,4 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 15. 2026-12-09 approver (gate 1) — the test configuration, proposal P7, the shared `Svc/Ccsds/Utils` helper, `Ref.ApidSequenceTester` and proposals T1 to T8 are approved; this plan and the Generator are approved unchanged. The two changes the approver required are to the Validator only.
 16. 2026-12-09 approver — after the harness build showed the 512 KiB file downlinked in 1.0 s, unpaced: the file is 16 MiB (`apidseq_16m.bin`, about 32 s) and L5-1/L5-2 wait 40 s; no check changed.
 17. 2026-12-09 approver — "Fix fth. Don't copy shared code.": the test tool of this campaign is `fprime-testing-harness` v0.1.33, commit `49555a614b6c15865e543dba01b8105f9ae40d54` of `lestarch-autobot/fprime-testing-harness` (replaces v0.1.29), pinned in the manifest by `fth manifest --tool`; the plan key `shared_stimulus` pins `../apid_sequence_common`, and the per-plan copies and their identity test are removed. The bench script and the known-answer tests moved to `apid_sequence_bench/`, outside the pinned package: the tool refuses file access and `importlib` in pinned test code.
+18. 2026-12-09 designer (harness review round 1) — L3-1 window R held only a required predicate, which the test tool reads as UNVERIFIED, so L3-1 could not pass. R now waits two link samples after the restart, requires them, and carries the first-count-is-0 check, which W2 keeps; W1 waits two link samples so its completion rule does not depend on pacing. For the approver.
