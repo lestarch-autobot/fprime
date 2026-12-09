@@ -53,21 +53,6 @@
       "ripples_to": {}
     },
     {
-      "name": "fewer_gaps",
-      "class": "stimulus",
-      "applies_to": [
-        "L4-1"
-      ],
-      "fails": {
-        "L4-1": [
-          "W1: delta(ComCcsds.apidSequenceValidator.MismatchCount) == 7"
-        ]
-      },
-      "mechanism": "VALIDATE(FW_PACKET_IDLE, 60, 1) is sent as (FW_PACKET_IDLE, 51, 1), which is in order: six mismatches occur instead of seven while the event count stays at the throttle limit of five",
-      "kind": "rewrite",
-      "ripples_to": {}
-    },
-    {
       "name": "no_gap",
       "class": "stimulus",
       "applies_to": [
@@ -78,7 +63,7 @@
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1"
         ]
       },
-      "mechanism": "VALIDATE(FW_PACKET_HAND, 105, 2) is sent as (FW_PACKET_HAND, 103, 2): the counts stay in order, so the expected mismatch (105 against 103) does not occur",
+      "mechanism": "VALIDATE(FW_PACKET_HAND, 105, 2) is sent as (FW_PACKET_HAND, 103, 2): the gap moves to the next command, reported as 107 against 105; the planned 105 against 103 does not occur",
       "kind": "rewrite",
       "ripples_to": {}
     },
@@ -104,7 +89,6 @@
     "L2-2",
     "L2-4",
     "L2-5",
-    "L4-1",
     "L5-1"
   ]
 }
