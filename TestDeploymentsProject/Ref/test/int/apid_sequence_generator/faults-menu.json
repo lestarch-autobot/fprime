@@ -1,0 +1,74 @@
+{
+  "max_count": 2,
+  "knobs": [
+    {
+      "name": "extra_request",
+      "class": "uut-state",
+      "applies_to": [
+        "L2-2"
+      ],
+      "fails": {
+        "L2-2": [
+          "event apidSequenceTester.RequestDone(apid=FW_PACKET_PARAM, length=2, first=3, last=4, breaks=0) count == 1"
+        ]
+      },
+      "mechanism": "a REQUEST(FW_PACKET_PARAM, 1) is inserted before REQUEST(FW_PACKET_PARAM, 2): the generator's next count for that APID is one further on, so the planned request answers 4 to 5",
+      "kind": "insert",
+      "ripples_to": {}
+    },
+    {
+      "name": "request_other_apid",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-1"
+      ],
+      "fails": {
+        "L2-1": [
+          "event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=4, first=1, last=4, breaks=0) count == 1"
+        ]
+      },
+      "mechanism": "REQUEST(FW_PACKET_HAND, 4) is sent as (FW_PACKET_UNKNOWN, 4): the counts 1 to 4 of FW_PACKET_HAND are never issued and FW_PACKET_UNKNOWN answers 0 to 3",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "short_wrap",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-4"
+      ],
+      "fails": {
+        "L2-4": [
+          "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383, first=0, last=16382, breaks=0) count == 1",
+          "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=3, first=16383, last=1, breaks=0) count == 1",
+          "t(event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383)) - t(apidSequenceTester.REQUEST sent) <= 5 s"
+        ]
+      },
+      "mechanism": "REQUEST(FW_PACKET_IDLE, 16383) is sent with length 16380: the next three counts are 16380 to 16382 and the wrap is never reached",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "steal_file_count",
+      "class": "uut-state",
+      "applies_to": [
+        "L5-1"
+      ],
+      "fails": {
+        "L5-1": [
+          "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
+          "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
+        ]
+      },
+      "mechanism": "a REQUEST(FW_PACKET_FILE, 1) is inserted after the second VALIDATE while the file is being downlinked: the generator issues one file count to the helper, so the downlinked file packets skip one count",
+      "kind": "insert",
+      "ripples_to": {}
+    }
+  ],
+  "tests_covered": [
+    "L2-1",
+    "L2-2",
+    "L2-4",
+    "L5-1"
+  ]
+}

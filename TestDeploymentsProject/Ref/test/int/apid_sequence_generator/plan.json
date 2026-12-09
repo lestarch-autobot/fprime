@@ -1,0 +1,682 @@
+{
+ "name": "APIDGEN — Svc.Ccsds.ApidSequenceGenerator on Ref (TestDeploymentsProject/Ref) — L0: desk-checked; bench confirmation pending",
+ "l0": "L0: desk-checked; bench confirmation pending",
+ "uut": "Svc.Ccsds.ApidSequenceGenerator (lestarch-autobot/fprime, branch apid-sequence-split → release/apid-sequence-split-final)",
+ "deployment": "TestDeploymentsProject/Ref (native Linux host) with harness component Ref.ApidSequenceTester; configuration PROPOSED, see scope",
+ "markers": {
+  "command": "CdhCore.cmdDisp.CMD_NO_OP_STRING",
+  "event": "CdhCore.cmdDisp.NoOpStringReceived",
+  "arg": "id",
+  "reserved_min": 4294901760
+ },
+ "event_patterns": {
+  "CdhCore.cmdDisp.NoOpStringReceived": "Received a NO-OP string=(?P<id>\\d+)$|Received a NO-OP string=(?P<message>\\S+)$",
+  "CdhCore.cmdDisp.NoOpReceived": "Received a NO-OP command$",
+  "CdhCore.cmdDisp.OpCodeDispatched": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) dispatched to port (?P<port>\\d+)$",
+  "CdhCore.cmdDisp.OpCodeError": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) completed with error (?P<error>\\w+)$",
+  "CdhCore.version.FrameworkVersion": "Framework Version: \\[(?P<version>.*)\\]$",
+  "CdhCore.version.ProjectVersion": "Project Version: \\[(?P<version>.*)\\]$",
+  "apidSequenceTester.ValidateDone": "ApidSequenceTester validate done apid (?P<apid>\\w+) first (?P<first>\\d+) length (?P<length>\\d+)$",
+  "apidSequenceTester.RequestDone": "ApidSequenceTester request done apid (?P<apid>\\w+) length (?P<length>\\d+) first (?P<first>\\d+) last (?P<last>\\d+) breaks (?P<breaks>\\d+)$",
+  "FileHandling.fileDownlink.FileSent": "Sent file (?P<source>\\S+) to file (?P<dest>\\S+)$"
+ },
+ "packets": {
+  "link": [
+   "ComCcsds.comQueue.comQueueDepth"
+  ]
+ },
+ "std_complete": [
+  "both markers present",
+  "commands_sent == count(event CdhCore.cmdDisp.OpCodeDispatched)",
+  "link samples >= 2"
+ ],
+ "abs": {
+  "ABS": [
+   "event CdhCore.cmdDisp.OpCodeError count == 0"
+  ]
+ },
+ "helpers_module": "planted_faults.py",
+ "helpers": [
+  {
+   "instance": "apidSequenceTester",
+   "component": "ApidSequenceTester",
+   "src": "TestDeploymentsProject/Ref/ApidSequenceTester",
+   "repo": "https://github.com/lestarch-autobot/fprime"
+  }
+ ],
+ "reboot_min_backstep_s": 5,
+ "scope": [
+  "- UUT: `Svc.Ccsds.ApidSequenceGenerator`, SHA recorded in the manifest at stage 2. This plan is one of two; `ApidSequenceValidator` has its own plan and QL package (`../apid_sequence_validator/`), and each plan runs alone.",
+  "- Test configuration — PROPOSED by the orchestrator, not yet confirmed by the human: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.",
+  "- Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). Until it exists no test of this plan can run.",
+  "- Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length)`; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384.",
+  "- Bench recorder (harness, to be built): a pass-through capture of the TCP link between Ref and fprime-gds. Bench action `link_counts` decodes the Space Packet primary headers of both directions from the capture (TM/TC frame headers stripped per CCSDS 132.0-B / 232.0-B, Space Packet header per CCSDS 133.0-B-2 §4.1.3) and writes one EVIDENCE row per packet: direction, APID, sequence count, capture time. It is the evidence outside the UUT's own reporting path.",
+  "- The UUT has no events and no telemetry (SDD §4): every UUT fact is read from the helper's `RequestDone` event or from the packet headers on the link. `ComCcsds.comQueue.comQueueDepth` is used only as the liveness sample of the window.",
+  "- Ground system: fprime-gds through the `fth` pytest plugin; dictionary from the manifest build. Short names are the Ref dictionary names minus the `Ref.` prefix; subtopology instances keep theirs.",
+  "- Out of scope: sequence-count validation (`ApidSequenceValidator`, own plan), `ApidManager` (deprecated, unchanged), the ground system's own sequence checking."
+ ],
+ "entry_gates": [
+  "- Stage-1 close: `fprime-util check` on `Svc/Ccsds/ApidSequenceGenerator` and on `Ref/ApidSequenceTester` passes with every row of the SDD unit-test list implemented.",
+  "- `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author) is approved and present in the manifest build.",
+  "- Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).",
+  "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"<id>\")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.",
+  "- Downlink budget: no window adds more than 10 events; L5-1/L5-2 add one 512 KiB file downlink each, paced by FileDownlink.",
+  "- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_512k.bin`.",
+  "- Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1.",
+  "- The helper APIDs (`FW_PACKET_HAND`, `FW_PACKET_PARAM`, `FW_PACKET_COMMAND`, `FW_PACKET_IDLE`, `FW_PACKET_UNKNOWN`, `SPP_IDLE_PACKET`, `INVALID_UNINITIALIZED`) are not downlinked by Ref: shown by an idle link capture before the run."
+ ],
+ "levels": [
+  "L0 provenance/feasibility · L2 functional · L3 persistence/reset · L4 endurance/performance · L5 fault paths · L6 negative controls · L7 final state for independent verification."
+ ],
+ "not_covered": [
+  "1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author)): the plan assumes it and tests the Generator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.",
+  "2. **GDS file uplink** as the uplink traffic of REQ-007 (the literal scenario of nasa/fprime#6134): fprime-gds 4.4.0 shares one count per APID between framing and deframing, so it would also log false downlink warnings of its own; the uplink side of L5-1/L5-2 is driven through the helper. The ground system's warning log is not evidence in this plan.",
+  "3. REQ-005 (assert on a non-member APID) and REQ-006 (concurrent requests): unit test only; reasons in the traceability notes.",
+  "4. A count issued for a packet that is then not sent (SDD §6): caller behaviour, not the UUT's.",
+  "5. Endurance over more than one wrap of a downlinked APID (16384 real packets): L2-4 wraps a helper APID instead.",
+  "6. L0 is desk-checked; marker round-trip, which APIDs Ref downlinks, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh."
+ ],
+ "decision_log": [
+  "1. 2026-12-09 designer — configuration is the orchestrator's proposal (Ref on native Linux, fprime-gds over TCP, no hardware); the human has not confirmed it.",
+  "2. 2026-12-09 designer — the plan assumes proposal P7 (ComCcsds rewired); it is an entry gate and not-covered item 1.",
+  "3. 2026-12-09 designer — marker = `CdhCore.cmdDisp.CMD_NO_OP_STRING(<id>)`, as in the seq-scheduler campaign on the same deployment.",
+  "4. 2026-12-09 designer — the UUT has no ground interface, so counts are read through helper `Ref.ApidSequenceTester` (a second caller of the generation port, on APIDs Ref does not downlink) and from the link. One helper serves both plans (proposal T1).",
+  "5. 2026-12-09 designer — evidence outside the UUT and outside the helper = Space Packet headers decoded from a capture of the TCP link (bench action `link_counts`, proposal T2).",
+  "6. 2026-12-09 designer — each helper APID belongs to one test before the final state (HAND: L2-1, L3-1; PARAM/COMMAND: L2-2; SPP_IDLE_PACKET/INVALID_UNINITIALIZED: L2-3; IDLE: L2-4; UNKNOWN: L6-1 and the target of `request_other_apid`); checks that follow a faultable test judge joins or recomputed values, so no planted fault ripples.",
+  "7. 2026-12-09 designer — L3-1 restart = restart of the Ref process with the GDS left running; window R is `reset: false` (wall-clock FSW time).",
+  "8. 2026-12-09 designer — max_count = 2; four planted faults over four tests (≥ 2 × max_count); two are `uut-state` (`extra_request`, `steal_file_count`).",
+  "9. 2026-12-09 designer — GDS file uplink is not used as stimulus (not-covered item 2, proposal T3).",
+  "10. 2026-12-09 designer — final state = next count per helper APID recomputed by the auditor from `commands.jsonl`, plus the downlink count lists of the link capture.",
+  "11. 2026-12-09 designer — REQ-005/-006 are unit test only."
+ ],
+ "coverage": {
+  "ut": {
+   "lines_min": 95
+  },
+  "system": {
+   "lines_min": 75
+  },
+  "not_covered_ack": [
+   "FW_ASSERT failure branch for a non-member APID (REQ-005): not reachable in the deployment — UT (assert hook)",
+   "FW_ASSERT and unreachable default branches"
+  ],
+  "rationale": "Baselines kept. UT 95 % lines: the handler is a few lines and the host build forces every branch. System 75 % lines: the assert branch cannot be forced on Ref without breaking test-as-you-fly."
+ },
+ "final_state": {
+  "accepted_evidence": "L7-1 RequestDone counts against the auditor's per-APID sums from commands.jsonl, plus the downlink count lists of the link capture",
+  "rationale": "Ref is a host process with no out-of-band state dump; the link capture is recorded outside the UUT, the helper and the ground system's decoding."
+ },
+ "image_version": {
+  "policy": "required"
+ },
+ "requirements": {
+  "REQ-ApidSequenceGenerator-001": {
+   "tests": [
+    "L2-1",
+    "L3-1"
+   ],
+   "verification": "UT + L2-1, L3-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceGenerator-002": {
+   "tests": [
+    "L0-2",
+    "L2-1",
+    "L2-4",
+    "L5-1",
+    "L6-1",
+    "L7-1"
+   ],
+   "verification": "UT + L0-2, L2-1, L2-4, L5-1, L6-1, L7-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceGenerator-003": {
+   "tests": [
+    "L0-2",
+    "L2-2",
+    "L5-2",
+    "L6-1",
+    "L7-1"
+   ],
+   "verification": "UT + L0-2, L2-2, L5-2, L6-1, L7-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceGenerator-004": {
+   "tests": [
+    "L2-2",
+    "L2-3",
+    "L7-1"
+   ],
+   "verification": "UT + L2-2, L2-3, L7-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceGenerator-005": {
+   "tests": [],
+   "verification": "UT only",
+   "note": "a `ComCfg.Apid` command argument cannot carry a non-member value, and Ref's com packet descriptors are all members: not reachable in the deployment"
+  },
+  "REQ-ApidSequenceGenerator-006": {
+   "tests": [],
+   "verification": "UT only",
+   "note": "thread interleaving cannot be forced or observed from the ground; L5-2 has two calling threads without proving concurrency"
+  },
+  "REQ-ApidSequenceGenerator-007": {
+   "tests": [
+    "L5-1",
+    "L5-2"
+   ],
+   "verification": "L5-1, L5-2",
+   "note": "Integration Test row; uplink side driven through the helper, not through GDS file uplink (not-covered item 2)"
+  },
+  "REQ-ApidSequenceGenerator-008": {
+   "tests": [
+    "L2-4",
+    "L5-2"
+   ],
+   "verification": "UT + L2-4, L5-2",
+   "note": ""
+  }
+ },
+ "tests": [
+  {
+   "id": "L0-1",
+   "title": "Image identity",
+   "purpose": "Confirms the running Ref image is the manifest's build, from its Svc.Version payloads.",
+   "covers": [],
+   "setup": "Ref started fresh from the manifest build; GDS attached; dictionary from the same build.",
+   "procedure": [
+    "MARK(10)",
+    "CdhCore.version.VERSION(ALL)",
+    "wait 2 s",
+    "MARK(11)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 10,
+     "end_id": 11,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event CdhCore.version.FrameworkVersion count == 1",
+    "event CdhCore.version.ProjectVersion count == 1",
+    "version payloads == manifest describe (check function: FrameworkVersion/ProjectVersion text equal repos[].describe; 40-char truncation applies)"
+   ],
+   "metrics": [],
+   "rationale": [],
+   "knobs": [],
+   "evidence": "EVRs FrameworkVersion / ProjectVersion beside manifest.json repos[].describe."
+  },
+  {
+   "id": "L0-2",
+   "title": "Marker round-trip and downlink baseline",
+   "purpose": "Proves the marker round-trips and every downlinked APID carries consecutive counts on an idle link.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-002",
+    "REQ-ApidSequenceGenerator-003"
+   ],
+   "setup": "Directly after L0-1.",
+   "procedure": [
+    "MARK(12)",
+    "wait 5 s",
+    "bracket (2 link samples)",
+    "MARK(13)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 12,
+     "end_id": 13,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
+    "at least two APIDs are downlinked in the window (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "at least two APIDs are downlinked in the window (check function over link_counts evidence)",
+     "text": "Ref downlinks events (FW_PACKET_LOG) and telemetry packets on separate APIDs; two interleaved streams are what makes per-APID independence visible"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Per-APID count lists of the link capture (events, telemetry): each consecutive."
+  },
+  {
+   "id": "L2-1",
+   "title": "First count and increment",
+   "purpose": "Proves an APID's first count after startup is 0 and later counts are consecutive.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-001",
+    "REQ-ApidSequenceGenerator-002"
+   ],
+   "setup": "FW_PACKET_HAND not requested since start (it is not downlinked by Ref — confirmed at stage 2).",
+   "procedure": [
+    "MARK(20)",
+    "apidSequenceTester.REQUEST(FW_PACKET_HAND, 1)",
+    "apidSequenceTester.REQUEST(FW_PACKET_HAND, 4)",
+    "bracket (2 link samples)",
+    "MARK(21)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 20,
+     "end_id": 21,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=1, first=0, last=0, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=4, first=1, last=4, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone count == 2"
+   ],
+   "metrics": [],
+   "rationale": [],
+   "knobs": [
+    "request_other_apid"
+   ],
+   "evidence": "RequestDone(HAND, 1, 0, 0, 0) then RequestDone(HAND, 4, 1, 4, 0)."
+  },
+  {
+   "id": "L2-2",
+   "title": "APID independence",
+   "purpose": "Proves requests on one APID leave the count of another APID unchanged.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-003",
+    "REQ-ApidSequenceGenerator-004"
+   ],
+   "setup": "FW_PACKET_PARAM and FW_PACKET_COMMAND not requested since start and used by no other test (neither is downlinked by Ref — confirmed at stage 2).",
+   "procedure": [
+    "MARK(22)",
+    "apidSequenceTester.REQUEST(FW_PACKET_PARAM, 3)",
+    "apidSequenceTester.REQUEST(FW_PACKET_COMMAND, 2)",
+    "apidSequenceTester.REQUEST(FW_PACKET_PARAM, 2)",
+    "apidSequenceTester.REQUEST(FW_PACKET_COMMAND, 1)",
+    "bracket (2 link samples)",
+    "MARK(23)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 22,
+     "end_id": 23,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_PARAM, length=3, first=0, last=2, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_COMMAND, length=2, first=0, last=1, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_PARAM, length=2, first=3, last=4, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_COMMAND, length=1, first=2, last=2, breaks=0) count == 1",
+    "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [],
+   "knobs": [
+    "extra_request"
+   ],
+   "evidence": "Four RequestDone EVRs: PARAM 0..2, COMMAND 0..1, PARAM 3..4, COMMAND 2; downlink counts of the link capture undisturbed."
+  },
+  {
+   "id": "L2-3",
+   "title": "Reserved APIDs are counted",
+   "purpose": "Proves SPP_IDLE_PACKET and INVALID_UNINITIALIZED each hold their own count like any other member.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-004"
+   ],
+   "setup": "Neither APID requested since start.",
+   "procedure": [
+    "MARK(24)",
+    "apidSequenceTester.REQUEST(SPP_IDLE_PACKET, 2)",
+    "apidSequenceTester.REQUEST(INVALID_UNINITIALIZED, 3)",
+    "apidSequenceTester.REQUEST(SPP_IDLE_PACKET, 1)",
+    "bracket (2 link samples)",
+    "MARK(25)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 24,
+     "end_id": 25,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.RequestDone(apid=SPP_IDLE_PACKET, length=2, first=0, last=1, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=INVALID_UNINITIALIZED, length=3, first=0, last=2, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=SPP_IDLE_PACKET, length=1, first=2, last=2, breaks=0) count == 1"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event apidSequenceTester.RequestDone(apid=INVALID_UNINITIALIZED, length=3, first=0, last=2, breaks=0) count == 1",
+     "text": "REQ-004 holds a count for every member; SDD §6 lists counting the reserved APIDs as an idiosyncrasy"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Three RequestDone EVRs: SPP_IDLE_PACKET 0..1, INVALID_UNINITIALIZED 0..2, SPP_IDLE_PACKET 2."
+  },
+  {
+   "id": "L2-4",
+   "title": "Wrap from 16383 to 0",
+   "purpose": "Proves counts run 0 to 16383 without a break and the next count is 0.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-002",
+    "REQ-ApidSequenceGenerator-008"
+   ],
+   "setup": "FW_PACKET_IDLE not requested since start and used by no other test (not downlinked by Ref — confirmed at stage 2).",
+   "procedure": [
+    "MARK(26)",
+    "apidSequenceTester.REQUEST(FW_PACKET_IDLE, 16383)",
+    "apidSequenceTester.REQUEST(FW_PACKET_IDLE, 3)",
+    "bracket (2 link samples)",
+    "MARK(27)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 26,
+     "end_id": 27,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383, first=0, last=16382, breaks=0) count == 1",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=3, first=16383, last=1, breaks=0) count == 1"
+   ],
+   "metrics": [
+    "t(event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383)) - t(apidSequenceTester.REQUEST sent) <= 5 s"
+   ],
+   "rationale": [
+    {
+     "pred": "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=3, first=16383, last=1, breaks=0) count == 1",
+     "text": "modulo 16384 (CCSDS 133.0-B-2 §4.1.3.4.3): 16383, 0, 1 is consecutive, so breaks = 0"
+    },
+    {
+     "pred": "t(event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383)) - t(apidSequenceTester.REQUEST sent) <= 5 s",
+     "text": "16383 guarded port calls in the command dispatcher's thread; 5 s bounds the time the dispatcher is held — measured at stage 2, the threshold is not relaxed"
+    }
+   ],
+   "knobs": [
+    "short_wrap"
+   ],
+   "evidence": "RequestDone(IDLE, 16383, 0, 16382, 0) then RequestDone(IDLE, 3, 16383, 1, 0)."
+  },
+  {
+   "id": "L3-1",
+   "title": "Counts restart at 0",
+   "purpose": "Proves the first count issued on every APID after a restart is 0.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-001"
+   ],
+   "setup": "FW_PACKET_HAND at 5 before the restart (L2-1). GDS keeps running across the restart.",
+   "procedure": [
+    "MARK(30)",
+    "apidSequenceTester.REQUEST(FW_PACKET_HAND, 1)",
+    "MARK(31)",
+    "action: restart the Ref process",
+    "MARK(32)",
+    "apidSequenceTester.REQUEST(FW_PACKET_HAND, 2)",
+    "bracket (2 link samples)",
+    "MARK(33)"
+   ],
+   "windows": [
+    {
+     "name": "W1",
+     "start_id": 30,
+     "end_id": 31,
+     "reset": false
+    },
+    {
+     "name": "R",
+     "start_id": 31,
+     "end_id": 32,
+     "reset": false
+    },
+    {
+     "name": "W2",
+     "start_id": 32,
+     "end_id": 33,
+     "reset": false
+    }
+   ],
+   "checks": {
+    "W1": [
+     "STD",
+     "ABS",
+     "event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=1) count == 1"
+    ],
+    "R": [
+     "both markers present"
+    ],
+    "W2": [
+     "STD",
+     "ABS",
+     "event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=2, first=0, last=1, breaks=0) count == 1",
+     "first downlink count after the restart is 0 on every downlinked APID in the link capture (check function over link_counts evidence)",
+     "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
+    ]
+   },
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "both markers present",
+     "text": "window R holds only the restart; FSW time is host wall-clock time, so no clock backstep marks it (reset: false) — the bench action log is the evidence of the restart"
+    },
+    {
+     "pred": "event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=1) count == 1",
+     "text": "W1 only shows the APID was in use before the restart; its count value is not judged because a planted fault on L2-1 changes it"
+    }
+   ],
+   "knobs": [],
+   "evidence": "After the restart: RequestDone(HAND, 2, 0, 1, 0); link capture shows each APID's first packet with count 0."
+  },
+  {
+   "id": "L5-1",
+   "title": "Downlink counts while the same APID is uplinked",
+   "purpose": "Proves downlinked file packets carry consecutive counts while counts arrive on the file APID.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-002",
+    "REQ-ApidSequenceGenerator-007"
+   ],
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory.",
+   "procedure": [
+    "MARK(50)",
+    "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_g51.bin\")",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50)",
+    "wait 20 s",
+    "bracket (2 link samples)",
+    "MARK(51)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 50,
+     "end_id": 51,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event FileHandling.fileDownlink.FileSent count == 1",
+    "event apidSequenceTester.ValidateDone count == 4",
+    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
+    "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
+    "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
+     "text": "the overlap is what REQ-007 demands; 512 KiB is several hundred file packets — packet size and rate confirmed at stage 2"
+    }
+   ],
+   "knobs": [
+    "steal_file_count"
+   ],
+   "evidence": "FileSent EVR; the FW_PACKET_FILE count list of the link capture is consecutive across the four ValidateDone EVRs."
+  },
+  {
+   "id": "L5-2",
+   "title": "Downlink counts while the uplink has gaps",
+   "purpose": "Proves gaps in counts received on the file APID do not disturb its downlinked counts.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-003",
+    "REQ-ApidSequenceGenerator-007",
+    "REQ-ApidSequenceGenerator-008"
+   ],
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author).",
+   "procedure": [
+    "MARK(52)",
+    "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_g52.bin\")",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 100, 5)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 9000, 5)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 16383, 2)",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "wait 20 s",
+    "bracket (2 link samples)",
+    "MARK(53)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 52,
+     "end_id": 53,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event FileHandling.fileDownlink.FileSent count == 1",
+    "event apidSequenceTester.ValidateDone count == 3",
+    "event CdhCore.cmdDisp.NoOpReceived count == 5",
+    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
+    "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
+    "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
+     "text": "each count is a 14-bit value, consecutive modulo 16384 and independent per APID (CCSDS 133.0-B-2 §4.1.3.4.3); judged from the packet headers on the link, not from the UUT"
+    }
+   ],
+   "knobs": [],
+   "evidence": "FileSent EVR; every downlinked APID's count list in the link capture is consecutive although the uplink side saw jumps."
+  },
+  {
+   "id": "L6-1",
+   "title": "Validation traffic issues no count",
+   "purpose": "Proves counts received for validation on an APID do not advance its issued count.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-002",
+    "REQ-ApidSequenceGenerator-003"
+   ],
+   "setup": "FW_PACKET_UNKNOWN is requested by no other test (not downlinked by Ref — confirmed at stage 2).",
+   "procedure": [
+    "MARK(60)",
+    "apidSequenceTester.REQUEST(FW_PACKET_UNKNOWN, 2)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 700, 10)",
+    "apidSequenceTester.REQUEST(FW_PACKET_UNKNOWN, 2)",
+    "bracket (2 link samples)",
+    "MARK(61)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 60,
+     "end_id": 61,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.ValidateDone count == 1",
+    "event apidSequenceTester.RequestDone(apid=FW_PACKET_UNKNOWN, length=2, breaks=0) count == 2",
+    "second RequestDone first == first RequestDone last + 1 (check function over the two RequestDone events)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "second RequestDone first == first RequestDone last + 1 (check function over the two RequestDone events)",
+     "text": "the absolute values depend on whether a planted fault on L2-1 touched this APID; only the join is judged"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Two RequestDone EVRs on FW_PACKET_UNKNOWN whose counts join without a gap around ten validated counts."
+  },
+  {
+   "id": "L7-1",
+   "title": "Final state",
+   "purpose": "Leaves next counts the auditor recomputes from the command record and the link capture alone.",
+   "covers": [
+    "REQ-ApidSequenceGenerator-002",
+    "REQ-ApidSequenceGenerator-003",
+    "REQ-ApidSequenceGenerator-004"
+   ],
+   "setup": "End of run.",
+   "procedure": [
+    "MARK(80)",
+    "apidSequenceTester.REQUEST(FW_PACKET_HAND, 1)",
+    "apidSequenceTester.REQUEST(FW_PACKET_PARAM, 1)",
+    "apidSequenceTester.REQUEST(FW_PACKET_COMMAND, 1)",
+    "apidSequenceTester.REQUEST(FW_PACKET_IDLE, 1)",
+    "apidSequenceTester.REQUEST(FW_PACKET_UNKNOWN, 1)",
+    "apidSequenceTester.REQUEST(SPP_IDLE_PACKET, 1)",
+    "apidSequenceTester.REQUEST(INVALID_UNINITIALIZED, 1)",
+    "bracket (2 link samples)",
+    "MARK(81)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 80,
+     "end_id": 81,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.RequestDone(length=1, breaks=0) count == 7",
+    "each RequestDone first == number of counts requested on that APID since the restart (check function: sum of REQUEST lengths over commands.jsonl)",
+    "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "each RequestDone first == number of counts requested on that APID since the restart (check function: sum of REQUEST lengths over commands.jsonl)",
+     "text": "REQ-001/-002: the n-th request since startup returns n-1 (below 16384 for every APID after the restart); inserted or rewritten commands of a planted fault are in commands.jsonl, so a fault elsewhere does not fail this check"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Seven RequestDone EVRs beside the per-APID sums of REQUEST lengths in commands.jsonl since the restart."
+  }
+ ]
+}

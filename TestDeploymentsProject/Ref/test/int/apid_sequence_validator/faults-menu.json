@@ -1,0 +1,110 @@
+{
+  "max_count": 2,
+  "knobs": [
+    {
+      "name": "cross_apid",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-4"
+      ],
+      "fails": {
+        "L2-4": [
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, expected=12) count == 1",
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0",
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+          "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+        ]
+      },
+      "mechanism": "VALIDATE(FW_PACKET_PARAM, 20, 1) is sent as (FW_PACKET_UNKNOWN, 20, 1): the gap lands on the other APID, which reports it and the return to 502, and FW_PACKET_PARAM reports 21 against 12",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "disturb_expected",
+      "class": "uut-state",
+      "applies_to": [
+        "L2-1"
+      ],
+      "fails": {
+        "L2-1": [
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+          "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0"
+        ]
+      },
+      "mechanism": "a VALIDATE(FW_PACKET_COMMAND, 9000, 1) is inserted after CMD_NO_OP_STRING(APIDVAL): the validator then expects 9001 on the command APID, so the injected count and the next real command are both mismatches",
+      "kind": "insert",
+      "ripples_to": {}
+    },
+    {
+      "name": "disturb_file_expected",
+      "class": "uut-state",
+      "applies_to": [
+        "L5-1"
+      ],
+      "fails": {
+        "L5-1": [
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+          "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+          "event apidSequenceTester.ValidateDone count == 4"
+        ]
+      },
+      "mechanism": "a VALIDATE(FW_PACKET_FILE, 9000, 1) is inserted after the second in-order run: the validator expects 9001 on the file APID, so the injected count and the next run's first count are both mismatches",
+      "kind": "insert",
+      "ripples_to": {}
+    },
+    {
+      "name": "fewer_gaps",
+      "class": "stimulus",
+      "applies_to": [
+        "L4-1"
+      ],
+      "fails": {
+        "L4-1": [
+          "W1: delta(ComCcsds.apidSequenceValidator.MismatchCount) == 7"
+        ]
+      },
+      "mechanism": "VALIDATE(FW_PACKET_IDLE, 60, 1) is sent as (FW_PACKET_IDLE, 51, 1), which is in order: six mismatches occur instead of seven while the event count stays at the throttle limit of five",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "no_gap",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-2"
+      ],
+      "fails": {
+        "L2-2": [
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1"
+        ]
+      },
+      "mechanism": "VALIDATE(FW_PACKET_HAND, 105, 2) is sent as (FW_PACKET_HAND, 103, 2): the counts stay in order, so the expected mismatch (105 against 103) does not occur",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
+      "name": "wrap_break",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-5"
+      ],
+      "fails": {
+        "L2-5": [
+          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+          "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+        ]
+      },
+      "mechanism": "VALIDATE(FW_PACKET_DP, 16382, 3) is sent with length 2: the count 0 after the wrap is missing, so raw 32769 (low bits 1) is a second mismatch against expected 0",
+      "kind": "rewrite",
+      "ripples_to": {}
+    }
+  ],
+  "tests_covered": [
+    "L2-1",
+    "L2-2",
+    "L2-4",
+    "L2-5",
+    "L4-1",
+    "L5-1"
+  ]
+}
