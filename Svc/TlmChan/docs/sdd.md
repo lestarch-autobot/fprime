@@ -42,7 +42,7 @@ Port Data Type | Name | Direction | Kind | Usage
 [`Fw::Com`](../../../Fw/Com/docs/sdd.md) | PktSend | Output | n/a | Write a set of packets with updated telemetry
 [`Svc::Ping`](../../Ping/docs/sdd.md) | pingIn | Input | Asynchronous | Receive a ping to verify liveness
 [`Svc::Ping`](../../Ping/docs/sdd.md) | pingOut | Output | n/a | Return ping response
-`Fw::Time` | timeCaller | Output | n/a | Retrieve current time for hash seed initialization
+`Fw::Time` | timeCaller | Output | n/a | Retrieve current time for event time tags and for the `TlmChanBucketPoolExhausted` throttle interval
 `Fw::Log` | eventOut | Output | n/a | Emit structured events (e.g. processing cap warning)
 `Fw::LogText` | eventOutText | Output | n/a | Emit text-form events for ground display
 

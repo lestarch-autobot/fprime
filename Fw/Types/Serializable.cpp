@@ -241,7 +241,8 @@ LinearBufferBase::serializeFrom(const U8* buff,
     SerializeStatus stat;
     if (lengthMode == Serialization::INCLUDE_LENGTH) {
         // make sure the length and the data both fit, so that a failure leaves the buffer unchanged
-        // Note: m_serLoc <= m_capacity is a class invariant, so these subtractions cannot underflow.
+        // Note: m_serLoc <= m_capacity is a class invariant, so sizeLeft cannot underflow. sizeLeft - length is
+        // evaluated only when length <= sizeLeft.
         const Serializable::SizeType sizeLeft = this->m_capacity - this->m_serLoc;
         if ((length > sizeLeft) || (sizeof(FwSizeStoreType) > sizeLeft - length)) {
             return FW_SERIALIZE_NO_ROOM_LEFT;

@@ -576,8 +576,8 @@ DpCatalog::ProcessFileStatus DpCatalog::processFile(const Fw::String& fullFile, 
 
     this->log_ACTIVITY_LO_ProcessingFile(fullFile);
 
-    // A path that does not fit in a file name string cannot be opened
-    if (fullFile.length() >= Fw::FileNameString::STRING_SIZE) {
+    // A path longer than a file name string cannot name a data product file: reject it before it is opened
+    if (fullFile.length() > Fw::FileNameString::STRING_SIZE) {
         this->log_WARNING_HI_FileNameFormatError(fullFile, Fw::StringFormatStatus::OVERFLOWED);
         return ProcessFileStatus::FAILED;
     }
@@ -1313,6 +1313,7 @@ void DpCatalog ::RETRANSMIT_DP_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, FwDpI
 }
 
 void DpCatalog ::CLEAR_EVENT_THROTTLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
+    // One clear per event declared with a throttle in DpCatalog.fpp
     this->log_WARNING_HI_ComponentNotInitialized_ThrottleClear();
     this->log_WARNING_HI_ComponentNoMemory_ThrottleClear();
     this->log_WARNING_HI_CatalogFull_ThrottleClear();
