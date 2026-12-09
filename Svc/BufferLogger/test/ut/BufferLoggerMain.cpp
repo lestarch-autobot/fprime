@@ -9,6 +9,7 @@
 #include "Logging.hpp"
 
 TEST(Test, LogNoInit) {
+    REQUIREMENT("SVC-BUFFERLOGGER-008");
     Svc::BufferLoggerTester tester(false);  // don't call initLog for the user
     tester.LogNoInit();
 }

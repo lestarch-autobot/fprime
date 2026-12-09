@@ -209,11 +209,13 @@ TEST(Immediate, SequenceTimeoutAMPCS) {
 }
 
 TEST(Immediate, UnexpectedCommandResponse) {
+    REQUIREMENT("ISF-CMDS-001");
     Svc::Immediate::CmdSequencerTester tester;
     tester.UnexpectedCommandResponse();
 }
 
 TEST(Immediate, UnexpectedCommandResponseAMPCS) {
+    REQUIREMENT("ISF-CMDS-001");
     Svc::Immediate::CmdSequencerTester tester(Svc::SequenceFiles::File::Format::AMPCS);
     tester.UnexpectedCommandResponse();
 }
@@ -298,6 +300,7 @@ TEST(ImmediateEOS, SequenceTimeout) {
 }
 
 TEST(ImmediateEOS, UnexpectedCommandResponse) {
+    REQUIREMENT("ISF-CMDS-001");
     TEST_CASE(103.2.11, "Unexpected completion after completed sequence");
     Svc::ImmediateEOS::CmdSequencerTester tester;
     tester.UnexpectedCommandResponse();
@@ -455,12 +458,14 @@ TEST(NoFiles, InitAMPCS) {
 }
 
 TEST(NoFiles, NoSequenceActive) {
+    REQUIREMENT("ISF-CMDS-005");
     TEST_CASE(103.2.8, "Off-Nominal no active sequence");
     Svc::NoFiles::CmdSequencerTester tester;
     tester.NoSequenceActive();
 }
 
 TEST(NoFiles, NoSequenceActiveAMPCS) {
+    REQUIREMENT("ISF-CMDS-005");
     Svc::NoFiles::CmdSequencerTester tester(Svc::SequenceFiles::File::Format::AMPCS);
     tester.NoSequenceActive();
 }

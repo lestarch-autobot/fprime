@@ -45,7 +45,6 @@ TEST(Nominal, ContainerFill) {
 }
 
 TEST(OffNominal, AllocationFailure) {
-    REQUIREMENT("SVC-COMLOGGER-005");
     Svc::ComLoggerDpTester tester;
     tester.testAllocationFailure();
 }
@@ -99,7 +98,6 @@ TEST(Nominal, BufferOverflow) {
 
 // Test DpBufferError event throttling
 TEST(OffNominal, DpBufferErrorThrottling) {
-    REQUIREMENT("SVC-COMLOGGER-005");
     Svc::ComLoggerDpTester tester;
     tester.testDpBufferErrorThrottling();
 }
@@ -192,6 +190,7 @@ TEST(EdgeCases, StopWhenAlreadyStopped) {
 
 // Test sending ComBuffer when logging is disabled
 TEST(EdgeCases, ComBufferWhenDisabled) {
+    REQUIREMENT("SVC-COMLOGGER-005");
     Svc::ComLoggerDpTester tester;
     tester.testComBufferWhenDisabled();
 }

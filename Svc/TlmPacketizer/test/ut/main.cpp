@@ -21,6 +21,7 @@ TEST(TestNominal, PushTlm) {
 }
 
 TEST(TestNominal, SendPackets) {
+    REQUIREMENT("TPK-006");
     REQUIREMENT("TPK-002");
     REQUIREMENT("TPK-004");
     REQUIREMENT("TPK-005");
@@ -30,6 +31,7 @@ TEST(TestNominal, SendPackets) {
 }
 
 TEST(TestNominal, UpdatePacketsTest) {
+    REQUIREMENT("TPK-006");
     REQUIREMENT("TPK-003");
     REQUIREMENT("TPK-005");
     TEST_CASE(100.1.4, "Update Packets");
@@ -138,6 +140,7 @@ TEST(TestNominal, TlmGetTest) {
     tester.getChannelValueTest();
 }
 TEST(TestNominal, configuredTelemetryGroupsTests) {
+    REQUIREMENT("TPK-006");
     REQUIREMENT("TPK-005");
     TEST_CASE(100.1.9, "Configure Telem Send Levels and Rates");
     Svc::TlmPacketizerTester tester;
@@ -246,7 +249,6 @@ TEST(TestNominal, SendStateResolutionTest) {
 }
 
 TEST(TestNominal, StaleParameterShapeTest) {
-    REQUIREMENT("TPK-011");
     TEST_CASE(100.1.25, "SECTION_CONFIGS value of a different serialized shape is rejected at load");
     Svc::TlmPacketizerTester tester;
     tester.staleParameterShapeTest();

@@ -2935,8 +2935,6 @@ TEST_F(FpySequencerTester, checkShouldWake) {
 }
 
 TEST_F(FpySequencerTester, checkStatementTimeout) {
-    REQUIREMENT("FPY-SEQ-013");
-    REQUIREMENT("FPY-SEQ-021");
     Fw::Time testTime(TimeBase::TB_WORKSTATION_TIME, 0, 300, 100);
     setTestTime(testTime);
 
@@ -2968,8 +2966,6 @@ TEST_F(FpySequencerTester, checkStatementTimeout) {
 }
 
 TEST_F(FpySequencerTester, checkStatementTimeoutU32OverflowMissed) {
-    REQUIREMENT("FPY-SEQ-013");
-    REQUIREMENT("FPY-SEQ-021");
     // Without widening getSeconds() to U64 before * 1000000, the product wraps every
     // 2^32 us (~4294.97 s). A statement dispatched at t=0 and checked at t=4300 s then
     // appears to have elapsed only ~5.03 s, so a 10 s timeout is missed (issue #5424).
@@ -2986,8 +2982,6 @@ TEST_F(FpySequencerTester, checkStatementTimeoutU32OverflowMissed) {
 }
 
 TEST_F(FpySequencerTester, checkStatementTimeoutU32OverflowSpurious) {
-    REQUIREMENT("FPY-SEQ-013");
-    REQUIREMENT("FPY-SEQ-021");
     // Crossing the 2^32-us product boundary (4294 s → 4295 s) makes the wrapped current
     // value smaller than dispatch; U64 subtraction underflows to a huge elapsed time and
     // spuriously times out a 1 s wait under a 10 s timeout (issue #5424).
@@ -3004,8 +2998,6 @@ TEST_F(FpySequencerTester, checkStatementTimeoutU32OverflowSpurious) {
 }
 
 TEST_F(FpySequencerTester, checkStatementTimeoutMismatchBase) {
-    REQUIREMENT("FPY-SEQ-013");
-    REQUIREMENT("FPY-SEQ-021");
     Fw::Time testTime(TimeBase::TB_WORKSTATION_TIME, 0, 300, 100);
     setTestTime(testTime);
 
@@ -3018,8 +3010,6 @@ TEST_F(FpySequencerTester, checkStatementTimeoutMismatchBase) {
 }
 
 TEST_F(FpySequencerTester, checkStatementTimeoutMismatchContext) {
-    REQUIREMENT("FPY-SEQ-013");
-    REQUIREMENT("FPY-SEQ-021");
     Fw::Time testTime(TimeBase::TB_WORKSTATION_TIME, 0, 300, 100);
     setTestTime(testTime);
 
@@ -4930,6 +4920,7 @@ TEST_F(FpySequencerTester, checkTimersSingleMessageOnQueue) {
 }
 
 TEST_F(FpySequencerTester, seqRunIn) {
+    REQUIREMENT("FPY-SEQ-012");
     allocMem();
     add_NO_OP();
     writeToFile("test.bin");
@@ -6360,7 +6351,6 @@ TEST_F(FpySequencerTester, popSerializable_droppedWhenNotExpected) {
 }
 
 TEST_F(FpySequencerTester, popEvent) {
-    REQUIREMENT("FPY-SEQ-019");
     REQUIREMENT("FPY-SEQ-021");
     const char* testMsg = "hello world";
     Fpy::StackSizeType msgLen = static_cast<Fpy::StackSizeType>(strlen(testMsg));

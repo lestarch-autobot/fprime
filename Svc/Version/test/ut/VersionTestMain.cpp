@@ -58,6 +58,7 @@ TEST(Nominal, test_schedIn) {
 }
 
 TEST(Nominal, test_send_event_param) {
+    REQUIREMENT("SVC-VERSION-016");
     Svc::VersionTester tester;
     tester.test_sendEventParam();
 }

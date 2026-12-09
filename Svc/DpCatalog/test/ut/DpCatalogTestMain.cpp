@@ -147,6 +147,7 @@ TEST(NominalManual, FiveDp) {
 }
 
 TEST(NominalManual, TwoDp_OneNotify) {
+    REQUIREMENT("SVC-DPCAT-009");
     REQUIREMENT("SVC-DPCAT-001");
     REQUIREMENT("SVC-DPCAT-007");
     Svc::DpCatalogTester tester;
@@ -174,6 +175,7 @@ TEST(NominalManual, TwoDp_OneNotify) {
 }
 
 TEST(NominalManual, SixDp_ThreeNotify) {
+    REQUIREMENT("SVC-DPCAT-009");
     REQUIREMENT("SVC-DPCAT-001");
     REQUIREMENT("SVC-DPCAT-007");
     Svc::DpCatalogTester tester;
@@ -598,7 +600,6 @@ TEST(SetPriority, NamesakeDirsSamePriority) {
 }
 
 TEST(StateFile, SlotExhausted) {
-    REQUIREMENT("SVC-DPCAT-022");
     Svc::DpCatalogTester tester;
     tester.test_LoadStateFileSlotExhausted();
 }

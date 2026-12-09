@@ -6,6 +6,7 @@
 #include "Fw/Test/UnitTest.hpp"
 
 TEST(Nominal, Send) {
+    REQUIREMENT("SVC-COMQUEUE-010");
     REQUIREMENT("SVC-COMQUEUE-001");
     REQUIREMENT("SVC-COMQUEUE-002");
     Svc::ComQueueTester tester;
@@ -37,19 +38,22 @@ TEST(Nominal, Pause) {
 }
 
 TEST(Nominal, Priority) {
+    REQUIREMENT("SVC-COMQUEUE-008");
     REQUIREMENT("SVC-COMQUEUE-005");
     Svc::ComQueueTester tester;
     tester.testPrioritySend();
 }
 
 TEST(Nominal, ExternalQueueOverflow) {
+    REQUIREMENT("SVC-COMQUEUE-006");
+    REQUIREMENT("SVC-COMQUEUE-007");
+    REQUIREMENT("SVC-COMQUEUE-009");
     Svc::ComQueueTester tester;
     tester.testExternalQueueOverflow();
 }
 
 TEST(Nominal, InternalQueueOverflow) {
-    REQUIREMENT("SVC-COMQUEUE-007");
-    REQUIREMENT("SVC-COMQUEUE-009");
+    REQUIREMENT("SVC-COMQUEUE-010");
     Svc::ComQueueTester tester;
     tester.testInternalQueueOverflow();
 }

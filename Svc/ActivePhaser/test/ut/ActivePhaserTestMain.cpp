@@ -52,6 +52,7 @@ TEST(Lethargic, MultipleNonInitialChildren) {
 }
 
 TEST(Stress, YiWan) {
+    REQUIREMENT("AP-003");
     REQUIREMENT("AP-001");
     REQUIREMENT("AP-002");
     Svc::ActivePhaserTester tester;

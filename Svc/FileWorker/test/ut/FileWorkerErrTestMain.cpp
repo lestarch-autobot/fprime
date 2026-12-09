@@ -20,7 +20,6 @@ TEST(Nominal, testReadErrStatusReported) {
 }
 
 TEST(Nominal, testVerifyErr) {
-    REQUIREMENT("FileWorker-005");
     Svc::FileWorkerTester tester;
     tester.testVerifyErr();
 }

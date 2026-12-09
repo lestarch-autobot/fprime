@@ -5,6 +5,7 @@
 // ======================================================================
 
 #include "CfdpManagerTester.hpp"
+#include "Fw/Test/UnitTest.hpp"
 
 TEST(Pdu, MetaDataPdu) {
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
@@ -42,26 +43,32 @@ TEST(Pdu, NakPduSegmentCountLimit) {
 }
 
 TEST(Transaction, Class1TxNominal) {
+    REQUIREMENT("CFDP-001");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1TxNominal();
 }
 
 TEST(Transaction, Class1TxWideEidFileDataPduSizing) {
+    REQUIREMENT("CFDP-001");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1TxWideEidFileDataPduSizing();
 }
 
 TEST(Transaction, Class2TxNominal) {
+    REQUIREMENT("CFDP-002");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxNominal();
 }
 
 TEST(Transaction, Class2TxNack) {
+    REQUIREMENT("CFDP-002");
+    REQUIREMENT("CFDP-003");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxNack();
 }
 
 TEST(Transaction, Class2TxLateFinAck) {
+    REQUIREMENT("CFDP-002");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxLateFinAck();
 }
@@ -77,16 +84,21 @@ TEST(Transaction, Class2TxQueuedAbandonNoHang) {
 }
 
 TEST(Transaction, Class2TxInactivityReleasesCommandedSlot) {
+    REQUIREMENT("CFDP-009");
+    REQUIREMENT("CFDP-011");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxInactivityReleasesCommandedSlot();
 }
 
 TEST(Transaction, Class2TxInactivityNotifiesPortRequester) {
+    REQUIREMENT("CFDP-009");
+    REQUIREMENT("CFDP-011");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxInactivityNotifiesPortRequester();
 }
 
 TEST(Transaction, Class2TxInactivityReleasesPlaybackCount) {
+    REQUIREMENT("CFDP-009");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxInactivityReleasesPlaybackCount();
 }
@@ -97,6 +109,7 @@ TEST(Transaction, Class2TxHoldRecycleDoesNotFinishTwice) {
 }
 
 TEST(Transaction, Class2TxMalformedEarlyFinNoSpin) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxMalformedEarlyFinNoSpin();
 }
@@ -127,26 +140,35 @@ TEST(Transaction, TxCycleNoProgressFailsTransaction) {
 }
 
 TEST(Transaction, Class1RxNominal) {
+    REQUIREMENT("CFDP-001");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxNominal();
 }
 
 TEST(Transaction, Class2RxNominal) {
+    REQUIREMENT("CFDP-002");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxNominal();
 }
 
 TEST(Transaction, Class2RxNack) {
+    REQUIREMENT("CFDP-002");
+    REQUIREMENT("CFDP-003");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxNack();
 }
 
 TEST(Transaction, Class2TxPortBased) {
+    REQUIREMENT("CFDP-002");
+    REQUIREMENT("CFDP-011");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxPortBased();
 }
 
 TEST(Transaction, Class2TxPortBasedNack) {
+    REQUIREMENT("CFDP-002");
+    REQUIREMENT("CFDP-003");
+    REQUIREMENT("CFDP-011");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2TxPortBasedNack();
 }
@@ -182,22 +204,26 @@ TEST(Transaction, Class2TxSourceTruncated) {
 }
 
 TEST(Transaction, Class2RxTruncatedFileDataCrcSpin) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxTruncatedFileDataCrcSpin();
 }
 
 TEST(Transaction, Class2RxCrcShortFile) {
+    REQUIREMENT("CFDP-004");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxCrcShortFile();
 }
 
 TEST(Transaction, Class2RxChunkListAboveNakMaxSegments) {
+    REQUIREMENT("CFDP-003");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxChunkListAboveNakMaxSegments();
 }
 
 // Regression test for GHSA-mh5x-2m6h-8267: a zero-length FileData segment must not assert/FATAL
 TEST(Transaction, Class2RxZeroLengthFileData) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxZeroLengthFileData();
 }
@@ -228,6 +254,7 @@ TEST(Transaction, Class2RxEofCancelKeepsEarlierError) {
 }
 
 TEST(Transaction, Class1RxChecksumMismatchRemovesFile) {
+    REQUIREMENT("CFDP-004");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxChecksumMismatchRemovesFile();
 }
@@ -238,11 +265,13 @@ TEST(Transaction, Class1RxSizeMismatchRemovesFile) {
 }
 
 TEST(Transaction, Class2RxChecksumMismatchRemovesFile) {
+    REQUIREMENT("CFDP-004");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxChecksumMismatchRemovesFile();
 }
 
 TEST(Transaction, Class1RxInactivityRemovesFile) {
+    REQUIREMENT("CFDP-009");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxInactivityRemovesFile();
 }
@@ -258,11 +287,13 @@ TEST(Transaction, Class2RxWithoutMetadataRemovesTempFile) {
 }
 
 TEST(Transaction, Class1RxChecksumMismatchRetainsFile) {
+    REQUIREMENT("CFDP-004");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxChecksumMismatchRetainsFile();
 }
 
 TEST(Transaction, Class1RxInactivityRetainsFile) {
+    REQUIREMENT("CFDP-009");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxInactivityRetainsFile();
 }
@@ -288,21 +319,25 @@ TEST(Transaction, Class1RxFileCreateFailureReportsFailed) {
 }
 
 TEST(Transaction, Class1RxMalformedFileDataRemovesFile) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxMalformedFileDataRemovesFile();
 }
 
 TEST(Transaction, Class1RxMalformedFileDataRetainsFile) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxMalformedFileDataRetainsFile();
 }
 
 TEST(Transaction, Class1RxMalformedEofRemovesFile) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxMalformedEofRemovesFile();
 }
 
 TEST(Transaction, Class1RxMalformedEofRetainsFile) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxMalformedEofRetainsFile();
 }
@@ -383,16 +418,19 @@ TEST(Command, SendFileNonExistent) {
 }
 
 TEST(Command, SendFileTooLarge) {
+    REQUIREMENT("CFDP-016");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testSendFileTooLarge();
 }
 
 TEST(Command, SendFileMaxRepresentableSize) {
+    REQUIREMENT("CFDP-016");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testSendFileMaxRepresentableSize();
 }
 
 TEST(Command, PollDirectoryFileTooLarge) {
+    REQUIREMENT("CFDP-016");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPollDirectoryFileTooLarge();
 }
@@ -403,6 +441,7 @@ TEST(Command, StopPollDirNotActive) {
 }
 
 TEST(Command, StopPollDirActive) {
+    REQUIREMENT("CFDP-007");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testStopPollDirActive();
 }
@@ -413,6 +452,7 @@ TEST(Command, SendFileInvalidChannel) {
 }
 
 TEST(Command, PlaybackDirectoryNominal) {
+    REQUIREMENT("CFDP-006");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPlaybackDirectoryNominal();
 }
@@ -428,6 +468,7 @@ TEST(Command, PlaybackDirectoryOpenFailed) {
 }
 
 TEST(Command, PollDirectoryNominal) {
+    REQUIREMENT("CFDP-007");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPollDirectoryNominal();
 }
@@ -448,11 +489,13 @@ TEST(Command, PollDirectoryInvalidInterval) {
 }
 
 TEST(Command, PollDirectoryTimerExpiry) {
+    REQUIREMENT("CFDP-007");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPollDirectoryTimerExpiry();
 }
 
 TEST(Command, SetChannelFlowNominal) {
+    REQUIREMENT("CFDP-012");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testSetChannelFlowNominal();
 }
@@ -668,11 +711,15 @@ TEST(Port, DataReturnInChannel1) {
 }
 
 TEST(MultiChannel, Class1RxNominalChannel1) {
+    REQUIREMENT("CFDP-001");
+    REQUIREMENT("CFDP-005");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass1RxNominalChannel1();
 }
 
 TEST(MultiChannel, Class2RxNominalChannel1) {
+    REQUIREMENT("CFDP-002");
+    REQUIREMENT("CFDP-005");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testClass2RxNominalChannel1();
 }
@@ -708,6 +755,7 @@ TEST(Event, FailPduHeaderDeserializationUnsupportedVersion) {
 }
 
 TEST(Event, FailMetadataPduDeserialization) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailMetadataPduDeserializationEvent();
 }
@@ -718,6 +766,7 @@ TEST(Event, RxFileCreateFailed) {
 }
 
 TEST(Event, RxCrcMismatch) {
+    REQUIREMENT("CFDP-004");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testRxCrcMismatchEvent();
 }
@@ -773,26 +822,31 @@ TEST(Event, PlaybackDirOpenFailed) {
 }
 
 TEST(Event, FailFileDataPduDeserialization) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailFileDataPduDeserializationEvent();
 }
 
 TEST(Event, FailEofPduDeserialization) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailEofPduDeserializationEvent();
 }
 
 TEST(Event, FailAckPduDeserialization) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailAckPduDeserializationEvent();
 }
 
 TEST(Event, FailFinPduDeserialization) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailFinPduDeserializationEvent();
 }
 
 TEST(Event, FailNakPduDeserialization) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailNakPduDeserializationEvent();
 }
@@ -814,16 +868,19 @@ TEST(Event, RxInvalidDirectiveCode) {
 }
 
 TEST(Event, RxInactivityTimeout) {
+    REQUIREMENT("CFDP-009");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testRxInactivityTimeoutEvent();
 }
 
 TEST(Event, RxAckLimitReached) {
+    REQUIREMENT("CFDP-008");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testRxAckLimitReachedEvent();
 }
 
 TEST(Event, RxNakLimitReached) {
+    REQUIREMENT("CFDP-008");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testRxNakLimitReachedEvent();
 }
@@ -859,11 +916,13 @@ TEST(Event, TxInvalidSegmentRequests) {
 }
 
 TEST(Event, TxInactivityTimeout) {
+    REQUIREMENT("CFDP-009");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testTxInactivityTimeoutEvent();
 }
 
 TEST(Event, TxAckLimitReached) {
+    REQUIREMENT("CFDP-008");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testTxAckLimitReachedEvent();
 }
@@ -939,6 +998,7 @@ TEST(Event, ChunklistUnavailable) {
 }
 
 TEST(Event, FailKeepFileMove) {
+    REQUIREMENT("CFDP-010");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailKeepFileMoveEvent();
 }
@@ -949,21 +1009,25 @@ TEST(Event, FailPduSerialization) {
 }
 
 TEST(Event, FailPollFileMove) {
+    REQUIREMENT("CFDP-010");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testFailPollFileMoveEvent();
 }
 
 TEST(Event, KeepFileMoveToDirectory) {
+    REQUIREMENT("CFDP-010");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testKeepFileMoveToDirectory();
 }
 
 TEST(Event, PollFileMoveToDirectory) {
+    REQUIREMENT("CFDP-010");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPollFileMoveToDirectory();
 }
 
 TEST(Event, KeepFileMoveOverlongPath) {
+    REQUIREMENT("CFDP-014");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testKeepFileMoveOverlongPath();
 }
@@ -984,21 +1048,25 @@ TEST(Event, PlaybackDirSlotUnavailable) {
 }
 
 TEST(Event, PlaybackDirEntrySourcePathTooLong) {
+    REQUIREMENT("CFDP-014");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPlaybackDirEntrySourcePathTooLong();
 }
 
 TEST(Event, PlaybackDirEntryDestinationPathTooLong) {
+    REQUIREMENT("CFDP-014");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testPlaybackDirEntryDestinationPathTooLong();
 }
 
 TEST(Timer, ZeroDurationExpiresOnFirstTick) {
+    REQUIREMENT("CFDP-015");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testTimerZeroDurationExpiresOnFirstTick();
 }
 
 TEST(Timer, ZeroInactivityTimerExpiresOnFirstTick) {
+    REQUIREMENT("CFDP-015");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testZeroInactivityTimerExpiresOnFirstTick();
 }
@@ -1043,21 +1111,25 @@ TEST(Miscellaneous, Ping) {
 // ----------------------------------------------------------------------
 
 TEST(Coverage, DataInBufferTooSmall) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testDataInBufferTooSmall();
 }
 
 TEST(Coverage, DataInWrongDescriptor) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testDataInWrongDescriptor();
 }
 
 TEST(Coverage, DataInDescriptorOnly) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testDataInDescriptorOnly();
 }
 
 TEST(Coverage, DataInDescriptorPlusOneByte) {
+    REQUIREMENT("CFDP-013");
     Svc::Ccsds::Cfdp::CfdpManagerTester tester;
     tester.testDataInDescriptorPlusOneByte();
 }

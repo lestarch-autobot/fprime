@@ -54,11 +54,15 @@ TEST(Test, WatchdogCheck) {
 }
 
 TEST(Test, NominalCmd) {
+    REQUIREMENT("HTH-004");
+    REQUIREMENT("HTH-005");
+    REQUIREMENT("HTH-006");
     Svc::HealthTester tester;
     tester.nominalCmd();
 }
 
 TEST(Test, Nominal2CmdsDuringTlm) {
+    REQUIREMENT("HTH-004");
     Svc::HealthTester tester;
     tester.nominal2CmdsDuringTlm();
 }

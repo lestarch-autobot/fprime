@@ -8,6 +8,7 @@
 #include "Fw/Test/UnitTest.hpp"
 
 TEST(Nominal, NullBuffer) {
+    REQUIREMENT("SVC-COMRETRY-005");
     Svc::ComRetryTester tester;
     tester.testNullBuffer();
 }
