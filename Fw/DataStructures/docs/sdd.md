@@ -114,8 +114,10 @@ It provides insert, remove, and find operations.
 |[`ArrayMap`](ArrayMap.md)|An array-based map with internal memory for storing the array|
 |[`ExternalArrayMap`](ExternalArrayMap.md)|An array-based map with external memory for storing the array|
 |[`ExternalRedBlackTreeMap`](ExternalRedBlackTreeMap.md)|A red-black tree with external memory for storing the tree|
+|[`ExternalSortedArrayMap`](ExternalSortedArrayMap.md)|A sorted-array-based map with external memory for storing the array|
 |[`MapBase`](MapBase.md)|The abstract base class for a map|
 |[`RedBlackTreeMap`](RedBlackTreeMap.md)|A red-black tree with internal memory for storing the tree|
+|[`SortedArrayMap`](SortedArrayMap.md)|A sorted-array-based map with internal memory for storing the array|
 
 ### 4.2. Class Diagram
 
@@ -125,11 +127,29 @@ classDiagram
     MapBase <|-- ArrayMap
     MapBase <|-- ExternalArrayMap
     MapBase <|-- ExternalRedBlackTreeMap
+    MapBase <|-- ExternalSortedArrayMap
     MapBase <|-- RedBlackTreeMap
+    MapBase <|-- SortedArrayMap
 ```
 
 `MapBase` is a derived class of [`SizedContainer`](SizedContainer.md),
 which represents a generic container with a capacity and a size.
+
+### 4.3. Choosing an Implementation
+
+The implementations provide the same interface and differ in time and
+memory cost. In the table, _n_ is the size and _c_ is the capacity.
+
+|Operation|Array|Sorted array|Red-black tree|
+|---------|-----|------------|--------------|
+|Find|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, key present|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, key not present|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Remove|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Clear|_O_(1)|_O_(1)|_O_(_c_)|
+|Iterate over all entries|_O_(_n_)|_O_(_n_)|_O_(_n_)|
+|Iteration order|Not specified|Ascending|Ascending|
+|Storage per unit of capacity|One entry|One entry|One entry, three links, a color, and a free-list slot|
 
 ## 5. Sets
 
@@ -143,8 +163,10 @@ It provides insert, remove, and find operations.
 |[`ArraySet`](ArraySet.md)|An array-based set with internal memory for storing the array|
 |[`ExternalArraySet`](ExternalArraySet.md)|An array-based set with external memory for storing the array|
 |[`ExternalRedBlackTreeSet`](ExternalRedBlackTreeSet.md)|A red-black tree with external memory for storing the tree|
+|[`ExternalSortedArraySet`](ExternalSortedArraySet.md)|A sorted-array-based set with external memory for storing the array|
 |[`RedBlackTreeSet`](RedBlackTreeSet.md)|A red-black tree with internal memory for storing the tree|
 |[`SetBase`](SetBase.md)|The abstract base class for a set|
+|[`SortedArraySet`](SortedArraySet.md)|A sorted-array-based set with internal memory for storing the array|
 
 ### 5.2. Class Diagram
 
@@ -154,8 +176,26 @@ classDiagram
     SetBase <|-- ArraySet
     SetBase <|-- ExternalArraySet
     SetBase <|-- ExternalRedBlackTreeSet
+    SetBase <|-- ExternalSortedArraySet
     SetBase <|-- RedBlackTreeSet
+    SetBase <|-- SortedArraySet
 ```
 
 `SetBase` is a derived class of [`SizedContainer`](SizedContainer.md),
 which represents a generic container with a capacity and a size.
+
+### 5.3. Choosing an Implementation
+
+The implementations provide the same interface and differ in time and
+memory cost. In the table, _n_ is the size and _c_ is the capacity.
+
+|Operation|Array|Sorted array|Red-black tree|
+|---------|-----|------------|--------------|
+|Find|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, element present|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, element not present|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Remove|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Clear|_O_(1)|_O_(1)|_O_(_c_)|
+|Iterate over all entries|_O_(_n_)|_O_(_n_)|_O_(_n_)|
+|Iteration order|Not specified|Ascending|Ascending|
+|Storage per unit of capacity|One entry|One entry|One entry, three links, a color, and a free-list slot|
