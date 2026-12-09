@@ -24,6 +24,7 @@
 #include "STest/Scenario/RandomScenario.hpp"
 #include "Svc/CmdSequencer/formats/AMPCSSequence.hpp"
 #include "Svc/CmdSequencer/test/ut/CmdSequencerTester.hpp"
+#include "Svc/CmdSequencer/test/ut/CommandBuffers.hpp"
 #include "Svc/CmdSequencer/test/ut/SequenceFiles/AMPCS/AMPCS.hpp"
 #include "Svc/CmdSequencer/test/ut/SequenceFiles/FPrime/FPrime.hpp"
 #include "Svc/CmdSequencer/test/ut/SequenceFiles/ImmediateFile.hpp"
@@ -306,6 +307,13 @@ void CmdSequencerTester::check() {
         ASSERT_from_seqDone(i, 0U, 0U, this->m_expectDone[i]);
     }
     ASSERT_from_comCmdOut_SIZE(this->m_expectCommands);
+    if (this->m_expectCommands == 1) {
+        // Command i of a sequence file has opcode i and argument i + 1
+        const U32 sent = this->m_loaded - this->m_remaining;
+        Fw::ComBuffer expected;
+        CommandBuffers::create(expected, sent, sent + 1);
+        ASSERT_from_comCmdOut(0, expected, 0U);
+    }
     ASSERT_from_seqStartOut_SIZE(this->m_expectStarts);
 }
 

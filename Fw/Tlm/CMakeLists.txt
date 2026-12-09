@@ -21,23 +21,13 @@ register_fprime_module(
 register_fprime_ut(
   SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmPacketRulesTest.cpp"
   DEPENDS
+    STest
     Fw_Tlm
     Fw_Com
     Fw_Obj
     Fw_Port
     Fw_Time
     Fw_Types
-)
-
-register_fprime_ut(
-    Fw_Tlm_packet_rules_ut_exe
-  SOURCES
-    "${CMAKE_CURRENT_LIST_DIR}/test/ut/TlmPacketRulesTest.cpp"
-  DEPENDS
-    Fw_Tlm
-    Fw_Com
-    Fw_Time
-    Fw_Types
-    STest
 )

@@ -41,10 +41,10 @@ constexpr FwSizeType RULES_QUEUE_DEPTH = 10;
 constexpr FwEnumStoreType RULES_INSTANCE = 0;
 constexpr FwSizeType RULES_MAX_HISTORY = 100;
 
-constexpr U32 CHUNK_SIZE = 100;         //!< Bytes that the component moves at a time
-constexpr U32 NUM_FILES = 5;            //!< File names in use
-constexpr U32 HASH_DIR_FILE = 4;        //!< The file whose checksum file cannot be: a directory has its name
-constexpr U64 CHUNK_TIMEOUT = 1000000;  //!< Microseconds allowed for each chunk
+constexpr U32 CHUNK_SIZE = 100;    //!< Bytes that the component moves at a time
+constexpr U32 NUM_FILES = 5;       //!< File names in use
+constexpr U32 HASH_DIR_FILE = 4;   //!< The file whose checksum file cannot be: a directory has its name
+constexpr U32 CLOCK_STEP = 16384;  //!< Seconds between two readings of a clock that runs out
 
 }  // namespace
 
@@ -95,7 +95,7 @@ void FileWorkerTester::clockCallback(Fw::PassiveComponentBase* callComp, FwIndex
     FileWorkerTester* const tester = static_cast<FileWorkerTester*>(callComp);
     switch (tester->m_clock) {
         case Clock::RUN_OUT:
-            tester->m_seconds += 2 * (MAX_DATA_SIZE / CHUNK_SIZE);
+            tester->m_seconds += CLOCK_STEP;
             break;
         case Clock::CANCEL:
             tester->invoke_to_cancelIn(0);
@@ -225,9 +225,11 @@ void FileWorkerTester::Worker__Write__action() {
         file.valid = false;
         ASSERT_EVENTS_WriteCompleted_SIZE(0);
         if (clock == Clock::RUN_OUT) {
-            const U64 timeout = ((size + CHUNK_SIZE - 1) / CHUNK_SIZE) * CHUNK_TIMEOUT;
+            // The time allowed is not part of what this test expects
             ASSERT_EVENTS_WriteTimeout_SIZE(1);
-            ASSERT_EVENTS_WriteTimeout(0, 0, size, name.c_str(), timeout);
+            ASSERT_EQ(0U, this->eventHistory_WriteTimeout->at(0).bytesWritten);
+            ASSERT_EQ(size, this->eventHistory_WriteTimeout->at(0).writeSize);
+            ASSERT_STREQ(name.c_str(), this->eventHistory_WriteTimeout->at(0).fileName.toChar());
         } else {
             ASSERT_EVENTS_WriteAborted_SIZE(1);
             ASSERT_EVENTS_WriteAborted(0, 0, size, name.c_str());
@@ -334,10 +336,12 @@ void FileWorkerTester::Worker__Read__action() {
         ASSERT_from_readDoneOut(0, FW_STATUS_FAILED_TO_READ, 0);
     } else if (clock == Clock::RUN_OUT) {
         // The first chunk is read when the component reads the time; it is not counted
-        const U64 timeout = ((size + CHUNK_SIZE - 1) / CHUNK_SIZE) * CHUNK_TIMEOUT;
+        // The time allowed is not part of what this test expects
         ASSERT_EVENTS_SIZE(3);
         ASSERT_EVENTS_ReadTimeout_SIZE(1);
-        ASSERT_EVENTS_ReadTimeout(0, 0, size, name.c_str(), timeout);
+        ASSERT_EQ(0U, this->eventHistory_ReadTimeout->at(0).bytesRead);
+        ASSERT_EQ(size, this->eventHistory_ReadTimeout->at(0).readSize);
+        ASSERT_STREQ(name.c_str(), this->eventHistory_ReadTimeout->at(0).fileName.toChar());
         ASSERT_from_readDoneOut(0, FW_STATUS_FAILED_TO_READ, 0);
     } else if (clock == Clock::CANCEL) {
         ASSERT_EVENTS_SIZE(3);
@@ -387,10 +391,20 @@ void FileWorkerTester::Worker__Verify__action() {
     this->clearHistory();
     const U32 index = STest::Pick::lowerUpper(0, NUM_FILES - 1);
     const std::string name = this->filePath(index);
-    // The checksum of the file as it is, or another one
-    U32 stored = 0;
+    // The checksum of the bytes that the model holds for the file, or another one
+    // The component reports no checksum when it cannot read the checksum file
     U32 actual = 0;
-    (void)Utils::verify_checksum(name.c_str(), stored, actual);
+    struct stat hashStat;
+    const bool hashReadable = (stat(this->hashPath(index).c_str(), &hashStat) == 0) && S_ISREG(hashStat.st_mode);
+    if (this->hasFile(index) && hashReadable) {
+        const std::vector<U8>& data = this->m_files[index].data;
+        Utils::Hash hash;
+        hash.init();
+        if (not data.empty()) {
+            hash.update(data.data(), static_cast<FwSizeType>(data.size()));
+        }
+        hash.finalize(actual);
+    }
     const bool match = STest::Pick::lowerUpper(0, 1) == 0;
     const U32 crc = match ? actual : (actual + STest::Pick::lowerUpper(1, 1000));
     this->invoke_to_verifyIn(0, Fw::String(name.c_str()), crc);

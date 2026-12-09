@@ -76,6 +76,10 @@ TEST(Nominal, testPathTooLong) {
 namespace Svc {
 
 TEST(FileWorkerRules, Random) {
+    REQUIREMENT("FileWorker-001");
+    REQUIREMENT("FileWorker-002");
+    REQUIREMENT("FileWorker-004");
+    REQUIREMENT("FileWorker-005");
     STest::Random::seed();
     FileWorkerTester tester;
     tester.rulesSetUp();

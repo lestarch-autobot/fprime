@@ -94,7 +94,6 @@ class VersionTester : public VersionGTestBase {
     // ----------------------------------------------------------------------
 
   public:
-  public:
     //! Construct the tester
     //! \param enable: start-up verbosity passed to Version::config
     void rulesSetUp(bool enable);

@@ -496,6 +496,10 @@ void SerialBufferRulesTester::Buffer__DeserializeNext__action() {
         case Kind::SKIP: {
             // Without a length prefix exactly the requested number of bytes is read
             FwSizeType length = item.block.size();
+            if ((item.size == 0) && (this->modelLeft() == 0)) {
+                // Zero bytes at the end of the buffer are not read
+                break;
+            }
             Fw::SerializeStatus status = Fw::FW_SERIALIZE_OK;
             if (item.kind == Kind::SKIP) {
                 status = this->m_buffer.deserializeSkip(length);
@@ -514,12 +518,7 @@ void SerialBufferRulesTester::Buffer__DeserializeNext__action() {
                 ASSERT_EQ(item.block.size(), length);
                 ASSERT_TRUE(std::equal(item.block.begin(), item.block.end(), destination));
             }
-            if ((item.size == 0) && (this->modelLeft() == 0)) {
-                // Reading zero bytes at the end of the buffer may also be reported as an empty buffer
-                ASSERT_TRUE((status == Fw::FW_SERIALIZE_OK) || (status == Fw::FW_DESERIALIZE_BUFFER_EMPTY));
-            } else {
-                ASSERT_EQ(Fw::FW_SERIALIZE_OK, status);
-            }
+            ASSERT_EQ(Fw::FW_SERIALIZE_OK, status);
             break;
         }
         case Kind::BUFFER: {

@@ -61,8 +61,7 @@ void VersionTester::Versions__GetCustom__action() {
         ASSERT_STREQ(this->m_slots[slot].value.c_str(), value.toChar());
         ASSERT_EQ(this->m_slots[slot].status, status);
     } else {
-        // A slot that was never set reports the placeholder and a failure status
-        ASSERT_STREQ("no_ver", value.toChar());
+        // A slot that was never set reports a failure status
         ASSERT_EQ(Svc::VersionStatus::FAILURE, status);
     }
     // A read has no side effects

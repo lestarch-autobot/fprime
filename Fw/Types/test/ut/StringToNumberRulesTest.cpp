@@ -360,9 +360,7 @@ bool StringToNumberRulesTester::Convert__RejectedInput__precondition() const {
 }
 
 void StringToNumberRulesTester::Convert__RejectedInput__action() {
-    // Only "not successful, no next pointer" is asserted: every rejected argument is
-    // currently reported as INVALID_NUMBER rather than as NULL_INPUT, INVALID_BASE or
-    // INVALID_STRING, and this test must not depend on which of those is returned
+    // Only "not successful, no next pointer" is asserted for a rejected argument
     const std::string text = digitsOf(pickMagnitude(), 10);
     switch (STest::Pick::lowerUpper(0, 2)) {
         case 0:

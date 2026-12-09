@@ -38,6 +38,8 @@ namespace Svc {
 TEST(ActiveTextLoggerRules, Random) {
     REQUIREMENT("ISF-ATL-001");
     REQUIREMENT("ISF-ATL-003");
+    REQUIREMENT("ISF-ATL-007");
+    REQUIREMENT("ISF-ATL-008");
     STest::Random::seed();
     ActiveTextLoggerTester tester;
     tester.rulesSetUp();

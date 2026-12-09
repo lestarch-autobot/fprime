@@ -22,6 +22,8 @@ TEST(Filtering, DisableAll) {
 // ----------------------------------------------------------------------
 
 TEST(PassiveConsoleTextLoggerRules, Random) {
+    REQUIREMENT("ISF-PTL-002");
+    REQUIREMENT("ISF-PTL-003");
     COMMENT("Random dispatch of the Log rules against a shadow model of the severity and ID filters");
     STest::Random::seed();
     Svc::PassiveConsoleTextLoggerTester tester;
