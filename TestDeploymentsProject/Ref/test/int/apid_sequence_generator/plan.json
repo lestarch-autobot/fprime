@@ -101,7 +101,7 @@
   "17. 2026-12-09 approver — \"Fix fth. Don't copy shared code.\": the test tool of this campaign is `fprime-testing-harness` v0.1.33, commit `49555a614b6c15865e543dba01b8105f9ae40d54` of `lestarch-autobot/fprime-testing-harness` (replaces v0.1.29), pinned in the manifest by `fth manifest --tool`; the plan key `shared_stimulus` pins `../apid_sequence_common`, and the per-plan copies and their identity test are removed. The bench script and the known-answer tests moved to `apid_sequence_bench/`, outside the pinned package: the tool refuses file access and `importlib` in pinned test code.",
   "18. 2026-12-09 designer (harness review round 1) — L3-1 window R held only a required predicate, which the test tool reads as UNVERIFIED, so L3-1 could not pass. R now waits two link samples after the restart, requires them, and carries the first-count-is-0 check, which W2 keeps; W1 waits two link samples so its completion rule does not depend on pacing. For the approver.",
   "19. 2026-12-09 designer (first bench dry run) — the first dry run stopped at the run-start markers: `bench.json` named deployment `Ref`, the test tool put `Ref.` before every command, and `CdhCore.cmdDisp.CMD_NO_OP_STRING` has no such prefix. `bench.json` now has an empty deployment and the tests send full command names. The next run sent every command but judged no window: the test tool names an event or channel row by the last two parts of its name, so `markers.event`, `event_patterns`, `packets` and every event or channel named in a check now use that form (`cmdDisp.NoOpStringReceived`, not the three-part dictionary name). No count, argument, window or threshold changed. For the approver.",
-  "20. 2026-12-09 designer (test-design delta, for the approver) — the dry run showed the 16 MiB file downlinked in about 2 s and only the first VALIDATE of L5-1/L5-2 inside it. The link capture now passes the downlink on at no more than 1 MiB/s (about 32 s for the file, the duration recorded in entry 16); the VALIDATE commands of L5-1/L5-2 are sent without waiting for completion; the overlap is a required predicate read from packet positions in the link capture, replacing the timestamp checks, so a window without the overlap is UNVERIFIED. File size, the 40 s wait and every check on the unit are unchanged. L3-1 window R reads only link rows from its own opening marker on."
+  "20. 2026-12-09 designer (test-design delta, for the approver) — the dry run showed the 16 MiB file downlinked in about 2 s and only the first VALIDATE of L5-1/L5-2 inside it. The link capture now passes the downlink on at no more than 1 MiB/s (about 32 s for the file, the duration recorded in entry 16); L5-1 sends one VALIDATE of 200 counts in place of four of 50, and the Generator L5-2 two in place of three (the 9000 run is dropped), because a ground command returns about 21 s after it is sent while a file is downlinked; the overlap is a required predicate read from packet positions in the link capture, replacing the timestamp checks, so a window without the overlap is UNVERIFIED. File size and the 40 s wait are unchanged; the ValidateDone count checks follow the number of commands, every other check on the unit is unchanged. L3-1 window R reads only link rows from its own opening marker on."
  ],
  "coverage": {
   "ut": {
@@ -517,10 +517,7 @@
    "procedure": [
     "MARK(50)",
     "FileHandling.fileDownlink.SendFile(\"apidseq_16m.bin\", \"apidseq_g51.bin\")",
-    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50)",
-    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50)",
-    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50)",
-    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 200)",
     "wait 40 s",
     "bracket (2 link samples)",
     "MARK(51)"
@@ -538,7 +535,7 @@
     "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
     "ABS",
     "event fileDownlink.FileSent count == 1",
-    "event apidSequenceTester.ValidateDone count == 4",
+    "event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE, first=3000, length=200) count == 1",
     "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
     "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
    ],
@@ -546,7 +543,7 @@
    "rationale": [
     {
      "pred": "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
-     "text": "required, so a window without the overlap is UNVERIFIED and never a PASS or a FAIL. The overlap is what REQ-007 demands, and it is read from packet positions in the link capture alone: the capture writes a block before it relays it, so a file packet captured before a VALIDATE uplink packet was generated before Ref received that command; one framer puts every packet on the downlink, so a file packet after the ValidateDone packet was generated after the last count of that command was handed over. Five packets on each side is a margin against a packet in flight. The bench link passes the downlink on at 1 MiB/s, so the 16 MiB file, about 31 MiB of frames, takes about 32 s, the duration the approver accepted with the file size on 2026-12-09; Ref alone sends it in about 2 s (runs of 2026-12-09), in which only the first command lay inside the downlink. The VALIDATE commands of this window are sent without waiting for their completion: a waited command returns about 21 s later while a file is downlinked (run exp-g2 of 2026-12-09), so only three would fit"
+     "text": "required, so a window without the overlap is UNVERIFIED and never a PASS or a FAIL. The overlap is what REQ-007 demands, and it is read from packet positions in the link capture alone: the capture writes a block before it relays it, so a file packet captured before a VALIDATE uplink packet was generated before Ref received that command; one framer puts every packet on the downlink, so a file packet after the ValidateDone packet was generated after the last count of that command was handed over. Five packets on each side is a margin against a packet in flight. The bench link passes the downlink on at 1 MiB/s, so the 16 MiB file, about 31 MiB of frames, takes about 32 s, the duration the approver accepted with the file size on 2026-12-09; Ref alone sends it in about 2 s (runs of 2026-12-09), in which only the first command lay inside the downlink. One command hands over all 200 counts, and a planted fault adds one more: a ground command returns about 21 s after it is sent while a file is downlinked (three runs of 2026-12-09), so no more than two lie inside 32 s"
     },
     {
      "pred": "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
@@ -556,7 +553,7 @@
    "knobs": [
     "steal_file_count"
    ],
-   "evidence": "FileSent EVR; the FW_PACKET_FILE count list of the link capture is consecutive across the four ValidateDone EVRs."
+   "evidence": "FileSent EVR; the FW_PACKET_FILE count list of the link capture is consecutive across the ValidateDone EVR."
   },
   {
    "id": "L5-2",
@@ -572,7 +569,6 @@
     "MARK(52)",
     "FileHandling.fileDownlink.SendFile(\"apidseq_16m.bin\", \"apidseq_g52.bin\")",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 100, 5)",
-    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 9000, 5)",
     "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 16383, 2)",
     "CdhCore.cmdDisp.CMD_NO_OP()",
     "CdhCore.cmdDisp.CMD_NO_OP()",
@@ -596,7 +592,7 @@
     "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
     "ABS",
     "event fileDownlink.FileSent count == 1",
-    "event apidSequenceTester.ValidateDone count == 3",
+    "event apidSequenceTester.ValidateDone count == 2",
     "event cmdDisp.NoOpReceived count == 5",
     "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
     "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
@@ -605,7 +601,7 @@
    "rationale": [
     {
      "pred": "every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 after its ValidateDone packet in the link capture (check function over link_counts evidence)",
-     "text": "required, as in L5-1: each of the three VALIDATE commands, the wrap at 16383 among them, must lie inside the downlink; without that the window is UNVERIFIED"
+     "text": "required, as in L5-1: both VALIDATE commands, the jump to 16383 and the wrap among them, must lie inside the downlink; without that the window is UNVERIFIED"
     },
     {
      "pred": "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",

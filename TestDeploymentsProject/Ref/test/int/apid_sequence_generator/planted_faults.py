@@ -44,9 +44,9 @@ def short_wrap(test_id, command_name, args):
 
 
 @planted_fault("steal_file_count", applies_to=["L5-1"], cls="uut-state", kind="insert",
-      mechanism="a REQUEST(FW_PACKET_FILE, 1) is inserted after the second VALIDATE while the file is being downlinked: the generator issues one file count to the helper, so the downlinked file packets skip one count",
+      mechanism="a REQUEST(FW_PACKET_FILE, 1) is inserted after the VALIDATE while the file is being downlinked: the generator issues one file count to the helper, so the downlinked file packets skip one count",
       fails={"L5-1": [CONSECUTIVE.format("FW_PACKET_FILE"), CONSECUTIVE.format("every downlinked APID")]})
 def steal_file_count(test_id, command_name, args):
-    if test_id == "L5-1" and is_command(command_name, VALIDATE) and args[1] == 3050:
+    if test_id == "L5-1" and is_command(command_name, VALIDATE) and args[1] == 3000:
         return [(command_name, args), (REQUEST, ["FW_PACKET_FILE", 1])]
     return None
