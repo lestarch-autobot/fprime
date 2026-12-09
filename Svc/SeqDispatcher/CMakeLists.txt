@@ -23,7 +23,7 @@ register_fprime_ut(
   SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/SeqDispatcherTester.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/SeqDispatcherTestMain.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/test/ut/SeqDispatcherRulesTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Support.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Dispatch.cpp"
   DEPENDS
     STest

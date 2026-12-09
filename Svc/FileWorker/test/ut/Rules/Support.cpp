@@ -1,5 +1,5 @@
 // ======================================================================
-// \title  FileWorkerRulesTester.cpp
+// \title  Support.cpp
 // \brief  Black-box, rules-based tests for FileWorker
 //
 // The component is driven only through its ports, and observed only
@@ -23,15 +23,13 @@
 #include <string>
 #include <vector>
 
-#include "FileWorkerGTestBase.hpp"
 #include "Fw/Time/Time.hpp"
 #include "Fw/Types/String.hpp"
 #include "STest/Pick/Pick.hpp"
 #include "STest/Random/Random.hpp"
 #include "STest/Scenario/BoundedScenario.hpp"
 #include "STest/Scenario/RandomScenario.hpp"
-#include "Svc/FileWorker/FileWorker.hpp"
-#include "TestUtils/RuleBasedTesting.hpp"
+#include "Svc/FileWorker/test/ut/FileWorkerTester.hpp"
 #include "Utils/CRCChecker.hpp"
 #include "Utils/Hash/Hash.hpp"
 
@@ -44,204 +42,133 @@ constexpr FwEnumStoreType RULES_INSTANCE = 0;
 constexpr FwSizeType RULES_MAX_HISTORY = 100;
 
 constexpr U32 CHUNK_SIZE = 100;         //!< Bytes that the component moves at a time
-constexpr U32 MAX_DATA_SIZE = 1000;     //!< Most bytes in a request
 constexpr U32 NUM_FILES = 5;            //!< File names in use
 constexpr U32 HASH_DIR_FILE = 4;        //!< The file whose checksum file cannot be: a directory has its name
 constexpr U64 CHUNK_TIMEOUT = 1000000;  //!< Microseconds allowed for each chunk
 
 }  // namespace
 
-class FileWorkerRulesTester : public FileWorkerGTestBase {
-  public:
-    FileWorkerRulesTester() : FileWorkerGTestBase("Tester", RULES_MAX_HISTORY), component("FileWorker") {
-        this->init();
-        this->component.init(RULES_QUEUE_DEPTH, RULES_INSTANCE);
-        this->connect_to_cancelIn(0, this->component.get_cancelIn_InputPort(0));
-        this->connect_to_cmdIn(0, this->component.get_cmdIn_InputPort(0));
-        this->connect_to_readIn(0, this->component.get_readIn_InputPort(0));
-        this->connect_to_verifyIn(0, this->component.get_verifyIn_InputPort(0));
-        this->connect_to_writeIn(0, this->component.get_writeIn_InputPort(0));
-        this->component.set_cmdRegOut_OutputPort(0, this->get_from_cmdRegOut(0));
-        this->component.set_cmdResponseOut_OutputPort(0, this->get_from_cmdResponseOut(0));
-        this->component.set_logOut_OutputPort(0, this->get_from_logOut(0));
-        this->component.set_logTextOut_OutputPort(0, this->get_from_logTextOut(0));
-        this->component.set_prmGetOut_OutputPort(0, this->get_from_prmGetOut(0));
-        this->component.set_prmSetOut_OutputPort(0, this->get_from_prmSetOut(0));
-        this->component.set_readDoneOut_OutputPort(0, this->get_from_readDoneOut(0));
-        this->component.set_tlmOut_OutputPort(0, this->get_from_tlmOut(0));
-        this->component.set_verifyDoneOut_OutputPort(0, this->get_from_verifyDoneOut(0));
-        this->component.set_writeDoneOut_OutputPort(0, this->get_from_writeDoneOut(0));
-        // The clock of this test gives the time
-        this->m_clockPort.init();
-        this->m_clockPort.addCallComp(this, clockCallback);
-        this->component.set_timeCaller_OutputPort(0, &this->m_clockPort);
-        this->component.configure(CHUNK_SIZE);
+constexpr U32 FileWorkerTester::MAX_DATA_SIZE;
 
-        // The files, in a directory of this process
-        char directory[] = "/tmp/fw_rules_XXXXXX";
-        EXPECT_NE(nullptr, mkdtemp(directory));
-        this->m_directory = directory;
-        EXPECT_EQ(0, mkdir(this->hashPath(HASH_DIR_FILE).c_str(), 0777));
+void FileWorkerTester::rulesSetUp() {
+    this->m_rulesGuard.m_tester = this;
+    // The clock of this test gives the time
+    this->m_clockPort.init();
+    this->m_clockPort.addCallComp(this, clockCallback);
+    this->component.set_timeCaller_OutputPort(0, &this->m_clockPort);
+    this->component.configure(CHUNK_SIZE);
+
+    // The files, in a directory of this process
+    char directory[] = "/tmp/fw_rules_XXXXXX";
+    EXPECT_NE(nullptr, mkdtemp(directory));
+    this->m_directory = directory;
+    EXPECT_EQ(0, mkdir(this->hashPath(HASH_DIR_FILE).c_str(), 0777));
+}
+
+void FileWorkerTester::rulesTearDown() {
+    for (U32 i = 0; i < NUM_FILES; i++) {
+        (void)remove(this->filePath(i).c_str());
+        (void)remove(this->hashPath(i).c_str());
     }
+    (void)rmdir(this->m_directory.c_str());
+}
 
-    ~FileWorkerRulesTester() {
-        for (U32 i = 0; i < NUM_FILES; i++) {
-            (void)remove(this->filePath(i).c_str());
-            (void)remove(this->hashPath(i).c_str());
-        }
-        (void)rmdir(this->m_directory.c_str());
-        this->component.deinit();
+void FileWorkerTester::runRandomScenario(U32 steps) {
+    Worker__Write write;
+    Worker__WriteInvalid writeInvalid;
+    Worker__Read read;
+    Worker__ReadInvalid readInvalid;
+    Worker__Verify verify;
+    Worker__VerifyInvalid verifyInvalid;
+    Worker__Corrupt corrupt;
+    Worker__CancelIdle cancelIdle;
+    STest::Rule<FileWorkerTester>* rules[] = {&write,  &write,         &write,   &write,       &writeInvalid, &read,
+                                              &read,   &read,          &read,    &readInvalid, &verify,       &verify,
+                                              &verify, &verifyInvalid, &corrupt, &cancelIdle};
+    STest::RandomScenario<FileWorkerTester> random("Random Worker rules", rules, FW_NUM_ARRAY_ELEMENTS(rules));
+    STest::BoundedScenario<FileWorkerTester> bounded("Bounded random Worker rules", random, steps);
+    const U32 applied = bounded.run(*this);
+    ASSERT_EQ(steps, applied);
+}
+
+void FileWorkerTester::clockCallback(Fw::PassiveComponentBase* callComp, FwIndexType portNum, Fw::Time& time) {
+    FileWorkerTester* const tester = static_cast<FileWorkerTester*>(callComp);
+    switch (tester->m_clock) {
+        case Clock::RUN_OUT:
+            tester->m_seconds += 2 * (MAX_DATA_SIZE / CHUNK_SIZE);
+            break;
+        case Clock::CANCEL:
+            tester->invoke_to_cancelIn(0);
+            break;
+        default:
+            break;
     }
+    time.set(TimeBase::TB_WORKSTATION_TIME, tester->m_seconds, 0);
+}
 
-    // ----------------------------------------------------------------------
-    // Rules (group: Worker)
-    // ----------------------------------------------------------------------
+void FileWorkerTester::dispatch() {
+    ASSERT_EQ(Fw::QueuedComponentBase::MSG_DISPATCH_OK, dispatchOne(this->component));
+}
 
-    //! Write or append a buffer to a file, from an offset in the buffer
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, Write);
+std::string FileWorkerTester::filePath(U32 index) const {
+    return this->m_directory + "/f" + std::to_string(index);
+}
 
-    //! Ask for a write that the component must refuse
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, WriteInvalid);
+std::string FileWorkerTester::hashPath(U32 index) const {
+    return this->filePath(index) + Utils::Hash::getFileExtensionString();
+}
 
-    //! Read the start of a file into a buffer
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, Read);
+bool FileWorkerTester::hasFile(U32 index) const {
+    return this->m_files.count(index) > 0;
+}
 
-    //! Ask for a read that the component must refuse
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, ReadInvalid);
+FileWorkerTester::Clock FileWorkerTester::pickClock() {
+    const U32 choice = STest::Pick::lowerUpper(0, 9);
+    return (choice == 0) ? Clock::RUN_OUT : ((choice == 1) ? Clock::CANCEL : Clock::STOPPED);
+}
 
-    //! Verify a file against a checksum
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, Verify);
-
-    //! Ask for a verification that the component must refuse
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, VerifyInvalid);
-
-    //! Change a byte of a file, without the component: its checksum file no longer matches
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, Corrupt);
-
-    //! Cancel while nothing is under way: the next operation is not affected
-    FW_RBT_DEFINE_RULE(FileWorkerRulesTester, Worker, CancelIdle);
-
-  public:
-    //! Apply the Worker rules in a random order
-    void runRandomScenario(U32 steps) {
-        Worker__Write write;
-        Worker__WriteInvalid writeInvalid;
-        Worker__Read read;
-        Worker__ReadInvalid readInvalid;
-        Worker__Verify verify;
-        Worker__VerifyInvalid verifyInvalid;
-        Worker__Corrupt corrupt;
-        Worker__CancelIdle cancelIdle;
-        STest::Rule<FileWorkerRulesTester>* rules[] = {
-            &write, &write,       &write,  &write,  &writeInvalid, &read,          &read,    &read,
-            &read,  &readInvalid, &verify, &verify, &verify,       &verifyInvalid, &corrupt, &cancelIdle};
-        STest::RandomScenario<FileWorkerRulesTester> random("Random Worker rules", rules, FW_NUM_ARRAY_ELEMENTS(rules));
-        STest::BoundedScenario<FileWorkerRulesTester> bounded("Bounded random Worker rules", random, steps);
-        const U32 applied = bounded.run(*this);
-        ASSERT_EQ(steps, applied);
+Fw::String FileWorkerTester::pickBadPath(const char*& issue) {
+    Fw::String path;
+    if (STest::Pick::lowerUpper(0, 1) == 0) {
+        issue = "empty path";
+    } else {
+        // Too long for the extension of the checksum file to be added
+        const FwSizeType longest = FileNameStringSize - Utils::Hash::getFileExtensionLength();
+        const FwSizeType length = STest::Pick::lowerUpper(static_cast<U32>(longest + 1), FileNameStringSize);
+        path = std::string(length, 'p').c_str();
+        issue = "path too long";
     }
+    return path;
+}
 
-  private:
-    //! What the clock does when the component reads the time
-    enum class Clock {
-        STOPPED,  //!< Time stands still
-        RUN_OUT,  //!< Each reading is later than the time allowed for the whole operation
-        CANCEL    //!< Each reading cancels the operation under way
-    };
-
-    //! A file, in the model
-    struct File {
-        std::vector<U8> data;  //!< Its bytes
-        bool valid;            //!< Whether its checksum file matches
-    };
-
-    //! The clock: called when the component reads the time
-    static void clockCallback(Fw::PassiveComponentBase* callComp, FwIndexType portNum, Fw::Time& time) {
-        FileWorkerRulesTester* const tester = static_cast<FileWorkerRulesTester*>(callComp);
-        switch (tester->m_clock) {
-            case Clock::RUN_OUT:
-                tester->m_seconds += 2 * (MAX_DATA_SIZE / CHUNK_SIZE);
-                break;
-            case Clock::CANCEL:
-                tester->invoke_to_cancelIn(0);
-                break;
-            default:
-                break;
-        }
-        time.set(TimeBase::TB_WORKSTATION_TIME, tester->m_seconds, 0);
+void FileWorkerTester::checkFileOnDisk(U32 index) {
+    std::ifstream stream(this->filePath(index), std::ios::binary);
+    if (!this->hasFile(index)) {
+        ASSERT_FALSE(stream.good());
+        return;
     }
+    ASSERT_TRUE(stream.good());
+    const std::vector<char> bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+    const std::vector<U8>& expected = this->m_files[index].data;
+    ASSERT_EQ(expected.size(), bytes.size());
+    ASSERT_EQ(0, memcmp(expected.data(), bytes.data(), expected.size()));
+}
 
-    //! Run the component task once
-    void dispatch() { ASSERT_EQ(Fw::QueuedComponentBase::MSG_DISPATCH_OK, dispatchOne(this->component)); }
-
-    std::string filePath(U32 index) const { return this->m_directory + "/f" + std::to_string(index); }
-    std::string hashPath(U32 index) const { return this->filePath(index) + Utils::Hash::getFileExtensionString(); }
-
-    //! Whether a file exists, in the model
-    bool hasFile(U32 index) const { return this->m_files.count(index) > 0; }
-
-    //! Pick what the clock does: most often, time stands still
-    Clock pickClock() {
-        const U32 choice = STest::Pick::lowerUpper(0, 9);
-        return (choice == 0) ? Clock::RUN_OUT : ((choice == 1) ? Clock::CANCEL : Clock::STOPPED);
-    }
-
-    //! Pick the name of a file that does not fit, or no name
-    Fw::String pickBadPath(const char*& issue) {
-        Fw::String path;
-        if (STest::Pick::lowerUpper(0, 1) == 0) {
-            issue = "empty path";
-        } else {
-            // Too long for the extension of the checksum file to be added
-            const FwSizeType longest = FileNameStringSize - Utils::Hash::getFileExtensionLength();
-            const FwSizeType length = STest::Pick::lowerUpper(static_cast<U32>(longest + 1), FileNameStringSize);
-            path = std::string(length, 'p').c_str();
-            issue = "path too long";
-        }
-        return path;
-    }
-
-    //! Check the bytes of a file on disk against the model
-    void checkFileOnDisk(U32 index) {
-        std::ifstream stream(this->filePath(index), std::ios::binary);
-        if (!this->hasFile(index)) {
-            ASSERT_FALSE(stream.good());
-            return;
-        }
-        ASSERT_TRUE(stream.good());
-        const std::vector<char> bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-        const std::vector<U8>& expected = this->m_files[index].data;
-        ASSERT_EQ(expected.size(), bytes.size());
-        ASSERT_EQ(0, memcmp(expected.data(), bytes.data(), expected.size()));
-    }
-
-    //! Check that the component refused a request for its input
-    void checkInvalidInput(const char* handler, const char* issue) {
-        ASSERT_EVENTS_SIZE(1);
-        ASSERT_EVENTS_InvalidInput_SIZE(1);
-        ASSERT_EVENTS_InvalidInput(0, handler, issue);
-    }
-
-  private:
-    FileWorker component;  //!< Component under test
-
-    Fw::InputTimePort m_clockPort;    //!< The port that gives the time to the component
-    Clock m_clock = Clock::STOPPED;   //!< What the clock does
-    U32 m_seconds = 0;                //!< The time
-    std::string m_directory;          //!< Where the files are
-    U8 m_buffer[MAX_DATA_SIZE] = {};  //!< The storage of a request
-    std::map<U32, File> m_files;      //!< Model: the files
-};
+void FileWorkerTester::checkInvalidInput(const char* handler, const char* issue) {
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_InvalidInput_SIZE(1);
+    ASSERT_EVENTS_InvalidInput(0, handler, issue);
+}
 
 // ----------------------------------------------------------------------
 // Write
 // ----------------------------------------------------------------------
 
-bool FileWorkerRulesTester::Worker__Write__precondition() const {
+bool FileWorkerTester::Worker__Write__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__Write__action() {
+void FileWorkerTester::Worker__Write__action() {
     this->clearHistory();
     const U32 index = STest::Pick::lowerUpper(0, NUM_FILES - 1);
     const std::string name = this->filePath(index);
@@ -310,11 +237,11 @@ void FileWorkerRulesTester::Worker__Write__action() {
     this->checkFileOnDisk(index);
 }
 
-bool FileWorkerRulesTester::Worker__WriteInvalid__precondition() const {
+bool FileWorkerTester::Worker__WriteInvalid__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__WriteInvalid__action() {
+void FileWorkerTester::Worker__WriteInvalid__action() {
     this->clearHistory();
     const U32 bufferSize = STest::Pick::lowerUpper(1, MAX_DATA_SIZE);
     Fw::Buffer buffer(this->m_buffer, bufferSize);
@@ -361,11 +288,11 @@ void FileWorkerRulesTester::Worker__WriteInvalid__action() {
 // Read
 // ----------------------------------------------------------------------
 
-bool FileWorkerRulesTester::Worker__Read__precondition() const {
+bool FileWorkerTester::Worker__Read__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__Read__action() {
+void FileWorkerTester::Worker__Read__action() {
     this->clearHistory();
     const U32 index = STest::Pick::lowerUpper(0, NUM_FILES - 1);
     const std::string name = this->filePath(index);
@@ -425,11 +352,11 @@ void FileWorkerRulesTester::Worker__Read__action() {
     }
 }
 
-bool FileWorkerRulesTester::Worker__ReadInvalid__precondition() const {
+bool FileWorkerTester::Worker__ReadInvalid__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__ReadInvalid__action() {
+void FileWorkerTester::Worker__ReadInvalid__action() {
     this->clearHistory();
     const char* issue = "";
     if (STest::Pick::lowerUpper(0, 1) == 0) {
@@ -452,11 +379,11 @@ void FileWorkerRulesTester::Worker__ReadInvalid__action() {
 // Verify
 // ----------------------------------------------------------------------
 
-bool FileWorkerRulesTester::Worker__Verify__precondition() const {
+bool FileWorkerTester::Worker__Verify__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__Verify__action() {
+void FileWorkerTester::Worker__Verify__action() {
     this->clearHistory();
     const U32 index = STest::Pick::lowerUpper(0, NUM_FILES - 1);
     const std::string name = this->filePath(index);
@@ -488,11 +415,11 @@ void FileWorkerRulesTester::Worker__Verify__action() {
     ASSERT_from_verifyDoneOut(0, status, file.data.size());
 }
 
-bool FileWorkerRulesTester::Worker__VerifyInvalid__precondition() const {
+bool FileWorkerTester::Worker__VerifyInvalid__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__VerifyInvalid__action() {
+void FileWorkerTester::Worker__VerifyInvalid__action() {
     this->clearHistory();
     const char* issue = "";
     const Fw::String path = this->pickBadPath(issue);
@@ -507,11 +434,11 @@ void FileWorkerRulesTester::Worker__VerifyInvalid__action() {
 // Corrupt, cancel
 // ----------------------------------------------------------------------
 
-bool FileWorkerRulesTester::Worker__Corrupt__precondition() const {
+bool FileWorkerTester::Worker__Corrupt__precondition() const {
     return !this->m_files.empty();
 }
 
-void FileWorkerRulesTester::Worker__Corrupt__action() {
+void FileWorkerTester::Worker__Corrupt__action() {
     // One of the files that exist
     std::map<U32, File>::iterator it = this->m_files.begin();
     std::advance(it, STest::Pick::lowerUpper(0, static_cast<U32>(this->m_files.size()) - 1));
@@ -528,23 +455,17 @@ void FileWorkerRulesTester::Worker__Corrupt__action() {
     ASSERT_TRUE(stream.good());
 }
 
-bool FileWorkerRulesTester::Worker__CancelIdle__precondition() const {
+bool FileWorkerTester::Worker__CancelIdle__precondition() const {
     return true;
 }
 
-void FileWorkerRulesTester::Worker__CancelIdle__action() {
+void FileWorkerTester::Worker__CancelIdle__action() {
     this->clearHistory();
     this->invoke_to_cancelIn(0);
     ASSERT_EVENTS_SIZE(0);
     ASSERT_from_writeDoneOut_SIZE(0);
     ASSERT_from_readDoneOut_SIZE(0);
     ASSERT_from_verifyDoneOut_SIZE(0);
-}
-
-TEST(FileWorkerRules, Random) {
-    STest::Random::seed();
-    FileWorkerRulesTester tester;
-    tester.runRandomScenario(20000);
 }
 
 }  // namespace Svc

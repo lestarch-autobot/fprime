@@ -103,23 +103,6 @@ class TlmChanTester : public TlmChanGTestBase {
     //! resistance and degrade lookup performance.
     void runHashDistribution();
 
-    // ----------------------------------------------------------------------
-    // Dedicated WHITE-BOX coverage tests (see TlmChanWhiteBoxTester.cpp)
-    //
-    // These tests read or write TlmChan private state because the code they
-    // cover cannot be reached through the component's ports. They are kept
-    // apart from the black-box rules-based tests (TlmChanRulesTester).
-    // ----------------------------------------------------------------------
-
-    //! WHITE-BOX: exercise the 16-bit and sub-16-bit doHash() branches by overriding m_chanIdSize
-    void runWhiteBoxNarrowHashWidths();
-
-    //! WHITE-BOX: exhaust the bucket pool, then write a channel whose hash slot is still empty
-    void runWhiteBoxEmptySlotExhaustion();
-
-    //! WHITE-BOX: read a channel whose inactive copy is still flagged updated and has an incomparable time tag
-    void runWhiteBoxIncomparableInactiveUpdated();
-
   private:
     // ----------------------------------------------------------------------
     // Handlers for typed from ports

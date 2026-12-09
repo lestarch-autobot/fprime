@@ -5,7 +5,7 @@
 
 #include <Fw/Test/UnitTest.hpp>
 #include "STest/Pick/Pick.hpp"
-#include "Svc/Version/test/ut/VersionRulesTester.hpp"
+#include "Svc/Version/test/ut/VersionTester.hpp"
 
 namespace Svc {
 
@@ -13,11 +13,11 @@ namespace Svc {
 // Start: start-up emits framework, project and library versions
 // ----------------------------------------------------------------------
 
-bool VersionRulesTester::Versions__Start__precondition() const {
+bool VersionTester::Versions__Start__precondition() const {
     return true;
 }
 
-void VersionRulesTester::Versions__Start__action() {
+void VersionTester::Versions__Start__action() {
     this->clearHistory();
     this->component.start();
     Expect expect;
@@ -34,11 +34,11 @@ void VersionRulesTester::Versions__Start__action() {
 // SetCustom: set a random custom slot
 // ----------------------------------------------------------------------
 
-bool VersionRulesTester::Versions__SetCustom__precondition() const {
+bool VersionTester::Versions__SetCustom__precondition() const {
     return true;
 }
 
-void VersionRulesTester::Versions__SetCustom__action() {
+void VersionTester::Versions__SetCustom__action() {
     this->setCustom(STest::Pick::startLength(0, NUM_SLOTS));
 }
 
@@ -46,11 +46,11 @@ void VersionRulesTester::Versions__SetCustom__action() {
 // GetCustom: read back a random custom slot
 // ----------------------------------------------------------------------
 
-bool VersionRulesTester::Versions__GetCustom__precondition() const {
+bool VersionTester::Versions__GetCustom__precondition() const {
     return true;
 }
 
-void VersionRulesTester::Versions__GetCustom__action() {
+void VersionTester::Versions__GetCustom__action() {
     this->clearHistory();
     const U32 slot = STest::Pick::startLength(0, NUM_SLOTS);
     const Svc::VersionCfg::VersionEnum id(static_cast<Svc::VersionCfg::VersionEnum::T>(slot));
@@ -75,11 +75,11 @@ void VersionRulesTester::Versions__GetCustom__action() {
 // EnableCmd: change custom version verbosity
 // ----------------------------------------------------------------------
 
-bool VersionRulesTester::Versions__EnableCmd__precondition() const {
+bool VersionTester::Versions__EnableCmd__precondition() const {
     return true;
 }
 
-void VersionRulesTester::Versions__EnableCmd__action() {
+void VersionTester::Versions__EnableCmd__action() {
     this->clearHistory();
     const bool enable = (STest::Pick::lowerUpper(0, 1) == 1);
     const U32 cmdSeq = this->m_nextCmdSeq++;
@@ -95,11 +95,11 @@ void VersionRulesTester::Versions__EnableCmd__action() {
 // VersionCmd: request a random version type
 // ----------------------------------------------------------------------
 
-bool VersionRulesTester::Versions__VersionCmd__precondition() const {
+bool VersionTester::Versions__VersionCmd__precondition() const {
     return true;
 }
 
-void VersionRulesTester::Versions__VersionCmd__action() {
+void VersionTester::Versions__VersionCmd__action() {
     static const Svc::VersionType::T types[] = {Svc::VersionType::PROJECT, Svc::VersionType::FRAMEWORK,
                                                 Svc::VersionType::LIBRARY, Svc::VersionType::CUSTOM,
                                                 Svc::VersionType::ALL};
@@ -110,11 +110,11 @@ void VersionRulesTester::Versions__VersionCmd__action() {
 // Sched: periodic re-emission writes telemetry without events
 // ----------------------------------------------------------------------
 
-bool VersionRulesTester::Versions__Sched__precondition() const {
+bool VersionTester::Versions__Sched__precondition() const {
     return true;
 }
 
-void VersionRulesTester::Versions__Sched__action() {
+void VersionTester::Versions__Sched__action() {
     this->clearHistory();
     this->invoke_to_schedIn(0, STest::Pick::any());
     Expect expect;

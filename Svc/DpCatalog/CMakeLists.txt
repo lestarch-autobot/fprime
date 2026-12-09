@@ -19,7 +19,6 @@ register_fprime_ut(
   SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/DpCatalogTester.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/DpCatalogTestMain.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/test/ut/DpCatalogRulesTester.cpp"
   DEPENDS
     STest
   UT_AUTO_HELPERS

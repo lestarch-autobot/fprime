@@ -1,9 +1,9 @@
 // ======================================================================
-// \title  VersionRulesTester.cpp
-// \brief  Black-box, rules-based test harness for Svc::Version
+// \title  Support.cpp
+// \brief  Set-up, helpers and scenario of the black-box, rules-based tests of Svc::Version
 // ======================================================================
 
-#include "VersionRulesTester.hpp"
+#include "Svc/Version/test/ut/VersionTester.hpp"
 
 #include <Fw/Test/UnitTest.hpp>
 #include <algorithm>
@@ -14,52 +14,27 @@
 
 namespace Svc {
 
-namespace {
-constexpr U32 RULES_MAX_HISTORY = 100;
-constexpr FwEnumStoreType RULES_INSTANCE = 0;
-}  // namespace
-
-constexpr FwOpcodeType VersionRulesTester::OPCODE_ENABLE;
-constexpr FwOpcodeType VersionRulesTester::OPCODE_VERSION;
-constexpr U32 VersionRulesTester::NUM_SLOTS;
-constexpr U32 VersionRulesTester::NUM_LIBRARY_CHANNELS;
+constexpr FwOpcodeType VersionTester::OPCODE_ENABLE;
+constexpr FwOpcodeType VersionTester::OPCODE_VERSION;
+constexpr U32 VersionTester::NUM_SLOTS;
+constexpr U32 VersionTester::NUM_LIBRARY_CHANNELS;
 
 // ----------------------------------------------------------------------
-// Construction and destruction
+// Set-up
 // ----------------------------------------------------------------------
 
-VersionRulesTester::VersionRulesTester(bool enable)
-    : VersionGTestBase("VersionRulesTester", RULES_MAX_HISTORY),
-      component("Version"),
-      m_enabled(enable),
-      m_nextCmdSeq(0),
-      m_nextValue(0) {
-    this->init();
-    this->component.init(RULES_INSTANCE);
-
-    this->connect_to_cmdIn(0, this->component.get_cmdIn_InputPort(0));
-    this->component.set_cmdRegOut_OutputPort(0, this->get_from_cmdRegOut(0));
-    this->component.set_cmdResponseOut_OutputPort(0, this->get_from_cmdResponseOut(0));
-    this->component.set_logOut_OutputPort(0, this->get_from_logOut(0));
-#if FW_ENABLE_TEXT_LOGGING == 1
-    this->component.set_logTextOut_OutputPort(0, this->get_from_logTextOut(0));
-#endif
-    this->component.set_timeCaller_OutputPort(0, this->get_from_timeCaller(0));
-    this->component.set_tlmOut_OutputPort(0, this->get_from_tlmOut(0));
-    this->connect_to_getVersion(0, this->component.get_getVersion_InputPort(0));
-    this->connect_to_schedIn(0, this->component.get_schedIn_InputPort(0));
-    this->connect_to_setVersion(0, this->component.get_setVersion_InputPort(0));
-
+void VersionTester::rulesSetUp(bool enable) {
+    this->m_enabled = enable;
+    this->m_nextCmdSeq = 0;
+    this->m_nextValue = 0;
     this->component.config(enable);
 }
-
-VersionRulesTester::~VersionRulesTester() {}
 
 // ----------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------
 
-void VersionRulesTester::setCustom(U32 slot) {
+void VersionTester::setCustom(U32 slot) {
     ASSERT_LT(slot, NUM_SLOTS);
     this->clearHistory();
     const Svc::VersionCfg::VersionEnum id(static_cast<Svc::VersionCfg::VersionEnum::T>(slot));
@@ -85,7 +60,7 @@ void VersionRulesTester::setCustom(U32 slot) {
     ASSERT_CMD_RESPONSE_SIZE(0);
 }
 
-void VersionRulesTester::requestVersion(Svc::VersionType type) {
+void VersionTester::requestVersion(Svc::VersionType type) {
     this->clearHistory();
     const U32 cmdSeq = this->m_nextCmdSeq++;
     this->sendCmd_VERSION(0, cmdSeq, type);
@@ -119,7 +94,7 @@ void VersionRulesTester::requestVersion(Svc::VersionType type) {
     ASSERT_TLM_SIZE(expect.tlm);
 }
 
-void VersionRulesTester::expectFramework(Expect& expect, bool event) {
+void VersionTester::expectFramework(Expect& expect, bool event) {
     ASSERT_EVENTS_FrameworkVersion_SIZE(event ? 1 : 0);
     if (event) {
         ASSERT_EVENTS_FrameworkVersion(0, Project::Version::FRAMEWORK_VERSION);
@@ -130,7 +105,7 @@ void VersionRulesTester::expectFramework(Expect& expect, bool event) {
     expect.tlm++;
 }
 
-void VersionRulesTester::expectProject(Expect& expect, bool event) {
+void VersionTester::expectProject(Expect& expect, bool event) {
     ASSERT_EVENTS_ProjectVersion_SIZE(event ? 1 : 0);
     if (event) {
         ASSERT_EVENTS_ProjectVersion(0, Project::Version::PROJECT_VERSION);
@@ -141,7 +116,7 @@ void VersionRulesTester::expectProject(Expect& expect, bool event) {
     expect.tlm++;
 }
 
-void VersionRulesTester::expectLibrary(Expect& expect, bool event) {
+void VersionTester::expectLibrary(Expect& expect, bool event) {
     const U32 count = static_cast<U32>(Project::Version::LIBRARY_VERSIONS_COUNT);
     // Every library version gets an event, but only the first ten have a channel
     ASSERT_EVENTS_LibraryVersions_SIZE(event ? count : 0);
@@ -157,7 +132,7 @@ void VersionRulesTester::expectLibrary(Expect& expect, bool event) {
     }
 }
 
-void VersionRulesTester::expectCustomAll(Expect& expect, bool event) {
+void VersionTester::expectCustomAll(Expect& expect, bool event) {
     U32 populated = 0;
     for (U32 slot = 0; slot < NUM_SLOTS; slot++) {
         if (!this->m_slots[slot].set) {
@@ -184,7 +159,7 @@ void VersionRulesTester::expectCustomAll(Expect& expect, bool event) {
         ASSERT_TLM_##PREFIX##CHANNEL(0, VALUE);              \
         break;
 
-void VersionRulesTester::checkCustomTlm(U32 slot) {
+void VersionTester::checkCustomTlm(U32 slot) {
     ASSERT_LT(slot, NUM_SLOTS);
     const Svc::CustomVersionDb expected(
         Svc::VersionCfg::VersionEnum(static_cast<Svc::VersionCfg::VersionEnum::T>(slot)),
@@ -228,7 +203,7 @@ void VersionRulesTester::checkCustomTlm(U32 slot) {
     }
 }
 
-void VersionRulesTester::checkLibraryTlm(U32 index) {
+void VersionTester::checkLibraryTlm(U32 index) {
     const char* const expected = Project::Version::LIBRARY_VERSIONS[index];
     switch (index) {
         VERSION_RULES_TLM_CASE(LibraryVersion, 0, 01, expected)
@@ -246,21 +221,21 @@ void VersionRulesTester::checkLibraryTlm(U32 index) {
     }
 }
 
-void VersionRulesTester::runRandomScenario(U32 steps) {
+void VersionTester::runRandomScenario(U32 steps) {
     Versions__Start start;
     Versions__SetCustom setCustomRule;
     Versions__GetCustom getCustom;
     Versions__EnableCmd enableCmd;
     Versions__VersionCmd versionCmd;
     Versions__Sched sched;
-    STest::Rule<VersionRulesTester>* rules[] = {&start, &setCustomRule, &getCustom, &enableCmd, &versionCmd, &sched};
-    STest::RandomScenario<VersionRulesTester> random("Random Versions rules", rules, FW_NUM_ARRAY_ELEMENTS(rules));
-    STest::BoundedScenario<VersionRulesTester> bounded("Bounded random Versions rules", random, steps);
+    STest::Rule<VersionTester>* rules[] = {&start, &setCustomRule, &getCustom, &enableCmd, &versionCmd, &sched};
+    STest::RandomScenario<VersionTester> random("Random Versions rules", rules, FW_NUM_ARRAY_ELEMENTS(rules));
+    STest::BoundedScenario<VersionTester> bounded("Bounded random Versions rules", random, steps);
     const U32 applied = bounded.run(*this);
     ASSERT_EQ(steps, applied);
 }
 
-void VersionRulesTester::runAllSlots() {
+void VersionTester::runAllSlots() {
     for (U32 slot = 0; slot < NUM_SLOTS; slot++) {
         this->setCustom(slot);
     }
@@ -272,55 +247,3 @@ void VersionRulesTester::runAllSlots() {
 }
 
 }  // namespace Svc
-
-// ----------------------------------------------------------------------
-// Tests
-// ----------------------------------------------------------------------
-
-namespace {
-constexpr U32 RANDOM_STEPS = 2000;
-
-void traceRequirements() {
-    REQUIREMENT("SVC-VERSION-001");
-    REQUIREMENT("SVC-VERSION-002");
-    REQUIREMENT("SVC-VERSION-003");
-    REQUIREMENT("SVC-VERSION-004");
-    REQUIREMENT("SVC-VERSION-005");
-    REQUIREMENT("SVC-VERSION-006");
-    REQUIREMENT("SVC-VERSION-007");
-    REQUIREMENT("SVC-VERSION-008");
-    REQUIREMENT("SVC-VERSION-009");
-    REQUIREMENT("SVC-VERSION-010");
-    REQUIREMENT("SVC-VERSION-011");
-    REQUIREMENT("SVC-VERSION-012");
-    REQUIREMENT("SVC-VERSION-013");
-    REQUIREMENT("SVC-VERSION-014");
-    REQUIREMENT("SVC-VERSION-015");
-    REQUIREMENT("SVC-VERSION-016");
-}
-}  // namespace
-
-TEST(VersionRules, RandomStartEnabled) {
-    COMMENT("Random dispatch of the Versions rules against a shadow model, verbosity enabled at start-up");
-    traceRequirements();
-    STest::Random::seed();
-    Svc::VersionRulesTester tester(true);
-    tester.runRandomScenario(RANDOM_STEPS);
-}
-
-TEST(VersionRules, RandomStartDisabled) {
-    COMMENT("Random dispatch of the Versions rules against a shadow model, verbosity disabled at start-up");
-    traceRequirements();
-    STest::Random::seed();
-    Svc::VersionRulesTester tester(false);
-    tester.runRandomScenario(RANDOM_STEPS);
-}
-
-TEST(VersionRules, AllCustomSlots) {
-    COMMENT("Populate every configured custom slot, then request each version type");
-    REQUIREMENT("SVC-VERSION-008");
-    REQUIREMENT("SVC-VERSION-013");
-    REQUIREMENT("SVC-VERSION-014");
-    Svc::VersionRulesTester tester(true);
-    tester.runAllSlots();
-}

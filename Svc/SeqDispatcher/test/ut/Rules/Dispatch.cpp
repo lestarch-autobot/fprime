@@ -5,7 +5,7 @@
 
 #include <Fw/Test/UnitTest.hpp>
 #include "STest/Pick/Pick.hpp"
-#include "Svc/SeqDispatcher/test/ut/SeqDispatcherRulesTester.hpp"
+#include "Svc/SeqDispatcher/test/ut/SeqDispatcherTester.hpp"
 
 namespace Svc {
 
@@ -19,11 +19,11 @@ Svc::BlockState pickBlock() {
 // RunCmd: RUN dispatches with empty arguments
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__RunCmd__precondition() const {
+bool SeqDispatcherTester::Dispatch__RunCmd__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__RunCmd__action() {
+void SeqDispatcherTester::Dispatch__RunCmd__action() {
     this->clearHistory();
     const Fw::String name = pickName();
     const Svc::BlockState block = pickBlock();
@@ -37,11 +37,11 @@ void SeqDispatcherRulesTester::Dispatch__RunCmd__action() {
 // RunArgsCmd: RUN_ARGS dispatches with the given arguments
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__RunArgsCmd__precondition() const {
+bool SeqDispatcherTester::Dispatch__RunArgsCmd__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__RunArgsCmd__action() {
+void SeqDispatcherTester::Dispatch__RunArgsCmd__action() {
     this->clearHistory();
     const Fw::String name = pickName();
     const Svc::BlockState block = pickBlock();
@@ -56,11 +56,11 @@ void SeqDispatcherRulesTester::Dispatch__RunArgsCmd__action() {
 // RunPort: seqRunIn dispatches without blocking and without a response
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__RunPort__precondition() const {
+bool SeqDispatcherTester::Dispatch__RunPort__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__RunPort__action() {
+void SeqDispatcherTester::Dispatch__RunPort__action() {
     this->clearHistory();
     const Fw::String name = pickName();
     const Svc::SeqArgs args = pickArgs();
@@ -73,11 +73,11 @@ void SeqDispatcherRulesTester::Dispatch__RunPort__action() {
 // SeqStart: a sequencer reports that it started a sequence
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__SeqStart__precondition() const {
+bool SeqDispatcherTester::Dispatch__SeqStart__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__SeqStart__action() {
+void SeqDispatcherTester::Dispatch__SeqStart__action() {
     this->clearHistory();
     const FwIndexType idx = static_cast<FwIndexType>(STest::Pick::startLength(0, SeqDispatcherSequencerPorts));
     const Fw::String name = pickName();
@@ -115,11 +115,11 @@ void SeqDispatcherRulesTester::Dispatch__SeqStart__action() {
 // SeqDone: a sequencer reports that it finished a sequence
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__SeqDone__precondition() const {
+bool SeqDispatcherTester::Dispatch__SeqDone__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__SeqDone__action() {
+void SeqDispatcherTester::Dispatch__SeqDone__action() {
     this->clearHistory();
     const FwIndexType idx = static_cast<FwIndexType>(STest::Pick::startLength(0, SeqDispatcherSequencerPorts));
     static const Fw::CmdResponse::T responses[] = {Fw::CmdResponse::OK, Fw::CmdResponse::EXECUTION_ERROR,
@@ -167,11 +167,11 @@ void SeqDispatcherRulesTester::Dispatch__SeqDone__action() {
 // LogStatus: one status event per sequencer
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__LogStatus__precondition() const {
+bool SeqDispatcherTester::Dispatch__LogStatus__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__LogStatus__action() {
+void SeqDispatcherTester::Dispatch__LogStatus__action() {
     this->clearHistory();
     const U32 cmdSeq = this->m_nextCmdSeq++;
     this->sendCmd_LOG_STATUS(0, cmdSeq);
@@ -193,11 +193,11 @@ void SeqDispatcherRulesTester::Dispatch__LogStatus__action() {
 // CancelName: cancel every running sequence with the given name
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__CancelName__precondition() const {
+bool SeqDispatcherTester::Dispatch__CancelName__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__CancelName__action() {
+void SeqDispatcherTester::Dispatch__CancelName__action() {
     this->clearHistory();
     const Fw::String name = pickName();
     const U32 cmdSeq = this->m_nextCmdSeq++;
@@ -228,11 +228,11 @@ void SeqDispatcherRulesTester::Dispatch__CancelName__action() {
 // CancelAll: cancel every running sequence
 // ----------------------------------------------------------------------
 
-bool SeqDispatcherRulesTester::Dispatch__CancelAll__precondition() const {
+bool SeqDispatcherTester::Dispatch__CancelAll__precondition() const {
     return true;
 }
 
-void SeqDispatcherRulesTester::Dispatch__CancelAll__action() {
+void SeqDispatcherTester::Dispatch__CancelAll__action() {
     this->clearHistory();
     const U32 cmdSeq = this->m_nextCmdSeq++;
     this->sendCmd_CANCEL_ALL(0, cmdSeq);

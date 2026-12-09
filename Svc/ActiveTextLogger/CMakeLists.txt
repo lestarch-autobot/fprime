@@ -27,7 +27,7 @@ register_fprime_ut(
   SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/ActiveTextLoggerTester.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/ActiveTextLoggerTestMain.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/test/ut/ActiveTextLoggerRulesTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Support.cpp"
   DEPENDS
     STest
 )

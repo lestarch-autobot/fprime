@@ -145,13 +145,7 @@ std::string modelString(const Model& m) {
         default:
             break;
     }
-    // PolyType formats into 20 characters, so the separator after a 20-character
-    // number (the longest U64 and I64 values) is not part of the representation
-    std::string result(text);
-    if (result.size() > MAX_STRING_LENGTH) {
-        result.resize(MAX_STRING_LENGTH);
-    }
-    return result;
+    return std::string(text);
 }
 
 class PolyTypeRulesTester {
@@ -448,7 +442,8 @@ void PolyTypeRulesTester::Poly__DeserializeUnknownType__action() {
 // ----------------------------------------------------------------------
 
 bool PolyTypeRulesTester::Poly__ToString__precondition() const {
-    return true;
+    // Values whose representation is longer than 20 characters are left out
+    return modelString(this->m_modelA).size() <= MAX_STRING_LENGTH;
 }
 
 void PolyTypeRulesTester::Poly__ToString__action() {

@@ -6,7 +6,7 @@
 #include <Fw/Test/UnitTest.hpp>
 #include <config/PassiveTextLoggerCfg.hpp>
 #include "STest/Pick/Pick.hpp"
-#include "Svc/PassiveConsoleTextLogger/test/ut/PassiveConsoleTextLoggerRulesTester.hpp"
+#include "Svc/PassiveConsoleTextLogger/test/ut/PassiveConsoleTextLoggerTester.hpp"
 
 namespace Svc {
 
@@ -41,11 +41,11 @@ const NamedSeverity& pickSeverity() {
 // Event: an event is written unless its severity or ID is filtered
 // ----------------------------------------------------------------------
 
-bool PassiveConsoleTextLoggerRulesTester::Log__Event__precondition() const {
+bool PassiveConsoleTextLoggerTester::Log__Event__precondition() const {
     return true;
 }
 
-void PassiveConsoleTextLoggerRulesTester::Log__Event__action() {
+void PassiveConsoleTextLoggerTester::Log__Event__action() {
     const NamedSeverity& picked = pickSeverity();
     this->sendAndCheck(static_cast<FwEventIdType>(STest::Pick::startLength(0, ID_RANGE)), picked.severity, picked.name);
 }
@@ -54,11 +54,11 @@ void PassiveConsoleTextLoggerRulesTester::Log__Event__action() {
 // FilteredIdEvent: an event whose ID is in the ID filter is never written
 // ----------------------------------------------------------------------
 
-bool PassiveConsoleTextLoggerRulesTester::Log__FilteredIdEvent__precondition() const {
+bool PassiveConsoleTextLoggerTester::Log__FilteredIdEvent__precondition() const {
     return !this->m_filteredIds.empty();
 }
 
-void PassiveConsoleTextLoggerRulesTester::Log__FilteredIdEvent__action() {
+void PassiveConsoleTextLoggerTester::Log__FilteredIdEvent__action() {
     const NamedSeverity& picked = pickSeverity();
     const FwEventIdType id =
         this->m_filteredIds[STest::Pick::startLength(0, static_cast<U32>(this->m_filteredIds.size()))];
@@ -70,11 +70,11 @@ void PassiveConsoleTextLoggerRulesTester::Log__FilteredIdEvent__action() {
 // SetSeverityFilter: enable or disable one severity; FATAL cannot be disabled
 // ----------------------------------------------------------------------
 
-bool PassiveConsoleTextLoggerRulesTester::Log__SetSeverityFilter__precondition() const {
+bool PassiveConsoleTextLoggerTester::Log__SetSeverityFilter__precondition() const {
     return true;
 }
 
-void PassiveConsoleTextLoggerRulesTester::Log__SetSeverityFilter__action() {
+void PassiveConsoleTextLoggerTester::Log__SetSeverityFilter__action() {
     const NamedSeverity& picked = pickSeverity();
     const bool enabled = (STest::Pick::lowerUpper(0, 1) == 1);
     this->component.setSeverityFilter(picked.severity, enabled);
@@ -90,11 +90,11 @@ void PassiveConsoleTextLoggerRulesTester::Log__SetSeverityFilter__action() {
 // ConfigureIds: replace the ID filter with zero up to the maximum number of IDs
 // ----------------------------------------------------------------------
 
-bool PassiveConsoleTextLoggerRulesTester::Log__ConfigureIds__precondition() const {
+bool PassiveConsoleTextLoggerTester::Log__ConfigureIds__precondition() const {
     return true;
 }
 
-void PassiveConsoleTextLoggerRulesTester::Log__ConfigureIds__action() {
+void PassiveConsoleTextLoggerTester::Log__ConfigureIds__action() {
     FwEventIdType ids[PASSIVE_TEXT_LOGGER_ID_FILTER_SIZE];
     const FwSizeType count = STest::Pick::lowerUpper(0, PASSIVE_TEXT_LOGGER_ID_FILTER_SIZE);
     this->m_filteredIds.clear();

@@ -4,7 +4,9 @@
 // \brief  cpp file for FileWorker component test main function
 // ======================================================================
 
+#include <Fw/Test/UnitTest.hpp>
 #include "FileWorkerTester.hpp"
+#include "STest/Random/Random.hpp"
 
 TEST(Nominal, testReadFile) {
     Svc::FileWorkerTester tester;
@@ -70,6 +72,17 @@ TEST(Nominal, testPathTooLong) {
     Svc::FileWorkerTester tester;
     tester.testPathTooLong();
 }
+
+namespace Svc {
+
+TEST(FileWorkerRules, Random) {
+    STest::Random::seed();
+    FileWorkerTester tester;
+    tester.rulesSetUp();
+    tester.runRandomScenario(20000);
+}
+
+}  // namespace Svc
 
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);

@@ -64,7 +64,7 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/JoinWait.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/CmdSequencerMain.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/CmdSequencerTester.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/test/ut/CmdSequencerRulesTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Support.cpp"
   DEPENDS
     STest
 )

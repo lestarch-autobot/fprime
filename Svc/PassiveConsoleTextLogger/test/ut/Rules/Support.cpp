@@ -1,9 +1,9 @@
 // ======================================================================
-// \title  PassiveConsoleTextLoggerRulesTester.cpp
-// \brief  Black-box, rules-based test harness for PassiveConsoleTextLogger
+// \title  Support.cpp
+// \brief  Set-up, helpers and scenario of the rules-based tests for PassiveConsoleTextLogger
 // ======================================================================
 
-#include "PassiveConsoleTextLoggerRulesTester.hpp"
+#include "Svc/PassiveConsoleTextLogger/test/ut/PassiveConsoleTextLoggerTester.hpp"
 
 #include <Fw/Test/UnitTest.hpp>
 #include <algorithm>
@@ -15,24 +15,14 @@
 
 namespace Svc {
 
-namespace {
-constexpr U32 RULES_MAX_HISTORY = 10;
-constexpr FwEnumStoreType RULES_INSTANCE = 0;
-}  // namespace
-
-constexpr U32 PassiveConsoleTextLoggerRulesTester::NUM_FILTERABLE;
+constexpr U32 PassiveConsoleTextLoggerTester::NUM_FILTERABLE;
 
 // ----------------------------------------------------------------------
-// Construction and destruction
+// Set-up and tear-down
 // ----------------------------------------------------------------------
 
-PassiveConsoleTextLoggerRulesTester::PassiveConsoleTextLoggerRulesTester()
-    : PassiveTextLoggerGTestBase("PassiveConsoleTextLoggerRulesTester", RULES_MAX_HISTORY),
-      component("PassiveConsoleTextLogger") {
-    this->init(RULES_INSTANCE);
-    this->component.init(RULES_INSTANCE);
-    this->connect_to_TextLogger(0, this->component.get_TextLogger_InputPort(0));
-
+void PassiveConsoleTextLoggerTester::rulesSetUp() {
+    this->m_rulesGuard.m_tester = this;
     // Start-up state documented by the configuration: per-severity defaults and an empty ID filter
     this->m_enabled[filterIndex(Fw::LogSeverity::WARNING_HI)] = PASSIVE_TEXT_LOGGER_FILTER_WARNING_HI_DEFAULT;
     this->m_enabled[filterIndex(Fw::LogSeverity::WARNING_LO)] = PASSIVE_TEXT_LOGGER_FILTER_WARNING_LO_DEFAULT;
@@ -44,7 +34,7 @@ PassiveConsoleTextLoggerRulesTester::PassiveConsoleTextLoggerRulesTester()
     Fw::Logger::registerLogger(&this->m_logger);
 }
 
-PassiveConsoleTextLoggerRulesTester::~PassiveConsoleTextLoggerRulesTester() {
+void PassiveConsoleTextLoggerTester::rulesTearDown() {
     Fw::Logger::registerLogger(nullptr);
 }
 
@@ -52,11 +42,11 @@ PassiveConsoleTextLoggerRulesTester::~PassiveConsoleTextLoggerRulesTester() {
 // Helpers
 // ----------------------------------------------------------------------
 
-void PassiveConsoleTextLoggerRulesTester::CaptureLogger::writeMessage(const Fw::ConstStringBase& message) {
+void PassiveConsoleTextLoggerTester::CaptureLogger::writeMessage(const Fw::ConstStringBase& message) {
     this->m_messages.push_back(message.toChar());
 }
 
-U32 PassiveConsoleTextLoggerRulesTester::filterIndex(Fw::LogSeverity severity) {
+U32 PassiveConsoleTextLoggerTester::filterIndex(Fw::LogSeverity severity) {
     switch (severity.e) {
         case Fw::LogSeverity::WARNING_HI:
             return 0;
@@ -76,7 +66,7 @@ U32 PassiveConsoleTextLoggerRulesTester::filterIndex(Fw::LogSeverity severity) {
     }
 }
 
-bool PassiveConsoleTextLoggerRulesTester::expectDropped(FwEventIdType id, Fw::LogSeverity severity) const {
+bool PassiveConsoleTextLoggerTester::expectDropped(FwEventIdType id, Fw::LogSeverity severity) const {
     const U32 index = filterIndex(severity);
     if ((index < NUM_FILTERABLE) && !this->m_enabled[index]) {
         return true;
@@ -84,9 +74,9 @@ bool PassiveConsoleTextLoggerRulesTester::expectDropped(FwEventIdType id, Fw::Lo
     return std::find(this->m_filteredIds.begin(), this->m_filteredIds.end(), id) != this->m_filteredIds.end();
 }
 
-void PassiveConsoleTextLoggerRulesTester::sendAndCheck(FwEventIdType id,
-                                                       Fw::LogSeverity severity,
-                                                       const char* severityName) {
+void PassiveConsoleTextLoggerTester::sendAndCheck(FwEventIdType id,
+                                                  Fw::LogSeverity severity,
+                                                  const char* severityName) {
     this->m_logger.m_messages.clear();
     Fw::Time timeTag(TimeBase::TB_NONE, STest::Pick::any(), STest::Pick::startLength(0, 1000000));
     Fw::TextLogString text;
@@ -106,29 +96,18 @@ void PassiveConsoleTextLoggerRulesTester::sendAndCheck(FwEventIdType id,
     ASSERT_STREQ(expected.toChar(), this->m_logger.m_messages[0].c_str());
 }
 
-void PassiveConsoleTextLoggerRulesTester::runRandomScenario(U32 steps) {
+void PassiveConsoleTextLoggerTester::runRandomScenario(U32 steps) {
     Log__Event event;
     Log__FilteredIdEvent filteredIdEvent;
     Log__SetSeverityFilter setSeverityFilter;
     Log__ConfigureIds configureIds;
-    STest::Rule<PassiveConsoleTextLoggerRulesTester>* rules[] = {&event, &filteredIdEvent, &setSeverityFilter,
-                                                                 &configureIds};
-    STest::RandomScenario<PassiveConsoleTextLoggerRulesTester> random("Random Log rules", rules,
-                                                                      FW_NUM_ARRAY_ELEMENTS(rules));
-    STest::BoundedScenario<PassiveConsoleTextLoggerRulesTester> bounded("Bounded random Log rules", random, steps);
+    STest::Rule<PassiveConsoleTextLoggerTester>* rules[] = {&event, &filteredIdEvent, &setSeverityFilter,
+                                                            &configureIds};
+    STest::RandomScenario<PassiveConsoleTextLoggerTester> random("Random Log rules", rules,
+                                                                 FW_NUM_ARRAY_ELEMENTS(rules));
+    STest::BoundedScenario<PassiveConsoleTextLoggerTester> bounded("Bounded random Log rules", random, steps);
     const U32 applied = bounded.run(*this);
     ASSERT_EQ(steps, applied);
 }
 
 }  // namespace Svc
-
-// ----------------------------------------------------------------------
-// Tests
-// ----------------------------------------------------------------------
-
-TEST(PassiveConsoleTextLoggerRules, Random) {
-    COMMENT("Random dispatch of the Log rules against a shadow model of the severity and ID filters");
-    STest::Random::seed();
-    Svc::PassiveConsoleTextLoggerRulesTester tester;
-    tester.runRandomScenario(5000);
-}

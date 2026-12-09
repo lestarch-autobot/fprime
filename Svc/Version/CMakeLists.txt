@@ -30,7 +30,7 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/version.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/VersionTester.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/VersionTestMain.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/test/ut/VersionRulesTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Support.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules/Versions.cpp"
   DEPENDS
     STest
