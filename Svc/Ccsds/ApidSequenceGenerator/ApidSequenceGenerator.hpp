@@ -8,6 +8,7 @@
 
 #include "Fw/DataStructures/ArrayMap.hpp"
 #include "Svc/Ccsds/ApidSequenceGenerator/ApidSequenceGeneratorComponentAc.hpp"
+#include "Svc/Ccsds/Utils/ApidChecks.hpp"
 
 namespace Svc {
 
@@ -17,9 +18,6 @@ class ApidSequenceGenerator final : public ApidSequenceGeneratorComponentBase {
     friend class ApidSequenceGeneratorTester;  //!< Friend class for testing
 
   public:
-    //! Number of APIDs that can hold a count: one per ComCfg.Apid member
-    static constexpr FwSizeType MAX_APIDS = ComCfg::Apid::NUM_CONSTANTS;
-
     // ----------------------------------------------------------------------
     // Component construction and destruction
     // ----------------------------------------------------------------------
@@ -54,7 +52,7 @@ class ApidSequenceGenerator final : public ApidSequenceGeneratorComponentBase {
     // ----------------------------------------------------------------------
 
     //! Next count to issue per APID; an APID with no entry is issued 0
-    Fw::ArrayMap<ComCfg::Apid::T, U16, MAX_APIDS> m_nextCounts;
+    Fw::ArrayMap<ComCfg::Apid::T, U16, ComCfg::Apid::NUM_CONSTANTS> m_nextCounts;
 };
 
 }  // namespace Ccsds

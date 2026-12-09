@@ -34,7 +34,7 @@ The module defines one new layer topology and reuses two from `ComCcsds`:
 
 | Layer topology                | Source        | Contents                                                                                       |
 | ----------------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
-| `ComCcsds.SpacePacketFraming` | reused        | Router, ComQueue, aggregator, space packet framer/deframer, APID manager, comms buffer manager.  |
+| `ComCcsds.SpacePacketFraming` | reused        | Router, ComQueue, aggregator, space packet framer/deframer, APID sequence generator, APID sequence validator, comms buffer manager. |
 | `SdlsDecryption`              | this module   | `sdlsDeframer`, `decryptionSaRouter`, `decryptor` — the boxed SDLS decryption layer (see 2.2).   |
 | `SdlsEncryption`              | this module   | `sdlsFramer`, `encryptionSaRouter`, `encryptor` — the boxed SDLS encryption layer (see 2.3).   |
 | `ComCcsds.TmTcFraming`        | reused        | TM framer (downlink), frame accumulator + TC deframer (uplink).                                  |

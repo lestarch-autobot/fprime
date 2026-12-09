@@ -8,6 +8,7 @@
 
 #include "Fw/DataStructures/ArrayMap.hpp"
 #include "Svc/Ccsds/ApidSequenceValidator/ApidSequenceValidatorComponentAc.hpp"
+#include "Svc/Ccsds/Utils/ApidChecks.hpp"
 
 namespace Svc {
 
@@ -17,9 +18,6 @@ class ApidSequenceValidator final : public ApidSequenceValidatorComponentBase {
     friend class ApidSequenceValidatorTester;  //!< Friend class for testing
 
   public:
-    //! Number of APIDs that can hold an expected count: one per ComCfg.Apid member
-    static constexpr FwSizeType MAX_APIDS = ComCfg::Apid::NUM_CONSTANTS;
-
     // ----------------------------------------------------------------------
     // Component construction and destruction
     // ----------------------------------------------------------------------
@@ -65,7 +63,7 @@ class ApidSequenceValidator final : public ApidSequenceValidatorComponentBase {
     // ----------------------------------------------------------------------
 
     //! Expected count per APID; an APID has no entry until its first count is received
-    Fw::ArrayMap<ComCfg::Apid::T, U16, MAX_APIDS> m_expectedCounts;
+    Fw::ArrayMap<ComCfg::Apid::T, U16, ComCfg::Apid::NUM_CONSTANTS> m_expectedCounts;
 
     //! Mismatches since startup; holds at its maximum
     U32 m_mismatchCount = 0;

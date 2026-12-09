@@ -34,6 +34,8 @@ U16 ApidSequenceValidator ::validateApidSeqCountIn_handler(FwIndexType portNum,
         return received;
     }
     U16 expected = 0;
+    // No entry: the first count for this APID. It is accepted with no event and the throttle is left
+    // as it is (SDD 3.5.1)
     if (this->m_expectedCounts.find(apid.e, expected) == Fw::Success::SUCCESS) {
         if (received == expected) {
             this->log_WARNING_LO_SequenceCountMismatch_ThrottleClear();

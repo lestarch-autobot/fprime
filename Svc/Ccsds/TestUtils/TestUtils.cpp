@@ -50,6 +50,42 @@ ApidOption getRandomApid() {
     return result;
 }
 
+ApidList getApids(bool skipIdle, bool skipInvalid) {
+    ApidList list = {};
+    FwSizeType found = 0;
+    constexpr auto bound = std::numeric_limits<SerialType>::max();
+    for (SerialType candidate = 0; found < ComCfg::Apid::NUM_CONSTANTS; candidate++) {
+        if (ComCfg::Apid::isValid(candidate)) {
+            found++;
+            const auto apid = static_cast<ComCfg::Apid::T>(candidate);
+            const bool skip = (skipIdle && (apid == ComCfg::Apid::SPP_IDLE_PACKET)) ||
+                              (skipInvalid && (apid == ComCfg::Apid::INVALID_UNINITIALIZED));
+            if (!skip) {
+                list.apids[list.size] = apid;
+                list.size++;
+            }
+        }
+        FW_ASSERT((candidate < bound) || (found == ComCfg::Apid::NUM_CONSTANTS));
+    }
+    return list;
+}
+
+ComCfg::Apid getNonMemberApid(FwSizeType index) {
+    FW_ASSERT(index < NUM_NON_MEMBER_APIDS, static_cast<FwAssertArgType>(index));
+    SerialType value = 0;
+    if (index == 1) {
+        const ApidList all = getApids();
+        value = static_cast<SerialType>(all.apids[all.size - 1]);
+    }
+    while (ComCfg::Apid::isValid(value)) {
+        FW_ASSERT(value < std::numeric_limits<SerialType>::max());
+        value++;
+    }
+    ComCfg::Apid apid;
+    apid.e = static_cast<ComCfg::Apid::T>(value);
+    return apid;
+}
+
 }  // namespace CcsdsTestUtils
 
 }  // namespace Svc

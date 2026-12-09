@@ -99,7 +99,7 @@ sequenceDiagram
 |---|---|
 | Counts restart at 0 after a flight software restart | Ground system: expect a discontinuity |
 | A count issued for a packet that is then not sent leaves a gap | Caller: request a count only for a packet it sends |
-| A packet descriptor that is not a `ComCfg.Apid` member halts the software by assertion (`ApidManager` tolerated it) | Deployment: add every descriptor it sends to `ComCfg.Apid` |
+| A packet descriptor that is not a `ComCfg.Apid` member halts the software by assertion in `ComQueue`, before a count is requested; this component's own assertion is reached only by a caller that bypasses the `ComCfg.Apid` type | Deployment: add every descriptor it sends to `ComCfg.Apid` |
 | Reserved APIDs `SPP_IDLE_PACKET` and `INVALID_UNINITIALIZED` are counted like any other | Caller: do not request counts for them |
 
 ## Tests

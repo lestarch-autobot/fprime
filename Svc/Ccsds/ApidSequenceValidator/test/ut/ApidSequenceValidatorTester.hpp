@@ -8,6 +8,7 @@
 
 #include "Svc/Ccsds/ApidSequenceValidator/ApidSequenceValidator.hpp"
 #include "Svc/Ccsds/ApidSequenceValidator/ApidSequenceValidatorGTestBase.hpp"
+#include "Svc/Ccsds/TestUtils/TestUtils.hpp"
 
 namespace Svc {
 
@@ -25,11 +26,8 @@ class ApidSequenceValidatorTester : public ApidSequenceValidatorGTestBase {
     //! Instance ID supplied to the component instance under test
     static const FwEnumStoreType TEST_INSTANCE_ID = 0;
 
-    //! Number of ComCfg.Apid members the component validates
-    static constexpr FwSizeType NUM_VALIDATED = ComCfg::Apid::NUM_CONSTANTS - 2;
-
-    //! Every ComCfg.Apid member the component validates
-    static const ComCfg::Apid::T VALIDATED_APIDS[NUM_VALIDATED];
+    //! Every ComCfg.Apid member the component validates: all but the two ignored ones
+    const CcsdsTestUtils::ApidList VALIDATED_APIDS;
 
     //! Events the throttle lets through before a match
     static constexpr U32 THROTTLE = 5;

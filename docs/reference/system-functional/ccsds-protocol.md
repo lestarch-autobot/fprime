@@ -5,7 +5,9 @@
 
 - [F Prime SpacePacketFramer SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/SpacePacketFramer/docs/sdd.md)
 - [F Prime SpacePacketDeframer SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/SpacePacketDeframer/docs/sdd.md)
-- [F Prime ApidManager SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/ApidManager/docs/sdd.md)
+- [F Prime ApidSequenceGenerator SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/ApidSequenceGenerator/docs/sdd.md)
+- [F Prime ApidSequenceValidator SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/ApidSequenceValidator/docs/sdd.md)
+- [F Prime ApidManager SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/ApidManager/docs/sdd.md) (deprecated)
 - [F Prime TmFramer SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/TmFramer/docs/sdd.md)
 - [F Prime TcDeframer SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/TcDeframer/docs/sdd.md)
 - [F Prime AosFramer SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/AosFramer/docs/sdd.md)
@@ -33,11 +35,16 @@ The Space Packet layer provides application-level packet framing per CCSDS 133.0
 - **Space Packet Framer** — Constructs CCSDS Space Packets from user data. Each packet is assigned an Application Process Identifier (APID) and a sequence count for tracking.
 - **Space Packet Deframer** — Extracts and validates received Space Packets, verifying the packet structure and sequence counts to detect dropped or out-of-order packets.
 
-### APID Management
+### APID Sequence Counts
 
-The APID Manager tracks per-APID sequence counts for both outgoing and incoming Space Packets. It provides incrementing sequence counts to the Space Packet Framer for each APID and validates received sequence counts in the Space Packet Deframer to detect packet loss.
+Two components hold the per-APID sequence counts, one for each direction, and share no state:
 
-By default, APIDs are assigned based on the F Prime data descriptor type (commands, telemetry, events, files, packetized telemetry). Missions requiring custom APID assignments can replace the default APID Manager component with a project-specific implementation. To add project-specific data types with their own APIDs, see the [Add Custom Uplink and Downlink Data Types](../../how-to/develop/custom-uplink-downlink-data.md) guide.
+- **APID Sequence Generator** — Issues the next sequence count for each APID to the Space Packet Framer.
+- **APID Sequence Validator** — Checks the sequence count of each received Space Packet for the Space Packet Deframer. A count that is not the expected one is counted in the `MismatchCount` channel and reported as a `SequenceCountMismatch` event; at most five events follow startup or the latest in-order count. The `SET_REPORTING` command turns the event off and on; mismatches are counted either way, and `ReportingEnabled` reports the setting.
+
+The earlier APID Manager, which kept one count per APID for both directions, is deprecated and is no longer part of the stock stack.
+
+By default, APIDs are assigned based on the F Prime data descriptor type (commands, telemetry, events, files, packetized telemetry). Missions requiring different sequence count handling can replace either component with a project-specific implementation. To add project-specific data types with their own APIDs, see the [Add Custom Uplink and Downlink Data Types](../../how-to/develop/custom-uplink-downlink-data.md) guide.
 
 ### TM Space Data Link Protocol
 

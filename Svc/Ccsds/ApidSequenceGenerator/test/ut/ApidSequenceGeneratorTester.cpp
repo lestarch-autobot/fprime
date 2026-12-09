@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 #include "STest/Pick/Pick.hpp"
+#include "Svc/Ccsds/TestUtils/TestUtils.hpp"
 
 namespace Svc {
 
@@ -16,18 +17,13 @@ namespace Ccsds {
 
 constexpr U32 ApidSequenceGeneratorTester::MODULUS;
 
-const ComCfg::Apid::T ApidSequenceGeneratorTester::ALL_APIDS[ComCfg::Apid::NUM_CONSTANTS] = {
-    ComCfg::Apid::FW_PACKET_COMMAND, ComCfg::Apid::FW_PACKET_TELEM,          ComCfg::Apid::FW_PACKET_LOG,
-    ComCfg::Apid::FW_PACKET_FILE,    ComCfg::Apid::FW_PACKET_PACKETIZED_TLM, ComCfg::Apid::FW_PACKET_DP,
-    ComCfg::Apid::FW_PACKET_IDLE,    ComCfg::Apid::FW_PACKET_PARAM,          ComCfg::Apid::FW_PACKET_HAND,
-    ComCfg::Apid::FW_PACKET_UNKNOWN, ComCfg::Apid::SPP_IDLE_PACKET,          ComCfg::Apid::INVALID_UNINITIALIZED};
-
 // ----------------------------------------------------------------------
 // Construction and destruction
 // ----------------------------------------------------------------------
 
 ApidSequenceGeneratorTester ::ApidSequenceGeneratorTester()
     : ApidSequenceGeneratorGTestBase("ApidSequenceGeneratorTester", ApidSequenceGeneratorTester::MAX_HISTORY_SIZE),
+      ALL_APIDS(CcsdsTestUtils::getApids()),
       component("ApidSequenceGenerator") {
     this->initComponents();
     this->connectPorts();
@@ -48,7 +44,8 @@ U16 ApidSequenceGeneratorTester ::request(ComCfg::Apid::T apid, U16 argument) {
 // ----------------------------------------------------------------------
 
 void ApidSequenceGeneratorTester ::testFirstCountZero() {
-    for (const ComCfg::Apid::T apid : ALL_APIDS) {
+    for (FwSizeType index = 0; index < ALL_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = ALL_APIDS.apids[index];
         ASSERT_EQ(this->request(apid), 0) << "APID " << apid;
     }
 }
@@ -88,7 +85,8 @@ void ApidSequenceGeneratorTester ::testApidIndependence() {
 void ApidSequenceGeneratorTester ::testAllApids() {
     // Give every member, reserved ones included, a different number of requests
     U16 requests = 1;
-    for (const ComCfg::Apid::T apid : ALL_APIDS) {
+    for (FwSizeType index = 0; index < ALL_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = ALL_APIDS.apids[index];
         for (U16 i = 0; i < requests; i++) {
             ASSERT_EQ(this->request(apid), i);
         }
@@ -97,18 +95,16 @@ void ApidSequenceGeneratorTester ::testAllApids() {
     ASSERT_EQ(this->component.m_nextCounts.getSize(), static_cast<FwSizeType>(ComCfg::Apid::NUM_CONSTANTS));
     // Each still holds its own count
     requests = 1;
-    for (const ComCfg::Apid::T apid : ALL_APIDS) {
+    for (FwSizeType index = 0; index < ALL_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = ALL_APIDS.apids[index];
         ASSERT_EQ(this->request(apid), requests) << "APID " << apid;
         requests++;
     }
 }
 
 void ApidSequenceGeneratorTester ::testInvalidApidAsserts() {
-    // The enum's own constructors assert on a non-member, so the value is set on the object directly
-    const ComCfg::Apid::T nonMembers[] = {static_cast<ComCfg::Apid::T>(0x0900), static_cast<ComCfg::Apid::T>(0x0008)};
-    for (const ComCfg::Apid::T value : nonMembers) {
-        ComCfg::Apid apid;
-        apid.e = value;
+    for (FwSizeType i = 0; i < CcsdsTestUtils::NUM_NON_MEMBER_APIDS; i++) {
+        const ComCfg::Apid apid = CcsdsTestUtils::getNonMemberApid(i);
         ASSERT_FALSE(apid.isValid());
         ASSERT_DEATH_IF_SUPPORTED(this->invoke_to_getApidSeqCountIn(0, apid, 0), "ApidSequenceGenerator.cpp");
     }
@@ -157,7 +153,7 @@ void ApidSequenceGeneratorTester ::testRandomRequests() {
     this->component.m_nextCounts.insert(ComCfg::Apid::SPP_IDLE_PACKET, 16383);
     model[ComCfg::Apid::SPP_IDLE_PACKET] = 16383;
     for (U32 step = 0; step < 20000; step++) {
-        const ComCfg::Apid::T apid = ALL_APIDS[STest::Pick::startLength(0, ComCfg::Apid::NUM_CONSTANTS)];
+        const ComCfg::Apid::T apid = ALL_APIDS.apids[STest::Pick::startLength(0, static_cast<U32>(ALL_APIDS.size))];
         const U16 argument = static_cast<U16>(STest::Pick::lowerUpper(0, 0xFFFF));
         const U32 expected = model[apid];
         ASSERT_EQ(this->request(apid, argument), expected) << "step " << step << " APID " << apid;

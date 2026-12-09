@@ -8,6 +8,7 @@
 
 #include "Svc/Ccsds/ApidSequenceGenerator/ApidSequenceGenerator.hpp"
 #include "Svc/Ccsds/ApidSequenceGenerator/ApidSequenceGeneratorGTestBase.hpp"
+#include "Svc/Ccsds/TestUtils/TestUtils.hpp"
 
 namespace Svc {
 
@@ -29,7 +30,7 @@ class ApidSequenceGeneratorTester : public ApidSequenceGeneratorGTestBase {
     static constexpr U32 MODULUS = 16384;
 
     //! Every ComCfg.Apid member
-    static const ComCfg::Apid::T ALL_APIDS[ComCfg::Apid::NUM_CONSTANTS];
+    const CcsdsTestUtils::ApidList ALL_APIDS;
 
   public:
     // ----------------------------------------------------------------------
