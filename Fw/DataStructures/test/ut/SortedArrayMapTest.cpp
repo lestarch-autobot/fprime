@@ -6,21 +6,17 @@
 
 #include "Fw/DataStructures/ArrayMap.hpp"
 #include "Fw/DataStructures/SortedArrayMap.hpp"
-#include "STest/STest/Pick/Pick.hpp"
-
-#include "Fw/DataStructures/SortedArrayMap.hpp"
 #include "Fw/DataStructures/test/ut/STest/MapTestRules.hpp"
 #include "Fw/DataStructures/test/ut/STest/MapTestScenarios.hpp"
-#include "Fw/DataStructures/test/ut/SortedArraySetOrMapImplTester.hpp"
 
 namespace Fw {
 
 template <typename K, typename V, FwSizeType C>
 class SortedArrayMapTester {
   public:
-    SortedArrayMapTester(const SortedArrayMap<K, V, C>& map) : m_map(map) {}
+    explicit SortedArrayMapTester(const SortedArrayMap<K, V, C>& map) : m_map(map) {}
 
-    const ExternalSortedArrayMap<K, V> getExtMap() const { return this->m_map.m_extMap; }
+    const ExternalSortedArrayMap<K, V>& getExtMap() const { return this->m_map.m_extMap; }
 
     const typename SortedArrayMap<K, V, C>::Entries& getEntries() const { return this->m_map.m_entries; }
 
@@ -30,15 +26,26 @@ class SortedArrayMapTester {
 
 namespace MapTest {
 
-using Entry = SetOrMapImplEntry<State::KeyType, State::ValueType>;
 using Map = SortedArrayMap<State::KeyType, State::ValueType, State::capacity>;
 using MapTester = SortedArrayMapTester<State::KeyType, State::ValueType, State::capacity>;
-using ImplTester = SortedArraySetOrMapImplTester<State::KeyType, State::ValueType>;
 
 TEST(SortedArrayMap, ZeroArgConstructor) {
     Map map;
     ASSERT_EQ(map.getCapacity(), FwSizeType(State::capacity));
     ASSERT_EQ(map.getSize(), 0);
+}
+
+TEST(SortedArrayMap, InternalStorage) {
+    Map map;
+    MapTester tester(map);
+    ASSERT_EQ(tester.getExtMap().getCapacity(), FwSizeType(State::capacity));
+    // An inserted entry is stored in the internal entries
+    const State::KeyType key = 7;
+    const State::ValueType value = 42;
+    ASSERT_EQ(map.insert(key, value), Success::SUCCESS);
+    ASSERT_EQ(tester.getExtMap().getSize(), 1);
+    ASSERT_EQ(tester.getEntries()[0].getKey(), key);
+    ASSERT_EQ(tester.getEntries()[0].getValue(), value);
 }
 
 TEST(SortedArrayMap, CopyConstructor) {

@@ -61,6 +61,9 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
     }
 
     //! Copy constructor
+    //! The copy shares the backing storage of the original and has its own size.
+    //! After a copy, modify at most one of the two objects, or the entries are
+    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArrayMap(const ExternalSortedArrayMap<K, V>& map) : MapBase<K, V>() { *this = map; }
 
     //! Destructor
@@ -72,6 +75,9 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
     // ----------------------------------------------------------------------
 
     //! operator=
+    //! The copy shares the backing storage of the original and has its own size.
+    //! After a copy, modify at most one of the two objects, or the entries are
+    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArrayMap<K, V>& operator=(const ExternalSortedArrayMap<K, V>& map) {
         if (&map != this) {
             this->m_impl = map.m_impl;
@@ -107,7 +113,7 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
     FwSizeType getSize() const override { return this->m_impl.getSize(); }
 
     //! Insert a (key, value) pair in the map
-    //! \return SUCCESS if there is room in the map
+    //! \return SUCCESS if the key is already present or there is room in the map
     Success insert(const K& key,   //!< The key
                    const V& value  //!< The value
                    ) override {

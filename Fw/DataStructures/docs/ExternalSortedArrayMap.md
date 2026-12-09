@@ -128,6 +128,12 @@ ExternalSortedArrayMap(const ExternalSortedArrayMap<K, V>& map)
 
 Set `*this = map`.
 
+**WARNING:** The copy shares the backing storage of the original and
+has its own size. After a copy, modify at most one of the two objects.
+Otherwise the entries are no longer sorted, `find` and `remove` can miss
+stored entries, and no assertion fails.
+Use `copyDataFrom` to copy the entries into separate storage.
+
 _Example:_
 ```c++
 using Map = ExternalSortedArrayMap<U16, U32>;
@@ -167,6 +173,12 @@ ExternalSortedArrayMap<K, V>& operator=(const ExternalSortedArrayMap<K, V>& map)
 
 1. Return `*this`.
 
+**WARNING:** The copy shares the backing storage of the original and
+has its own size. After a copy, modify at most one of the two objects.
+Otherwise the entries are no longer sorted, `find` and `remove` can miss
+stored entries, and no assertion fails.
+Use `copyDataFrom` to copy the entries into separate storage.
+
 _Example:_
 ```c++
 using Map = ExternalSortedArrayMap<U16, U32>;
@@ -197,7 +209,7 @@ ASSERT_EQ(value, 42);
 ConstIterator begin() const override
 ```
 
-Return `m_impl.begin()`.
+Return `ConstIterator(m_impl.begin())`.
 
 _Example:_
 ```c++
@@ -244,7 +256,7 @@ ASSERT_EQ(map.getSize(), 0);
 ConstIterator end() const override
 ```
 
-Return `m_impl.end()`.
+Return `ConstIterator(m_impl.end())`.
 
 _Example:_
 ```c++

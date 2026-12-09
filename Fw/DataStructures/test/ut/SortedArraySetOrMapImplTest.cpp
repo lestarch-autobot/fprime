@@ -114,6 +114,26 @@ TEST(SortedArraySetOrMapImpl, IteratorComparison) {
     ASSERT_TRUE(it1.compareEqual(it2));
 }
 
+TEST(SortedArraySetOrMapImpl, IteratorComparisonStaleEnd) {
+    State::Entry entries[State::capacity];
+    State::Impl impl(entries, State::capacity);
+    ASSERT_EQ(impl.insert(1, 10), Success::SUCCESS);
+    ASSERT_EQ(impl.insert(2, 20), Success::SUCCESS);
+    ASSERT_EQ(impl.insert(3, 30), Success::SUCCESS);
+    // An end iterator taken before a removal equals the new end iterator,
+    // although its index is past the new size
+    const auto oldEnd = impl.end();
+    State::ValueType value = 0;
+    ASSERT_EQ(impl.remove(3, value), Success::SUCCESS);
+    ASSERT_FALSE(oldEnd.isInRange());
+    ASSERT_TRUE(oldEnd.compareEqual(impl.end()));
+    ASSERT_TRUE(impl.end().compareEqual(oldEnd));
+    ASSERT_FALSE(oldEnd.compareEqual(impl.begin()));
+    impl.clear();
+    ASSERT_TRUE(oldEnd.compareEqual(impl.end()));
+    ASSERT_TRUE(oldEnd.compareEqual(impl.begin()));
+}
+
 TEST(SortedArraySetOrMapImpl, IteratorCopyAssignment) {
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);

@@ -167,8 +167,8 @@ Notes:
 
 * The sorted array reaches its worst case when the keys are inserted
   in descending order: filling a map of capacity _c_ then takes
-  _c_(_c_ + 1) / 2 entry copies. Inserting in ascending order takes _c_
-  entry copies.
+  _c_(_c_ + 3) / 2 entry copies. Inserting in ascending order takes
+  2 _c_ entry copies.
 
 * The red-black tree iterates in ascending order because its iterator
   performs an in-order traversal. See
@@ -243,8 +243,8 @@ Notes:
 
 * The sorted array reaches its worst case when the elements are inserted
   in descending order: filling a set of capacity _c_ then takes
-  _c_(_c_ + 1) / 2 entry copies. Inserting in ascending order takes _c_
-  entry copies.
+  _c_(_c_ + 3) / 2 entry copies. Inserting in ascending order takes
+  2 _c_ entry copies.
 
 * The red-black tree iterates in ascending order because its iterator
   performs an in-order traversal. See

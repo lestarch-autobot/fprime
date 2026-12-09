@@ -6,21 +6,17 @@
 
 #include "Fw/DataStructures/ArraySet.hpp"
 #include "Fw/DataStructures/SortedArraySet.hpp"
-#include "STest/STest/Pick/Pick.hpp"
-
-#include "Fw/DataStructures/SortedArraySet.hpp"
 #include "Fw/DataStructures/test/ut/STest/SetTestRules.hpp"
 #include "Fw/DataStructures/test/ut/STest/SetTestScenarios.hpp"
-#include "Fw/DataStructures/test/ut/SortedArraySetOrMapImplTester.hpp"
 
 namespace Fw {
 
 template <typename T, FwSizeType C>
 class SortedArraySetTester {
   public:
-    SortedArraySetTester(const SortedArraySet<T, C>& set) : m_set(set) {}
+    explicit SortedArraySetTester(const SortedArraySet<T, C>& set) : m_set(set) {}
 
-    const ExternalSortedArraySet<T> getExtSet() const { return this->m_set.m_extSet; }
+    const ExternalSortedArraySet<T>& getExtSet() const { return this->m_set.m_extSet; }
 
     const typename SortedArraySet<T, C>::Entries& getEntries() const { return this->m_set.m_entries; }
 
@@ -30,15 +26,24 @@ class SortedArraySetTester {
 
 namespace SetTest {
 
-using Entry = SetOrMapImplEntry<State::ElementType, Nil>;
 using Set = SortedArraySet<State::ElementType, State::capacity>;
 using SetTester = SortedArraySetTester<State::ElementType, State::capacity>;
-using ImplTester = SortedArraySetOrMapImplTester<State::ElementType, Nil>;
 
 TEST(SortedArraySet, ZeroArgConstructor) {
     Set set;
     ASSERT_EQ(set.getCapacity(), FwSizeType(State::capacity));
     ASSERT_EQ(set.getSize(), 0);
+}
+
+TEST(SortedArraySet, InternalStorage) {
+    Set set;
+    SetTester tester(set);
+    ASSERT_EQ(tester.getExtSet().getCapacity(), FwSizeType(State::capacity));
+    // An inserted element is stored in the internal entries
+    const State::ElementType e = 42;
+    ASSERT_EQ(set.insert(e), Success::SUCCESS);
+    ASSERT_EQ(tester.getExtSet().getSize(), 1);
+    ASSERT_EQ(tester.getEntries()[0].getKey(), e);
 }
 
 TEST(SortedArraySet, CopyConstructor) {

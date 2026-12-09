@@ -96,7 +96,7 @@ class SortedArraySet final : public SetBase<T> {
     FwSizeType getSize() const override { return this->m_extSet.getSize(); }
 
     //! Insert an element in the set
-    //! \return SUCCESS if there is room in the set
+    //! \return SUCCESS if the element is already present or there is room in the set
     Success insert(const T& element  //!< The element
                    ) override {
         return this->m_extSet.insert(element);

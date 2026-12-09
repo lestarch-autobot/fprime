@@ -62,6 +62,9 @@ class ExternalSortedArraySet final : public SetBase<T> {
     }
 
     //! Copy constructor
+    //! The copy shares the backing storage of the original and has its own size.
+    //! After a copy, modify at most one of the two objects, or the entries are
+    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArraySet(const ExternalSortedArraySet<T>& set) : SetBase<T>() { *this = set; }
 
     //! Destructor
@@ -73,6 +76,9 @@ class ExternalSortedArraySet final : public SetBase<T> {
     // ----------------------------------------------------------------------
 
     //! operator=
+    //! The copy shares the backing storage of the original and has its own size.
+    //! After a copy, modify at most one of the two objects, or the entries are
+    //! no longer sorted. Use copyDataFrom to copy the entries into separate storage.
     ExternalSortedArraySet<T>& operator=(const ExternalSortedArraySet<T>& set) {
         if (&set != this) {
             this->m_impl = set.m_impl;
@@ -108,7 +114,7 @@ class ExternalSortedArraySet final : public SetBase<T> {
     FwSizeType getSize() const override { return this->m_impl.getSize(); }
 
     //! Insert an element in the set
-    //! \return SUCCESS if there is room in the set
+    //! \return SUCCESS if the element is already present or there is room in the set
     Success insert(const T& element  //!< The element
                    ) override {
         return this->m_impl.insert(element, Nil());
