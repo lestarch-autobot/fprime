@@ -47,6 +47,8 @@ Incoming data follows a two-stage deframing process:
 ### Included Components
 
 - **Space Packet Framer / Deframer** — CCSDS Space Packet Protocol layer
+- **APID Sequence Generator** — Issues the per-APID sequence counts of downlinked Space Packets ([SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/ApidSequenceGenerator/docs/sdd.md))
+- **APID Sequence Validator** — Checks the sequence counts of uplinked Space Packets; event `SequenceCountMismatch`, channels `MismatchCount` and `ReportingEnabled`, command `SET_REPORTING` ([SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/ApidSequenceValidator/docs/sdd.md))
 - **ComAggregator** — Packs Space Packets into fixed-size, idle-filled aggregates for the TM Framer
 - **TM Framer** — CCSDS TM Transfer Frame construction for downlink
 - **TC Deframer** — CCSDS TC Transfer Frame extraction for uplink

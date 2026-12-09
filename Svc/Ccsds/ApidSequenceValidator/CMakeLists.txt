@@ -29,5 +29,6 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceValidator.fpp"
   DEPENDS
     STest
+    Svc_Ccsds_TestUtils
   UT_AUTO_HELPERS
 )

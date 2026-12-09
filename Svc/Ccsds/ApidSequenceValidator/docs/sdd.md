@@ -18,7 +18,7 @@ but a received count changes what it expects.
 | REQ-ApidSequenceValidator-003 | The component shall accept a received count equal to the expected count without an event. | Unit Test |
 | REQ-ApidSequenceValidator-004 | After each received count, the APID's expected count shall be it plus one, modulo 16384. | Unit Test |
 | REQ-ApidSequenceValidator-005 | The component shall emit a `WARNING_LO` event with APID, received and expected counts on mismatch. | Unit Test |
-| REQ-ApidSequenceValidator-006 | At most five mismatch events, across all APIDs, shall follow startup or a matching count. | Unit Test |
+| REQ-ApidSequenceValidator-006 | At most five mismatch events in total shall follow startup or the latest matching count. | Unit Test |
 | REQ-ApidSequenceValidator-007 | A count received for one APID shall not change the expected count of another APID. | Unit Test |
 | REQ-ApidSequenceValidator-008 | The component shall validate only the low 14 bits of a received count. | Unit Test |
 | REQ-ApidSequenceValidator-009 | The component shall ignore counts for APIDs `INVALID_UNINITIALIZED` and `SPP_IDLE_PACKET`, emitting no event. | Unit Test |

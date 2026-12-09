@@ -4,6 +4,7 @@
 // ======================================================================
 
 #include "ApidSequenceValidatorTester.hpp"
+#include <atomic>
 #include <limits>
 #include <map>
 #include <thread>
@@ -13,14 +14,7 @@ namespace Svc {
 
 namespace Ccsds {
 
-constexpr FwSizeType ApidSequenceValidatorTester::NUM_VALIDATED;
 constexpr U32 ApidSequenceValidatorTester::THROTTLE;
-
-const ComCfg::Apid::T ApidSequenceValidatorTester::VALIDATED_APIDS[NUM_VALIDATED] = {
-    ComCfg::Apid::FW_PACKET_COMMAND, ComCfg::Apid::FW_PACKET_TELEM,          ComCfg::Apid::FW_PACKET_LOG,
-    ComCfg::Apid::FW_PACKET_FILE,    ComCfg::Apid::FW_PACKET_PACKETIZED_TLM, ComCfg::Apid::FW_PACKET_DP,
-    ComCfg::Apid::FW_PACKET_IDLE,    ComCfg::Apid::FW_PACKET_PARAM,          ComCfg::Apid::FW_PACKET_HAND,
-    ComCfg::Apid::FW_PACKET_UNKNOWN};
 
 // ----------------------------------------------------------------------
 // Construction and destruction
@@ -28,6 +22,7 @@ const ComCfg::Apid::T ApidSequenceValidatorTester::VALIDATED_APIDS[NUM_VALIDATED
 
 ApidSequenceValidatorTester ::ApidSequenceValidatorTester()
     : ApidSequenceValidatorGTestBase("ApidSequenceValidatorTester", ApidSequenceValidatorTester::MAX_HISTORY_SIZE),
+      VALIDATED_APIDS(CcsdsTestUtils::getApids(true, true)),
       component("ApidSequenceValidator") {
     this->initComponents();
     this->connectPorts();
@@ -77,7 +72,8 @@ void ApidSequenceValidatorTester ::assertLastTelemetry(U32 mismatchCount, Fw::En
 
 void ApidSequenceValidatorTester ::testFirstCountAccepted() {
     U16 count = 7;
-    for (const ComCfg::Apid::T apid : VALIDATED_APIDS) {
+    for (FwSizeType index = 0; index < VALIDATED_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = VALIDATED_APIDS.apids[index];
         ASSERT_EQ(this->validate(apid, count), count);
         this->assertExpected(apid, static_cast<U16>(count + 1));
         count = static_cast<U16>(count + 1000);
@@ -245,13 +241,16 @@ void ApidSequenceValidatorTester ::testReportingDisabled() {
 void ApidSequenceValidatorTester ::testApidIndependence() {
     // Every validated member holds its own expected count at once
     U16 count = 100;
-    for (const ComCfg::Apid::T apid : VALIDATED_APIDS) {
+    for (FwSizeType index = 0; index < VALIDATED_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = VALIDATED_APIDS.apids[index];
         this->validate(apid, count);
         count = static_cast<U16>(count + 100);
     }
-    ASSERT_EQ(this->component.m_expectedCounts.getSize(), NUM_VALIDATED);
+    ASSERT_EQ(VALIDATED_APIDS.size, static_cast<FwSizeType>(ComCfg::Apid::NUM_CONSTANTS - 2));
+    ASSERT_EQ(this->component.m_expectedCounts.getSize(), VALIDATED_APIDS.size);
     count = 101;
-    for (const ComCfg::Apid::T apid : VALIDATED_APIDS) {
+    for (FwSizeType index = 0; index < VALIDATED_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = VALIDATED_APIDS.apids[index];
         this->assertExpected(apid, count);
         count = static_cast<U16>(count + 100);
     }
@@ -260,13 +259,15 @@ void ApidSequenceValidatorTester ::testApidIndependence() {
     this->assertMismatchEvents(1);
     ASSERT_EVENTS_SequenceCountMismatch(0, ComCfg::Apid::FW_PACKET_COMMAND, 5000, 101);
     count = 101;
-    for (const ComCfg::Apid::T apid : VALIDATED_APIDS) {
+    for (FwSizeType index = 0; index < VALIDATED_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = VALIDATED_APIDS.apids[index];
         this->assertExpected(apid, (apid == ComCfg::Apid::FW_PACKET_COMMAND) ? static_cast<U16>(5001) : count);
         count = static_cast<U16>(count + 100);
     }
     // Every other APID is still in order
     count = 101;
-    for (const ComCfg::Apid::T apid : VALIDATED_APIDS) {
+    for (FwSizeType index = 0; index < VALIDATED_APIDS.size; index++) {
+        const ComCfg::Apid::T apid = VALIDATED_APIDS.apids[index];
         if (apid != ComCfg::Apid::FW_PACKET_COMMAND) {
             this->validate(apid, count);
         }
@@ -309,17 +310,16 @@ void ApidSequenceValidatorTester ::testIgnoredApids() {
         this->validate(ComCfg::Apid::FW_PACKET_FILE, count);
     }
     this->assertMismatchEvents(THROTTLE);
-    this->validate(ComCfg::Apid::SPP_IDLE_PACKET, 0);
+    for (const ComCfg::Apid::T apid : ignored) {
+        this->validate(apid, 0);
+    }
     this->validate(ComCfg::Apid::FW_PACKET_FILE, 700);
     this->assertMismatchEvents(THROTTLE);
 }
 
 void ApidSequenceValidatorTester ::testInvalidApidAsserts() {
-    // The enum's own constructors assert on a non-member, so the value is set on the object directly
-    const ComCfg::Apid::T nonMembers[] = {static_cast<ComCfg::Apid::T>(0x0900), static_cast<ComCfg::Apid::T>(0x0008)};
-    for (const ComCfg::Apid::T value : nonMembers) {
-        ComCfg::Apid apid;
-        apid.e = value;
+    for (FwSizeType i = 0; i < CcsdsTestUtils::NUM_NON_MEMBER_APIDS; i++) {
+        const ComCfg::Apid apid = CcsdsTestUtils::getNonMemberApid(i);
         ASSERT_FALSE(apid.isValid());
         ASSERT_DEATH_IF_SUPPORTED(this->invoke_to_validateApidSeqCountIn(0, apid, 0), "ApidSequenceValidator.cpp");
     }
@@ -345,6 +345,29 @@ void ApidSequenceValidatorTester ::testConcurrentApids() {
     ASSERT_EQ(this->component.m_mismatchCount, 0U);
     this->assertExpected(ComCfg::Apid::FW_PACKET_COMMAND, static_cast<U16>((COUNTS + 1) % 16384));
     this->assertExpected(ComCfg::Apid::FW_PACKET_FILE, static_cast<U16>((9000 + COUNTS + 1) % 16384));
+    // Concurrent mismatches on different APIDs: the shared mismatch count loses none
+    static constexpr U16 MISMATCHES = 45;  // 2 * MISMATCHES telemetry writes fit in MAX_HISTORY_SIZE
+    this->setReporting(Fw::Enabled::DISABLED);
+    std::atomic<bool> go(false);
+    auto mismatcher = [this, &go](ComCfg::Apid::T apid) {
+        while (!go.load()) {
+        }
+        for (U16 i = 1; i <= MISMATCHES; i++) {
+            this->invoke_to_validateApidSeqCountIn(0, apid, static_cast<U16>(100 * i));
+        }
+    };
+    std::thread threadC(mismatcher, ComCfg::Apid::FW_PACKET_HAND);
+    std::thread threadD(mismatcher, ComCfg::Apid::FW_PACKET_PARAM);
+    this->invoke_to_validateApidSeqCountIn(0, ComCfg::Apid::FW_PACKET_HAND, 0);
+    this->invoke_to_validateApidSeqCountIn(0, ComCfg::Apid::FW_PACKET_PARAM, 0);
+    go.store(true);
+    threadC.join();
+    threadD.join();
+    this->assertMismatchEvents(0);
+    ASSERT_EQ(this->component.m_mismatchCount, 2U * MISMATCHES);
+    ASSERT_TLM_MismatchCount_SIZE(2U * MISMATCHES);
+    this->assertExpected(ComCfg::Apid::FW_PACKET_HAND, static_cast<U16>(100 * MISMATCHES + 1));
+    this->assertExpected(ComCfg::Apid::FW_PACKET_PARAM, static_cast<U16>(100 * MISMATCHES + 1));
 }
 
 void ApidSequenceValidatorTester ::testPacketNameAsCount() {
@@ -436,7 +459,8 @@ void ApidSequenceValidatorTester ::testRandomSequences() {
             this->setReporting(reporting ? Fw::Enabled::ENABLED : Fw::Enabled::DISABLED);
             continue;
         }
-        const ComCfg::Apid::T apid = VALIDATED_APIDS[STest::Pick::startLength(0, static_cast<U32>(NUM_VALIDATED))];
+        const ComCfg::Apid::T apid =
+            VALIDATED_APIDS.apids[STest::Pick::startLength(0, static_cast<U32>(VALIDATED_APIDS.size))];
         const bool known = expected.count(apid) != 0;
         // Mostly in order, sometimes anything at all, with bits above the field set at random
         U32 low = known ? expected[apid] : STest::Pick::startLength(0, 16384);
