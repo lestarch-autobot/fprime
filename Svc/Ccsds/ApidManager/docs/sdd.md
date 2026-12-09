@@ -1,5 +1,7 @@
 # Svc::Ccsds::ApidManager
 
+**Deprecated** — see [Idiosyncrasies](#idiosyncrasies).
+
 The `Svc::Ccsds::ApidManager` component manages CCSDS Application Process Identifier (APID) sequence counts for the F Prime communications stack. It provides per-APID sequence count tracking and validation, supporting the construction and checking of CCSDS Space Packet headers by other components (such as `SpacePacketFramer` and `SpacePacketDeframer`).
 
 The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`](../../SpacePacketFramer/docs/sdd.md) (to provide incrementing sequence counts for each APID) and the [`SpacePacketDeframer`](../../SpacePacketDeframer/docs/sdd.md) (to validate received sequence counts and detect dropped or out-of-order packets).
@@ -33,7 +35,7 @@ The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`
 `ApidManager` is deprecated and kept unchanged for existing deployments. New designs should use
 [`Svc::Ccsds::ApidSequenceGenerator`](../../ApidSequenceGenerator/docs/sdd.md) for outgoing packets and
 [`Svc::Ccsds::ApidSequenceValidator`](../../ApidSequenceValidator/docs/sdd.md) for received packets. Its known
-defects follow.
+defects and idiosyncrasies follow.
 
 - **One count per APID for both directions.** `getApidSeqCountIn` and `validateApidSeqCountIn` read and advance the
   same count. An APID used both ways, such as `FW_PACKET_FILE`, has its uplink checked against a count that
@@ -50,8 +52,9 @@ defects follow.
   ground system that kept running across a flight software restart, causes an event on its first packet.
 - **Received counts are not range checked.** A value above 16383 always mismatches; the count is then set to that
   value plus one, modulo 16384.
-- **Every APID is validated alike.** `SPP_IDLE_PACKET` and `INVALID_UNINITIALIZED`, which `SpacePacketDeframer`
-  substitutes for every APID it does not know, are counted as ordinary APIDs; unknown APIDs share one count.
+- **Every APID is validated alike.** `SPP_IDLE_PACKET` is counted as an ordinary APID, and so is
+  `INVALID_UNINITIALIZED`, which `SpacePacketDeframer` substitutes for every APID it does not know; unknown APIDs
+  therefore share one count.
 - **The table holds `ComCfg::Apid::NUM_CONSTANTS` entries.** A caller that passes more distinct values than that,
   which requires values that are not `ComCfg.Apid` members, trips an assertion.
 
