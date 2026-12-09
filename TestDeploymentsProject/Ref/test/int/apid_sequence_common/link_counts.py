@@ -15,6 +15,7 @@ could not be decoded.
 
 The module computes modulo 16384 with its own literal, not with the code under test.
 """
+import ast
 import struct
 
 MODULUS = 16384  # CCSDS 133.0-B-2 section 4.1.3.4.3: the count is 14 bits
@@ -183,6 +184,11 @@ def command_of(row):
     return struct.unpack_from(">I", data, 2)[0], data[6:]
 
 
+def command_args(cmd):
+    """Arguments of a recorded command row, as the list the test sent."""
+    return ast.literal_eval(cmd.raw.strip())
+
+
 def marker_opcode(h):
     """Opcode of the marker command, from the command rows of the record."""
     short = h.plan.raw["markers"]["command"].split(".", 1)[1]
@@ -262,7 +268,7 @@ def breaks_of(rows):
 def consecutive(direction, apid=None, least=2):
     """Check function: the counts of `apid` (of every APID when None) in one direction are consecutive modulo
     16384 over the window. It fails on a window without rows, with a row that could not be decoded, or with
-    fewer than `least` packets on the APID (on every APID, when none is named)."""
+    fewer than `least` packets on the APID (on the APID with the most packets, when none is named)."""
     def judge(h):
         rows = window_rows(h)
         if rows is None:

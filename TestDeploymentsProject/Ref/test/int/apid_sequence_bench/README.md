@@ -11,7 +11,7 @@ Linux process with `fprime-gds` over TCP. They are written for the `fth` test to
 | `apid_sequence_common/names.py` | Command, event and channel names and the check names both plans use |
 | `apid_sequence_common/link_counts.py` | Decoder of the captured link into Space Packet rows, and the check functions over those rows |
 | `apid_sequence_bench/apidseq_bench.py` | Bench actions: install and start `Ref`, the ground system and the link capture; restart `Ref`; write the link rows into the record |
-| `apid_sequence_bench/kat/` | Known-answer tests of the decoder and of every check function |
+| `apid_sequence_bench/kat/` | Known-answer tests of the decoder and of every check function, and static checks that each planted fault changes one send of its own test and that every window declares a check |
 | `../../ApidSequenceTester/` | The harness component `Ref.apidSequenceTester` the tests command |
 
 ## Shared code

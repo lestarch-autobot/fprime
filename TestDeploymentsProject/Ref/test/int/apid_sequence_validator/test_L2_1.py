@@ -16,7 +16,7 @@ def test_L2_1(window, send, bench, check, require):
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
-        send("CdhCore.cmdDisp.CMD_NO_OP_STRING", ["APIDVAL"])
+        send("CdhCore.cmdDisp.CMD_TEST_CMD_1", [1, 2.0, 3])
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
@@ -26,7 +26,7 @@ def test_L2_1(window, send, bench, check, require):
         link_rows(bench)
         check("ABS")
         check("event CdhCore.cmdDisp.NoOpReceived count == 9")
-        check("event CdhCore.cmdDisp.NoOpStringReceived(message=APIDVAL) count == 1")
+        check("event CdhCore.cmdDisp.TestCmd1Args count == 1")
         check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
         check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2")

@@ -9,12 +9,17 @@ def test_L3_1(window, send, bench, check, require):
     with window(30, 31):
         require("STD")
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_HAND", 1])
+        bracket(bench, 2)
+        link_rows(bench)
         check("ABS")
         check("event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=1) count == 1")
-        bench.action("link_counts")
     with window(31, 32):
         require("both markers present")
+        require("link samples >= 2")
         bench.reset()
+        bracket(bench, 2)
+        link_rows(bench)
+        check(ZERO_AFTER_RESTART, link_counts.first_down_counts_zero)
     with window(32, 33):
         require("STD")
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_HAND", 2])
