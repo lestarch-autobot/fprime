@@ -43,6 +43,9 @@ module Ref {
 
   instance typeDemo: Ref.TypeDemo base id 0x10005000
 
+  # Test harness of the ApidSequenceValidator and ApidSequenceGenerator system tests (test/int/apid_sequence_*)
+  instance apidSequenceTester: Ref.ApidSequenceTester base id 0x10008000
+
   instance cmdSeq: Svc.CmdSequencer base id 0x10006000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \

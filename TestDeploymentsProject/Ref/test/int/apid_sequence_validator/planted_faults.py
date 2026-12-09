@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fth.registry import planted_fault
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # apid_sequence_common/ is this plan's copy
 from apid_sequence_common.names import MISMATCH, MISMATCH_COUNT as COUNT, NO_OP_STRING, VALIDATE, VALIDATE_DONE, is_command  # noqa: E402
 
 
