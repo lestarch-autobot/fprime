@@ -28,6 +28,33 @@ The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`
 - The `getApidSeqCountIn` port is called by a component (e.g., `SpacePacketFramer`) to obtain and increment the sequence count for a given APID when constructing a new Space Packet.
 - The `validateApidSeqCountIn` port is called by a component (e.g., `SpacePacketDeframer`) to check the sequence count of a received Space Packet. If the count does not match the expected value, an event is logged and the onboard count is synchronized.
 
+## Idiosyncrasies
+
+`ApidManager` is deprecated and kept unchanged for existing deployments. New designs should use
+[`Svc::Ccsds::ApidSequenceGenerator`](../../ApidSequenceGenerator/docs/sdd.md) for outgoing packets and
+[`Svc::Ccsds::ApidSequenceValidator`](../../ApidSequenceValidator/docs/sdd.md) for received packets. Its known
+defects follow.
+
+- **One count per APID for both directions.** `getApidSeqCountIn` and `validateApidSeqCountIn` read and advance the
+  same count. An APID used both ways, such as `FW_PACKET_FILE`, has its uplink checked against a count that
+  downlink packets also advance.
+- **False mismatch events.** Each packet sent on an APID advances the count the next received packet of that APID
+  is checked against, so `UnexpectedSequenceCount` is emitted with no packet lost.
+- **Masked losses.** A lost uplink packet goes unreported when one downlink packet of the same APID advanced the
+  count in its place.
+- **Downlink counts are not continuous.** Every validated packet advances the count used for downlink, and every
+  mismatch sets it to the received count plus one, so downlink counts on a shared APID skip, rewind or repeat.
+- **The event does not name the APID.** `UnexpectedSequenceCount` carries only the received and expected counts.
+- **The event is not throttled.** A lossy link emits one event per mismatch.
+- **The first received packet is expected to carry count 0.** A sender that is already counting, for example a
+  ground system that kept running across a flight software restart, causes an event on its first packet.
+- **Received counts are not range checked.** A value above 16383 always mismatches; the count is then set to that
+  value plus one, modulo 16384.
+- **Every APID is validated alike.** `SPP_IDLE_PACKET` and `INVALID_UNINITIALIZED`, which `SpacePacketDeframer`
+  substitutes for every APID it does not know, are counted as ordinary APIDs; unknown APIDs share one count.
+- **The table holds `ComCfg::Apid::NUM_CONSTANTS` entries.** A caller that passes more distinct values than that,
+  which requires values that are not `ComCfg.Apid` members, trips an assertion.
+
 ## Requirements
 
 | Name                              | Description                                                                 | Validation           |
