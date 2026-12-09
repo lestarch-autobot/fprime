@@ -5,6 +5,7 @@
 // ======================================================================
 
 #include "ComRetryTester.hpp"
+#include "Fw/Test/UnitTest.hpp"
 
 TEST(Nominal, NullBuffer) {
     Svc::ComRetryTester tester;
@@ -12,16 +13,27 @@ TEST(Nominal, NullBuffer) {
 }
 
 TEST(Nominal, Send) {
+    REQUIREMENT("SVC-COMRETRY-001");
+    REQUIREMENT("SVC-COMRETRY-002");
+    REQUIREMENT("SVC-COMRETRY-007");
+    REQUIREMENT("SVC-COMRETRY-008");
     Svc::ComRetryTester tester;
     tester.testBufferSend();
 }
 
 TEST(Nominal, Retry) {
+    REQUIREMENT("SVC-COMRETRY-003");
+    REQUIREMENT("SVC-COMRETRY-004");
+    REQUIREMENT("SVC-COMRETRY-006");
     Svc::ComRetryTester tester;
     tester.testBufferRetry();
 }
 
 TEST(Nominal, RetryTillFailure) {
+    REQUIREMENT("SVC-COMRETRY-004");
+    REQUIREMENT("SVC-COMRETRY-006");
+    REQUIREMENT("SVC-COMRETRY-007");
+    REQUIREMENT("SVC-COMRETRY-008");
     Svc::ComRetryTester tester;
     tester.testBufferRetryTillFailure();
 }

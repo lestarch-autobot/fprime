@@ -2,6 +2,7 @@
 // Main.cpp
 // ----------------------------------------------------------------------
 
+#include "Fw/Test/UnitTest.hpp"
 #include "HealthTester.hpp"
 
 TEST(Test, NominalTlm) {
@@ -20,6 +21,8 @@ TEST(Test, FaultTlm) {
 }
 
 TEST(Test, EqualWarnFatalCycles) {
+    REQUIREMENT("HTH-002");
+    REQUIREMENT("HTH-003");
     Svc::HealthTester tester;
     tester.equalWarnFatalCycles();
 }
@@ -40,6 +43,7 @@ TEST(Test, UpdatePingTimeout) {
 }
 
 TEST(Test, UpdateTimeoutDuringPendingPing) {
+    REQUIREMENT("HTH-006");
     Svc::HealthTester tester;
     tester.updateTimeoutDuringPendingPing();
 }

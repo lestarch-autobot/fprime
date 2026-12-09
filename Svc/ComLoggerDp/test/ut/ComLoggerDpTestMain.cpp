@@ -120,6 +120,7 @@ TEST(EdgeCases, UpdatePriorityNoContainer) {
 
 // Test data product format validation (sentry + ComBuffer structure)
 TEST(Nominal, DataProductFormat) {
+    REQUIREMENT("SVC-COMLOGGERDP-001");
     Svc::ComLoggerDpTester tester;
     tester.testDataProductFormat();
 }
@@ -133,6 +134,7 @@ TEST(Nominal, ConfigureEnabled) {
 
 // Test reconfiguring while already recording with partial container
 TEST(Nominal, ReconfigureWithPartialContainer) {
+    REQUIREMENT("SVC-COMLOGGER-005");
     Svc::ComLoggerDpTester tester;
     tester.testReconfigureWithPartialContainer();
 }
@@ -145,6 +147,7 @@ TEST(OffNominal, PacketTooLarge) {
 
 // Test container overflow with partial send and retry
 TEST(Nominal, ContainerOverflowRetry) {
+    REQUIREMENT("SVC-COMLOGGERDP-001");
     Svc::ComLoggerDpTester tester;
     tester.testContainerOverflowRetry();
 }
@@ -175,12 +178,14 @@ TEST(Nominal, AutoFlushDisabled) {
 
 // Test packetsPerContainer validation rejects excessive values
 TEST(OffNominal, PacketsPerContainerTooLarge) {
+    REQUIREMENT("SVC-COMLOGGER-002");
     Svc::ComLoggerDpTester tester;
     tester.testPacketsPerContainerTooLarge();
 }
 
 // Test stopping when already stopped is idempotent
 TEST(EdgeCases, StopWhenAlreadyStopped) {
+    REQUIREMENT("SVC-COMLOGGER-003");
     Svc::ComLoggerDpTester tester;
     tester.testStopWhenAlreadyStopped();
 }
