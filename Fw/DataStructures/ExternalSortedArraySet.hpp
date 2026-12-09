@@ -104,8 +104,8 @@ class ExternalSortedArraySet final : public SetBase<T> {
     //! \return The iterator
     ConstIterator end() const override { return ConstIterator(this->m_impl.end()); }
 
-    //! Find a value associated with an element in the set
-    //! \return SUCCESS if the item was found
+    //! Find an element in the set
+    //! \return SUCCESS if the element was found
     Success find(const T& element  //!< The element
     ) const override {
         Nil nil = {};

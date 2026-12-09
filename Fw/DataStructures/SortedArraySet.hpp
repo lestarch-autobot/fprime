@@ -108,7 +108,7 @@ class SortedArraySet final : public SetBase<T> {
     }
 
     //! Remove an element from the set
-    //! \return SUCCESS if the key was there
+    //! \return SUCCESS if the element was there
     Success remove(const T& element  //!< The element
                    ) override {
         return this->m_extSet.remove(element);
