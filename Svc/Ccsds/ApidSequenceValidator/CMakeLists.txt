@@ -11,8 +11,23 @@
 ####
 
 register_fprime_library(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceValidator.cpp"
   AUTOCODER_INPUTS
     "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceValidator.fpp"
   DEPENDS
+    Fw_DataStructures
     Svc_Ccsds_Utils
+)
+
+### Unit Tests ###
+register_fprime_ut(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/ApidSequenceValidatorTestMain.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/ApidSequenceValidatorTester.cpp"
+  AUTOCODER_INPUTS
+    "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceValidator.fpp"
+  DEPENDS
+    STest
+  UT_AUTO_HELPERS
 )
