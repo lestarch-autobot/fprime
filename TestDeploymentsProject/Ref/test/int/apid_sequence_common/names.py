@@ -27,10 +27,9 @@ def is_command(command_name, short):
 
 #: Name of the check that the uplink counts of the command APID are consecutive.
 UPLINK_CONSECUTIVE = "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
-#: Name of the check that file packets were downlinked while counts were validated on the file APID.
-FILE_OVERLAP = "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)"
-#: Name of the check that file packets were still downlinked after the last validated count.
-FILE_AFTER = "at least 5 downlink FW_PACKET_FILE packets follow the last ValidateDone (check function over link_counts evidence)"
+#: Name of the required predicate that the counts were validated while file packets were being generated.
+FILE_OVERLAP = ("every VALIDATE(FW_PACKET_FILE) has at least 5 downlink FW_PACKET_FILE packets before its uplink packet and at least 5 "
+                "after its ValidateDone packet in the link capture (check function over link_counts evidence)")
 #: Name of the check that the image is the build the manifest names.
 VERSIONS = "version payloads == manifest describe (check function: FrameworkVersion/ProjectVersion text equal repos[].describe; 40-char truncation applies)"
 

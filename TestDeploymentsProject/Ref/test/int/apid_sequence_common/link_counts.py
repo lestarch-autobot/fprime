@@ -29,8 +29,10 @@ PACKET_HEADER = 6
 FHP_NO_START = 0x7FF  # no packet starts in the frame
 FHP_IDLE_ONLY = 0x7FE  # the frame holds idle data only
 UPLINK_DATA_BYTES = 48  # bytes of an uplink packet data field kept in its row
+DOWNLINK_LOG_BYTES = 6  # bytes of a downlinked event packet kept in its row: packet descriptor and event id
 COMMAND = "FW_PACKET_COMMAND"
 FILE = "FW_PACKET_FILE"
+LOG = "FW_PACKET_LOG"
 ACTION = "link_counts"
 #: Idle packets fill the rest of a TM frame. Svc::ComAggregator writes them itself and asks no component for
 #: their count, so their counts are not counts the generator issued and no downlink check reads them.
@@ -91,6 +93,8 @@ class Decoder:
                "name": self.apid_names.get(apid, str(apid)), "count": count, "len": length}
         if direction == "up":
             row["data"] = packet[PACKET_HEADER:PACKET_HEADER + UPLINK_DATA_BYTES].hex()
+        elif row["name"] == LOG:
+            row["data"] = packet[PACKET_HEADER:PACKET_HEADER + DOWNLINK_LOG_BYTES].hex()
         self.rows.append(row)
 
     def _error(self, direction, when, text):
@@ -293,60 +297,78 @@ def apids_downlinked(least=2):
     return judge
 
 
-def _file_rows_and_done_times(h, done_event, apid=None):
-    rows = window_rows(h) or []
-    files = [row for row in rows if "error" not in row and row["dir"] == "down" and row["name"] == FILE]
-    return files, [e.fsw for e in h.window.events(done_event) if apid is None or e.args.get("apid") == apid]
+def event_of(row):
+    """The event id of a downlinked event packet, or None for any other row.
+
+    The packet data field starts with the 2 byte packet descriptor and the 4 byte event id."""
+    if row.get("dir") != "down" or row.get("name") != LOG or len(row.get("data", "")) < 12:
+        return None
+    return struct.unpack_from(">I", bytes.fromhex(row["data"]), 2)[0]
 
 
-def file_packets_between(done_event, least=20, apid=None):
-    """Check function: at least `least` file packets were captured between the first and the last `done_event`
-    (of those naming `apid`, when one is given).
+def command_opcode(h, command):
+    """Opcode of the command with this full name, from the command rows of the record."""
+    for row in h.record.commands:
+        if row.name == command:
+            return row.opcode
+    return None
 
-    The event time is the time Ref logged it and the row time is the time the bench captured the packet; both
-    are the clock of the one host this bench is."""
+
+def commands_during_file_downlink(command, done_event, apid, least=5):
+    """Required predicate: every `command` of the window on `apid` was carried out while file packets were
+    being generated.
+
+    Read from the position of packets in the link capture alone. The capture writes a block before it relays
+    it, so a file packet captured before the uplink packet of a command was generated before Ref received
+    that command. One framer puts every downlinked packet on the link, so a file packet after the packet of
+    the command's `done_event` was generated after that event, which Ref emits when the command's last count
+    has been handed over. A command with at least `least` file packets on each side lies inside the downlink.
+
+    The k-th `command` uplink packet, the k-th `done_event` of the record and the k-th `done_event` packet of
+    the window are the same command; the predicate does not hold when the three lists differ in length."""
     def judge(h):
-        files, times = _file_rows_and_done_times(h, done_event, apid)
-        if len(times) < 2:
-            return (False, f"{len(times)} {done_event} events in the window")
-        inside = [row for row in files if times[0] <= row["t"] <= times[-1]]
-        return (len(inside) >= least, f"{len(inside)} of {len(files)} file packets between {times[0]:.3f} and {times[-1]:.3f}")
+        rows = window_rows(h)
+        events = h.window.events(done_event)
+        opcode = command_opcode(h, command)
+        if rows is None or opcode is None or not events:
+            return (False, "no link rows from the opening marker on, no such command or no such event in the window")
+        files = [i for i, row in enumerate(rows) if row.get("dir") == "down" and row.get("name") == FILE]
+        sent = [i for i, row in enumerate(rows) if (command_of(row) or (None,))[0] == opcode]
+        done = [i for i, row in enumerate(rows) if event_of(row) == events[0].id]
+        if not len(sent) == len(done) == len(events):
+            return (False, f"{len(sent)} command packets, {len(done)} event packets and {len(events)} events do not pair")
+        seen = [(sum(1 for i in files if i < up), sum(1 for i in files if i > down))
+                for up, down, event in zip(sent, done, events) if event.args.get("apid") == apid]
+        return (bool(seen) and all(before >= least and after >= least for before, after in seen),
+                f"file packets (before the command, after its event) per command: {seen}")
     return judge
 
 
-def file_packets_after(done_event, least=5):
-    """Check function: at least `least` file packets were captured after the last `done_event`."""
-    def judge(h):
-        files, times = _file_rows_and_done_times(h, done_event)
-        if not times:
-            return (False, f"no {done_event} event in the window")
-        after = [row for row in files if row["t"] > times[-1]]
-        return (len(after) >= least, f"{len(after)} of {len(files)} file packets after {times[-1]:.3f}")
-    return judge
-
-
-def restart_rows(h):
+def restart_rows(h, in_window=False):
     """Link rows of the newest connection among the rows of this test, when the test saw an older one too.
 
-    A connection starts when Ref starts, so these are the rows since the restart inside the test. None when
-    the rows of the test show one connection only."""
-    rows = [row for row in test_rows(h) if "error" not in row]
+    A connection starts when Ref starts, so these are the rows since the restart inside the test. With
+    `in_window`, only the rows from the window's opening marker on are read, so the restart is one that
+    happened inside the window. None when the rows read show one connection only."""
+    rows = [row for row in ((window_rows(h) or []) if in_window else test_rows(h)) if "error" not in row]
     conns = sorted({row["conn"] for row in rows})
     if len(conns) < 2:
         return None
     return [row for row in rows if row["conn"] == conns[-1]]
 
 
-def first_down_counts_zero(h):
+def first_down_counts_zero(in_window=False):
     """Check function: the first packet of every APID downlinked after the restart carries count 0."""
-    rows = restart_rows(h)
-    if rows is None:
-        return (False, "the link rows of the test show no second connection")
-    first = {}
-    for row in rows:
-        if row["dir"] == "down" and not is_fill(row):
-            first.setdefault(row["name"], row["count"])
-    return (bool(first) and all(count == 0 for count in first.values()), f"first counts after the restart {first}")
+    def judge(h):
+        rows = restart_rows(h, in_window)
+        if rows is None:
+            return (False, "the link rows read show no second connection")
+        first = {}
+        for row in rows:
+            if row["dir"] == "down" and not is_fill(row):
+                first.setdefault(row["name"], row["count"])
+        return (bool(first) and all(count == 0 for count in first.values()), f"first counts after the restart {first}")
+    return judge
 
 
 def first_up_count_not_zero(h):

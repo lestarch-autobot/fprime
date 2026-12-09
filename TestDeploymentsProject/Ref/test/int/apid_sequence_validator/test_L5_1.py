@@ -20,6 +20,7 @@ def test_L5_1(window, send, bench, check, require):
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         link_rows(bench)
+        require(FILE_OVERLAP, link_counts.commands_during_file_downlink(VALIDATE, VALIDATE_DONE, "FW_PACKET_FILE"))
         check("ABS")
         check("event fileDownlink.FileSent count == 1")
         check("event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE) count == 4")
@@ -27,5 +28,3 @@ def test_L5_1(window, send, bench, check, require):
               "expected=1) count == 2")
         check("event apidSequenceValidator.SequenceCountMismatch count == 2")
         check(rise(0), mismatch_rise(0))
-        check(FILE_OVERLAP_FILE,
-              link_counts.file_packets_between("apidSequenceTester.ValidateDone", apid="FW_PACKET_FILE"))

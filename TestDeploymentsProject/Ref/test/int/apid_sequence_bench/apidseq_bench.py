@@ -79,6 +79,14 @@ def dump(args):
     shutil.copyfile(WORK / "Ref", args.readback)
 
 
+#: Downlink rate of the bench link, in bytes per second. A 16 MiB file takes about 32 s, which is the
+#: duration the plans' file tests are written for; Ref alone would send it in about 2 s (run of 2026-12-09).
+DOWNLINK_RATE = 512 * 1024
+DOWNLINK_BLOCK = 4096  # bytes read at once from Ref
+DOWNLINK_BURST = 0.05  # seconds of unused rate that may be caught up
+DOWNLINK_BUFFER = 32 * 1024  # receive buffer of the socket Ref connects to
+
+
 class Capture:
     """TCP pass-through between Ref and the ground system that writes what it relays."""
 
@@ -88,6 +96,8 @@ class Capture:
         self.lock = threading.Lock()
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # A small receive buffer, inherited by the accepted socket, keeps little downlink waiting unread
+        self.server.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, DOWNLINK_BUFFER)
         self.server.bind(("127.0.0.1", listen_port))
         self.server.listen(1)
 
@@ -96,13 +106,20 @@ class Capture:
             self.out.write(json.dumps({"t": round(time.time(), 6), "dir": direction, "hex": data.hex()}) + "\n")
 
     def relay(self, source, sink, direction):
+        """Write and pass on what `source` sends. The downlink is passed on at no more than `DOWNLINK_RATE`:
+        the capture reads no faster, so Ref's sends wait as they would on a link of that rate."""
+        paced = direction == "down"
+        ready = time.monotonic()
         try:
             while True:
-                data = source.recv(65536)
+                data = source.recv(DOWNLINK_BLOCK if paced else 65536)
                 if not data:
                     break
                 self.write(direction, data)
                 sink.sendall(data)
+                if paced:
+                    ready = max(ready, time.monotonic() - DOWNLINK_BURST) + len(data) / DOWNLINK_RATE
+                    time.sleep(max(0.0, ready - time.monotonic()))
         except OSError:
             pass
         finally:
