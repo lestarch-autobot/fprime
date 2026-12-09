@@ -1,0 +1,26 @@
+"""APIDGEN system test L3-1 (plan.json)."""
+import pytest
+
+from apidgen_common import *  # noqa: F401,F403
+
+
+@pytest.mark.req(*reqs("001"))
+def test_L3_1(window, send, bench, check, require):
+    with window(30, 31):
+        require("STD")
+        send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_HAND", 1])
+        check("ABS")
+        check("event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=1) count == 1")
+        bench.action("link_counts")
+    with window(31, 32):
+        require("both markers present")
+        bench.reset()
+    with window(32, 33):
+        require("STD")
+        send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_HAND", 2])
+        bracket(bench)
+        check("ABS")
+        check("event apidSequenceTester.RequestDone(apid=FW_PACKET_HAND, length=2, first=0, last=1, breaks=0) "
+              "count == 1")
+        check(ZERO_AFTER_RESTART, link_counts.first_down_counts_zero)
+        check(ALL_CONSECUTIVE, link_counts.consecutive("down"))

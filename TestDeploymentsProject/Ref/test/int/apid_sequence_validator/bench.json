@@ -1,0 +1,34 @@
+{
+  "deployment": "Ref",
+  "boot_event": "FileHandling.prmDb.PrmFileLoadComplete",
+  "dictionary": "uut/TestDeploymentsProject/build-artifacts/Linux/Ref/dict/RefTopologyDictionary.json",
+  "serial": "devin-box",
+  "vars": {
+    "bench": "uut/TestDeploymentsProject/Ref/test/int/apid_sequence_common/apidseq_bench.py",
+    "port": "50000",
+    "ref_port": "50001"
+  },
+  "flash": "python3 {bench} flash {image}",
+  "dump": "python3 {bench} dump {readback}",
+  "reset": "python3 {bench} reset --ref-port {ref_port}",
+  "gds": "python3 {bench} gds {dictionary} {logs} --port {port} --ref-port {ref_port} --delay 30",
+  "recorder": "python3 {bench} recorder {dictionary} {logs}",
+  "send": "fprime-cli command-send --dictionary {dictionary} --logs {logs} {command} --arguments {args}",
+  "actions": {
+    "link_counts": "python3 {bench} link-counts {dictionary} {logs}",
+    "manifest_versions": "python3 {bench} manifest-versions"
+  },
+  "timeouts": {
+    "flash_s": 60,
+    "gds_start_s": 40,
+    "recorder_start_s": 18,
+    "send_s": 60,
+    "command_s": 30,
+    "reset_settle_s": 12
+  },
+  "notes": "Native Linux bench, no hardware. Ref runs in bench-work/ and connects to the link capture on ref_port; the capture relays to the ground system's IP adapter on port and writes every relayed block to link-capture.jsonl in the record. flash installs the Ref binary and writes apidseq_512k.bin; reset restarts the Ref process while the ground system keeps running. serial is the host name of the bench.",
+  "provenance": {
+    "serial_re": "Serial# = (\\S+)",
+    "note": "native bench: no debugger; the flash action prints the host name where the tool expects a probe serial"
+  }
+}
