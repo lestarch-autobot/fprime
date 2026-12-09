@@ -132,6 +132,12 @@ ExternalSortedArraySet(const ExternalSortedArraySet<T>& set)
 
 Set `*this = set`.
 
+**WARNING:** The copy shares the backing storage of the original and
+has its own size. After a copy, modify at most one of the two objects.
+Otherwise the entries are no longer sorted, `find` and `remove` can miss
+stored entries, and no assertion fails.
+Use `copyDataFrom` to copy the entries into separate storage.
+
 _Example:_
 ```c++
 using Set = ExternalSortedArraySet<U32>;
@@ -169,6 +175,12 @@ ExternalSortedArraySet<T>& operator=(const ExternalSortedArraySet<T>& set)
 
 1. Return `*this`.
 
+**WARNING:** The copy shares the backing storage of the original and
+has its own size. After a copy, modify at most one of the two objects.
+Otherwise the entries are no longer sorted, `find` and `remove` can miss
+stored entries, and no assertion fails.
+Use `copyDataFrom` to copy the entries into separate storage.
+
 _Example:_
 ```c++
 using Set = ExternalSortedArraySet<U32>;
@@ -193,7 +205,7 @@ ASSERT_EQ(m2.getSize(), 1);
 ConstIterator begin() const override
 ```
 
-Return `m_impl.begin()`.
+Return `ConstIterator(m_impl.begin())`.
 
 _Example:_
 ```c++
@@ -237,7 +249,7 @@ ASSERT_EQ(set.getSize(), 0);
 ConstIterator end() const override
 ```
 
-Return `m_impl.end()`.
+Return `ConstIterator(m_impl.end())`.
 
 _Example:_
 ```c++

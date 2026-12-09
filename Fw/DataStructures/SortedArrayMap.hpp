@@ -97,7 +97,7 @@ class SortedArrayMap final : public MapBase<K, V> {
     FwSizeType getSize() const override { return this->m_extMap.getSize(); }
 
     //! Insert a (key, value) pair in the map
-    //! \return SUCCESS if there is room in the map
+    //! \return SUCCESS if the key is already present or there is room in the map
     Success insert(const K& key,   //!< The key
                    const V& value  //!< The value
                    ) override {

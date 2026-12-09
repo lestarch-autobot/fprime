@@ -143,6 +143,9 @@ class SortedArraySetOrMapImpl final {
     }
 
     //! Copy constructor
+    //! The copy shares the backing storage of the original and has its own size.
+    //! After a copy, modify at most one of the two objects, or the entries are
+    //! no longer sorted.
     SortedArraySetOrMapImpl(const SortedArraySetOrMapImpl<KE, VN>& impl) { *this = impl; }
 
     //! Destructor
@@ -154,6 +157,9 @@ class SortedArraySetOrMapImpl final {
     // ----------------------------------------------------------------------
 
     //! operator=
+    //! The copy shares the backing storage of the original and has its own size.
+    //! After a copy, modify at most one of the two objects, or the entries are
+    //! no longer sorted.
     SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>& impl) {
         if (&impl != this) {
             m_entries = impl.m_entries;
@@ -198,7 +204,8 @@ class SortedArraySetOrMapImpl final {
     FwSizeType getSize() const { return this->m_size; }
 
     //! Insert an element in the set or a (key, value) pair in the map
-    //! \return SUCCESS if there is room in the set or map
+    //! \return SUCCESS if the key or element is already present or there is room
+    //! in the set or map
     Success insert(const KE& keyOrElement,  //!< The key or element
                    const VN& valueOrNil     //!< The value or Nil
     ) {

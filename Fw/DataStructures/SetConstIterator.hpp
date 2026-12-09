@@ -46,9 +46,9 @@ class SetConstIterator {
         //! Default constructor
         Impl() {}
         //! Array constructor
-        Impl(const ArrayIterator& it) : array(it) {}
+        explicit Impl(const ArrayIterator& it) : array(it) {}
         //! Red-black tree constructor
-        Impl(const RedBlackTreeIterator& it) : redBlackTree(it) {}
+        explicit Impl(const RedBlackTreeIterator& it) : redBlackTree(it) {}
         //! Sorted array constructor
         explicit Impl(const SortedArrayIterator& it) : sortedArray(it) {}
         //! An array iterator
@@ -67,10 +67,10 @@ class SetConstIterator {
     // ----------------------------------------------------------------------
 
     //! Constructor providing an array implementation
-    SetConstIterator(const ArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.array) {}
+    explicit SetConstIterator(const ArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.array) {}
 
     //! Constructor providing a red-black tree implementation
-    SetConstIterator(const RedBlackTreeIterator& it) : m_impl(it), m_implIterator(&m_impl.redBlackTree) {}
+    explicit SetConstIterator(const RedBlackTreeIterator& it) : m_impl(it), m_implIterator(&m_impl.redBlackTree) {}
 
     //! Constructor providing a sorted array implementation
     explicit SetConstIterator(const SortedArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.sortedArray) {}

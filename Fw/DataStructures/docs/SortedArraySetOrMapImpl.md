@@ -24,8 +24,10 @@ size of the set or map:
 The storage is one [`Entry`](#Public-Type-Aliases) per unit of capacity.
 
 Inserting a new key or element copies every entry above it, so filling
-a set or map of capacity _c_ in descending order takes _c_(_c_ + 1) / 2
-entry copies. Filling it in ascending order takes _c_ entry copies.
+a set or map of capacity _c_ in descending order takes _c_(_c_ + 3) / 2
+entry copies. Filling it in ascending order takes 2 _c_ entry copies.
+Each insert of a new key or element copies its arguments into a local
+entry and stores that entry, in addition to the shift.
 
 Inserting or removing an entry shifts the entries above it.
 Do not insert or remove entries while iterating: the iterator may then
@@ -149,6 +151,11 @@ SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>
     1. Set `m_size = impl.m_size`.
 
 1. Return `*this`.
+
+**WARNING:** The copy shares the backing storage of the original and
+has its own size. After a copy, modify at most one of the two objects.
+Otherwise the entries are no longer sorted, `find` and `remove` can miss
+stored entries, and no assertion fails.
 
 ### 5.2. begin
 

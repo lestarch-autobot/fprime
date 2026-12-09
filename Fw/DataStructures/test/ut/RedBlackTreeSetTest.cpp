@@ -96,6 +96,25 @@ TEST(RedBlackTreeSet, CopyDataFrom) {
     }
 }
 
+TEST(RedBlackTreeSet, AscendingIteration) {
+    Set set;
+    const State::ElementType elements[] = {40, 10, 30, 50, 20};
+    for (const auto e : elements) {
+        ASSERT_EQ(set.insert(e), Success::SUCCESS);
+    }
+    ASSERT_EQ(set.remove(30), Success::SUCCESS);
+    const State::ElementType expected[] = {10, 20, 40, 50};
+    // Iterate through the base class interface
+    const SetBase<State::ElementType>& base = set;
+    FwSizeType i = 0;
+    for (auto it = base.begin(); it != base.end(); ++it) {
+        ASSERT_LT(i, FW_NUM_ARRAY_ELEMENTS(expected));
+        ASSERT_EQ(*it, expected[i]);
+        i++;
+    }
+    ASSERT_EQ(i, FW_NUM_ARRAY_ELEMENTS(expected));
+}
+
 TEST(RedBlackTreeSetScenarios, Clear) {
     Set set;
     State state(set);
