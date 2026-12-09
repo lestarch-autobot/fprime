@@ -114,6 +114,22 @@ TEST(SortedArraySetOrMapImpl, IteratorComparison) {
     ASSERT_TRUE(it1.compareEqual(it2));
 }
 
+TEST(SortedArraySetOrMapImpl, IteratorCopyAssignment) {
+    State::Entry entries[State::capacity];
+    State::Impl impl(entries, State::capacity);
+    ASSERT_EQ(impl.insert(1, 10), Success::SUCCESS);
+    ASSERT_EQ(impl.insert(2, 20), Success::SUCCESS);
+    auto it1 = impl.begin();
+    it1.increment();
+    State::Impl::ConstIterator it2;
+    it2 = it1;
+    ASSERT_TRUE(it2.compareEqual(it1));
+    ASSERT_FALSE(it2.compareEqual(impl.begin()));
+    ASSERT_TRUE(it2.isInRange());
+    ASSERT_EQ(it2.getEntry().getKey(), 2);
+    ASSERT_EQ(it2.getEntry().getValue(), 20);
+}
+
 TEST(SortedArraySetOrMapImpl, IteratorImplKind) {
     State::Impl impl;
     State::Impl::ConstIterator it(impl);
@@ -136,6 +152,10 @@ TEST(SortedArraySetOrMapImpl, IteratorEnd) {
     // Incrementing an out-of-range iterator leaves it at the end
     it.increment();
     ASSERT_TRUE(it.compareEqual(impl.end()));
+    // The index did not move past the size: the iterator points to the next entry appended
+    ASSERT_EQ(impl.insert(3, 30), Success::SUCCESS);
+    ASSERT_TRUE(it.isInRange());
+    ASSERT_EQ(it.getEntry().getKey(), 3);
     // Iterators over different containers are not equal
     State::Impl impl2(entries, State::capacity);
     ASSERT_FALSE(impl.begin().compareEqual(impl2.begin()));
@@ -340,10 +360,41 @@ TEST(SortedArraySetOrMapImpl, SetStorageClears) {
     State::Entry entries1[State::capacity];
     State::Entry entries2[State::capacity];
     State::Impl impl(entries1, State::capacity);
+    State::ValueType value = 0;
     ASSERT_EQ(impl.insert(1, 1), Success::SUCCESS);
+    // Typed storage
     impl.setStorage(entries2, State::capacity / 2);
     ASSERT_EQ(impl.getSize(), 0);
     ASSERT_EQ(impl.getCapacity(), State::capacity / 2);
+    ASSERT_EQ(impl.find(1, value), Success::FAILURE);
+    // Untyped storage
+    ASSERT_EQ(impl.insert(1, 1), Success::SUCCESS);
+    constexpr FwSizeType capacity = 4;
+    alignas(State::Impl::getByteArrayAlignment()) U8 bytes[State::Impl::getByteArraySize(capacity)];
+    impl.setStorage(ByteArray(&bytes[0], sizeof bytes), capacity);
+    ASSERT_EQ(impl.getSize(), 0);
+    ASSERT_EQ(impl.getCapacity(), capacity);
+    ASSERT_EQ(impl.find(1, value), Success::FAILURE);
+}
+
+TEST(SortedArraySetOrMapImpl, InsertValueAliasingStoredEntry) {
+    State::Entry entries[State::capacity];
+    State::Impl impl(entries, State::capacity);
+    ASSERT_EQ(impl.insert(10, 100), Success::SUCCESS);
+    ASSERT_EQ(impl.insert(20, 200), Success::SUCCESS);
+    ASSERT_EQ(impl.insert(30, 300), Success::SUCCESS);
+    // Take a reference to the value stored with key 20
+    auto it = impl.begin();
+    it.increment();
+    const State::ValueType& storedValue = it.getEntry().getValue();
+    ASSERT_EQ(storedValue, 200);
+    // Insert a new lowest key with that reference: the insertion shifts the referent
+    ASSERT_EQ(impl.insert(5, storedValue), Success::SUCCESS);
+    State::ValueType value = 0;
+    ASSERT_EQ(impl.find(5, value), Success::SUCCESS);
+    ASSERT_EQ(value, 200);
+    ASSERT_EQ(impl.find(20, value), Success::SUCCESS);
+    ASSERT_EQ(value, 200);
 }
 
 TEST(SortedArraySetOrMapImplScenarios, Clear) {

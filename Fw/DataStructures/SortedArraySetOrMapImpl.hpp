@@ -72,7 +72,7 @@ class SortedArraySetOrMapImpl final {
                 result = true;
             } else if (this->m_impl == it.m_impl) {
                 result |= (this->m_index == it.m_index);
-                result |= (!this->isInRange() and !it.isInRange());
+                result |= (!this->isInRange() && !it.isInRange());
             }
             return result;
         }
@@ -208,11 +208,13 @@ class SortedArraySetOrMapImpl final {
             this->m_entries[index].setValueOrNil(valueOrNil);
             status = Success::SUCCESS;
         } else if (this->m_size < this->getCapacity()) {
+            // Copy the arguments first: they may refer to entries that the shift moves
+            const Entry entry(keyOrElement, valueOrNil);
             // Shift the entries at and above index up by one position
             for (FwSizeType i = this->m_size; i > index; i--) {
                 this->m_entries[i] = this->m_entries[i - 1];
             }
-            this->m_entries[index] = Entry(keyOrElement, valueOrNil);
+            this->m_entries[index] = entry;
             this->m_size++;
             status = Success::SUCCESS;
         }

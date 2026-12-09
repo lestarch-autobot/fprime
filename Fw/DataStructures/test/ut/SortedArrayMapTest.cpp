@@ -92,6 +92,20 @@ TEST(SortedArrayMap, SelfAssignment) {
     }
 }
 
+TEST(SortedArrayMap, InsertValueAliasingStoredEntry) {
+    Map map;
+    ASSERT_EQ(map.insert(10, 100), Success::SUCCESS);
+    ASSERT_EQ(map.insert(20, 200), Success::SUCCESS);
+    ASSERT_EQ(map.insert(30, 300), Success::SUCCESS);
+    auto it = map.begin();
+    it++;
+    // Insert a new lowest key with a reference to the value stored with key 20
+    ASSERT_EQ(map.insert(5, it->getValue()), Success::SUCCESS);
+    State::ValueType value = 0;
+    ASSERT_EQ(map.find(5, value), Success::SUCCESS);
+    ASSERT_EQ(value, 200);
+}
+
 TEST(SortedArrayMap, CopyDataFrom) {
     constexpr FwSizeType maxSize = State::capacity;
     constexpr FwSizeType smallSize = maxSize / 2;
