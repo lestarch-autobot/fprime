@@ -4,7 +4,7 @@
   "dictionary": "uut/TestDeploymentsProject/build-artifacts/Linux/Ref/dict/RefTopologyDictionary.json",
   "serial": "devin-box",
   "vars": {
-    "bench": "uut/TestDeploymentsProject/Ref/test/int/apid_sequence_common/apidseq_bench.py",
+    "bench": "uut/TestDeploymentsProject/Ref/test/int/apid_sequence_bench/apidseq_bench.py",
     "port": "50000",
     "ref_port": "50001"
   },

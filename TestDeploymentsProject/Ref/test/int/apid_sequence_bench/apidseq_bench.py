@@ -22,8 +22,8 @@ import threading
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import link_counts  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from apid_sequence_common import link_counts  # noqa: E402
 
 WORK = Path("bench-work")
 PID_FILE = WORK / "ref.pid"

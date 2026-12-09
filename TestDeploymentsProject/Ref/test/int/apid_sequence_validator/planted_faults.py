@@ -10,12 +10,14 @@ No planted fault changes the last count a test sends on an APID: the validator r
 last received count, so the expected count a later test relies on is the same with or without a fault. Every
 window opens and closes with the plan's sentinel, VALIDATE(FW_PACKET_LOG, 0, 1); no fault touches it.
 """
+
 import sys
 from pathlib import Path
 
 from fth.registry import planted_fault
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # apid_sequence_common/ is this plan's copy
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # apidval_common.py lies beside this file
+
 from apid_sequence_common.names import MISMATCH, NO_OP_STRING, VALIDATE, VALIDATE_DONE, is_command  # noqa: E402
 from apidval_common import rise  # noqa: E402  the one spelling of the plan's count check
 
