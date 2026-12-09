@@ -142,10 +142,20 @@ def gds(args):
     ground = subprocess.Popen(cmd, start_new_session=True)
 
     def stop_ground():
-        try:
-            os.killpg(ground.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        """End the ground system's process group; its comm process can ignore SIGTERM, so SIGKILL follows."""
+        for sig, grace in ((signal.SIGTERM, 4.0), (signal.SIGKILL, 1.0)):
+            try:
+                os.killpg(ground.pid, sig)
+            except ProcessLookupError:
+                return
+            deadline = time.monotonic() + grace
+            while time.monotonic() < deadline:
+                ground.poll()
+                try:
+                    os.killpg(ground.pid, 0)
+                except ProcessLookupError:
+                    return
+                time.sleep(0.1)
 
     def stop(*_):
         stop_ref()

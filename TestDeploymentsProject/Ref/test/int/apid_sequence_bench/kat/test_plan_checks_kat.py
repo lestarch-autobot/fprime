@@ -275,3 +275,17 @@ def test_every_window_of_every_plan_test_declares_a_check_beside_its_required_pr
                 judged = [c for c in declared if c not in required and "ValidateDone(apid=FW_PACKET_LOG, first=0, "
                           "length=1)" not in c]
                 assert judged, (directory, test["id"], window)
+
+
+def test_every_window_block_of_every_test_module_calls_check():
+    """The same rule read from the test modules, which are what runs: each `with window(...)` block calls check()."""
+    import ast
+    blocks = 0
+    for directory in PLANS:
+        for path in sorted((INT / directory).glob("test_L*.py")):
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.With) and getattr(node.items[0].context_expr.func, "id", "") == "window":
+                    calls = [n for n in ast.walk(node) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "check"]
+                    assert calls, (path.name, node.lineno)
+                    blocks += 1
+    assert blocks == 18 + 13
