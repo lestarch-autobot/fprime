@@ -14,7 +14,11 @@ a strict total order consistent with `operator==`.
 **WARNING:** If `operator<` is not a strict total order (for example,
 `K` is a floating-point type and a value is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
-Use [`ArrayMap`](ArrayMap.md) for such types.
+Do not use such values.
+[`ArrayMap`](ArrayMap.md) does not depend on `operator<`, so there such a value
+cannot make other entries unreachable; a value that is not equal to
+itself (NaN) is still never found or removed there, and each insert of
+it adds a new entry.
 
 Do not insert into or remove from the map while iterating over it:
 the iterator may then visit an entry twice or skip an entry.
@@ -198,7 +202,7 @@ Return `m_extMap.end()`.
 _Example:_
 ```c++
 using Map = SortedArrayMap<U16, U32, 10>;
-// Call the constructor providing backing storage
+// Call the zero-argument constructor
 Map map;
 // Insert an entry in the map
 auto status = map.insert(0, 1);

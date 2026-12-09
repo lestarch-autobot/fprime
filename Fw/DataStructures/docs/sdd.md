@@ -159,7 +159,11 @@ Notes:
 * For the sorted array and the red-black tree, `operator<` must be a
   strict total order consistent with `operator==`. If it is not (for
   example, a floating-point key that can be NaN), entries can become
-  unreachable. Use the array implementation for such types.
+  unreachable. Do not use such values. The array implementation does
+  not depend on `operator<`, so there such a value cannot make other
+  entries unreachable; a value that is not equal to itself (NaN) is
+  still never found or removed there, and each insert of it adds a new
+  entry.
 
 * The sorted array reaches its worst case when the keys are inserted
   in descending order: filling a map of capacity _c_ then takes
@@ -231,7 +235,11 @@ Notes:
 * For the sorted array and the red-black tree, `operator<` must be a
   strict total order consistent with `operator==`. If it is not (for
   example, a floating-point element that can be NaN), entries can become
-  unreachable. Use the array implementation for such types.
+  unreachable. Do not use such values. The array implementation does
+  not depend on `operator<`, so there such a value cannot make other
+  entries unreachable; a value that is not equal to itself (NaN) is
+  still never found or removed there, and each insert of it adds a new
+  entry.
 
 * The sorted array reaches its worst case when the elements are inserted
   in descending order: filling a set of capacity _c_ then takes

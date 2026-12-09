@@ -61,6 +61,8 @@ class SortedArraySet final : public SetBase<T> {
 
     //! operator=
     SortedArraySet<T, C>& operator=(const SortedArraySet<T, C>& set) {
+        // m_extSet.copyDataFrom compares set with m_extSet, not with this,
+        // so check for self-assignment here
         if (&set != this) {
             this->m_extSet.copyDataFrom(set);
         }

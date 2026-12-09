@@ -47,8 +47,11 @@ a strict total order on the keys or elements that is consistent with
 **WARNING:** If `operator<` is not a strict total order (for example,
 `KE` is a floating-point type and a key or element is NaN), then
 entries can become unreachable by `find` and `remove`, and no assertion
-fails. Use an [array-based implementation](ArraySetOrMapImpl.md) for
-such types.
+fails. Do not use such values as keys or elements.
+An [array-based implementation](ArraySetOrMapImpl.md) does not depend
+on `operator<`, so there such a value cannot make other entries
+unreachable; a value that is not equal to itself (NaN) is still never
+found or removed there, and each insert of it adds a new entry.
 
 <a name="Public-Types"></a>
 ## 2. Public Types
@@ -227,10 +230,14 @@ Success insert(const KE& keyOrElement, const VN& valueOrNil)
 
 1. Otherwise if `m_size < getCapacity()`
 
+    1. Set `entry = Entry(keyOrElement, valueOrNil)`.
+       The copy is made before the shift because `keyOrElement` and
+       `valueOrNil` may refer to entries that the shift moves.
+
     1. For `i` in `(index, m_size]`, in descending order,
        set `m_entries[i] = m_entries[i - 1]`.
 
-    1. Set `m_entries[index] = Entry(keyOrElement, valueOrNil)`.
+    1. Set `m_entries[index] = entry`.
 
     1. Increment `m_size`.
 

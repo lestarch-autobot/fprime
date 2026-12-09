@@ -14,7 +14,11 @@ a strict total order consistent with `operator==`.
 **WARNING:** If `operator<` is not a strict total order (for example,
 `T` is a floating-point type and a value is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
-Use [`ArraySet`](ArraySet.md) for such types.
+Do not use such values.
+[`ArraySet`](ArraySet.md) does not depend on `operator<`, so there such a value
+cannot make other entries unreachable; a value that is not equal to
+itself (NaN) is still never found or removed there, and each insert of
+it adds a new entry.
 
 Do not insert into or remove from the set while iterating over it:
 the iterator may then visit an entry twice or skip an entry.
@@ -161,7 +165,7 @@ const auto status = set.insert(42);
 ASSERT_EQ(status, Fw::Success::SUCCESS);
 // Get a set const iterator object
 auto it = set.begin();
-// Use the iterator to access the underlying map const entry
+// Use the iterator to access the element
 ASSERT_EQ(*it, 42);
 ```
 
@@ -194,7 +198,7 @@ Return `m_extSet.end()`.
 _Example:_
 ```c++
 using Set = SortedArraySet<U32, 10>;
-// Call the constructor providing backing storage
+// Call the zero-argument constructor
 Set set;
 // Insert an element in the set
 auto status = set.insert(42);

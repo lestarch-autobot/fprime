@@ -61,6 +61,8 @@ class SortedArrayMap final : public MapBase<K, V> {
 
     //! operator=
     SortedArrayMap<K, V, C>& operator=(const SortedArrayMap<K, V, C>& map) {
+        // m_extMap.copyDataFrom compares map with m_extMap, not with this,
+        // so check for self-assignment here
         if (&map != this) {
             this->m_extMap.copyDataFrom(map);
         }
