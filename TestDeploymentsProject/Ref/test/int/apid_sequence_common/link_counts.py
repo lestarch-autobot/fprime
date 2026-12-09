@@ -213,6 +213,20 @@ def test_rows(h):
     return [row for row in h.evidence(ACTION) if row]
 
 
+LINK_SAMPLE = "comQueue.comQueueDepth"  # the channel of the plans' telemetry packet `link`: written every second
+
+
+def bracket(bench, n):
+    """The plans' "bracket (n link samples)": wait for `n` more samples of a channel Ref writes every second
+    whatever the unit under test does."""
+    bench.wait_samples(LINK_SAMPLE, n)
+
+
+def link_rows(bench):
+    """Put the link rows of the test so far into the record, for the checks over the link capture."""
+    bench.action(ACTION)
+
+
 def window_rows(h):
     """Link rows of the window: from its opening marker on the uplink up to its closing marker, or up to the
     last row recorded in the test when the closing marker was sent after the rows were recorded. None when the

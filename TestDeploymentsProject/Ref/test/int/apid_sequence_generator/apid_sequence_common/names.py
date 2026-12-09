@@ -33,3 +33,8 @@ FILE_OVERLAP = "at least 20 downlink FW_PACKET_FILE packets lie between the firs
 FILE_AFTER = "at least 5 downlink FW_PACKET_FILE packets follow the last ValidateDone (check function over link_counts evidence)"
 #: Name of the check that the image is the build the manifest names.
 VERSIONS = "version payloads == manifest describe (check function: FrameworkVersion/ProjectVersion text equal repos[].describe; 40-char truncation applies)"
+
+
+def reqs(component, numbers):
+    """Requirement ids of `component` from their numbers, as in reqs("ApidSequenceValidator", "002 014")."""
+    return [f"REQ-{component}-{n}" for n in numbers.split()]

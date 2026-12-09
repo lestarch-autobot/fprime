@@ -4,7 +4,7 @@ import pytest
 from apidgen_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("003 007 008"))
+@pytest.mark.req(*reqs("ApidSequenceGenerator", "003 007 008"))
 def test_L5_2(window, send, bench, check, require):
     with window(52, 53):
         require("STD")
@@ -18,7 +18,8 @@ def test_L5_2(window, send, bench, check, require):
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
         bench.wait(40)
-        bracket(bench)
+        bracket(bench, 2)
+        link_rows(bench)
         check("ABS")
         check("event FileHandling.fileDownlink.FileSent count == 1")
         check("event apidSequenceTester.ValidateDone count == 3")

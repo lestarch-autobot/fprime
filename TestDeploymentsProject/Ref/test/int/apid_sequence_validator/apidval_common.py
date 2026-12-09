@@ -8,11 +8,11 @@ import ast
 
 from apid_sequence_common import link_counts
 from apid_sequence_common.names import *  # noqa: F401,F403
+from apid_sequence_common.link_counts import link_rows  # noqa: F401
 from apid_sequence_common.names import MISMATCH, VALIDATE, VALIDATE_STEP
 
 SAMPLE = "apidSequenceValidator.MismatchCount"
 REPORTING = "apidSequenceValidator.ReportingEnabled"
-LINK_SAMPLE = "comQueue.comQueueDepth"  # the channel of the plan's telemetry packet `link`: written every second
 MISMATCH_EVENT = "apidSequenceValidator.SequenceCountMismatch"
 REPORTING_EVENT = "apidSequenceValidator.ReportingSet"
 DONE_EVENT = "apidSequenceTester.ValidateDone"
@@ -27,8 +27,7 @@ EXPECTED_MODEL = ("each SequenceCountMismatch expected == that APID's expected c
 COUNT_MODEL = ("last(MismatchCount) == mismatches recomputed from every VALIDATE, VALIDATE_STEP and uplinked command "
                "since the restart (check function: 14-bit model over commands.jsonl and link_counts evidence)")
 AFTER_RESTART = "first uplink FW_PACKET_COMMAND count after the restart is not 0 in the link capture (check function over link_counts evidence)"
-FIRST_IS_ONE = ("the first MismatchCount sample of the window is 1 (check function; with both sentinels done, no sample "
-                "is a failure)")
+FIRST_IS_ONE = "the first MismatchCount sample of the window is 1 (check function; no sample is a failure)"
 FILE_OVERLAP_FILE = ("at least 20 downlink FW_PACKET_FILE packets lie between the first and the last "
                      "ValidateDone(apid=FW_PACKET_FILE) (check function over link_counts evidence)")
 
@@ -36,56 +35,33 @@ FILE_OVERLAP_FILE = ("at least 20 downlink FW_PACKET_FILE packets lie between th
 def rise(n):
     """Name of the plan's count check of a window whose test makes `n` mismatches."""
     return (f"MismatchCount rises by {n + 1} from its first to its last sample of the window: {n} from the test and 1 "
-            "from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)")
+            "from the closing sentinel (check function; fewer than 2 samples is a failure)")
 
 
 def reporting(value):
     """Name of the plan's check of the ReportingEnabled channel in a window that sends SET_REPORTING."""
-    return (f"a ReportingEnabled sample of the window follows ReportingSet and its last value is {value} (check "
-            "function; with ReportingSet in the window, no sample is a failure)")
+    return (f"the last ReportingEnabled sample of the window is {value} (check function; with ReportingSet in the "
+            "window, no sample is a failure)")
 
 
-def reqs(numbers):
-    """Requirement ids of the component from their numbers."""
-    return ["REQ-ApidSequenceValidator-" + n for n in numbers.split()]
+def sentinels_done(k):
+    """Name of the required predicate of a window that sends `k` sentinels: the helper made every sentinel call."""
+    return f"event {DONE_EVENT}(apid={SENTINEL_APID}, first=0, length=1) count == {k}"
 
 
-def bracket(bench, n=3):
-    """The plan's "bracket (3 link samples)": `n` more samples of a channel Ref writes every second whatever the
-    validator does, so the wait does not depend on the unit and the telemetry cycle after a sentinel has run."""
-    bench.wait_samples(LINK_SAMPLE, n)
-
-
-def link_rows(bench):
-    """The link rows of the test so far into the record, for the checks over the link capture."""
-    bench.action("link_counts")
-
-
-def _sentinels_done(h):
-    """The window's sentinel ValidateDone events: they show the helper made the sentinel calls."""
-    return [e for e in h.window.events(DONE_EVENT)
-            if e.args.get("apid") == SENTINEL_APID and e.args.get("first") == 0 and e.args.get("length") == 1]
-
-
-def _count_samples(h):
-    """(MismatchCount samples of the window, None) or (None, an UNVERIFIED result) when a sentinel did not complete.
-
-    A window opens and closes with a sentinel. With both done and the plan's STD holding, the uplink, the helper
-    and the telemetry path worked, so what the samples show, or their absence, is the validator's."""
-    done = _sentinels_done(h)
-    if len(done) < 2:
-        return None, (False, f"{len(done)} sentinel ValidateDone events in the window: not judged", [], True)
-    return h.window.channel(SAMPLE), None
+def bracket(bench):
+    """The plan's "bracket (3 link samples)": the telemetry cycle after a sentinel has run."""
+    link_counts.bracket(bench, 3)
 
 
 def mismatch_rise(n):
-    """Check function of `rise(n)`: last minus first MismatchCount sample of the window is n + 1."""
+    """Check function of `rise(n)`: last minus first MismatchCount sample of the window is n + 1.
+
+    The window requires its sentinels' ValidateDone events, so too few samples is the validator's failure."""
     def judge(h):
-        samples, unjudged = _count_samples(h)
-        if unjudged:
-            return unjudged
+        samples = h.window.channel(SAMPLE)
         if len(samples) < 2:
-            return (False, f"{len(samples)} MismatchCount samples in a window with both sentinels done")
+            return (False, f"{len(samples)} MismatchCount samples in a window whose sentinels are done")
         got = samples[-1].value - samples[0].value
         return (got == n + 1, f"first {samples[0].value}, last {samples[-1].value}, rise {got}; {len(samples)} samples")
     return judge
@@ -93,21 +69,19 @@ def mismatch_rise(n):
 
 def first_sample_is_one(h):
     """Check function of FIRST_IS_ONE: the opening sentinel's sample is the first mismatch since the start."""
-    samples, unjudged = _count_samples(h)
-    if unjudged:
-        return unjudged
+    samples = h.window.channel(SAMPLE)
     if not samples:
-        return (False, "no MismatchCount sample in a window with both sentinels done")
+        return (False, "no MismatchCount sample in a window whose sentinels are done")
     return (samples[0].value == 1, f"first sample {samples[0].value}")
 
 
 def reporting_sample(value):
-    """Check function of `reporting(value)`: after the window's ReportingSet event the channel was sent, and its
-    last sample is `value`. The event shows the command ran, so a missing sample is the validator's."""
+    """Check function of `reporting(value)`: the last ReportingEnabled sample of the window is `value`. The window's
+    ReportingSet event shows the command ran, so a missing sample is the validator's."""
     def judge(h):
         events = h.window.events(REPORTING_EVENT)
         if not events:
-            return (False, "no ReportingSet event in the window: the command is not shown to have run", [], True)
+            return (False, "no ReportingSet event in the window: the command is not shown to have run")
         samples = h.window.channel(REPORTING)
         if not samples:
             return (False, "no ReportingEnabled sample in a window with a ReportingSet event")

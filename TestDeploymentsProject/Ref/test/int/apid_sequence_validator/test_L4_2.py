@@ -4,10 +4,11 @@ import pytest
 from apidval_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("014 015 016 018 019"))
+@pytest.mark.req(*reqs("ApidSequenceValidator", "014 015 016 018 019"))
 def test_L4_2(window, send, bench, check, require):
     with window(44, 45):
         require("STD")
+        require(sentinels_done(2))
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_TELEM", 200, 1])
@@ -27,6 +28,7 @@ def test_L4_2(window, send, bench, check, require):
         check(reporting("DISABLED"), reporting_sample("DISABLED"))
     with window(45, 46):
         require("STD")
+        require(sentinels_done(2))
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         send("ComCcsds.apidSequenceValidator.SET_REPORTING", ["ENABLED"])

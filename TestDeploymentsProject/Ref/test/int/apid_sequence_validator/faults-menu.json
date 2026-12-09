@@ -12,7 +12,7 @@
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, expected=12) count == 1",
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0",
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
-          "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
+          "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
       "mechanism": "VALIDATE(FW_PACKET_PARAM, 20, 1) is sent as (FW_PACKET_UNKNOWN, 20, 1): the gap lands on the other APID, which reports it and the return to 502, and FW_PACKET_PARAM reports 21 against 12",
@@ -28,7 +28,7 @@
       "fails": {
         "L2-1": [
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
-          "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
+          "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
       "mechanism": "a VALIDATE(FW_PACKET_COMMAND, 9000, 1) is inserted after CMD_NO_OP_STRING(APIDVAL): the validator then expects 9001 on the command APID, so the injected count and the next real command are both mismatches",
@@ -44,7 +44,7 @@
       "fails": {
         "L5-1": [
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
-          "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)",
+          "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)",
           "event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE) count == 4"
         ]
       },
@@ -76,7 +76,7 @@
       "fails": {
         "L2-5": [
           "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
-          "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; with both sentinels done, fewer than 2 samples is a failure)"
+          "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
       "mechanism": "VALIDATE(FW_PACKET_DP, 16382, 3) is sent with length 2: the count 0 after the wrap is missing, so raw 32769 (low bits 1) is a second mismatch against expected 0",

@@ -8,6 +8,7 @@ from types import SimpleNamespace as NS
 INT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_link_counts_kat import MARK, cmd, context, down, lc, up, up_marker  # noqa: E402
+import names  # noqa: E402
 
 VALIDATE, STEP, REQUEST = 0x10008000, 0x10008001, 0x10008002
 
@@ -124,10 +125,22 @@ def test_mismatch_rise():
     for values in ([4, 4], [4, 6], [5]):  # the sentinel not counted, a mismatch too many, one sample
         result = val.mismatch_rise(0)(count_record(values))
         assert not result[0] and not unverified(result)
-    result = val.mismatch_rise(0)(count_record([]))  # the helper ran both sentinels and no sample came: a failure
+    result = val.mismatch_rise(0)(count_record([]))  # the window requires its sentinels, so no sample is a failure
     assert not result[0] and not unverified(result)
-    assert unverified(val.mismatch_rise(0)(count_record([4, 5], sentinels=1)))  # a sentinel did not complete
     assert val.rise(0) != val.rise(1) and "rises by 1 " in val.rise(0)
+
+
+def test_sentinels_done_names_the_required_predicate():
+    assert val.sentinels_done(3) == "event apidSequenceTester.ValidateDone(apid=FW_PACKET_LOG, first=0, length=1) count == 3"
+
+
+def test_shared_steps():
+    calls = []
+    bench = NS(wait_samples=lambda short, n: calls.append((short, n)), action=lambda name: calls.append(name))
+    lc.bracket(bench, 3)
+    lc.link_rows(bench)
+    assert calls == [("comQueue.comQueueDepth", 3), "link_counts"]
+    assert names.reqs("ApidSequenceGenerator", "001 012") == ["REQ-ApidSequenceGenerator-001", "REQ-ApidSequenceGenerator-012"]
 
 
 def test_first_sample_is_one():
@@ -135,7 +148,6 @@ def test_first_sample_is_one():
     for values in ([0, 1], [2, 3], []):
         result = val.first_sample_is_one(count_record(values))
         assert not result[0] and not unverified(result)
-    assert unverified(val.first_sample_is_one(count_record([1, 2], sentinels=0)))
 
 
 def test_reporting_sample():
@@ -144,7 +156,9 @@ def test_reporting_sample():
     for samples in (["DISABLED", "ENABLED"], []):  # the wrong last value; the event without a sample
         result = judge(count_record([], reporting=samples, reporting_events=1))
         assert not result[0] and not unverified(result)
-    assert unverified(judge(count_record([], reporting=["DISABLED"])))  # no ReportingSet: the command did not run
+    result = judge(count_record([], reporting=["DISABLED"]))  # no ReportingSet: the command did not run
+    assert not result[0] and not unverified(result)
+    assert "last ReportingEnabled sample of the window is DISABLED" in val.reporting("DISABLED")
 
 
 def test_file_overlap_counts_only_the_named_apid():

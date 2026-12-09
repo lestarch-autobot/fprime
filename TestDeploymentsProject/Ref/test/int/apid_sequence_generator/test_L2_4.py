@@ -4,13 +4,14 @@ import pytest
 from apidgen_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("002 008"))
+@pytest.mark.req(*reqs("ApidSequenceGenerator", "002 008"))
 def test_L2_4(window, send, bench, check, require):
     with window(26, 27):
         require("STD")
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_IDLE", 16383])
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_IDLE", 3])
-        bracket(bench)
+        bracket(bench, 2)
+        link_rows(bench)
         check("ABS")
         check("event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383, first=0, last=16382, "
               "breaks=0) count == 1")

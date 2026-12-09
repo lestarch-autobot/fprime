@@ -59,8 +59,8 @@ The component has no configuration constants and no setup call. The next-count c
 the power `SpacePacketSubfields::SeqCountWidth`) is `Svc::Ccsds::Utils::SequenceCount::next` in
 `Svc/Ccsds/Utils/SequenceCount.hpp` (library `Svc_Ccsds_Utils`), shared with `ApidSequenceValidator`; neither component
 defines its own. The APID membership check and the table are direct uses of `ComCfg::Apid::isValid` and
-`Fw::ArrayMap`. The compile-time checks of `ComCfg.Apid` the table relies on are in
-`Svc/Ccsds/Utils/ApidChecks.hpp`, included by the component header. The instance needs only a base identifier:
+`Fw::ArrayMap`. Compile-time checks that a project's `ComCfg.Apid` keeps the reserved and framework APIDs are in
+`Svc/Ccsds/Utils/ApidChecks.hpp`, included by the component header and shared with `ApidSequenceValidator`. The instance needs only a base identifier:
 
 ```fpp
 instance apidSequenceGenerator: Svc.Ccsds.ApidSequenceGenerator base id 0x4100

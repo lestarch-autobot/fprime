@@ -4,10 +4,11 @@ import pytest
 from apidval_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("006 014"))
+@pytest.mark.req(*reqs("ApidSequenceValidator", "006 014"))
 def test_L4_1(window, send, bench, check, require):
     with window(40, 41):
         require("STD")
+        require(sentinels_done(2))
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_IDLE", 0, 1])
@@ -31,6 +32,7 @@ def test_L4_1(window, send, bench, check, require):
         check(rise(7), mismatch_rise(7))
     with window(41, 42):
         require("STD")
+        require(sentinels_done(2))
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_IDLE", 100, 1])
