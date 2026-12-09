@@ -17,7 +17,7 @@ Linux process with `fprime-gds` over TCP. They are written for the `fth` test to
 ## Shared code
 
 `apid_sequence_common/` is the one home of the code both plans use. Each `plan.json` names it in
-`shared_stimulus` (`fth` v0.1.33, commit `394dd105`), so `fth` makes it importable under that name and pins every
+`shared_stimulus` (`fth` v0.1.33, commit `49555a61`), so `fth` makes it importable under that name and pins every
 Python file of it in each manifest as `../apid_sequence_common/<file>`. Neither plan directory holds a copy.
 
 The bench script and the known-answer tests are not in that package: `fth` refuses file access and `importlib`
@@ -44,7 +44,7 @@ Build `Ref` (`TestDeploymentsProject/Ref`). From a campaign directory in which `
 I=uut/TestDeploymentsProject/Ref/test/int/$P
 export PYTHONDONTWRITEBYTECODE=1
 fth verify-plan $I/plan.json --tests $I --bench $I/bench.json
-fth manifest --uut uut --harness uut --plan $I/plan.json --menu $I/faults-menu.json \
+fth manifest --uut uut --harness uut --tool <fth checkout> --plan $I/plan.json --menu $I/faults-menu.json \
     --bench $I/bench.json --tests $I \
     --image Ref=uut/TestDeploymentsProject/build-artifacts/Linux/Ref/bin/Ref -o manifest.json
 fth run --run-dir <new directory> --manifest manifest.json --plan $I/plan.json \

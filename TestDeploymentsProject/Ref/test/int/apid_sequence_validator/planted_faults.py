@@ -16,7 +16,8 @@ from pathlib import Path
 
 from fth.registry import planted_fault
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # apidval_common.py lies beside this file
+# fth runs this file with only the plan's shared_stimulus packages importable; apidval_common.py lies beside it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from apid_sequence_common.names import MISMATCH, NO_OP_STRING, VALIDATE, VALIDATE_DONE, is_command  # noqa: E402
 from apidval_common import rise  # noqa: E402  the one spelling of the plan's count check
