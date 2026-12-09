@@ -168,6 +168,10 @@ module Svc {
                                 ) \
       opcode 7
 
+    @ Clear event throttling
+    async command CLEAR_EVENT_THROTTLE \
+      opcode 8
+
     # ----------------------------------------------------------------------
     # Events
     # ----------------------------------------------------------------------

@@ -45,6 +45,10 @@ When the component receives the `PRM_SAVE_FILE` command, it saves the entire tab
 
 The `PRM_LOAD_FILE` command loads a parameter file from an operator-supplied path into the staging database. Paths rejected by the sandbox emit a `PrmFileReadError` event with an `OPEN` stage. An empty file name is rejected before the load begins: the command emits `PrmDbFileLoadFailed`, returns `VALIDATION_ERROR`, and leaves the staging database and load state unchanged.
 
+A parameter file holds at most `PRMDB_NUM_DB_ENTRIES` records. A file with data after that many records fails to load with a `PrmFileReadError` event with a `RECORD_COUNT` stage.
+
+The `PrmIdNotFound` event is throttled. The `CLEAR_EVENT_THROTTLE` command clears the throttle, so that the event is reported again.
+
 > [!WARNING]
 > All `PrmDb` file access — the startup `readParamFile` read, `PRM_SAVE_FILE` writes, and
 > `PRM_LOAD_FILE` reads — goes through an `Os::SandboxedFile` restricted to the directory set by

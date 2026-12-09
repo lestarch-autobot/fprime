@@ -151,6 +151,7 @@ During initialization, the configuration function takes a set of parameters:
 | |id|Container ID of the data product
 | |tSec|Seconds of the data product time tag
 | |tSub|Microseconds of the data product time tag
+|`CLEAR_EVENT_THROTTLE`|none|Clear the throttle of every throttled event, so that each is reported again.
 
 #### Sequence of Commands
 

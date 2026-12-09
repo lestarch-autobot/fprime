@@ -111,6 +111,7 @@ Where the platform provides genuine boot-time entropy (a high-resolution clock t
 Event | Severity | Arguments | Description
 ----- | -------- | --------- | -----------
 `TlmChanEpochProcessingCapReached` | WARNING_HI | `numDeferred: U32`, `numTimesDeferredCountReached: U32` | Emitted when `Run_handler` reaches `TLMCHAN_MAX_ENTRIES_PER_RUN` before processing all updated entries. `numDeferred` is the count of entries dropped this cycle; `numTimesDeferredCountReached` is the cumulative count of invocations where the cap was reached.
+`TlmChanBucketPoolExhausted` | WARNING_HI | `Id: FwChanIdType` | Emitted when the hash bucket pool is exhausted and a new telemetry channel is dropped. Throttled to 5 events every 60 seconds, so that the warning is reported again after the throttle interval.
 
 ## 4. Dictionaries
 
