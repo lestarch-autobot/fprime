@@ -9,9 +9,9 @@ def test_L5_2(window, send, bench, check, require):
     with window(52, 53):
         require("STD")
         send("FileHandling.fileDownlink.SendFile", ["apidseq_16m.bin", "apidseq_g52.bin"], wait_completion=False)
-        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 100, 5])
-        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 9000, 5])
-        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 16383, 2])
+        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 100, 5], wait_completion=False)
+        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 9000, 5], wait_completion=False)
+        send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_FILE", 16383, 2], wait_completion=False)
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
         send("CdhCore.cmdDisp.CMD_NO_OP")
