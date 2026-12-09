@@ -25,6 +25,19 @@ void random(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
     printf("Ran %u steps.\n", numSteps);
 }
 
+void randomDense(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
+    // Omit the clear and remove-existing rules so that the container stays large.
+    // The remove rule still removes stored keys, because the keys are picked
+    // from a small range.
+    Rule* rules[] = {&Rules::find,       &Rules::findExisting,  &Rules::insertExisting,
+                     &Rules::insertFull, &Rules::insertNotFull, &Rules::remove};
+    STest::RandomScenario<State> scenario("RandomDenseScenario", rules,
+                                          sizeof(rules) / sizeof(STest::RandomScenario<State>*));
+    STest::BoundedScenario<State> boundedScenario(name.toChar(), scenario, maxNumSteps);
+    const U32 numSteps = boundedScenario.run(state);
+    printf("Ran %u steps.\n", numSteps);
+}
+
 }  // namespace Scenarios
 
 }  // namespace SortedArraySetOrMapImplTest

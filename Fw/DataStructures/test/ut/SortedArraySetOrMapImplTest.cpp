@@ -34,7 +34,7 @@ TEST(SortedArraySetOrMapImpl, TypedStorageConstructor) {
 TEST(SortedArraySetOrMapImpl, UntypedStorageConstructor) {
     constexpr auto alignment = State::Impl::getByteArrayAlignment();
     constexpr auto byteArraySize = State::Impl::getByteArraySize(State::capacity);
-    alignas(alignment) U8 bytes[byteArraySize];
+    alignas(alignment) U8 bytes[byteArraySize] = {};
     State::Impl impl(ByteArray(&bytes[0], sizeof bytes), State::capacity);
     State::Tester tester(impl);
     ASSERT_EQ(tester.getEntries().getElements(), reinterpret_cast<State::Entry*>(bytes));
@@ -110,6 +110,26 @@ TEST(SortedArraySetOrMapImpl, IteratorComparison) {
     State::Impl::ConstIterator it1;
     State::Impl::ConstIterator it2;
     ASSERT_TRUE(it1.compareEqual(it2));
+}
+
+TEST(SortedArraySetOrMapImpl, IteratorComparisonNullAndNonNull) {
+    State::Entry entries[State::capacity];
+    State::Impl impl(entries, State::capacity);
+    State::Impl::ConstIterator nullIt;
+    ASSERT_FALSE(nullIt.compareEqual(impl.begin()));
+    ASSERT_FALSE(impl.begin().compareEqual(nullIt));
+}
+
+TEST(SortedArraySetOrMapImpl, IteratorAssertions) {
+    State::Entry entries[State::capacity];
+    State::Impl impl(entries, State::capacity);
+    ASSERT_EQ(impl.insert(1, 10), Success::SUCCESS);
+    // An out-of-range iterator
+    ASSERT_DEATH(impl.end().getEntry(), "Assert");
+    // An iterator with no implementation
+    State::Impl::ConstIterator nullIt;
+    ASSERT_DEATH(nullIt.getEntry(), "Assert");
+    ASSERT_DEATH(nullIt.isInRange(), "Assert");
 }
 
 TEST(SortedArraySetOrMapImpl, IteratorComparisonStaleEnd) {
@@ -390,7 +410,7 @@ TEST(SortedArraySetOrMapImpl, SetStorageClears) {
     // Untyped storage
     ASSERT_EQ(impl.insert(1, 1), Success::SUCCESS);
     constexpr FwSizeType capacity = 4;
-    alignas(State::Impl::getByteArrayAlignment()) U8 bytes[State::Impl::getByteArraySize(capacity)];
+    alignas(State::Impl::getByteArrayAlignment()) U8 bytes[State::Impl::getByteArraySize(capacity)] = {};
     impl.setStorage(ByteArray(&bytes[0], sizeof bytes), capacity);
     ASSERT_EQ(impl.getSize(), 0);
     ASSERT_EQ(impl.getCapacity(), capacity);
@@ -491,11 +511,67 @@ TEST(SortedArraySetOrMapImplScenarios, RemoveExisting) {
     Rules::removeExisting.apply(state);
 }
 
+//! A key that counts the calls to operator<
+struct CountingKey {
+    CountingKey() = default;
+    explicit CountingKey(U16 a_value) : value(a_value) {}
+    bool operator==(const CountingKey& other) const { return this->value == other.value; }
+    bool operator<(const CountingKey& other) const {
+        numLessThan++;
+        return this->value < other.value;
+    }
+    U16 value = 0;
+    static FwSizeType numLessThan;
+};
+
+FwSizeType CountingKey::numLessThan = 0;
+
+TEST(SortedArraySetOrMapImpl, LookupComparisonBound) {
+    using CountingImpl = SortedArraySetOrMapImpl<CountingKey, U32>;
+    static CountingImpl::Entry entries[State::capacity];
+    CountingImpl impl(entries, State::capacity);
+    // The bound is floor(log2(capacity)) + 1
+    FwSizeType bound = 0;
+    for (FwSizeType n = State::capacity; n > 0; n /= 2) {
+        bound++;
+    }
+    // Fill with the odd keys
+    for (FwSizeType i = 0; i < State::capacity; i++) {
+        ASSERT_EQ(impl.insert(CountingKey(static_cast<U16>((2 * i) + 1)), 0), Success::SUCCESS);
+    }
+    // Look up every stored key and every key between two stored keys
+    for (FwSizeType k = 0; k <= 2 * State::capacity; k++) {
+        U32 value = 0;
+        CountingKey::numLessThan = 0;
+        const auto status = impl.find(CountingKey(static_cast<U16>(k)), value);
+        ASSERT_EQ(status, ((k % 2) == 1) ? Success::SUCCESS : Success::FAILURE);
+        ASSERT_LE(CountingKey::numLessThan, bound);
+    }
+}
+
 TEST(SortedArraySetOrMapImplScenarios, Random) {
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);
     State state(impl);
     Scenarios::random(Fw::String("SortedArraySetOrMapImplRandom"), state, 1000);
+}
+
+TEST(SortedArraySetOrMapImplScenarios, RandomDense) {
+    State::Entry entries[State::capacity];
+    State::Impl impl(entries, State::capacity);
+    State state(impl);
+    state.useSmallKeys = true;
+    // Start from a full container holding the even keys, so that the rules
+    // act on a large container and picked keys are stored about half the time
+    for (FwSizeType i = 0; i < State::capacity; i++) {
+        const auto key = static_cast<State::KeyType>(2 * i);
+        const State::ValueType value = static_cast<State::ValueType>(i);
+        ASSERT_EQ(impl.insert(key, value), Success::SUCCESS);
+        state.modelMap[key] = value;
+    }
+    Scenarios::randomDense(Fw::String("SortedArraySetOrMapImplRandomDense"), state, 5000);
+    // The container must still be large at the end
+    ASSERT_GT(impl.getSize(), State::capacity / 2);
 }
 
 }  // namespace SortedArraySetOrMapImplTest

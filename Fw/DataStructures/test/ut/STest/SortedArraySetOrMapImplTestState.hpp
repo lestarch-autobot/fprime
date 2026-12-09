@@ -45,8 +45,17 @@ struct State {
     bool useStoredKey = false;
     //! The stored key
     KeyType storedKey = 0;
+    //! Whether to pick keys from a range of twice the capacity, so that
+    //! picked keys are often already stored
+    bool useSmallKeys = false;
     //! Get a key
-    KeyType getKey() const { return useStoredKey ? storedKey : static_cast<KeyType>(STest::Pick::any()); }
+    KeyType getKey() const {
+        KeyType key = storedKey;
+        if (!useStoredKey) {
+            key = static_cast<KeyType>(useSmallKeys ? STest::Pick::startLength(0, 2 * capacity) : STest::Pick::any());
+        }
+        return key;
+    }
     //! Get a value
     ValueType getValue() const { return static_cast<ValueType>(STest::Pick::any()); }
     //! Check whether the model map contains the specified key
