@@ -1,0 +1,874 @@
+{
+ "name": "APIDVAL — Svc.Ccsds.ApidSequenceValidator on Ref (TestDeploymentsProject/Ref) — L0: desk-checked; bench confirmation pending",
+ "l0": "L0: desk-checked; bench confirmation pending",
+ "uut": "Svc.Ccsds.ApidSequenceValidator (lestarch-autobot/fprime, branch apid-sequence-split → release/apid-sequence-split-final)",
+ "deployment": "TestDeploymentsProject/Ref (native Linux host) with harness component Ref.ApidSequenceTester; configuration PROPOSED, see scope",
+ "markers": {
+  "command": "CdhCore.cmdDisp.CMD_NO_OP_STRING",
+  "event": "CdhCore.cmdDisp.NoOpStringReceived",
+  "arg": "id",
+  "reserved_min": 4294901760
+ },
+ "event_patterns": {
+  "CdhCore.cmdDisp.NoOpStringReceived": "Received a NO-OP string=(?P<id>\\d+)$|Received a NO-OP string=(?P<message>\\S+)$",
+  "CdhCore.cmdDisp.NoOpReceived": "Received a NO-OP command$",
+  "CdhCore.cmdDisp.OpCodeDispatched": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) dispatched to port (?P<port>\\d+)$",
+  "CdhCore.cmdDisp.OpCodeError": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) completed with error (?P<error>\\w+)$",
+  "CdhCore.version.FrameworkVersion": "Framework Version: \\[(?P<version>.*)\\]$",
+  "CdhCore.version.ProjectVersion": "Project Version: \\[(?P<version>.*)\\]$",
+  "apidSequenceTester.ValidateDone": "ApidSequenceTester validate done apid (?P<apid>\\w+) first (?P<first>\\d+) length (?P<length>\\d+)$",
+  "apidSequenceTester.RequestDone": "ApidSequenceTester request done apid (?P<apid>\\w+) length (?P<length>\\d+) first (?P<first>\\d+) last (?P<last>\\d+) breaks (?P<breaks>\\d+)$",
+  "FileHandling.fileDownlink.FileSent": "Sent file (?P<source>\\S+) to file (?P<dest>\\S+)$",
+  "ComCcsds.apidSequenceValidator.SequenceCountMismatch": "Sequence count mismatch for APID (?P<apid>\\w+): packets dropped, repeated or reordered\\. Received: (?P<received>\\d+) \\| Expected: (?P<expected>\\d+)$"
+ },
+ "packets": {
+  "apidval": [
+   "ComCcsds.apidSequenceValidator.MismatchCount"
+  ]
+ },
+ "std_complete": [
+  "both markers present",
+  "commands_sent == count(event CdhCore.cmdDisp.OpCodeDispatched)",
+  "apidval samples >= 2"
+ ],
+ "abs": {
+  "ABS": [
+   "event CdhCore.cmdDisp.OpCodeError count == 0"
+  ]
+ },
+ "helpers_module": "planted_faults.py",
+ "helpers": [
+  {
+   "instance": "apidSequenceTester",
+   "component": "ApidSequenceTester",
+   "src": "TestDeploymentsProject/Ref/ApidSequenceTester",
+   "repo": "https://github.com/lestarch-autobot/fprime"
+  }
+ ],
+ "reboot_min_backstep_s": 5,
+ "scope": [
+  "- UUT: `Svc.Ccsds.ApidSequenceValidator`, SHA recorded in the manifest at stage 2. This plan is one of two; `ApidSequenceGenerator` has its own plan and QL package (`../apid_sequence_generator/`), and each plan runs alone.",
+  "- Test configuration — PROPOSED by the orchestrator, not yet confirmed by the human: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.",
+  "- Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author), plus `ComCcsds.apidSequenceValidator.MismatchCount` added to a Ref telemetry packet (`Top/RefPackets.fppi`). Until both exist no test of this plan can run.",
+  "- Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length)`; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384.",
+  "- Bench recorder (harness, to be built): a pass-through capture of the TCP link between Ref and fprime-gds. Bench action `link_counts` decodes the Space Packet primary headers of both directions from the capture (TM/TC frame headers stripped per CCSDS 132.0-B / 232.0-B, Space Packet header per CCSDS 133.0-B-2 §4.1.3) and writes one EVIDENCE row per packet: direction, APID, sequence count, capture time. It is the evidence outside the UUT's own reporting path.",
+  "- Ground system: fprime-gds through the `fth` pytest plugin; dictionary from the manifest build. Short names are the Ref dictionary names minus the `Ref.` prefix; subtopology instances keep theirs (`ComCcsds.apidSequenceValidator.X`, `CdhCore.cmdDisp.X`).",
+  "- Out of scope: sequence-count generation (`ApidSequenceGenerator`, own plan), `ApidManager` (deprecated, unchanged), the ground system's own sequence counting."
+ ],
+ "entry_gates": [
+  "- Stage-1 close: `fprime-util check` on `Svc/Ccsds/ApidSequenceValidator` and on `Ref/ApidSequenceTester` passes with every row of the SDD unit-test list implemented.",
+  "- `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author) is approved and present in the manifest build.",
+  "- Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).",
+  "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"<id>\")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.",
+  "- Downlink budget: the densest window (L4-1 W1) emits 5 validator events and 8 helper events in under 30 s; far below the Ref TCP link's capacity.",
+  "- Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_512k.bin`.",
+  "- Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1."
+ ],
+ "levels": [
+  "L0 provenance/feasibility · L2 functional · L3 persistence/reset · L4 endurance/performance · L5 fault paths · L6 negative controls · L7 final state for independent verification."
+ ],
+ "not_covered": [
+  "1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author)): the plan assumes it and tests the Validator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.",
+  "2. In-order **GDS file uplink** during a file downlink (the literal scenario of nasa/fprime#6134): fprime-gds 4.4.0 keeps one count per APID for both the packets it frames and the packets it deframes (`fprime_gds/common/communication/ccsds/space_packet.py`, `get_sequence_count` called from `frame` and `deframe`), so its uplink counts on `FW_PACKET_FILE` are not in order once files flow both ways. L5-1 and L5-2 drive in-order counts through the helper instead. A run with GDS file uplink would report true mismatches caused by the ground.",
+  "3. REQ-010 (assert on a non-member APID), REQ-011 (concurrent calls), REQ-013 (Packet Name): unit test only; reasons in the traceability notes.",
+  "4. `MismatchCount` holding at 4294967295: not reachable on the bench; unit test.",
+  "5. Throttle behaviour under a time step or with `timeCaller` unconnected (SDD §3.4): the host clock is not stepped; unit test.",
+  "6. Mismatches from a lossy physical link: the TCP link does not drop packets; gaps are injected through the helper.",
+  "7. L0 is desk-checked; marker round-trip, the telemetry packet carrying `MismatchCount`, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh."
+ ],
+ "decision_log": [
+  "1. 2026-12-09 designer — configuration is the orchestrator's proposal (Ref on native Linux, fprime-gds over TCP, no hardware); the human has not confirmed it.",
+  "2. 2026-12-09 designer — the plan assumes proposal P7 (ComCcsds rewired); it is an entry gate and not-covered item 1.",
+  "3. 2026-12-09 designer — marker = `CdhCore.cmdDisp.CMD_NO_OP_STRING(<id>)`, as in the seq-scheduler campaign on the same deployment.",
+  "4. 2026-12-09 designer — stimulus = helper `Ref.ApidSequenceTester` as a second caller of the validation port; markers and `CMD_NO_OP` are the real uplink path on `FW_PACKET_COMMAND` (L2-1, L2-3, L3-1). One helper serves both plans (proposal T1).",
+  "5. 2026-12-09 designer — evidence outside the UUT = Space Packet headers decoded from a capture of the TCP link (bench action `link_counts`, proposal T2).",
+  "6. 2026-12-09 designer — every test that expects a mismatch event starts with `wait 61 s`, because the event throttle is one 60 s window shared by all tests; this also keeps a planted fault's extra events out of the next test.",
+  "7. 2026-12-09 designer — each helper APID belongs to one test (HAND: L2-2 then, after the restart, L3-1 and L7-1; PARAM/UNKNOWN: L2-4; DP: L2-5; IDLE: L4-1; FILE: L5-1/L5-2), and no planted fault changes the last count a test sends on an APID, so the expected count a later test relies on is unchanged by a fault (the validator always resynchronises to the last received count).",
+  "8. 2026-12-09 designer — L3-1 restart = restart of the Ref process with the GDS left running; window R is `reset: false` (wall-clock FSW time).",
+  "9. 2026-12-09 designer — max_count = 2; six planted faults over six tests (≥ 2 × max_count); two are `uut-state` (`disturb_expected`, `disturb_file_expected`).",
+  "10. 2026-12-09 designer — GDS file uplink is not used as stimulus (not-covered item 2, proposal T3).",
+  "11. 2026-12-09 designer — final state = `MismatchCount` recomputed by the auditor from `commands.jsonl` and the link capture with the 14-bit model of SDD §3.5.1.",
+  "12. 2026-12-09 designer — REQ-001/-006/-008/-009 keep one system test each with a waiver note; REQ-010/-011/-013 are unit test only."
+ ],
+ "coverage": {
+  "ut": {
+   "lines_min": 95
+  },
+  "system": {
+   "lines_min": 75
+  },
+  "not_covered_ack": [
+   "FW_ASSERT failure branch for a non-member APID (REQ-010): not reachable in the deployment — UT (death/assert hook)",
+   "MismatchCount saturation branch: 2^32 mismatches are not plantable — UT",
+   "FW_ASSERT and unreachable default branches"
+  ],
+  "rationale": "Baselines kept. UT 95 % lines: the handler is a few lines and the host build forces every branch; 100 % is expected but not promised because the saturation branch needs the tester to preset the count. System 75 % lines: the assert and saturation branches cannot be forced on Ref without breaking test-as-you-fly."
+ },
+ "final_state": {
+  "accepted_evidence": "L7-1 final MismatchCount against the auditor's recomputation from commands.jsonl and the link capture",
+  "rationale": "Ref is a host process with no out-of-band state dump; the link capture is recorded outside the UUT and the ground system's decoding, and the 14-bit model is stated in the SDD."
+ },
+ "image_version": {
+  "policy": "required"
+ },
+ "requirements": {
+  "REQ-ApidSequenceValidator-001": {
+   "tests": [
+    "L2-4"
+   ],
+   "verification": "UT + L2-4",
+   "note": "single system test (two APIDs at once); the unit test holds every member at once — waiver for the second system test"
+  },
+  "REQ-ApidSequenceValidator-002": {
+   "tests": [
+    "L2-2",
+    "L2-4",
+    "L3-1"
+   ],
+   "verification": "UT + L2-2, L2-4, L3-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceValidator-003": {
+   "tests": [
+    "L0-2",
+    "L2-1",
+    "L3-1"
+   ],
+   "verification": "UT + L0-2, L2-1, L3-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceValidator-004": {
+   "tests": [
+    "L2-1",
+    "L2-2",
+    "L2-3",
+    "L2-5",
+    "L7-1"
+   ],
+   "verification": "UT + L2-1, L2-2, L2-3, L2-5, L7-1",
+   "note": ""
+  },
+  "REQ-ApidSequenceValidator-005": {
+   "tests": [
+    "L2-2",
+    "L2-3",
+    "L2-5",
+    "L5-2"
+   ],
+   "verification": "UT + L2-2, L2-3, L2-5, L5-2",
+   "note": ""
+  },
+  "REQ-ApidSequenceValidator-006": {
+   "tests": [
+    "L4-1"
+   ],
+   "verification": "UT + L4-1",
+   "note": "single system test: a second one costs two more 60 s windows and adds no observable; the unit test steps time — waiver"
+  },
+  "REQ-ApidSequenceValidator-007": {
+   "tests": [
+    "L2-4",
+    "L5-2"
+   ],
+   "verification": "UT + L2-4, L5-2",
+   "note": ""
+  },
+  "REQ-ApidSequenceValidator-008": {
+   "tests": [
+    "L2-5"
+   ],
+   "verification": "UT + L2-5",
+   "note": "single system test; the unit test sweeps the upper two bits — waiver"
+  },
+  "REQ-ApidSequenceValidator-009": {
+   "tests": [
+    "L6-1"
+   ],
+   "verification": "UT + L6-1",
+   "note": "single system test, no planted fault applies to it; unit test is the second verification — waiver"
+  },
+  "REQ-ApidSequenceValidator-010": {
+   "tests": [],
+   "verification": "UT only",
+   "note": "a `ComCfg.Apid` command argument cannot carry a non-member value and SpacePacketDeframer maps unknown APIDs to INVALID_UNINITIALIZED: not reachable in the deployment"
+  },
+  "REQ-ApidSequenceValidator-011": {
+   "tests": [],
+   "verification": "UT only",
+   "note": "thread interleaving cannot be forced or observed from the ground; L2-3 mixes two calling threads without proving concurrency"
+  },
+  "REQ-ApidSequenceValidator-012": {
+   "tests": [
+    "L5-1",
+    "L5-2"
+   ],
+   "verification": "L5-1, L5-2",
+   "note": "Integration Test row; stimulus through the helper, not through GDS file uplink (not-covered item 2)"
+  },
+  "REQ-ApidSequenceValidator-013": {
+   "tests": [],
+   "verification": "UT only",
+   "note": "a Packet Name is indistinguishable from a count on the wire; the behaviour is the absence of a mode, shown by the unit test"
+  },
+  "REQ-ApidSequenceValidator-014": {
+   "tests": [
+    "L0-2",
+    "L2-2",
+    "L2-3",
+    "L4-1",
+    "L7-1"
+   ],
+   "verification": "UT + L0-2, L2-2, L2-3, L4-1, L7-1",
+   "note": ""
+  }
+ },
+ "tests": [
+  {
+   "id": "L0-1",
+   "title": "Image identity",
+   "purpose": "Confirms the running Ref image is the manifest's build, from its Svc.Version payloads.",
+   "covers": [],
+   "setup": "Ref started fresh from the manifest build; GDS attached; dictionary from the same build.",
+   "procedure": [
+    "MARK(10)",
+    "CdhCore.version.VERSION(ALL)",
+    "wait 2 s",
+    "MARK(11)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 10,
+     "end_id": 11,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event CdhCore.version.FrameworkVersion count == 1",
+    "event CdhCore.version.ProjectVersion count == 1",
+    "version payloads == manifest describe (check function: FrameworkVersion/ProjectVersion text equal repos[].describe; 40-char truncation applies)"
+   ],
+   "metrics": [],
+   "rationale": [],
+   "knobs": [],
+   "evidence": "EVRs FrameworkVersion / ProjectVersion beside manifest.json repos[].describe."
+  },
+  {
+   "id": "L0-2",
+   "title": "Marker round-trip and quiet validator",
+   "purpose": "Proves the marker round-trips and a freshly started validator reports zero mismatches.",
+   "covers": [
+    "REQ-ApidSequenceValidator-003",
+    "REQ-ApidSequenceValidator-014"
+   ],
+   "setup": "Directly after L0-1; no mismatch has been stimulated since start.",
+   "procedure": [
+    "MARK(12)",
+    "bracket (2 apidval samples)",
+    "MARK(13)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 12,
+     "end_id": 13,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+    "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+    "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+     "text": "boot-zero counter written on every validated count (SDD §3.5.1), so a sample exists once one command has been uplinked; REQ-014 counts since startup"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Telemetry strip MismatchCount = 0; no validator EVR; uplink counts of the link capture."
+  },
+  {
+   "id": "L2-1",
+   "title": "In-order commands through the uplink path",
+   "purpose": "Proves ten in-order commands through the real uplink path produce no mismatch.",
+   "covers": [
+    "REQ-ApidSequenceValidator-003",
+    "REQ-ApidSequenceValidator-004"
+   ],
+   "setup": "L0-2 passed.",
+   "procedure": [
+    "MARK(20)",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP_STRING(\"APIDVAL\")",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "bracket (2 apidval samples)",
+    "MARK(21)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 20,
+     "end_id": 21,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event CdhCore.cmdDisp.NoOpReceived count == 9",
+    "event CdhCore.cmdDisp.NoOpStringReceived(message=APIDVAL) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+    "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+     "text": "counter is boot-cumulative; only the change over the window is judged"
+    }
+   ],
+   "knobs": [
+    "disturb_expected"
+   ],
+   "evidence": "Nine NoOpReceived EVRs and one NoOpStringReceived(APIDVAL), no SequenceCountMismatch, MismatchCount flat; the link capture shows the uplink counts were consecutive."
+  },
+  {
+   "id": "L2-2",
+   "title": "Gap detection and resynchronisation",
+   "purpose": "Proves a skipped count raises one mismatch event; validation continues from the received count.",
+   "covers": [
+    "REQ-ApidSequenceValidator-002",
+    "REQ-ApidSequenceValidator-004",
+    "REQ-ApidSequenceValidator-005",
+    "REQ-ApidSequenceValidator-014"
+   ],
+   "setup": "FW_PACKET_HAND not yet validated since start. 61 s since the previous mismatch event (throttle window closed).",
+   "procedure": [
+    "MARK(22)",
+    "wait 61 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 100, 3)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 105, 2)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 107, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(23)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 22,
+     "end_id": 23,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.ValidateDone count == 3",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1",
+     "text": "100 is the APID's first count (accepted, REQ-002); 100,101,102 leave expected 103 (REQ-004); 105,106 then 107 in order"
+    }
+   ],
+   "knobs": [
+    "no_gap"
+   ],
+   "evidence": "One SequenceCountMismatch(FW_PACKET_HAND, 105, 103) between the second and third ValidateDone; MismatchCount +1."
+  },
+  {
+   "id": "L2-3",
+   "title": "Mismatch through the uplink path",
+   "purpose": "Proves an out-of-order count is reported for commands arriving through SpacePacketDeframer.",
+   "covers": [
+    "REQ-ApidSequenceValidator-004",
+    "REQ-ApidSequenceValidator-005",
+    "REQ-ApidSequenceValidator-014"
+   ],
+   "setup": "61 s since the previous mismatch event.",
+   "procedure": [
+    "MARK(24)",
+    "wait 61 s",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "apidSequenceTester.VALIDATE(FW_PACKET_COMMAND, 9000, 1)",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "bracket (2 apidval samples)",
+    "MARK(25)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 24,
+     "end_id": 25,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event CdhCore.cmdDisp.NoOpReceived count == 4",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, received=9000) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, expected=9001) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 2",
+    "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, expected=9001) count == 1",
+     "text": "the injected 9000 sets expected to 9001 (REQ-004); the next real command carries the ground's own count, read from the link capture; the run sends fewer than 9000 commands"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Two SequenceCountMismatch EVRs on FW_PACKET_COMMAND: the injected 9000, then the next real command against expected 9001; none for the two commands after it."
+  },
+  {
+   "id": "L2-4",
+   "title": "APID independence",
+   "purpose": "Proves a gap on one APID is reported for it alone, leaving another APID undisturbed.",
+   "covers": [
+    "REQ-ApidSequenceValidator-001",
+    "REQ-ApidSequenceValidator-002",
+    "REQ-ApidSequenceValidator-007"
+   ],
+   "setup": "FW_PACKET_PARAM and FW_PACKET_UNKNOWN used by no other test. 61 s since the previous mismatch event.",
+   "procedure": [
+    "MARK(26)",
+    "wait 61 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 10, 2)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 500, 2)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 20, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_UNKNOWN, 502, 2)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 21, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(27)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 26,
+     "end_id": 27,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, expected=12) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 0",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+   ],
+   "metrics": [],
+   "rationale": [],
+   "knobs": [
+    "cross_apid"
+   ],
+   "evidence": "One SequenceCountMismatch(FW_PACKET_PARAM, 20, 12); FW_PACKET_UNKNOWN continues 500..503 with no EVR."
+  },
+  {
+   "id": "L2-5",
+   "title": "Fourteen-bit comparison and wrap",
+   "purpose": "Proves only the low 14 bits are compared and the expected count wraps to 0.",
+   "covers": [
+    "REQ-ApidSequenceValidator-004",
+    "REQ-ApidSequenceValidator-005",
+    "REQ-ApidSequenceValidator-008"
+   ],
+   "setup": "FW_PACKET_DP not validated by another test. 61 s since the previous mismatch event.",
+   "procedure": [
+    "MARK(28)",
+    "wait 61 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_DP, 16382, 3)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_DP, 32769, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_DP, 16389, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(29)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 28,
+     "end_id": 29,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_DP, received=5, expected=2) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_DP, received=5, expected=2) count == 1",
+     "text": "16384 = 2^14 (CCSDS 133.0-B-2 §4.1.3.4.3, 14-bit field); 16389 mod 16384 = 5; expected after low bits 1 is 2"
+    }
+   ],
+   "knobs": [
+    "wrap_break"
+   ],
+   "evidence": "No EVR for raw 16382, 16383, 16384 (low bits 16382, 16383, 0) nor for 32769 (low bits 1); one SequenceCountMismatch(FW_PACKET_DP, 5, 2) for raw 16389."
+  },
+  {
+   "id": "L4-1",
+   "title": "Event throttle and suppressed-mismatch count",
+   "purpose": "Proves seven mismatches in one window give five events, count seven; events resume afterwards.",
+   "covers": [
+    "REQ-ApidSequenceValidator-006",
+    "REQ-ApidSequenceValidator-014"
+   ],
+   "setup": "FW_PACKET_IDLE used by no other test. 61 s since the previous mismatch event.",
+   "procedure": [
+    "MARK(40)",
+    "wait 61 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 0, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 10, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 20, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 30, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 40, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 50, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 60, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 70, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(41)",
+    "wait 61 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 90, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(42)"
+   ],
+   "windows": [
+    {
+     "name": "W1",
+     "start_id": 40,
+     "end_id": 41,
+     "reset": false
+    },
+    {
+     "name": "W2",
+     "start_id": 41,
+     "end_id": 42,
+     "reset": false
+    }
+   ],
+   "checks": {
+    "W1": [
+     "STD",
+     "ABS",
+     "event apidSequenceTester.ValidateDone count == 8",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=50, expected=41) count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=60) count == 0",
+     "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 7"
+    ],
+    "W2": [
+     "STD",
+     "ABS",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=90, expected=71) count == 1",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+     "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 1"
+    ]
+   },
+   "metrics": [
+    "t(event apidSequenceTester.ValidateDone(first=70)) - t(event apidSequenceTester.ValidateDone(first=10)) <= 30 s"
+   ],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 5",
+     "text": "FPP `throttle 5 every {seconds = 60}` (model); the window opens at the first event, 61 s after the previous test's"
+    },
+    {
+     "pred": "t(event apidSequenceTester.ValidateDone(first=70)) - t(event apidSequenceTester.ValidateDone(first=10)) <= 30 s",
+     "text": "the seven mismatches must fall inside one 60 s throttle window; 30 s leaves half the window as margin"
+    }
+   ],
+   "knobs": [
+    "fewer_gaps"
+   ],
+   "evidence": "W1: five SequenceCountMismatch EVRs (10, 20, 30, 40, 50), none for 60 and 70, MismatchCount +7. W2: one EVR for 90."
+  },
+  {
+   "id": "L3-1",
+   "title": "First count after a flight software restart",
+   "purpose": "Proves the first count after a restart is accepted although the ground kept counting.",
+   "covers": [
+    "REQ-ApidSequenceValidator-002",
+    "REQ-ApidSequenceValidator-003"
+   ],
+   "setup": "At least 30 commands uplinked since the GDS started, so its command count is not 0. GDS keeps running across the restart.",
+   "procedure": [
+    "MARK(30)",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "MARK(31)",
+    "action: restart the Ref process",
+    "MARK(32)",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "CdhCore.cmdDisp.CMD_NO_OP()",
+    "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 500, 2)",
+    "bracket (2 apidval samples)",
+    "MARK(33)"
+   ],
+   "windows": [
+    {
+     "name": "W1",
+     "start_id": 30,
+     "end_id": 31,
+     "reset": false
+    },
+    {
+     "name": "R",
+     "start_id": 31,
+     "end_id": 32,
+     "reset": false
+    },
+    {
+     "name": "W2",
+     "start_id": 32,
+     "end_id": 33,
+     "reset": false
+    }
+   ],
+   "checks": {
+    "W1": [
+     "STD",
+     "ABS",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0"
+    ],
+    "R": [
+     "both markers present"
+    ],
+    "W2": [
+     "STD",
+     "ABS",
+     "event CdhCore.cmdDisp.NoOpReceived count == 5",
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+     "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+     "first uplink FW_PACKET_COMMAND count after the restart is not 0 in the link capture (check function over link_counts evidence)",
+     "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
+    ]
+   },
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+     "text": "REQ-014 counts since startup; the restart zeroes it"
+    },
+    {
+     "pred": "both markers present",
+     "text": "window R holds only the restart; FSW time is host wall-clock time, so no clock backstep marks the restart (reset: false) — the bench action log is the evidence of the restart"
+    }
+   ],
+   "knobs": [],
+   "evidence": "After the restart: no SequenceCountMismatch, MismatchCount 0, while the link capture shows the first command count was far from 0."
+  },
+  {
+   "id": "L5-1",
+   "title": "In-order uplink while the same APID is downlinked",
+   "purpose": "Proves in-order counts on the file APID raise no mismatch during a file downlink.",
+   "covers": [
+    "REQ-ApidSequenceValidator-012"
+   ],
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.",
+   "procedure": [
+    "MARK(50)",
+    "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_l51.bin\")",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50)",
+    "wait 20 s",
+    "bracket (2 apidval samples)",
+    "MARK(51)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 50,
+     "end_id": 51,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event FileHandling.fileDownlink.FileSent count == 1",
+    "event apidSequenceTester.ValidateDone count == 4",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+    "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
+     "text": "the overlap is what REQ-012 demands; 512 KiB at the Ref file-downlink packet size is several hundred packets — packet size and rate confirmed at stage 2"
+    }
+   ],
+   "knobs": [
+    "disturb_file_expected"
+   ],
+   "evidence": "FileSent EVR, four ValidateDone EVRs, no SequenceCountMismatch; link capture shows file packets downlinked between the validations."
+  },
+  {
+   "id": "L5-2",
+   "title": "Uplink gap while the same APID is downlinked",
+   "purpose": "Proves a real gap on the file APID is still reported during a file downlink.",
+   "covers": [
+    "REQ-ApidSequenceValidator-005",
+    "REQ-ApidSequenceValidator-007",
+    "REQ-ApidSequenceValidator-012"
+   ],
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). L5-1 left FW_PACKET_FILE expecting 3200. 61 s since the previous mismatch event.",
+   "procedure": [
+    "MARK(52)",
+    "wait 61 s",
+    "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_l52.bin\")",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4000, 10)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_FILE, 4020, 10)",
+    "wait 20 s",
+    "bracket (2 apidval samples)",
+    "MARK(53)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 52,
+     "end_id": 53,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event FileHandling.fileDownlink.FileSent count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=4020, expected=4010) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE) count == 2",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 0",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 2"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE) count == 2",
+     "text": "the first is the jump to 4000 from the count L5-1 left; its expected value is not judged because a planted fault on L5-1 changes it; the second (4020 vs 4010) is fixed by this test alone"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Two SequenceCountMismatch EVRs on FW_PACKET_FILE (4000 against the expected count left by L5-1, then 4020 against 4010), none on FW_PACKET_COMMAND, during the downlink."
+  },
+  {
+   "id": "L6-1",
+   "title": "Ignored APIDs",
+   "purpose": "Proves counts for SPP_IDLE_PACKET and INVALID_UNINITIALIZED are ignored: no event and no counted mismatch.",
+   "covers": [
+    "REQ-ApidSequenceValidator-009"
+   ],
+   "setup": "None.",
+   "procedure": [
+    "MARK(60)",
+    "apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1)",
+    "apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1)",
+    "apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 7, 1)",
+    "apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 7, 1)",
+    "apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 3, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(61)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 60,
+     "end_id": 61,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event apidSequenceTester.ValidateDone count == 5",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+    "delta(ComCcsds.apidSequenceValidator.MismatchCount) == 0"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+     "text": "F Prime idle packets carry a constant count 0 (Svc/Ccsds/Utils/IdlePacket.cpp); repeated and out-of-order counts are used on purpose"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Five ValidateDone EVRs, no SequenceCountMismatch, MismatchCount flat."
+  },
+  {
+   "id": "L7-1",
+   "title": "Final state",
+   "purpose": "Leaves a mismatch count the auditor recomputes from the command record alone.",
+   "covers": [
+    "REQ-ApidSequenceValidator-004",
+    "REQ-ApidSequenceValidator-014"
+   ],
+   "setup": "End of run. 61 s since the previous mismatch event.",
+   "procedure": [
+    "MARK(80)",
+    "wait 61 s",
+    "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 7000, 1)",
+    "apidSequenceTester.VALIDATE(FW_PACKET_HAND, 7001, 1)",
+    "bracket (2 apidval samples)",
+    "MARK(81)"
+   ],
+   "windows": [
+    {
+     "name": "W",
+     "start_id": 80,
+     "end_id": 81,
+     "reset": false
+    }
+   ],
+   "checks": [
+    "STD",
+    "ABS",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=7000, expected=502) count == 1",
+    "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 1",
+    "last(MismatchCount) == mismatches recomputed from every VALIDATE and uplinked command since the restart (check function: 14-bit model over commands.jsonl and link_counts evidence)"
+   ],
+   "metrics": [],
+   "rationale": [
+    {
+     "pred": "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=7000, expected=502) count == 1",
+     "text": "L3-1 validated 500, 501 on FW_PACKET_HAND after the restart; no later test uses that APID"
+    }
+   ],
+   "knobs": [],
+   "evidence": "Final MismatchCount beside the count recomputed from commands.jsonl (VALIDATE arguments) and the uplink counts of the link capture."
+  }
+ ]
+}
