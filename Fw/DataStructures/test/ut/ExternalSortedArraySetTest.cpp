@@ -49,7 +49,7 @@ TEST(ExternalSortedArraySet, TypedStorageConstructor) {
 TEST(ExternalSortedArraySet, UntypedStorageConstructor) {
     constexpr auto alignment = Set::getByteArrayAlignment();
     constexpr auto byteArraySize = Set::getByteArraySize(State::capacity);
-    alignas(alignment) U8 bytes[byteArraySize];
+    alignas(alignment) U8 bytes[byteArraySize] = {};
     Set set(ByteArray(&bytes[0], sizeof bytes), State::capacity);
     SetTester setTester(set);
     ImplTester implTester(setTester.getImpl());

@@ -48,7 +48,7 @@ TEST(ExternalSortedArrayMap, TypedStorageConstructor) {
 TEST(ExternalSortedArrayMap, UntypedStorageConstructor) {
     constexpr auto alignment = Map::getByteArrayAlignment();
     constexpr auto byteArraySize = Map::getByteArraySize(State::capacity);
-    alignas(alignment) U8 bytes[byteArraySize];
+    alignas(alignment) U8 bytes[byteArraySize] = {};
     Map map(ByteArray(&bytes[0], sizeof bytes), State::capacity);
     MapTester mapTester(map);
     ImplTester implTester(mapTester.getImpl());

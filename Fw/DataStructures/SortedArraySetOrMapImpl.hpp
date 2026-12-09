@@ -44,7 +44,7 @@ class SortedArraySetOrMapImpl final {
 
       public:
         //! Default constructor
-        ConstIterator() : SetOrMapImplConstIterator<KE, VN>() {}
+        ConstIterator() {}
 
         //! Constructor providing the implementation
         explicit ConstIterator(const SortedArraySetOrMapImpl<KE, VN>& impl)
@@ -242,7 +242,7 @@ class SortedArraySetOrMapImpl final {
             for (FwSizeType i = index; i < last; i++) {
                 this->m_entries[i] = this->m_entries[i + 1];
             }
-            this->m_size = last;
+            this->m_size--;
             status = Success::SUCCESS;
         }
         return status;
@@ -286,7 +286,7 @@ class SortedArraySetOrMapImpl final {
 
   private:
     // ----------------------------------------------------------------------
-    // Private member functions
+    // Private helper functions
     // ----------------------------------------------------------------------
 
     //! Find the lower bound of a key or element by binary search
