@@ -8,16 +8,14 @@ from types import SimpleNamespace as NS
 INT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_link_counts_kat import MARK, cmd, context, down, lc, up, up_marker  # noqa: E402
-import names  # noqa: E402
+from apid_sequence_common import names  # noqa: E402
 
 VALIDATE, STEP, REQUEST = 0x10008000, 0x10008001, 0x10008002
 
 
 def plan_module(directory, name):
-    """A plan's module, imported with that plan's directory first on the path so it finds its own copy of
-    the shared code."""
-    for loaded in [m for m in sys.modules if m.startswith("apid_sequence_common")]:
-        del sys.modules[loaded]
+    """A plan's module, imported as the test tool imports it: the plan's directory on the path beside the parent of the
+    shared package."""
     sys.path.insert(0, str(INT / directory))
     try:
         return importlib.import_module(name)

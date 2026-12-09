@@ -9,12 +9,9 @@ the checks the fault must break. ``faults-menu.json`` is generated FROM these de
 Checks of later tests on an APID a fault touches judge joins or values recomputed from
 ``commands.jsonl``, so no planted fault ripples to another test.
 """
-import sys
-from pathlib import Path
 
 from fth.registry import planted_fault
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # apid_sequence_common/ is this plan's copy
 from apid_sequence_common.names import CONSECUTIVE, REQUEST, REQUEST_DONE as DONE, VALIDATE, is_command  # noqa: E402
 
 

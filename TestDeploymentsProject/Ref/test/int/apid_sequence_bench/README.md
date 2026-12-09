@@ -10,21 +10,18 @@ Linux process with `fprime-gds` over TCP. They are written for the `fth` test to
 | `apid_sequence_validator/`, `apid_sequence_generator/` | One plan each: `plan.json` and its rendering `plan.md`, `test_<ID>.py` (one per plan test), `apidval_common.py` or `apidgen_common.py` (check functions of that plan), `planted_faults.py`, `faults-menu.json` (`fth planted-faults-menu plan.json`), `bench.json` |
 | `apid_sequence_common/names.py` | Command, event and channel names and the check names both plans use |
 | `apid_sequence_common/link_counts.py` | Decoder of the captured link into Space Packet rows, and the check functions over those rows |
-| `apid_sequence_common/apidseq_bench.py` | Bench actions: install and start `Ref`, the ground system and the link capture; restart `Ref`; write the link rows into the record |
-| `apid_sequence_common/sync_common.py` | Copies `names.py` and `link_counts.py` into `apid_sequence_common/` inside each plan directory |
-| `apid_sequence_common/kat/` | Known-answer tests of the decoder and of every check function, and the test that the copies are the source |
+| `apid_sequence_bench/apidseq_bench.py` | Bench actions: install and start `Ref`, the ground system and the link capture; restart `Ref`; write the link rows into the record |
+| `apid_sequence_bench/kat/` | Known-answer tests of the decoder and of every check function |
 | `../../ApidSequenceTester/` | The harness component `Ref.apidSequenceTester` the tests command |
 
-## Why the shared modules are copied
+## Shared code
 
-`fth manifest --tests <dir>` pins the Python files below `<dir>` and the plan's `helpers_module`, and nothing
-else; `fth verify-stimulus` looks for `test_<ID>.py` directly in `<dir>`, and both plans have a test `L0-1`.
-A module both plans import must therefore lie below both plan directories to be pinned and delivered with
-each. `apid_sequence_common/` here is the one source. After changing `names.py` or `link_counts.py`:
+`apid_sequence_common/` is the one home of the code both plans use. Each `plan.json` names it in
+`shared_stimulus` (`fth` v0.1.33, commit `394dd105`), so `fth` makes it importable under that name and pins every
+Python file of it in each manifest as `../apid_sequence_common/<file>`. Neither plan directory holds a copy.
 
-```bash
-python3 TestDeploymentsProject/Ref/test/int/apid_sequence_common/sync_common.py
-```
+The bench script and the known-answer tests are not in that package: `fth` refuses file access and `importlib`
+in pinned test code, and both need them. They are in `apid_sequence_bench/`, pinned by the harness commit.
 
 ## Evidence
 
@@ -57,7 +54,7 @@ fth run --run-dir <new directory> --manifest manifest.json --plan $I/plan.json \
 Known-answer tests, with no bench:
 
 ```bash
-cd TestDeploymentsProject/Ref/test/int/apid_sequence_common && python3 -m pytest kat
+cd TestDeploymentsProject/Ref/test/int/apid_sequence_bench && python3 -m pytest kat
 ```
 
 ## Limits

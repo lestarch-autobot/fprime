@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import link_counts as lc  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from apid_sequence_common import link_counts as lc  # noqa: E402
 
 NAMES = {0: "FW_PACKET_COMMAND", 1: "FW_PACKET_TELEM", 3: "FW_PACKET_FILE", 0x7FF: "SPP_IDLE_PACKET"}
 TM_SIZE = 64
