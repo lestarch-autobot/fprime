@@ -20,8 +20,8 @@ def test_L6_1(window, send, bench, check, require):
         bracket(bench)
         check("ABS")
         check("event apidSequenceTester.ValidateDone count == 7")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 2")
         check(rise(0), mismatch_rise(0))
         check("event apidSequenceTester.ValidateDone(apid=SPP_IDLE_PACKET, first=16391, lastReturned=7) count == 1")

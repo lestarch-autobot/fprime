@@ -11,6 +11,6 @@ def test_L0_1(window, send, bench, check, require):
         bracket(bench)
         bench.action("manifest_versions")
         check("ABS")
-        check("event CdhCore.version.FrameworkVersion count == 1")
-        check("event CdhCore.version.ProjectVersion count == 1")
+        check("event version.FrameworkVersion count == 1")
+        check("event version.ProjectVersion count == 1")
         check(VERSIONS, link_counts.versions_match)

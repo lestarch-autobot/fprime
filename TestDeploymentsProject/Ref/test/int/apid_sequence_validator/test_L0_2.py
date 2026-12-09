@@ -17,10 +17,10 @@ def test_L0_2(window, send, bench, check, require):
         link_rows(bench)
         check("ABS")
         check("event apidSequenceTester.ValidateDone count == 3")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2")
-        check("event ComCcsds.apidSequenceValidator.ReportingSet count == 0")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 2")
+        check("event apidSequenceValidator.ReportingSet count == 0")
         check(FIRST_IS_ONE, first_sample_is_one)
         check(rise(0), mismatch_rise(0))
         check(UPLINK_CONSECUTIVE, link_counts.consecutive("up", link_counts.COMMAND))

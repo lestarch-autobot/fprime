@@ -17,18 +17,18 @@ def test_L4_1(window, send, bench, check, require):
         bracket(bench)
         check("ABS")
         check("event apidSequenceTester.ValidateDone count == 4")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 5")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=10, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 5")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=10, "
               "expected=1) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=50, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=50, "
               "expected=41) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=60) count "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=60) count "
               "== 0")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=70) count "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=70) count "
               "== 0")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 7")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 7")
         check(rise(7), mismatch_rise(7))
     with window(41, 42):
         require("STD")
@@ -46,12 +46,12 @@ def test_L4_1(window, send, bench, check, require):
         bracket(bench)
         check("ABS")
         check("event apidSequenceTester.ValidateDone count == 9")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 7")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=100, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE) count == 7")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=100, "
               "expected=71) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=160, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_IDLE, received=160, "
               "expected=151) count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 9")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 9")
         check(rise(7), mismatch_rise(7))

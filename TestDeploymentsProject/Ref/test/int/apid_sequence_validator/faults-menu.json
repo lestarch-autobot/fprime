@@ -9,9 +9,9 @@
       ],
       "fails": {
         "L2-4": [
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, expected=12) count == 1",
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0",
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+          "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_PARAM, received=20, expected=12) count == 1",
+          "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_UNKNOWN) count == 0",
+          "event apidSequenceValidator.SequenceCountMismatch count == 3",
           "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
@@ -27,7 +27,7 @@
       ],
       "fails": {
         "L2-1": [
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+          "event apidSequenceValidator.SequenceCountMismatch count == 2",
           "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
@@ -43,7 +43,7 @@
       ],
       "fails": {
         "L5-1": [
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2",
+          "event apidSequenceValidator.SequenceCountMismatch count == 2",
           "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)",
           "event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE) count == 4"
         ]
@@ -60,7 +60,7 @@
       ],
       "fails": {
         "L2-2": [
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1"
+          "event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_HAND, received=105, expected=103) count == 1"
         ]
       },
       "mechanism": "VALIDATE(FW_PACKET_HAND, 105, 2) is sent as (FW_PACKET_HAND, 103, 2): the gap moves to the next command, reported as 107 against 105; the planned 105 against 103 does not occur",
@@ -75,7 +75,7 @@
       ],
       "fails": {
         "L2-5": [
-          "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 3",
+          "event apidSequenceValidator.SequenceCountMismatch count == 3",
           "MismatchCount rises by 2 from its first to its last sample of the window: 1 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },

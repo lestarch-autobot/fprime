@@ -11,6 +11,7 @@ host time to `link-capture.jsonl` in the record. `link-counts` decodes that file
 `link_counts.decode` and prints one evidence row per Space Packet not printed by an earlier call.
 """
 import argparse
+import getpass
 import json
 import os
 import shutil
@@ -134,6 +135,36 @@ class Capture:
             self.write("disconnect")
 
 
+GROUND_SOCKETS = ("/tmp/fprime-server-in-{user}", "/tmp/fprime-server-out-{user}")
+
+
+def descendants(root):
+    """Process ids of ``root`` and of every process below it, read from /proc."""
+    parents = {}
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
+            try:
+                fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            parents[int(entry.name)] = int(fields[1])
+    found = {root}
+    grew = True
+    while grew:
+        more = {pid for pid, parent in parents.items() if parent in found} - found
+        grew = bool(more)
+        found |= more
+    return found
+
+
+def alive(pid):
+    """True while ``pid`` is a running process (a zombie is not)."""
+    try:
+        return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
 def gds(args):
     """Ground system first, then the capture, then Ref; stays in the foreground until terminated."""
     cmd = ["fprime-gds", "-n", "--gui", "none", "--dictionary", args.dictionary, "--logs", args.logs,
@@ -142,20 +173,25 @@ def gds(args):
     ground = subprocess.Popen(cmd, start_new_session=True)
 
     def stop_ground():
-        """End the ground system's process group; its comm process can ignore SIGTERM, so SIGKILL follows."""
+        """End the ground system and every process it started, then remove its two socket files.
+
+        The ground system starts its comm process in a session of its own, and that process can ignore SIGTERM:
+        the descendants are listed before the first signal, and SIGKILL follows SIGTERM.
+        """
+        pids = descendants(ground.pid)
         for sig, grace in ((signal.SIGTERM, 4.0), (signal.SIGKILL, 1.0)):
-            try:
-                os.killpg(ground.pid, sig)
-            except ProcessLookupError:
-                return
-            deadline = time.monotonic() + grace
-            while time.monotonic() < deadline:
-                ground.poll()
+            pids |= descendants(ground.pid)
+            for pid in pids:
                 try:
-                    os.killpg(ground.pid, 0)
+                    os.kill(pid, sig)
                 except ProcessLookupError:
-                    return
+                    pass
+            deadline = time.monotonic() + grace
+            while time.monotonic() < deadline and any(alive(pid) for pid in pids):
+                ground.poll()
                 time.sleep(0.1)
+        for name in GROUND_SOCKETS:
+            Path(name.format(user=getpass.getuser())).unlink(missing_ok=True)
 
     def stop(*_):
         stop_ref()

@@ -20,15 +20,15 @@ def test_L2_3(window, send, bench, check, require):
         bracket(bench)
         link_rows(bench)
         check("ABS")
-        check("event CdhCore.cmdDisp.NoOpReceived count == 4")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, received=9000) "
+        check("event cmdDisp.NoOpReceived count == 4")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, received=9000) "
               "count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, expected=9001) "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND, expected=9001) "
               "count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_COMMAND) count == 2")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 4")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 4")
         check(rise(2), mismatch_rise(2))
         check(UPLINK_CONSECUTIVE, link_counts.consecutive("up", link_counts.COMMAND))
         check(JOIN, mismatch_joins_link)

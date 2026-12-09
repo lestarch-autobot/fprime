@@ -25,10 +25,10 @@ def test_L2_1(window, send, bench, check, require):
         bracket(bench)
         link_rows(bench)
         check("ABS")
-        check("event CdhCore.cmdDisp.NoOpReceived count == 9")
-        check("event CdhCore.cmdDisp.TestCmd1Args count == 1")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event cmdDisp.NoOpReceived count == 9")
+        check("event cmdDisp.TestCmd1Args count == 1")
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 2")
         check(rise(0), mismatch_rise(0))
         check(UPLINK_CONSECUTIVE, link_counts.consecutive("up", link_counts.COMMAND))

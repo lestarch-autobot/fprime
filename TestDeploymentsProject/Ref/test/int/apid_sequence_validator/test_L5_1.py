@@ -21,11 +21,11 @@ def test_L5_1(window, send, bench, check, require):
         bracket(bench)
         link_rows(bench)
         check("ABS")
-        check("event FileHandling.fileDownlink.FileSent count == 1")
+        check("event fileDownlink.FileSent count == 1")
         check("event apidSequenceTester.ValidateDone(apid=FW_PACKET_FILE) count == 4")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
+        check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_LOG, received=0, "
               "expected=1) count == 2")
-        check("event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 2")
+        check("event apidSequenceValidator.SequenceCountMismatch count == 2")
         check(rise(0), mismatch_rise(0))
         check(FILE_OVERLAP_FILE,
               link_counts.file_packets_between("apidSequenceTester.ValidateDone", apid="FW_PACKET_FILE"))

@@ -5,34 +5,34 @@
  "deployment": "TestDeploymentsProject/Ref (native Linux host) with harness component Ref.ApidSequenceTester; configuration approved at gate 1, see scope",
  "markers": {
   "command": "CdhCore.cmdDisp.CMD_NO_OP_STRING",
-  "event": "CdhCore.cmdDisp.NoOpStringReceived",
+  "event": "cmdDisp.NoOpStringReceived",
   "arg": "id",
   "reserved_min": 4294901760
  },
  "event_patterns": {
-  "CdhCore.cmdDisp.NoOpStringReceived": "Received a NO-OP string=(?P<id>\\d+)$|Received a NO-OP string=(?P<message>\\S+)$",
-  "CdhCore.cmdDisp.NoOpReceived": "Received a NO-OP command$",
-  "CdhCore.cmdDisp.OpCodeDispatched": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) dispatched to port (?P<port>\\d+)$",
-  "CdhCore.cmdDisp.OpCodeError": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) completed with error (?P<error>\\w+)$",
-  "CdhCore.version.FrameworkVersion": "Framework Version: \\[(?P<version>.*)\\]$",
-  "CdhCore.version.ProjectVersion": "Project Version: \\[(?P<version>.*)\\]$",
+  "cmdDisp.NoOpStringReceived": "Received a NO-OP string=(?P<id>\\d+)$|Received a NO-OP string=(?P<message>\\S+)$",
+  "cmdDisp.NoOpReceived": "Received a NO-OP command$",
+  "cmdDisp.OpCodeDispatched": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) dispatched to port (?P<port>\\d+)$",
+  "cmdDisp.OpCodeError": "Opcode 0x(?P<opcode>[0-9A-Fa-f]+) completed with error (?P<error>\\w+)$",
+  "version.FrameworkVersion": "Framework Version: \\[(?P<version>.*)\\]$",
+  "version.ProjectVersion": "Project Version: \\[(?P<version>.*)\\]$",
   "apidSequenceTester.ValidateDone": "ApidSequenceTester validate done apid (?P<apid>\\w+) first (?P<first>\\d+) length (?P<length>\\d+) returned (?P<lastReturned>\\d+)$",
   "apidSequenceTester.RequestDone": "ApidSequenceTester request done apid (?P<apid>\\w+) length (?P<length>\\d+) first (?P<first>\\d+) last (?P<last>\\d+) breaks (?P<breaks>\\d+)$",
-  "FileHandling.fileDownlink.FileSent": "Sent file (?P<source>\\S+) to file (?P<dest>\\S+)$"
+  "fileDownlink.FileSent": "Sent file (?P<source>\\S+) to file (?P<dest>\\S+)$"
  },
  "packets": {
   "link": [
-   "ComCcsds.comQueue.comQueueDepth"
+   "comQueue.comQueueDepth"
   ]
  },
  "std_complete": [
   "both markers present",
-  "commands_sent == count(event CdhCore.cmdDisp.OpCodeDispatched)",
+  "commands_sent == count(event cmdDisp.OpCodeDispatched)",
   "link samples >= 2"
  ],
  "abs": {
   "ABS": [
-   "event CdhCore.cmdDisp.OpCodeError count == 0"
+   "event cmdDisp.OpCodeError count == 0"
   ]
  },
  "helpers_module": "planted_faults.py",
@@ -55,8 +55,8 @@
   "- Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length, lastReturned)`, `lastReturned` being the value the port returned for the last call; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384. The helper computes `breaks` with its own literal `(prev + 1) & 0x3FFF`; it does not include `Svc/Ccsds/Utils/SequenceCount.hpp`, so the unit's arithmetic does not judge itself (a stated exception to the shared-helper rule, for the approver at gate 1).",
   "- Bench recorder (harness, to be built): a pass-through capture of the TCP link between Ref and fprime-gds. Bench action `link_counts` decodes the Space Packet primary headers of both directions from the capture (TM/TC frame headers stripped per CCSDS 132.0-B / 232.0-B, Space Packet header per CCSDS 133.0-B-2 §4.1.3) and writes one EVIDENCE row per packet: direction, APID, sequence count, capture time. It is the evidence outside the UUT's own reporting path.",
   "- Shared test code: `TestDeploymentsProject/Ref/test/int/apid_sequence_common/` is the one home of what both plans use. `names.py` holds the command, event and channel names, the command-name matcher and the one spelling of the consecutive-count check name; `link_counts.py` holds the link-capture decoder, the checks over its rows and the `bracket` and link-row steps. Both `planted_faults.py` and both test modules import it; neither plan directory keeps a copy. Each plan names the directory in `shared_stimulus`, so each plan's manifest pins every Python file of it under `stimulus.files` as `../apid_sequence_common/<file>`, and each package still runs and seals alone.",
-  "- The UUT has no events and no telemetry (SDD §4): every UUT fact is read from the helper's `RequestDone` event or from the packet headers on the link. `ComCcsds.comQueue.comQueueDepth` is used only as the liveness sample of the window.",
-  "- Ground system: fprime-gds through the `fth` pytest plugin; dictionary from the manifest build. Short names are the Ref dictionary names minus the `Ref.` prefix; subtopology instances keep theirs.",
+  "- The UUT has no events and no telemetry (SDD §4): every UUT fact is read from the helper's `RequestDone` event or from the packet headers on the link. `comQueue.comQueueDepth` is used only as the liveness sample of the window.",
+  "- Ground system: fprime-gds through the `fth` pytest plugin; dictionary from the manifest build. Commands are sent by their full dictionary names (`Ref.apidSequenceTester.X`, `ComCcsds.apidSequenceValidator.X`, `CdhCore.cmdDisp.X`); events and channels in checks are named `instance.Name`, the last two parts of the dictionary name, which is how `fth` names record rows.",
   "- Out of scope: sequence-count validation (`ApidSequenceValidator`, own plan), `ApidManager` (deprecated, unchanged), the ground system's own sequence checking."
  ],
  "entry_gates": [
@@ -99,7 +99,8 @@
   "15. 2026-12-09 approver (gate 1) — the test configuration, proposal P7, the shared `Svc/Ccsds/Utils` helper, `Ref.ApidSequenceTester` and proposals T1 to T8 are approved; this plan and the Generator are approved unchanged. The two changes the approver required are to the Validator only.",
   "16. 2026-12-09 approver — after the harness build showed the 512 KiB file downlinked in 1.0 s, unpaced: the file is 16 MiB (`apidseq_16m.bin`, about 32 s) and L5-1/L5-2 wait 40 s; no check changed.",
   "17. 2026-12-09 approver — \"Fix fth. Don't copy shared code.\": the test tool of this campaign is `fprime-testing-harness` v0.1.33, commit `49555a614b6c15865e543dba01b8105f9ae40d54` of `lestarch-autobot/fprime-testing-harness` (replaces v0.1.29), pinned in the manifest by `fth manifest --tool`; the plan key `shared_stimulus` pins `../apid_sequence_common`, and the per-plan copies and their identity test are removed. The bench script and the known-answer tests moved to `apid_sequence_bench/`, outside the pinned package: the tool refuses file access and `importlib` in pinned test code.",
-  "18. 2026-12-09 designer (harness review round 1) — L3-1 window R held only a required predicate, which the test tool reads as UNVERIFIED, so L3-1 could not pass. R now waits two link samples after the restart, requires them, and carries the first-count-is-0 check, which W2 keeps; W1 waits two link samples so its completion rule does not depend on pacing. For the approver."
+  "18. 2026-12-09 designer (harness review round 1) — L3-1 window R held only a required predicate, which the test tool reads as UNVERIFIED, so L3-1 could not pass. R now waits two link samples after the restart, requires them, and carries the first-count-is-0 check, which W2 keeps; W1 waits two link samples so its completion rule does not depend on pacing. For the approver.",
+  "19. 2026-12-09 designer (first bench dry run) — the first dry run stopped at the run-start markers: `bench.json` named deployment `Ref`, the test tool put `Ref.` before every command, and `CdhCore.cmdDisp.CMD_NO_OP_STRING` has no such prefix. `bench.json` now has an empty deployment and the tests send full command names. The next run sent every command but judged no window: the test tool names an event or channel row by the last two parts of its name, so `markers.event`, `event_patterns`, `packets` and every event or channel named in a check now use that form (`cmdDisp.NoOpStringReceived`, not the three-part dictionary name). No count, argument, window or threshold changed. For the approver."
  ],
  "coverage": {
   "ut": {
@@ -213,8 +214,8 @@
    "checks": [
     "STD",
     "ABS",
-    "event CdhCore.version.FrameworkVersion count == 1",
-    "event CdhCore.version.ProjectVersion count == 1",
+    "event version.FrameworkVersion count == 1",
+    "event version.ProjectVersion count == 1",
     "version payloads == manifest describe (check function: FrameworkVersion/ProjectVersion text equal repos[].describe; 40-char truncation applies)"
    ],
    "metrics": [],
@@ -534,7 +535,7 @@
    "checks": [
     "STD",
     "ABS",
-    "event FileHandling.fileDownlink.FileSent count == 1",
+    "event fileDownlink.FileSent count == 1",
     "event apidSequenceTester.ValidateDone count == 4",
     "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
     "at least 5 downlink FW_PACKET_FILE packets follow the last ValidateDone (check function over link_counts evidence)",
@@ -593,9 +594,9 @@
    "checks": [
     "STD",
     "ABS",
-    "event FileHandling.fileDownlink.FileSent count == 1",
+    "event fileDownlink.FileSent count == 1",
     "event apidSequenceTester.ValidateDone count == 3",
-    "event CdhCore.cmdDisp.NoOpReceived count == 5",
+    "event cmdDisp.NoOpReceived count == 5",
     "at least 20 downlink FW_PACKET_FILE packets lie between the first and the last ValidateDone (check function over link_counts evidence)",
     "at least 5 downlink FW_PACKET_FILE packets follow the last ValidateDone (check function over link_counts evidence)",
     "downlink counts on FW_PACKET_FILE in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)",
