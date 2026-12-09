@@ -40,11 +40,10 @@
       "fails": {
         "L2-4": [
           "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383, first=0, last=16382, breaks=0) count == 1",
-          "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=3, first=16383, last=1, breaks=0) count == 1",
-          "t(event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=16383)) - t(apidSequenceTester.REQUEST sent) <= 5 s"
+          "event apidSequenceTester.RequestDone(apid=FW_PACKET_IDLE, length=3, first=16383, last=1, breaks=0) count == 1"
         ]
       },
-      "mechanism": "REQUEST(FW_PACKET_IDLE, 16383) is sent with length 16380: the next three counts are 16380 to 16382 and the wrap is never reached",
+      "mechanism": "REQUEST(FW_PACKET_IDLE, 16383) is sent with length 16380: the next three counts are 16380 to 16382 and the wrap is never reached; the timing metric of the length-16383 event has no sample as a consequence",
       "kind": "rewrite",
       "ripples_to": {}
     },

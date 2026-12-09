@@ -4,16 +4,19 @@
 - UUT: `Svc.Ccsds.ApidSequenceValidator`, SHA recorded in the manifest at stage 2. This plan is one of two; `ApidSequenceGenerator` has its own plan and QL package (`../apid_sequence_generator/`), and each plan runs alone.
 - Test configuration — PROPOSED by the orchestrator, not yet confirmed by the human: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.
 - Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author), plus `ComCcsds.apidSequenceValidator.MismatchCount` added to a Ref telemetry packet (`Top/RefPackets.fppi`). Until both exist no test of this plan can run.
-- Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length)`; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384.
+- Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length, lastReturned)`, `lastReturned` being the value the port returned for the last call; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384. The helper computes `breaks` with its own literal `(prev + 1) & 0x3FFF`; it does not include `Svc/Ccsds/Utils/SequenceCount.hpp`, so the unit's arithmetic does not judge itself (a stated exception to the shared-helper rule, for the approver at gate 1).
 - Bench recorder (harness, to be built): a pass-through capture of the TCP link between Ref and fprime-gds. Bench action `link_counts` decodes the Space Packet primary headers of both directions from the capture (TM/TC frame headers stripped per CCSDS 132.0-B / 232.0-B, Space Packet header per CCSDS 133.0-B-2 §4.1.3) and writes one EVIDENCE row per packet: direction, APID, sequence count, capture time. It is the evidence outside the UUT's own reporting path.
+- Shared test code: `TestDeploymentsProject/Ref/test/int/apid_sequence_common/` is the one home of what both plans use. `names.py` (present) holds the command, event and channel names, the command-name matcher and the one spelling of the consecutive-count check name; `link_counts.py` (to be built in the DEVELOPMENT lane) holds the link-capture decoder and `consecutive_mod_16384(direction, apid)`. Both `planted_faults.py` and both test modules import it; neither plan directory keeps a copy. Each plan's manifest lists the directory under `stimulus.files`, so each package hashes it and still runs and seals alone.
 - Ground system: fprime-gds through the `fth` pytest plugin; dictionary from the manifest build. Short names are the Ref dictionary names minus the `Ref.` prefix; subtopology instances keep theirs (`ComCcsds.apidSequenceValidator.X`, `CdhCore.cmdDisp.X`).
 - Out of scope: sequence-count generation (`ApidSequenceGenerator`, own plan), `ApidManager` (deprecated, unchanged), the ground system's own sequence counting.
 
 ## 1 Entry gates
 - Stage-1 close: `fprime-util check` on `Svc/Ccsds/ApidSequenceValidator` and on `Ref/ApidSequenceTester` passes with every row of the SDD unit-test list implemented.
 - `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author) is approved and present in the manifest build.
+- Shared test code: `apid_sequence_common/` is listed under `stimulus.files` of this plan's manifest; no copy of its functions exists in this plan's directory.
 - Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).
 - Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING("<id>")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.
+- Telemetry: the Ref packet carrying `MismatchCount` is downlinked at 1 Hz or faster with no uplink traffic other than the markers, shown at stage 2; the marker commands are validated counts, so the channel is written in every window.
 - Downlink budget: the densest window (L4-1 W1) emits 5 validator events and 8 helper events in under 30 s; far below the Ref TCP link's capacity.
 - Bench recipe: `bench.json` names the Ref binary and run directory, the GDS start command, the link capture, the `link_counts` action, a `reset` template that restarts the Ref process while the GDS keeps running (L3-1), and writes `apidseq_512k.bin`.
 - Fresh start: Ref and the GDS are both started for the run; no command is sent before L0-1.
@@ -115,7 +118,7 @@ Procedure: MARK(40); wait 61 s; apidSequenceTester.VALIDATE(FW_PACKET_IDLE, 0, 1
 Window:    W1 = Marker(id=40) … Marker(id=41); W2 = Marker(id=41) … Marker(id=42)
 Pass rule: named checks declared in the integration test (test_L4_1). metrics: t(event apidSequenceTester.ValidateDone(first=70)) - t(event apidSequenceTester.ValidateDone(first=10)) <= 30 s (the seven mismatches must fall inside one 60 s throttle window; 30 s leaves half the window as margin).
 Evidence:  W1: five SequenceCountMismatch EVRs (10, 20, 30, 40, 50), none for 60 and 70, MismatchCount +7. W2: one EVR for 90.
-Planted faults:fewer_gaps
+Planted faults:none
 
 ID:        L3-1
 Title:     First count after a flight software restart
@@ -155,35 +158,35 @@ Title:     Ignored APIDs
 Purpose:   Proves counts for SPP_IDLE_PACKET and INVALID_UNINITIALIZED are ignored: no event and no counted mismatch.
 Covers:    REQ-ApidSequenceValidator-009
 Setup:     None.
-Procedure: MARK(60); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 7, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 7, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 3, 1); bracket (2 apidval samples); MARK(61).
+Procedure: MARK(60); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 0, 1); apidSequenceTester.VALIDATE(SPP_IDLE_PACKET, 16391, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 7, 1); apidSequenceTester.VALIDATE(INVALID_UNINITIALIZED, 3, 1); bracket (2 apidval samples); MARK(61).
 Window:    Marker(id=60) … Marker(id=61)
 Pass rule: named checks declared in the integration test (test_L6_1).
-Evidence:  Five ValidateDone EVRs, no SequenceCountMismatch, MismatchCount flat.
+Evidence:  Five ValidateDone EVRs, no SequenceCountMismatch, MismatchCount flat; raw 16391 on an ignored APID returns 7.
 Planted faults:none
 
 ID:        L7-1
 Title:     Final state
-Purpose:   Leaves a mismatch count the auditor recomputes from the command record alone.
-Covers:    REQ-ApidSequenceValidator-004, REQ-ApidSequenceValidator-014
-Setup:     End of run. 61 s since the previous mismatch event.
-Procedure: MARK(80); wait 61 s; apidSequenceTester.VALIDATE(FW_PACKET_HAND, 7000, 1); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 7001, 1); bracket (2 apidval samples); MARK(81).
+Purpose:   Leaves a mismatch count and per-APID expected counts the auditor recomputes independently.
+Covers:    REQ-ApidSequenceValidator-001, REQ-ApidSequenceValidator-004, REQ-ApidSequenceValidator-008, REQ-ApidSequenceValidator-014
+Setup:     End of run. 61 s since the previous mismatch event. Since the restart: FW_PACKET_HAND expects 502 (L3-1), FW_PACKET_FILE expects 4030 (L5-2), FW_PACKET_PARAM not validated.
+Procedure: MARK(80); wait 61 s; apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23384, 1); apidSequenceTester.VALIDATE(FW_PACKET_HAND, 23385, 1); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 5000, 1); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 600, 1); apidSequenceTester.VALIDATE(FW_PACKET_PARAM, 700, 1); bracket (2 apidval samples); MARK(81).
 Window:    Marker(id=80) … Marker(id=81)
 Pass rule: named checks declared in the integration test (test_L7_1).
-Evidence:  Final MismatchCount beside the count recomputed from commands.jsonl (VALIDATE arguments) and the uplink counts of the link capture.
+Evidence:  Three SequenceCountMismatch EVRs, one per APID, each with its own expected count; final MismatchCount beside the count recomputed from commands.jsonl and the uplink counts of the link capture.
 Planted faults:none
 
 ## 4 Traceability
 | REQ | Tests | Note |
 |---|---|---|
-| REQ-ApidSequenceValidator-001 | UT + L2-4 | single system test (two APIDs at once); the unit test holds every member at once — waiver for the second system test |
+| REQ-ApidSequenceValidator-001 | UT + L2-4, L7-1 |  |
 | REQ-ApidSequenceValidator-002 | UT + L2-2, L2-4, L3-1 |  |
 | REQ-ApidSequenceValidator-003 | UT + L0-2, L2-1, L3-1 |  |
 | REQ-ApidSequenceValidator-004 | UT + L2-1, L2-2, L2-3, L2-5, L7-1 |  |
 | REQ-ApidSequenceValidator-005 | UT + L2-2, L2-3, L2-5, L5-2 |  |
-| REQ-ApidSequenceValidator-006 | UT + L4-1 | single system test: a second one costs two more 60 s windows and adds no observable; the unit test steps time — waiver |
+| REQ-ApidSequenceValidator-006 | UT + L4-1 | one system test, which carries no planted fault, so no draw can remove it; a second costs two more 60 s windows and adds no observable; the unit tests step time and spread the mismatches over APIDs |
 | REQ-ApidSequenceValidator-007 | UT + L2-4, L5-2 |  |
-| REQ-ApidSequenceValidator-008 | UT + L2-5 | single system test; the unit test sweeps the upper two bits — waiver |
-| REQ-ApidSequenceValidator-009 | UT + L6-1 | single system test, no planted fault applies to it; unit test is the second verification — waiver |
+| REQ-ApidSequenceValidator-008 | UT + L2-5, L7-1 |  |
+| REQ-ApidSequenceValidator-009 | UT + L6-1 | one system test, which carries no planted fault, so no draw can remove it; the unit test is the second verification |
 | REQ-ApidSequenceValidator-010 | waived: UT only | a `ComCfg.Apid` command argument cannot carry a non-member value and SpacePacketDeframer maps unknown APIDs to INVALID_UNINITIALIZED: not reachable in the deployment |
 | REQ-ApidSequenceValidator-011 | waived: UT only | thread interleaving cannot be forced or observed from the ground; L2-3 mixes two calling threads without proving concurrency |
 | REQ-ApidSequenceValidator-012 | L5-1, L5-2 | Integration Test row; stimulus through the helper, not through GDS file uplink (not-covered item 2) |
@@ -194,7 +197,7 @@ Planted faults:none
 - L4-1: t(event apidSequenceTester.ValidateDone(first=70)) - t(event apidSequenceTester.ValidateDone(first=10)) <= 30 s
 
 ## 6 Fault menu
-Generated from `planted_faults.py` planted fault declarations (`fth planted-faults-menu`): cross_apid (stimulus; L2-4); disturb_expected (uut-state; L2-1); disturb_file_expected (uut-state; L5-1); fewer_gaps (stimulus; L4-1); no_gap (stimulus; L2-2); wrap_break (stimulus; L2-5).
+Generated from `planted_faults.py` planted fault declarations (`fth planted-faults-menu`): cross_apid (stimulus; L2-4); disturb_expected (uut-state; L2-1); disturb_file_expected (uut-state; L5-1); no_gap (stimulus; L2-2); wrap_break (stimulus; L2-5).
 
 ## 7 Not covered
 1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author)): the plan assumes it and tests the Validator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.
@@ -214,7 +217,8 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 6. 2026-12-09 designer — every test that expects a mismatch event starts with `wait 61 s`, because the event throttle is one 60 s window shared by all tests; this also keeps a planted fault's extra events out of the next test.
 7. 2026-12-09 designer — each helper APID belongs to one test (HAND: L2-2 then, after the restart, L3-1 and L7-1; PARAM/UNKNOWN: L2-4; DP: L2-5; IDLE: L4-1; FILE: L5-1/L5-2), and no planted fault changes the last count a test sends on an APID, so the expected count a later test relies on is unchanged by a fault (the validator always resynchronises to the last received count).
 8. 2026-12-09 designer — L3-1 restart = restart of the Ref process with the GDS left running; window R is `reset: false` (wall-clock FSW time).
-9. 2026-12-09 designer — max_count = 2; six planted faults over six tests (≥ 2 × max_count); two are `uut-state` (`disturb_expected`, `disturb_file_expected`).
+9. 2026-12-09 designer — max_count = 2; five planted faults over five tests (≥ 2 × max_count), each test also covered by a fault-free test or holding no sole-covered requirement, so every fault can be drawn; two are `uut-state` (`disturb_expected`, `disturb_file_expected`). L4-1 carries no planted fault (review round 1).
 10. 2026-12-09 designer — GDS file uplink is not used as stimulus (not-covered item 2, proposal T3).
 11. 2026-12-09 designer — final state = `MismatchCount` recomputed by the auditor from `commands.jsonl` and the link capture with the 14-bit model of SDD §3.5.1.
-12. 2026-12-09 designer — REQ-001/-006/-008/-009 keep one system test each with a waiver note; REQ-010/-011/-013 are unit test only.
+12. 2026-12-09 designer — REQ-001 and REQ-008 gain L7-1 as a second, fault-free system test; REQ-006 and REQ-009 keep one fault-free system test each plus unit tests; REQ-010/-011/-013 are unit test only (waivers: no test named).
+13. 2026-12-09 designer — code used by both plans lives once in `apid_sequence_common/` (human rule: a helper used in both components is shared); the helper's own `breaks` arithmetic is the stated exception.
