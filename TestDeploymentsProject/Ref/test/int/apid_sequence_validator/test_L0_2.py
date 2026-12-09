@@ -4,10 +4,11 @@ import pytest
 from apidval_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("003 014 017"))
+@pytest.mark.req(*reqs("ApidSequenceValidator", "003 014 017"))
 def test_L0_2(window, send, bench, check, require):
     with window(12, 13):
         require("STD")
+        require(sentinels_done(3))
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)

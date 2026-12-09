@@ -31,9 +31,7 @@ but a received count changes what it expects.
 | REQ-ApidSequenceValidator-016 | While mismatch events are disabled, the component shall still count mismatches and update expected counts. | Unit Test |
 | REQ-ApidSequenceValidator-017 | Mismatch events shall be enabled at startup. | Unit Test |
 | REQ-ApidSequenceValidator-018 | The component shall telemeter whether mismatch events are enabled. | Unit Test |
-| REQ-ApidSequenceValidator-019 | The component shall emit an event carrying the resulting state on each enable or disable command. | Unit Test |
-
-REQ-ApidSequenceValidator-019 carries the approver's ruling of 2026-12-09: every command emits an event.
+| REQ-ApidSequenceValidator-019 | Each enable or disable command shall emit an event carrying the resulting state. | Unit Test |
 
 ### 2.1. External References
 
@@ -88,8 +86,9 @@ The component has no configuration constants and no setup call. The next-count c
 the power `SpacePacketSubfields::SeqCountWidth`) is `Svc::Ccsds::Utils::SequenceCount::next` in
 `Svc/Ccsds/Utils/SequenceCount.hpp` (library `Svc_Ccsds_Utils`), shared with `ApidSequenceGenerator`; neither component
 defines its own. The APID membership check and the table are direct uses of `ComCfg::Apid::isValid` and
-`Fw::ArrayMap`. The compile-time checks of `ComCfg.Apid` the table relies on are in
-`Svc/Ccsds/Utils/ApidChecks.hpp`, included by the component header. The instance needs only a base identifier:
+`Fw::ArrayMap`. Compile-time checks that a project's `ComCfg.Apid` keeps the reserved APIDs this component ignores
+and the framework APIDs are in `Svc/Ccsds/Utils/ApidChecks.hpp`, included by the component header and shared with
+`ApidSequenceGenerator`. The instance needs only a base identifier:
 
 ```fpp
 instance apidSequenceValidator: Svc.Ccsds.ApidSequenceValidator base id 0x4000
@@ -121,10 +120,10 @@ any non-ignored APID clears it. A mismatch while reporting is disabled emits not
 
 #### 3.6.1. SET_REPORTING
 
-Sets `m_reporting` to the argument, writes `ReportingEnabled`, emits `ReportingSet` with the new state, and
-responds `OK`. The event is emitted on every command, also when the state does not change. It changes neither the expected
-counts, nor `m_mismatchCount`, nor the throttle. An argument that is not an `Fw.Enabled` member is rejected by the
-generated base with a format error before the handler runs.
+Sets `m_reporting` to the argument, writes `ReportingEnabled`, emits `ReportingSet` with the new state, and responds
+`OK`. The event is emitted on every command, also when the state does not change. The command changes neither the
+expected counts, nor `m_mismatchCount`, nor the throttle. An argument that is not an `Fw.Enabled` member is rejected
+by the generated base with a format error before the handler runs.
 
 ## 4. Ground Interface
 
@@ -134,7 +133,7 @@ The component has no parameters.
 
 | Command | Arguments | Description |
 |---|---|---|
-| `SET_REPORTING` | `enabled: Fw.Enabled` | `DISABLED` stops `SequenceCountMismatch` events; `ENABLED` restores them. Mismatches are counted and expected counts tracked in both states. Reporting is `ENABLED` at startup. |
+| `SET_REPORTING` | `enabled: Fw.Enabled` | `DISABLED` stops `SequenceCountMismatch` events; `ENABLED` restores them. Mismatches are counted and expected counts tracked in both states. Reporting is `ENABLED` at startup. Emits `ReportingSet` with the resulting state on every command. |
 
 ### 4.2. Telemetry
 

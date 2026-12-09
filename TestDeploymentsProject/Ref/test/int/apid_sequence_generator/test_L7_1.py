@@ -4,7 +4,7 @@ import pytest
 from apidgen_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("002 003 004"))
+@pytest.mark.req(*reqs("ApidSequenceGenerator", "002 003 004"))
 def test_L7_1(window, send, bench, check, require):
     with window(80, 81):
         require("STD")
@@ -15,7 +15,8 @@ def test_L7_1(window, send, bench, check, require):
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_UNKNOWN", 1])
         send("Ref.apidSequenceTester.REQUEST", ["SPP_IDLE_PACKET", 1])
         send("Ref.apidSequenceTester.REQUEST", ["INVALID_UNINITIALIZED", 1])
-        bracket(bench)
+        bracket(bench, 2)
+        link_rows(bench)
         check("ABS")
         check("event apidSequenceTester.RequestDone(length=1, breaks=0) count == 7")
         check(SUMS, firsts_are_sums)

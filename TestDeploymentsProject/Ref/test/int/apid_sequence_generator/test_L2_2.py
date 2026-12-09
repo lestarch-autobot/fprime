@@ -4,7 +4,7 @@ import pytest
 from apidgen_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("003 004"))
+@pytest.mark.req(*reqs("ApidSequenceGenerator", "003 004"))
 def test_L2_2(window, send, bench, check, require):
     with window(22, 23):
         require("STD")
@@ -12,7 +12,8 @@ def test_L2_2(window, send, bench, check, require):
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_COMMAND", 2])
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_PARAM", 2])
         send("Ref.apidSequenceTester.REQUEST", ["FW_PACKET_COMMAND", 1])
-        bracket(bench)
+        bracket(bench, 2)
+        link_rows(bench)
         check("ABS")
         check("event apidSequenceTester.RequestDone(apid=FW_PACKET_PARAM, length=3, first=0, last=2, "
               "breaks=0) count == 1")

@@ -8,9 +8,9 @@ import ast
 
 from apid_sequence_common import link_counts
 from apid_sequence_common.names import *  # noqa: F401,F403
+from apid_sequence_common.link_counts import bracket, link_rows  # noqa: F401
 from apid_sequence_common.names import CONSECUTIVE, REQUEST
 
-SAMPLE = "comQueue.comQueueDepth"  # the channel of the plan's telemetry packet `link`
 DONE_EVENT = "apidSequenceTester.RequestDone"
 ALL_CONSECUTIVE = CONSECUTIVE.format("every downlinked APID")
 FILE_CONSECUTIVE = CONSECUTIVE.format("FW_PACKET_FILE")
@@ -19,17 +19,6 @@ ZERO_AFTER_RESTART = "first downlink count after the restart is 0 on every downl
 JOIN = "second RequestDone first == first RequestDone last + 1 (check function over the two RequestDone events)"
 SUMS = ("each RequestDone first == number of counts requested on that APID since the restart (check function: sum of "
         "REQUEST lengths over commands.jsonl)")
-
-
-def reqs(numbers):
-    """Requirement ids of the component from their numbers."""
-    return ["REQ-ApidSequenceGenerator-" + n for n in numbers.split()]
-
-
-def bracket(bench, n=2):
-    """The plan's "bracket (n link samples)", then the link rows of the window so far into the record."""
-    bench.wait_samples(SAMPLE, n)
-    bench.action("link_counts")
 
 
 def counts_join(h):
