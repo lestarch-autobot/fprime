@@ -566,7 +566,7 @@ PrmDbImpl::PrmLoadStatus PrmDbImpl::readParamFileImpl(const Fw::StringBase& file
     // The record limit was reached: any data left in the file is records that were not read.
     // A RECORD_COUNT error with an OP_OK status means data follows the last record.
     if (not endOfFile) {
-        U8 extra;
+        U8 extra = 0;
         readSize = static_cast<FwSizeType>(sizeof(extra));
         const Os::File::Status fStat = paramFile.read(&extra, readSize, Os::File::WaitType::WAIT);
         if ((fStat != Os::File::OP_OK) || (readSize != 0)) {

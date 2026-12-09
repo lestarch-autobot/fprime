@@ -225,11 +225,11 @@ class PrmDbImpl final : public PrmDbComponentBase {
 
     //!  \brief PrmDb CLEAR_EVENT_THROTTLE command handler
     //!
-    //!  This function clears the throttle of the PrmIdNotFound event.
+    //!  This function clears the throttle of the PrmIdNotFound event and emits PrmDbEventThrottleCleared.
     //!
     //!  \param opCode The opcode of this commands
     //!  \param cmdSeq The sequence number of the command
-    void CLEAR_EVENT_THROTTLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq);
+    void CLEAR_EVENT_THROTTLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
 
     //! ----------------------------------------------------------------------
     //! Helpers for database management
