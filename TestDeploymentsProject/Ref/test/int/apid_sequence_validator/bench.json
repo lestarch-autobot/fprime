@@ -26,7 +26,7 @@
     "command_s": 30,
     "reset_settle_s": 12
   },
-  "notes": "Native Linux bench, no hardware. deployment is empty because the test tool prepends it to every command name, and the tests send full names: CdhCore.cmdDisp, a subtopology instance, has no Ref prefix. Ref runs in bench-work/ and connects to the link capture on ref_port; the capture relays to the ground system's IP adapter on port and writes every relayed block to link-capture.jsonl in the record. flash installs the Ref binary and writes apidseq_16m.bin; reset restarts the Ref process while the ground system keeps running. serial is the host name of the bench.",
+  "notes": "Native Linux bench, no hardware. deployment is empty because the test tool prepends it to every command name, and the tests send full names: CdhCore.cmdDisp, a subtopology instance, has no Ref prefix. Ref runs in bench-work/ and connects to the link capture on ref_port; the capture relays to the ground system's IP adapter on port writes every relayed block to link-capture.jsonl in the record and passes the downlink on at no more than 1 MiB/s, so a 16 MiB file takes about 32 s. flash installs the Ref binary and writes apidseq_16m.bin; reset restarts the Ref process while the ground system keeps running. serial is the host name of the bench.",
   "provenance": {
     "serial_re": "Serial# = (\\S+)",
     "note": "native bench: no debugger; the flash action prints the host name where the tool expects a probe serial"

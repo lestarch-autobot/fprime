@@ -79,9 +79,9 @@ def dump(args):
     shutil.copyfile(WORK / "Ref", args.readback)
 
 
-#: Downlink rate of the bench link, in bytes per second. A 16 MiB file takes about 32 s, which is the
-#: duration the plans' file tests are written for; Ref alone would send it in about 2 s (run of 2026-12-09).
-DOWNLINK_RATE = 512 * 1024
+#: Rate of the bench downlink, in bytes of frames per second. A 16 MiB file is about 31 MiB of frames and takes
+#: about 32 s, the duration the plans' file tests are written for; unpaced, Ref sends it in about 2 s.
+DOWNLINK_RATE = 1024 * 1024
 DOWNLINK_BLOCK = 4096  # bytes read at once from Ref
 DOWNLINK_BURST = 0.05  # seconds of unused rate that may be caught up
 DOWNLINK_BUFFER = 32 * 1024  # receive buffer of the socket Ref connects to
