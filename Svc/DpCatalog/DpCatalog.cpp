@@ -578,7 +578,7 @@ DpCatalog::ProcessFileStatus DpCatalog::processFile(const Fw::String& fullFile, 
 
     // A path longer than a file name string cannot name a data product file: reject it before it is opened
     if (fullFile.length() > Fw::FileNameString::STRING_SIZE) {
-        this->log_WARNING_HI_FileNameFormatError(fullFile, Fw::StringFormatStatus::OVERFLOWED);
+        this->log_WARNING_HI_FilePathTooLong(fullFile, fullFile.length());
         return ProcessFileStatus::FAILED;
     }
 
@@ -1332,6 +1332,8 @@ void DpCatalog ::CLEAR_EVENT_THROTTLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq
     this->log_WARNING_HI_FileNameFormatError_ThrottleClear();
     this->log_WARNING_LO_StaleFileDone_ThrottleClear();
     this->log_WARNING_HI_StateFileDirectoryInvalid_ThrottleClear();
+    this->log_WARNING_HI_FilePathTooLong_ThrottleClear();
+    this->log_ACTIVITY_HI_EventThrottleCleared();
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 

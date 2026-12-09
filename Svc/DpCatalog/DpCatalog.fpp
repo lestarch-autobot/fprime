@@ -659,6 +659,22 @@ module Svc {
       format "State file {} record at offset {} has unconfigured directory index {}; skipped" \
       throttle 10
 
+    @ The path of a file is too long to name a data product file; the file is not cataloged
+    event FilePathTooLong(
+                           file: string size FileNameStringSize @< The start of the file path
+                           length: FwSizeType @< The length of the file path
+                         ) \
+      severity warning high \
+      id 64 \
+      format "DP file path {} of length {} is too long" \
+      throttle 10
+
+    @ Event throttling was cleared by command
+    event EventThrottleCleared \
+      severity activity high \
+      id 65 \
+      format "Event throttling cleared"
+
 
     # ----------------------------------------------------------------------
     # Telemetry

@@ -47,7 +47,7 @@ The `PRM_LOAD_FILE` command loads a parameter file from an operator-supplied pat
 
 A parameter file holds at most `PRMDB_NUM_DB_ENTRIES` records. A file with data after that many records emits a `PrmFileReadError` event with a `RECORD_COUNT` stage: a `PRM_LOAD_FILE` command fails and clears the staging database, while the startup read keeps the records already read.
 
-The `PrmIdNotFound` event is throttled. The `CLEAR_EVENT_THROTTLE` command clears the throttle, so that the event is reported again.
+The `PrmIdNotFound` event is throttled. The `CLEAR_EVENT_THROTTLE` command clears the throttle, so that the event is reported again, and emits `PrmDbEventThrottleCleared`.
 
 > [!WARNING]
 > All `PrmDb` file access — the startup `readParamFile` read, `PRM_SAVE_FILE` writes, and
