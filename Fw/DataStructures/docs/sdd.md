@@ -170,13 +170,22 @@ Notes:
   _c_(_c_ + 3) / 2 entry copies. Inserting in ascending order takes
   2 _c_ entry copies.
 
+* Removing from a sorted array copies every entry above the removed one:
+  removing the least key of _n_ takes _n_ - 1 entry copies, and removing
+  the greatest key takes none. Emptying a map of capacity _c_ in ascending
+  order takes _c_(_c_ - 1) / 2 entry copies; in descending order it takes
+  none. If entries are consumed from one end, order the keys so that
+  end is the greatest, or use a red-black tree.
+
 * The red-black tree iterates in ascending order because its iterator
   performs an in-order traversal. See
   [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md).
 
 * Do not insert into or remove from a map while iterating over it.
   A sorted array shifts its entries, so the iterator can visit an entry
-  twice or skip an entry.
+  twice or skip an entry. After a removal or a clear, a sorted-array
+  iterator may be out of range, and dereferencing it then fails an
+  assertion.
 
 ## 5. Sets
 
@@ -246,10 +255,19 @@ Notes:
   _c_(_c_ + 3) / 2 entry copies. Inserting in ascending order takes
   2 _c_ entry copies.
 
+* Removing from a sorted array copies every entry above the removed one:
+  removing the least element of _n_ takes _n_ - 1 entry copies, and removing
+  the greatest element takes none. Emptying a set of capacity _c_ in ascending
+  order takes _c_(_c_ - 1) / 2 entry copies; in descending order it takes
+  none. If entries are consumed from one end, order the elements so that
+  end is the greatest, or use a red-black tree.
+
 * The red-black tree iterates in ascending order because its iterator
   performs an in-order traversal. See
   [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md).
 
 * Do not insert into or remove from a set while iterating over it.
   A sorted array shifts its entries, so the iterator can visit an entry
-  twice or skip an entry.
+  twice or skip an entry. After a removal or a clear, a sorted-array
+  iterator may be out of range, and dereferencing it then fails an
+  assertion.

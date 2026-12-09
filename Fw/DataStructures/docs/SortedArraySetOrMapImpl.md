@@ -29,9 +29,15 @@ entry copies. Filling it in ascending order takes 2 _c_ entry copies.
 Each insert of a new key or element copies its arguments into a local
 entry and stores that entry, in addition to the shift.
 
+Removing a key or element copies every entry above it: removing the
+least of _n_ takes _n_ - 1 entry copies, and removing the greatest takes
+none. Emptying a set or map of capacity _c_ in ascending order takes
+_c_(_c_ - 1) / 2 entry copies; in descending order it takes none.
+
 Inserting or removing an entry shifts the entries above it.
 Do not insert or remove entries while iterating: the iterator may then
-visit an entry twice or skip an entry.
+visit an entry twice or skip an entry, and after a removal or a clear it
+may be out of range, so that `getEntry` fails an assertion.
 
 ## 1. Template Parameters
 

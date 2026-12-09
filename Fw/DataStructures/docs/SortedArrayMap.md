@@ -21,7 +21,9 @@ itself (NaN) is still never found or removed there, and each insert of
 it adds a new entry.
 
 Do not insert into or remove from the map while iterating over it:
-the iterator may then visit an entry twice or skip an entry.
+the iterator may then visit an entry twice or skip an entry, and after
+a removal or a clear it may be out of range, so that dereferencing it
+fails an assertion.
 
 See [`SortedArraySetOrMapImpl`](SortedArraySetOrMapImpl.md) for details.
 
