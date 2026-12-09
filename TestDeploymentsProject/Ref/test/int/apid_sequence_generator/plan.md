@@ -2,8 +2,8 @@
 
 ## 0 Scope
 - UUT: `Svc.Ccsds.ApidSequenceGenerator`, SHA recorded in the manifest at stage 2. This plan is one of two; `ApidSequenceValidator` has its own plan and QL package (`../apid_sequence_validator/`), and each plan runs alone.
-- Test configuration — PROPOSED by the orchestrator, not yet confirmed by the human: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.
-- Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). Until it exists no test of this plan can run.
+- Test configuration — approved by the human at gate 1 on 2026-12-09: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.
+- Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). Until it exists no test of this plan can run.
 - Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length, lastReturned)`, `lastReturned` being the value the port returned for the last call; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384. The helper computes `breaks` with its own literal `(prev + 1) & 0x3FFF`; it does not include `Svc/Ccsds/Utils/SequenceCount.hpp`, so the unit's arithmetic does not judge itself (a stated exception to the shared-helper rule, for the approver at gate 1).
 - Bench recorder (harness, to be built): a pass-through capture of the TCP link between Ref and fprime-gds. Bench action `link_counts` decodes the Space Packet primary headers of both directions from the capture (TM/TC frame headers stripped per CCSDS 132.0-B / 232.0-B, Space Packet header per CCSDS 133.0-B-2 §4.1.3) and writes one EVIDENCE row per packet: direction, APID, sequence count, capture time. It is the evidence outside the UUT's own reporting path.
 - Shared test code: `TestDeploymentsProject/Ref/test/int/apid_sequence_common/` is the one home of what both plans use. `names.py` (present) holds the command, event and channel names, the command-name matcher and the one spelling of the consecutive-count check name; `link_counts.py` (to be built in the DEVELOPMENT lane) holds the link-capture decoder and `consecutive_mod_16384(direction, apid)`. Both `planted_faults.py` and both test modules import it; neither plan directory keeps a copy. Each plan's manifest lists the directory under `stimulus.files`, so each package hashes it and still runs and seals alone.
@@ -13,7 +13,7 @@
 
 ## 1 Entry gates
 - Stage-1 close: `fprime-util check` on `Svc/Ccsds/ApidSequenceGenerator` and on `Ref/ApidSequenceTester` passes with every row of the SDD unit-test list implemented.
-- `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author) is approved and present in the manifest build.
+- `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author) is approved and present in the manifest build.
 - Shared test code: `apid_sequence_common/` is listed under `stimulus.files` of this plan's manifest; no copy of its functions exists in this plan's directory.
 - Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).
 - Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING("<id>")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.
@@ -114,7 +114,7 @@ ID:        L5-1
 Title:     Downlink counts while the same APID is uplinked
 Purpose:   Proves downlinked file packets carry consecutive counts while counts arrive on the file APID.
 Covers:    REQ-ApidSequenceGenerator-002, REQ-ApidSequenceGenerator-007
-Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory.
+Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory.
 Procedure: MARK(50); FileHandling.fileDownlink.SendFile("apidseq_512k.bin", "apidseq_g51.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3000, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3050, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3100, 50); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 3150, 50); wait 20 s; bracket (2 link samples); MARK(51).
 Window:    Marker(id=50) … Marker(id=51)
 Pass rule: named checks declared in the integration test (test_L5_1).
@@ -125,7 +125,7 @@ ID:        L5-2
 Title:     Downlink counts while the uplink has gaps
 Purpose:   Proves gaps in counts received on the file APID do not disturb its downlinked counts.
 Covers:    REQ-ApidSequenceGenerator-003, REQ-ApidSequenceGenerator-007, REQ-ApidSequenceGenerator-008
-Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author).
+Setup:     Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author).
 Procedure: MARK(52); FileHandling.fileDownlink.SendFile("apidseq_512k.bin", "apidseq_g52.bin"); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 100, 5); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 9000, 5); apidSequenceTester.VALIDATE(FW_PACKET_FILE, 16383, 2); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); CdhCore.cmdDisp.CMD_NO_OP(); wait 20 s; bracket (2 link samples); MARK(53).
 Window:    Marker(id=52) … Marker(id=53)
 Pass rule: named checks declared in the integration test (test_L5_2).
@@ -173,7 +173,7 @@ Planted faults:none
 Generated from `planted_faults.py` planted fault declarations (`fth planted-faults-menu`): extra_request (uut-state; L2-2); request_other_apid (stimulus; L2-1); short_wrap (stimulus; L2-4); steal_file_count (uut-state; L5-1).
 
 ## 7 Not covered
-1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author)): the plan assumes it and tests the Generator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.
+1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author)): the plan assumes it and tests the Generator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.
 2. **GDS file uplink** as the uplink traffic of REQ-007 (the literal scenario of nasa/fprime#6134): fprime-gds 4.4.0 shares one count per APID between framing and deframing, so it would also log false downlink warnings of its own; the uplink side of L5-1/L5-2 is driven through the helper. The ground system's warning log is not evidence in this plan.
 3. REQ-005 (assert on a non-member APID) and REQ-006 (concurrent requests): unit test only; reasons in the traceability notes.
 4. A count issued for a packet that is then not sent (SDD §6): caller behaviour, not the UUT's.
@@ -181,8 +181,8 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 6. L0 is desk-checked; marker round-trip, which APIDs Ref downlinks, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh.
 
 ## 8 Decision log
-1. 2026-12-09 designer — configuration is the orchestrator's proposal (Ref on native Linux, fprime-gds over TCP, no hardware); the human has not confirmed it.
-2. 2026-12-09 designer — the plan assumes proposal P7 (ComCcsds rewired); it is an entry gate and not-covered item 1.
+1. 2026-12-09 designer — configuration proposed by the orchestrator (Ref on native Linux, fprime-gds over TCP, no hardware); approved by the human at gate 1 on 2026-12-09.
+2. 2026-12-09 designer — the plan assumes proposal P7 (ComCcsds rewired), approved by the human at gate 1 on 2026-12-09; its presence in the build is an entry gate and its correctness is not-covered item 1.
 3. 2026-12-09 designer — marker = `CdhCore.cmdDisp.CMD_NO_OP_STRING(<id>)`, as in the seq-scheduler campaign on the same deployment.
 4. 2026-12-09 designer — the UUT has no ground interface, so counts are read through helper `Ref.ApidSequenceTester` (a second caller of the generation port, on APIDs Ref does not downlink) and from the link. One helper serves both plans (proposal T1).
 5. 2026-12-09 designer — evidence outside the UUT and outside the helper = Space Packet headers decoded from a capture of the TCP link (bench action `link_counts`, proposal T2).
@@ -195,3 +195,4 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 12. 2026-12-09 designer — code used by both plans lives once in `apid_sequence_common/` (human rule: a helper used in both components is shared).
 13. 2026-12-09 designer — the helper computes `breaks` with its own literal arithmetic and does not include `SequenceCount.hpp`: an independent oracle, a stated exception to the shared-helper rule for the approver at gate 1.
 14. 2026-12-09 designer — L5-1/L5-2 require file packets after the last ValidateDone, so a count taken during the downlink is always followed by a judged packet (review round 1).
+15. 2026-12-09 approver (gate 1) — the test configuration, proposal P7, the shared `Svc/Ccsds/Utils` helper, `Ref.ApidSequenceTester` and proposals T1 to T8 are approved; this plan and the Generator are approved unchanged. The two changes the approver required are to the Validator only.

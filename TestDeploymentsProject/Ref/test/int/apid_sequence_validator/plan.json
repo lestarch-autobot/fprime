@@ -2,7 +2,7 @@
  "name": "APIDVAL — Svc.Ccsds.ApidSequenceValidator on Ref (TestDeploymentsProject/Ref) — L0: desk-checked; bench confirmation pending",
  "l0": "L0: desk-checked; bench confirmation pending",
  "uut": "Svc.Ccsds.ApidSequenceValidator (lestarch-autobot/fprime, branch apid-sequence-split → release/apid-sequence-split-final)",
- "deployment": "TestDeploymentsProject/Ref (native Linux host) with harness component Ref.ApidSequenceTester; configuration PROPOSED, see scope",
+ "deployment": "TestDeploymentsProject/Ref (native Linux host) with harness component Ref.ApidSequenceTester; configuration approved at gate 1, see scope",
  "markers": {
   "command": "CdhCore.cmdDisp.CMD_NO_OP_STRING",
   "event": "CdhCore.cmdDisp.NoOpStringReceived",
@@ -49,8 +49,8 @@
  "reboot_min_backstep_s": 5,
  "scope": [
   "- UUT: `Svc.Ccsds.ApidSequenceValidator`, SHA recorded in the manifest at stage 2. This plan is one of two; `ApidSequenceGenerator` has its own plan and QL package (`../apid_sequence_generator/`), and each plan runs alone.",
-  "- Test configuration — PROPOSED by the orchestrator, not yet confirmed by the human: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.",
-  "- Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author), plus `ComCcsds.apidSequenceValidator.MismatchCount` and `ReportingEnabled` added to a Ref telemetry packet (`Top/RefPackets.fppi`). Until both exist no test of this plan can run.",
+  "- Test configuration — approved by the human at gate 1 on 2026-12-09: `lestarch-autobot/fprime@apid-sequence-split`, `TestDeploymentsProject/Ref`, native Linux on the VM, fprime-gds over the default TCP link (framing `space-packet-space-data-link`), no hardware.",
+  "- Deployment dependency: `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author), plus `ComCcsds.apidSequenceValidator.MismatchCount` and `ReportingEnabled` added to a Ref telemetry packet (`Top/RefPackets.fppi`). Until both exist no test of this plan can run.",
   "- Harness component (to be built in the DEVELOPMENT lane, not part of the UUT): `apidSequenceTester: Ref.ApidSequenceTester`, a passive component with two output ports of type `Ccsds.ApidSequenceCount`, wired as a second caller of `apidSequenceValidator.validateApidSeqCountIn` and of `apidSequenceGenerator.getApidSeqCountIn`. Commands: `VALIDATE(apid: ComCfg.Apid, first: U16, length: U16)` calls the validation port `length` times with the raw values `first`, `first+1`, … (U16 arithmetic, not masked) and emits `ValidateDone(apid, first, length, lastReturned)`, `lastReturned` being the value the port returned for the last call; `REQUEST(apid: ComCfg.Apid, length: U16)` calls the generation port `length` times and emits `RequestDone(apid, length, first, last, breaks)` where `first`/`last` are the first and last counts returned and `breaks` is the number of returned counts that are not the previous one plus one modulo 16384. The helper computes `breaks` with its own literal `(prev + 1) & 0x3FFF`; it does not include `Svc/Ccsds/Utils/SequenceCount.hpp`, so the unit's arithmetic does not judge itself (a stated exception to the shared-helper rule, for the approver at gate 1).",
   "- Helper command used by this plan only: `VALIDATE_STEP(apid: ComCfg.Apid, first: U16, step: U16, length: U16)` calls the validation port `length` times with `first`, `first+step`, … inside one command handler and emits `ValidateDone(apid, first, length, lastReturned)`; with `step` other than 1 every call after the first is a mismatch and no uplinked command falls between them (L4-1).",
   "- Bench recorder (harness, to be built): a pass-through capture of the TCP link between Ref and fprime-gds. Bench action `link_counts` decodes the Space Packet primary headers of both directions from the capture (TM/TC frame headers stripped per CCSDS 132.0-B / 232.0-B, Space Packet header per CCSDS 133.0-B-2 §4.1.3) and writes one EVIDENCE row per packet: direction, APID, sequence count, capture time. It is the evidence outside the UUT's own reporting path.",
@@ -60,7 +60,7 @@
  ],
  "entry_gates": [
   "- Stage-1 close: `fprime-util check` on `Svc/Ccsds/ApidSequenceValidator` and on `Ref/ApidSequenceTester` passes with every row of the SDD unit-test list implemented.",
-  "- `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author) is approved and present in the manifest build.",
+  "- `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author) is approved and present in the manifest build.",
   "- Shared test code: `apid_sequence_common/` is listed under `stimulus.files` of this plan's manifest; no copy of its functions exists in this plan's directory.",
   "- Image: Ref built from the manifest SHAs; `version.VERSION ALL` payloads are the manifest's describe strings (L0-1).",
   "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"<id>\")` echoed as `NoOpStringReceived` once per marker (L0-2); desk-checked from the Ref dictionary and the seq-scheduler campaign's use of the same marker on the same deployment.",
@@ -73,7 +73,7 @@
   "L0 provenance/feasibility · L2 functional · L3 persistence/reset · L4 endurance/performance · L5 fault paths · L6 negative controls · L7 final state for independent verification."
  ],
  "not_covered": [
-  "1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author)): the plan assumes it and tests the Validator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.",
+  "1. The `ComCcsds` rewiring itself (`Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author)): the plan assumes it and tests the Validator inside it; whether `ComCcsds` is rewired, and the correctness of that topology change, is not proven here.",
   "2. In-order **GDS file uplink** during a file downlink (the literal scenario of nasa/fprime#6134): fprime-gds 4.4.0 keeps one count per APID for both the packets it frames and the packets it deframes (`fprime_gds/common/communication/ccsds/space_packet.py`, `get_sequence_count` called from `frame` and `deframe`), so its uplink counts on `FW_PACKET_FILE` are not in order once files flow both ways. L5-1 and L5-2 drive in-order counts through the helper instead. A run with GDS file uplink would report true mismatches caused by the ground.",
   "3. REQ-010 (assert on a non-member APID), REQ-011 (concurrent calls), REQ-013 (Packet Name): unit test only; reasons in the traceability notes.",
   "4. `MismatchCount` holding at 4294967295: not reachable on the bench; unit test.",
@@ -82,8 +82,8 @@
   "7. L0 is desk-checked; marker round-trip, the telemetry packet carrying `MismatchCount`, the event text patterns and the link capture are confirmed on the bench at the stage-2 refresh."
  ],
  "decision_log": [
-  "1. 2026-12-09 designer — configuration is the orchestrator's proposal (Ref on native Linux, fprime-gds over TCP, no hardware); the human has not confirmed it.",
-  "2. 2026-12-09 designer — the plan assumes proposal P7 (ComCcsds rewired); it is an entry gate and not-covered item 1.",
+  "1. 2026-12-09 designer — configuration proposed by the orchestrator (Ref on native Linux, fprime-gds over TCP, no hardware); approved by the human at gate 1 on 2026-12-09.",
+  "2. 2026-12-09 designer — the plan assumes proposal P7 (ComCcsds rewired), approved by the human at gate 1 on 2026-12-09; its presence in the build is an entry gate and its correctness is not-covered item 1.",
   "3. 2026-12-09 designer — marker = `CdhCore.cmdDisp.CMD_NO_OP_STRING(<id>)`, as in the seq-scheduler campaign on the same deployment.",
   "4. 2026-12-09 designer — stimulus = helper `Ref.ApidSequenceTester` as a second caller of the validation port; markers and `CMD_NO_OP` are the real uplink path on `FW_PACKET_COMMAND` (L2-1, L2-3, L3-1). One helper serves both plans (proposal T1).",
   "5. 2026-12-09 designer — evidence outside the UUT = Space Packet headers decoded from a capture of the TCP link (bench action `link_counts`, proposal T2).",
@@ -95,7 +95,7 @@
   "11. 2026-12-09 designer — final state = `MismatchCount` recomputed by the auditor from `commands.jsonl` and the link capture with the 14-bit model of SDD §3.5.1.",
   "12. 2026-12-09 designer — REQ-001 and REQ-008 gain L7-1 as a second, fault-free system test; REQ-006, -009, -015 and -016 keep one fault-free system test each plus unit tests; REQ-010/-011/-013 are unit test only (waivers: no test named).",
   "13. 2026-12-09 designer — code used by both plans lives once in `apid_sequence_common/` (human rule: a helper used in both components is shared); the helper's own `breaks` arithmetic is the stated exception.",
-  "14. 2026-12-09 approver (gate 1) — approved on two Validator changes, both made here: a command that disables mismatch reporting while mismatches are still tracked (`SET_REPORTING`, REQ-015 to -018, L4-2), and a plain throttle of five cleared on a successful receive in place of the 60 s window (REQ-006, L4-1). The same ruling approves the test configuration and proposal P7; they are stated as proposals above only because the Generator plan shares that text."
+  "14. 2026-12-09 approver (gate 1) — approved on two Validator changes, both made here: a command that disables mismatch reporting while mismatches are still tracked (`SET_REPORTING`, REQ-015 to -018, L4-2), and a plain throttle of five cleared on a successful receive in place of the 60 s window (REQ-006, L4-1)."
  ],
  "coverage": {
   "ut": {
@@ -249,17 +249,19 @@
    "tests": [
     "L0-2",
     "L2-2",
+    "L3-1",
     "L7-1"
    ],
-   "verification": "UT + L0-2, L2-2, L7-1",
-   "note": "L2-2 (before the restart) and L7-1 (after it) get events with no SET_REPORTING(ENABLED) sent since that start"
+   "verification": "UT + L0-2, L2-2, L3-1, L7-1",
+   "note": "L3-1 disables reporting before the restart; L7-1 gets events with no SET_REPORTING(ENABLED) sent since it"
   },
   "REQ-ApidSequenceValidator-018": {
    "tests": [
     "L0-2",
+    "L3-1",
     "L4-2"
    ],
-   "verification": "UT + L0-2, L4-2",
+   "verification": "UT + L0-2, L3-1, L4-2",
    "note": ""
   }
  },
@@ -728,15 +730,19 @@
   {
    "id": "L3-1",
    "title": "First count after a flight software restart",
-   "purpose": "Proves the first count after a restart is accepted although the ground kept counting.",
+   "purpose": "Proves a restart accepts the first count and re-enables reporting that was disabled before it.",
    "covers": [
     "REQ-ApidSequenceValidator-002",
-    "REQ-ApidSequenceValidator-003"
+    "REQ-ApidSequenceValidator-003",
+    "REQ-ApidSequenceValidator-017",
+    "REQ-ApidSequenceValidator-018"
    ],
    "setup": "At least 30 commands uplinked since the GDS started, so its command count is not 0. GDS keeps running across the restart.",
    "procedure": [
     "MARK(30)",
     "CdhCore.cmdDisp.CMD_NO_OP()",
+    "ComCcsds.apidSequenceValidator.SET_REPORTING(DISABLED)",
+    "bracket (2 apidval samples)",
     "MARK(31)",
     "action: restart the Ref process",
     "MARK(32)",
@@ -773,7 +779,8 @@
     "W1": [
      "STD",
      "ABS",
-     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0"
+     "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
+     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == DISABLED"
     ],
     "R": [
      "both markers present"
@@ -784,6 +791,7 @@
      "event CdhCore.cmdDisp.NoOpReceived count == 5",
      "event ComCcsds.apidSequenceValidator.SequenceCountMismatch count == 0",
      "last(ComCcsds.apidSequenceValidator.MismatchCount) == 0",
+     "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED",
      "first uplink FW_PACKET_COMMAND count after the restart is not 0 in the link capture (check function over link_counts evidence)",
      "uplink FW_PACKET_COMMAND counts in the link capture are consecutive modulo 16384 (check function over link_counts evidence)"
     ]
@@ -795,12 +803,16 @@
      "text": "REQ-014 counts since startup; the restart zeroes it"
     },
     {
+     "pred": "last(ComCcsds.apidSequenceValidator.ReportingEnabled) == ENABLED",
+     "text": "reporting was DISABLED when the process stopped, so ENABLED afterwards is the startup state and not a kept one (REQ-017); L7-1 then gets events with no SET_REPORTING(ENABLED) sent since the restart"
+    },
+    {
      "pred": "both markers present",
      "text": "window R holds only the restart; FSW time is host wall-clock time, so no clock backstep marks the restart (reset: false) — the bench action log is the evidence of the restart"
     }
    ],
    "knobs": [],
-   "evidence": "After the restart: no SequenceCountMismatch, MismatchCount 0, while the link capture shows the first command count was far from 0."
+   "evidence": "Before the restart: ReportingEnabled = DISABLED. After it: ReportingEnabled = ENABLED with no SET_REPORTING sent, no SequenceCountMismatch, MismatchCount 0, while the link capture shows the first command count was far from 0."
   },
   {
    "id": "L5-1",
@@ -809,7 +821,7 @@
    "covers": [
     "REQ-ApidSequenceValidator-012"
    ],
-   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.",
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). File `apidseq_512k.bin` (512 KiB, written by the bench recipe) present in Ref's run directory. FW_PACKET_FILE not validated since the restart.",
    "procedure": [
     "MARK(50)",
     "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_l51.bin\")",
@@ -859,7 +871,7 @@
     "REQ-ApidSequenceValidator-007",
     "REQ-ApidSequenceValidator-012"
    ],
-   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, awaiting the approver's ruling at gate 1; not owned by this plan's author). L5-1 left FW_PACKET_FILE expecting 3200.",
+   "setup": "Depends on `Svc/Subtopologies/ComCcsds` rewired from `apidManager` to `apidSequenceGenerator` and `apidSequenceValidator` (campaign proposal P7, approved by the human at gate 1 on 2026-12-09; not owned by this plan's author). L5-1 left FW_PACKET_FILE expecting 3200.",
    "procedure": [
     "MARK(52)",
     "FileHandling.fileDownlink.SendFile(\"apidseq_512k.bin\", \"apidseq_l52.bin\")",
