@@ -53,7 +53,7 @@ alternative stacks (e.g., inserting an SDLS security layer between them) while r
 
 | Topology             | Contents                                                                                          |
 | -------------------- | ------------------------------------------------------------------------------------------------- |
-| `SpacePacketFraming` | Packet layer: `comQueue`, `fprimeRouter`, `spacePacketFramer`, `spacePacketDeframer`, `apidManager`, `aggregator`, `commsBufferManager`. Open framing boundary. |
+| `SpacePacketFraming` | Packet layer: `comQueue`, `fprimeRouter`, `spacePacketFramer`, `spacePacketDeframer`, `apidSequenceGenerator`, `apidSequenceValidator`, `aggregator`, `commsBufferManager`. Open framing boundary. |
 | `SpacePacket`        | `SpacePacketFraming` plus `comStub` — a space-packet-only stack with no transfer frame layer.      |
 | `TmTcFraming`       | Transfer frame layer: `framer` (TM), `tcDeframer`, `frameAccumulator`. Open upstream/downstream boundaries. |
 | `FramingSubtopology` | `SpacePacketFraming` composed with `TmTcFraming` (variant B).                                      |

@@ -51,6 +51,8 @@ telemetry packets RefPackets {
     ComCcsds.comQueue.buffIngressDropped
     ComCcsds.comQueue.comManagedDropped
     ComCcsds.comQueue.buffManagedDropped
+    ComCcsds.apidSequenceValidator.MismatchCount
+    ComCcsds.apidSequenceValidator.ReportingEnabled
 
     rateGroup1Comp.RgCycleSlips
     rateGroup2Comp.RgCycleSlips

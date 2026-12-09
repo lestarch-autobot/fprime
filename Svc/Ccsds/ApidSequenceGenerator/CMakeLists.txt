@@ -11,8 +11,23 @@
 ####
 
 register_fprime_library(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceGenerator.cpp"
   AUTOCODER_INPUTS
     "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceGenerator.fpp"
   DEPENDS
+    Fw_DataStructures
     Svc_Ccsds_Utils
+)
+
+### Unit Tests ###
+register_fprime_ut(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/ApidSequenceGeneratorTestMain.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/ApidSequenceGeneratorTester.cpp"
+  AUTOCODER_INPUTS
+    "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceGenerator.fpp"
+  DEPENDS
+    STest
+  UT_AUTO_HELPERS
 )
