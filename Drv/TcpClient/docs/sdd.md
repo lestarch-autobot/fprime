@@ -71,7 +71,9 @@ sequenceDiagram
     participant Alloc as Buffer allocator
     participant Server as TCP server
     Note over TcpClient: receive thread opens the socket
-    TcpClient->>Client: ready()
+    opt ready port connected
+        TcpClient->>Client: ready()
+    end
     loop while the receive thread runs
         TcpClient->>Alloc: allocate(size)
         Alloc-->>TcpClient: buffer

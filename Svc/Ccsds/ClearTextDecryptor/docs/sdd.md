@@ -15,9 +15,11 @@ The `Svc::Ccsds::ClearTextDecryptor` component is a pass-through implementation 
 - Forwards the buffer and context unmodified out `decryptOut` alongside an `SdlsStatus.SUCCESS` status.
 - Passes ownership returns received on `decryptReturnIn` upstream via `bufferReturnOut` (the forwarded buffer is the incoming buffer, as no allocation occurs).
 
-## Port Descriptions
+## Component Diagram
 
 ![Component Svc.Ccsds.ClearTextDecryptor](img/ClearTextDecryptor.svg)
+
+## Port Descriptions
 
 | Kind          | Name            | Port Type                     | Description |
 |---------------|-----------------|-------------------------------|-------------|
@@ -35,6 +37,16 @@ The `Svc::Ccsds::ClearTextDecryptor` component is a pass-through implementation 
 |------|----------|-------------|
 | NullCipherInUse | WARNING_HI (throttle 5) | Raised for every frame handled, carrying the SA index. Its presence in telemetry means a frame was accepted or emitted with no authentication and no decryption; a deployment requiring security must replace this component and must not leave any SA mapped to it. |
 
+## Requirements
+
+| Name | Description | Validation |
+|------|-------------|------------|
+| SVC-CCSDS-CLEARTEXT-DECRYPTOR-001 | The ClearTextDecryptor shall accept an SA index, iv/data buffer, and frame context via the `Svc.Ccsds.CcsdsSdlsDecrypt` interface (guarded `decryptIn`). | Unit Test |
+| SVC-CCSDS-CLEARTEXT-DECRYPTOR-002 | The ClearTextDecryptor shall perform no authentication and no decryption, passing the received buffer and context unmodified out `decryptOut`. | Unit Test |
+| SVC-CCSDS-CLEARTEXT-DECRYPTOR-003 | The ClearTextDecryptor shall pass an `SdlsStatus.SUCCESS` status forward for every request. | Unit Test |
+| SVC-CCSDS-CLEARTEXT-DECRYPTOR-004 | Upon receiving ownership of a buffer back on `decryptReturnIn`, the ClearTextDecryptor shall pass it upstream via `bufferReturnOut` for deallocation. | Unit Test |
+| SVC-CCSDS-CLEARTEXT-DECRYPTOR-005 | The ClearTextDecryptor shall raise a throttled `NullCipherInUse` WARNING_HI event, carrying the SA index, for every frame it handles, so that the absence of security is visible in telemetry. | Unit Test |
+
 ## Example Uses
 
 The diagram below shows one frame passed through, followed by the buffer return.
@@ -50,16 +62,6 @@ sequenceDiagram
     Client->>Dec: decryptReturnIn (buffer, context)
     Dec->>Client: bufferReturnOut (buffer, context)
 ```
-
-## Requirements
-
-| Name | Description | Validation |
-|------|-------------|------------|
-| SVC-CCSDS-CLEARTEXT-DECRYPTOR-001 | The ClearTextDecryptor shall accept an SA index, iv/data buffer, and frame context via the `Svc.Ccsds.CcsdsSdlsDecrypt` interface (guarded `decryptIn`). | Unit Test |
-| SVC-CCSDS-CLEARTEXT-DECRYPTOR-002 | The ClearTextDecryptor shall perform no authentication and no decryption, passing the received buffer and context unmodified out `decryptOut`. | Unit Test |
-| SVC-CCSDS-CLEARTEXT-DECRYPTOR-003 | The ClearTextDecryptor shall pass an `SdlsStatus.SUCCESS` status forward for every request. | Unit Test |
-| SVC-CCSDS-CLEARTEXT-DECRYPTOR-004 | Upon receiving ownership of a buffer back on `decryptReturnIn`, the ClearTextDecryptor shall pass it upstream via `bufferReturnOut` for deallocation. | Unit Test |
-| SVC-CCSDS-CLEARTEXT-DECRYPTOR-005 | The ClearTextDecryptor shall raise a throttled `NullCipherInUse` WARNING_HI event, carrying the SA index, for every frame it handles, so that the absence of security is visible in telemetry. | Unit Test |
 
 ## See Also
 

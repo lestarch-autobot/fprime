@@ -140,27 +140,7 @@ warnings resume after the operator has acted on them.
 | `OffsetOutOfRange` | warning high | 5 | An offset exceeds the representable time range |
 | `UnusableTimeBase` | warning high | 5 | A time base denoting no clock was supplied as an end of a pair |
 
-## 4. Configuration
-
-`Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` in
-`Svc/TimeConverter/TimeConverterConfig/TimeConverterCfg.fpp` sets the table
-capacity; projects override it. The default of 2 suits the three convertible time bases
-of the default configuration; a project should raise it to the number of pairs it
-correlates, keeping it small enough that a `DUMP_OFFSETS` remains a short operation.
-
-The constant lives in a component-local configuration module rather than
-`default/config`, so a project overrides it by listing its own `TimeConverterCfg.fpp`
-under `CONFIGURATION_OVERRIDES` in a project configuration module, as described under
-"Library Default Configuration" in
-[configuring F Prime](../../../docs/user-manual/framework/configuring-fprime.md).
-
-## 5. Change Log
-
-Date | Description
----- | -----------
-9/13/2026 | Initial version
-
-## 6. Example Uses
+### 3.6 Example Uses
 
 The following diagram shows an offset stored by command and a time converted with it. The participants other than `timeConverter` stand for whatever a deployment connects to the named ports.
 
@@ -188,5 +168,25 @@ sequenceDiagram
         tc-->>client: OK
     end
 ```
+
+## 4. Configuration
+
+`Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` in
+`Svc/TimeConverter/TimeConverterConfig/TimeConverterCfg.fpp` sets the table
+capacity; projects override it. The default of 2 suits the three convertible time bases
+of the default configuration; a project should raise it to the number of pairs it
+correlates, keeping it small enough that a `DUMP_OFFSETS` remains a short operation.
+
+The constant lives in a component-local configuration module rather than
+`default/config`, so a project overrides it by listing its own `TimeConverterCfg.fpp`
+under `CONFIGURATION_OVERRIDES` in a project configuration module, as described under
+"Library Default Configuration" in
+[configuring F Prime](../../../docs/user-manual/framework/configuring-fprime.md).
+
+## 5. Change Log
+
+Date | Description
+---- | -----------
+9/13/2026 | Initial version
 
 Component Development Checklist: [checklist.md](checklist.md)

@@ -40,6 +40,25 @@ Default filter states are configured via constants in `PassiveTextLoggerCfg.hpp`
 
 The filtering logic is provided by the shared `Svc::EventSeverityFilter` utility class.
 
+### 3.3 Example Uses
+
+The following diagram shows one text event received and printed. The event source stands for whatever a deployment connects to `TextLogger`.
+
+```mermaid
+sequenceDiagram
+    participant src as Event source
+    participant ptl as PassiveTextLogger
+    participant log as Fw::Logger
+    src->>ptl: id, timeTag, severity, text [TextLogger]
+    alt severity filtered or id in the filtered list
+        ptl-->>src: Return
+    else not filtered
+        ptl->>log: log(id, time, severity, text)
+        log-->>ptl: Return
+        ptl-->>src: Return
+    end
+```
+
 ## 4. Dictionaries
 
 Not applicable
@@ -59,24 +78,5 @@ Date | Description
 
 
 
-
-## 8. Example Uses
-
-The following diagram shows one text event received and printed. The event source stands for whatever a deployment connects to `TextLogger`.
-
-```mermaid
-sequenceDiagram
-    participant src as Event source
-    participant ptl as PassiveTextLogger
-    participant log as Fw::Logger
-    src->>ptl: id, timeTag, severity, text [TextLogger]
-    alt severity filtered or id in the filtered list
-        ptl-->>src: Return
-    else not filtered
-        ptl->>log: log(id, time, severity, text)
-        log-->>ptl: Return
-        ptl-->>src: Return
-    end
-```
 
 Component Development Checklist: [checklist.md](checklist.md)

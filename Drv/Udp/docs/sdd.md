@@ -75,6 +75,15 @@ void exitTasks() {
 }
 ```
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| UDP-COMP-001 | The udp component shall implement the ByteStreamDriverModel  | inspection |
+| UDP-COMP-002 | The udp component shall provide a read thread | unit test |
+| UDP-COMP-003 | The udp component shall provide single and bidirectional communication across udp | unit test |
+
+
 ## Example Uses
 
 The diagram below shows the socket opening, one pass of the receive thread, and one send.
@@ -101,14 +110,5 @@ sequenceDiagram
     Sock-->>Udp: SocketIpStatus
     Udp-->>Client: ByteStreamStatus
 ```
-
-## Requirements
-
-| Name | Description | Validation |
-|---|---|---|
-| UDP-COMP-001 | The udp component shall implement the ByteStreamDriverModel  | inspection |
-| UDP-COMP-002 | The udp component shall provide a read thread | unit test |
-| UDP-COMP-003 | The udp component shall provide single and bidirectional communication across udp | unit test |
-
 
 Component Development Checklist: [checklist.md](checklist.md)
