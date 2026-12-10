@@ -48,6 +48,7 @@ sequenceDiagram
 |---|---|
 |procRequest| Synchronous input port receiving `Fw::Buffer` data product containers from `DpWriter` for compression processing|
 |compressChunk| Pass chunks of the original file data to a compressor. See detailed documentation|
+
 | Name | Kind | Port Type | Use case |
 |---|---|---|---|
 | procRequest | sync input | Fw.BufferSend | Receives a data product container to compress |
