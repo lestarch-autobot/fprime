@@ -104,4 +104,23 @@ Calling component passes in a file path *path* to read and a buffer for client t
 
 **Compatibility note:** `.CRC32` sidecars written by builds that predate this serialized format on a little-endian target stored the raw host-order bytes and will not validate against the current code. Such sidecars must be regenerated before the current build reads or verifies their data files — ground-side, or on board via `Os::ValidateFile::createValidation`. Sidecars written by `Svc::FileWorker` itself (via `Utils::Hash`) are unaffected, as that path already used this layout.
 
+## Example Uses
+
+The diagram below shows the main operation: a client writes a buffer to a file and is told the result.
+
+```mermaid
+sequenceDiagram
+    participant client as Client component
+    participant fw as FileWorker
+    client-)fw: writeIn(path, buffer, offsetBytes, append)
+    fw->>fw: validate inputs and check state is IDLE
+    fw->>fw: set state to WRITING
+    fw->>fw: open file at path
+    fw->>fw: event WriteBegin
+    fw->>fw: write buffer contents from offsetBytes
+    fw->>fw: event WriteCompleted
+    fw->>fw: write .CRC32 hash file
+    fw->>client: writeDoneOut(DONE_WRITE, bytes written)
+    fw->>fw: set state to IDLE
+```
 Component Development Checklist: [checklist.md](checklist.md)
