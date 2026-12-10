@@ -56,6 +56,10 @@ TEST(SortedArraySet, CopyConstructor) {
     Set s2(s1);
     ASSERT_EQ(s2.getSize(), 1);
     ASSERT_EQ(s2.find(e), Success::SUCCESS);
+    // The copy has its own storage
+    ASSERT_EQ(s1.remove(e), Success::SUCCESS);
+    ASSERT_EQ(s1.insert(7), Success::SUCCESS);
+    ASSERT_EQ(s2.find(e), Success::SUCCESS);
 }
 
 TEST(SortedArraySet, CopyAssignmentOperator) {
@@ -72,6 +76,10 @@ TEST(SortedArraySet, CopyAssignmentOperator) {
     ASSERT_EQ(s2.getSize(), 1);
     status = s2.find(e);
     ASSERT_EQ(status, Success::SUCCESS);
+    // The copy has its own storage
+    ASSERT_EQ(s1.remove(e), Success::SUCCESS);
+    ASSERT_EQ(s1.insert(7), Success::SUCCESS);
+    ASSERT_EQ(s2.find(e), Success::SUCCESS);
 }
 
 TEST(SortedArraySet, SelfAssignment) {

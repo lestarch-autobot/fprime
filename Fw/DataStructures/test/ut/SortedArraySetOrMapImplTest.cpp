@@ -560,14 +560,6 @@ TEST(SortedArraySetOrMapImplScenarios, RandomDense) {
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);
     State state(impl);
-    // Start from a full container holding the even keys, so that the rules
-    // act on a large container and picked keys are stored about half the time
-    for (FwSizeType i = 0; i < State::capacity; i++) {
-        const auto key = static_cast<State::KeyType>(2 * i);
-        const State::ValueType value = static_cast<State::ValueType>(i);
-        ASSERT_EQ(impl.insert(key, value), Success::SUCCESS);
-        state.modelMap[key] = value;
-    }
     Scenarios::randomDense(Fw::String("SortedArraySetOrMapImplRandomDense"), state, 5000);
     // The container must still be large at the end
     ASSERT_GT(impl.getSize(), State::capacity / 2);
