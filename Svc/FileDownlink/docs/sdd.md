@@ -67,7 +67,8 @@ Name | Type | Role
 `cmdRegOut` | [`Fw::CmdReg`](../../../Fw/Cmd/docs/sdd.md) | CmdReg
 `cmdResponseOut` | [`Fw::CmdResponse`](../../../Fw/Cmd/docs/sdd.md) | CmdResponse
 `tlmOut` | [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry
-`eventOut` | [`Fw::LogEvent`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`eventOut` | [`Fw::Log`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`textEventOut` | [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | LogTextEvent
 
 #### 3.2.2 Component-Specific Ports
 
@@ -80,6 +81,8 @@ Name | Type | Kind | Purpose
 <a name="bufferReturn">`bufferReturn`</a> | [`Fw::BufferSend`](../../../Fw/Buffer/docs/sdd.md) | async_input | Receives back ownership of buffers sent on `bufferSendOut`.
 `pingIn` | `Svc::Ping` | async_input | Ping input from health checker
 `pingOut` | `Svc::Ping` | output | Ping response to health checker
+
+Array sizes: `FileComplete` is an array of `FileDownCompletePorts` ports. `pingIn` has `drop` overflow behavior.
 
 ### 3.3 Constants and Configuration
 

@@ -51,6 +51,7 @@ The component is passive with no commands, telemetry, or parameters, and allocat
 | sync input | decryptReturnIn | Svc.ComDataWithContext | Receives back ownership of buffers sent on `decryptOut`. |
 | output | bufferReturnOut | Svc.ComDataWithContext | Returns the incoming buffer for deallocation. |
 | output | keyGet | Svc.Ccsds.SdlsKey | Requests the AES-256 key bound to the frame's security association. |
+| time get | timeCaller | Fw.Time | Time get port; the implementation never calls it. |
 
 The component emits no events: every outcome, including a failed authentication, is reported as an `SdlsStatus` on `decryptOut`.
 
