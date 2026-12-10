@@ -83,18 +83,21 @@ sequenceDiagram
     participant Remote as TCP client
     Note over TcpServer: configure() listens, start() starts the read task
     Remote->>TcpServer: connect
-    TcpServer->>Client: ready
+    opt ready port connected
+        TcpServer->>Client: ready
+    end
     loop read task, while running
         TcpServer->>Mgr: allocate (size)
         Mgr-->>TcpServer: Fw::Buffer
         Remote->>TcpServer: bytes
-        TcpServer->>Client: recv (buffer, OP_OK)
+        Note over TcpServer: status is OP_OK, RECV_NO_DATA or OTHER_ERROR
+        TcpServer->>Client: recv (buffer, status)
         Client->>TcpServer: recvReturnIn (buffer)
         TcpServer->>Mgr: deallocate (buffer)
     end
     Client->>TcpServer: send (buffer)
     TcpServer->>Remote: bytes
-    TcpServer-->>Client: ByteStreamStatus OP_OK
+    TcpServer-->>Client: OP_OK, SEND_RETRY or OTHER_ERROR
 ```
 
 ## Requirements

@@ -93,7 +93,7 @@ sequenceDiagram
         alt allocation valid
             BufferRepeater->>Consumer: portOut[i] (copy of buffer)
         else allocation failed
-            Note over BufferRepeater: AllocationSoftFailure or AllocationHardFailure, as set by configure()
+            Note over BufferRepeater: no event, AllocationSoftFailure or AllocationHardFailure, as set by configure()
             opt allocation non-null but too small
                 BufferRepeater->>Mgr: deallocate (new buffer)
             end

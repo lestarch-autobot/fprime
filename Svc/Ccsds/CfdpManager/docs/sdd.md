@@ -90,6 +90,20 @@ Ports are organized as follows:
 | fileIn | guarded input | `Svc.SendFileRequest` | Programmatic file send request interface. Allows other components to initiate CFDP file transfers without using commands. The handler runs on the caller's thread and only validates the request and copies it into an internal queue; the transfer is initiated later on the component's active thread when `run1Hz` drains the queue, so all engine state is mutated on a single thread. The synchronous response therefore reports only acceptance: `STATUS_OK` if the request was queued, `STATUS_BUSY` if the queue (depth set by the `fileQueueDepth` argument to `configure()`) is full, or `STATUS_INVALID` if `offset`/`length` are non-zero (unsupported, must be `0`) or the filenames do not fit. The final transfer result is delivered later via `fileDoneOut`. Transaction arguments are populated from component parameters: `FileInDefaultChannel`, `FileInDefaultDestEntityId`, `FileInDefaultClass`, `FileInDefaultKeep`, and `FileInDefaultPriority`. |
 | fileDoneOut | output | `Svc.SendFileComplete` | Asynchronous notification of file transfer completion for transfers initiated via `fileIn` port. Provides final transfer status. Only invoked for port-initiated transactions (not command-initiated). |
 
+#### Special Ports
+
+| Name | Type | Port Type | Description |
+|------|------|-----------|-------------|
+| cmdIn | command recv | `Fw.Cmd` | Receive commands |
+| cmdRegOut | command reg | `Fw.CmdReg` | Register commands |
+| cmdResponseOut | command resp | `Fw.CmdResponse` | Report command completion status |
+| logOut | event | `Fw.Log` | Send events |
+| logTextOut | text event | `Fw.LogText` | Send events as text |
+| tlmOut | telemetry | `Fw.Tlm` | Send telemetry channels |
+| prmGetOut | param get | `Fw.PrmGet` | Load parameter values |
+| prmSetOut | param set | `Fw.PrmSet` | Save parameter values |
+| timeCaller | time get | `Fw.Time` | Time-tag events and telemetry |
+
 ## Usage Examples
 
 The following diagram shows typical CfdpManager port connections with other F' components:

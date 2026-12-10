@@ -74,6 +74,21 @@ sequenceDiagram
 |`pingIn`|Input port for Health pinging
 |`pingOut`|Output port for returning Health pings
 
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `fileAnnounceRecv` | async input | `Svc.FileAnnounce` | Receive the name of a new file |
+| `fileDispatch` | output, array of `MAX_FILE_DISPATCH_PORTS` (3) | `Svc.FileDispatch` | Send the file name to its handler |
+| `pingIn` | async input | `Svc.Ping` | Receive health pings |
+| `pingOut` | output | `Svc.Ping` | Return health pings |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive the `ENABLE_DISPATCH` command |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Report command completion status |
+| `logOut` | event | `Fw.Log` | Send dispatch events |
+| `logTextOut` | text event | `Fw.LogText` | Send dispatch events as text |
+| `timeCaller` | time get | `Fw.Time` | Time-tag events |
+
 ## Component States
 No state machines
 

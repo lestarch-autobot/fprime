@@ -96,5 +96,8 @@ SVC-FRAME-ACCUMULATOR-004 | `Svc::FrameAccumulator` shall accept byte buffers co
 | `output`| bufferDeallocate | `Fw.BufferSend` | Port for deallocating buffers received on dataIn. |
 | `output` | dataReturnOut | `Svc.ComDataWithContext` | Port for returning ownership of buffers received on dataIn |
 | `sync input` | dataReturnIn | `Svc.ComDataWithContext` | Receiving back ownership of buffers sent on dataOut |
+| `time get` | timeCaller | `Fw.Time` | Time-tag events |
+| `event` | logOut | `Fw.Log` | Send events |
+| `text event` | logTextOut | `Fw.LogText` | Send events as text |
 
 Component Development Checklist: [checklist.md](checklist.md)
