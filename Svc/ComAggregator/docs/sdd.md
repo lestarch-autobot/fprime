@@ -43,6 +43,7 @@ Aggregates buffers in the downlink chain. This is for use with systems that have
 | `comStatusIn` | sync input | `Fw.SuccessCondition` | Receives downstream communication status |
 | `comStatusOut` | output | `Fw.SuccessCondition` | Signals upstream readiness for more data |
 | `timeout` | sync input | `Svc.Sched` | Triggers sending a partial aggregate |
+
 ### Threading Model
 
 `Svc.ComAggregator` is an active component whose input ports are all `sync`: port handlers run on the caller's thread and do no work beyond sending a signal to the `AggregationMachine` state machine instance. State machine signals are internally enqueued on the component's message queue, so all state machine actions and guards execute serially on the component's own thread. This keeps callers non-blocking while ensuring the aggregation state (frame buffer, held buffer, last context) is only touched from one thread. The only state shared across threads is the buffer ownership flag, which is an atomic exchanged in `dataReturnIn_handler` (caller thread) and `doSend` (component thread).
@@ -130,11 +131,12 @@ sequenceDiagram
     agg->>up: dataReturnOut(data, context)
     agg->>up: comStatusOut(SUCCESS)
     rg->>agg: timeout(context)
-    agg->>agg: timeout signal, doSend fills residual space with an idle packet
+    agg->>agg: timeout signal, aggregate not empty, doSend fills residual space with an idle packet
     agg->>down: dataOut(aggregate, context)
     agg->>agg: enter WAIT_STATUS
     down->>agg: dataReturnIn(aggregate, context)
     down->>agg: comStatusIn(SUCCESS)
     agg->>agg: status signal, doClear, enter FILL
 ```
+
 Component Development Checklist: [checklist.md](checklist.md)

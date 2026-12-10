@@ -17,6 +17,7 @@ The SA-to-port mapping is a compile-time FPP array of {`U16` SA, `FwIndexType` p
 ## Component Diagram
 
 ![Component Svc.Ccsds.SdlsSaRouter](img/SdlsSaRouter.svg)
+
 ## Port Descriptions
 
 | Kind          | Name               | Port Type                       | Description |
@@ -29,6 +30,9 @@ The SA-to-port mapping is a compile-time FPP array of {`U16` SA, `FwIndexType` p
 | sync input    | saDataIn        | [SdlsCfg.SaRouterPortCount] Svc.Ccsds.CcsdsSdlsData | Receives the operation status and processed data from downstream crypto components. |
 | output        | saDataReturnOut | [SdlsCfg.SaRouterPortCount] Svc.ComDataWithContext | Returns ownership of processed data buffers to downstream crypto components. |
 | sync input    | saBufferReturnIn   | [SdlsCfg.SaRouterPortCount] Svc.ComDataWithContext | Receives back iv/data buffers from downstream crypto components for deallocation. |
+| text event    | logTextOut         | Fw.LogText                      | Sends events as text. |
+| event         | logOut             | Fw.Log                          | Sends the `TrackingTableFull` and `UntrackedBufferReturned` events. |
+| time get      | timeCaller         | Fw.Time                         | Gets the time tag for events. |
 
 Three inputs are `sync` rather than `guarded`, for the same reason on both sides of the component. Downstream, `saDataIn` and `saBufferReturnIn` are called back synchronously by the crypto component on the caller's thread, which already holds the component guard. Upstream, `dataReturnIn` is called from inside the client's own `dataOut` handler: `CcsdsSdlsFramer` and `CcsdsSdlsDeframer` return the buffer before the routed `dataIn` call has unwound, so the guard is still held there too. `Os::Mutex` is `PTHREAD_MUTEX_ERRORCHECK`, so a `guarded` kind on any of the three would assert on the re-lock rather than deadlock. This is a topology constraint, not a convention: connected crypto components and upstream clients must be passive with synchronous handlers (see SVC-CCSDS-SDLS-SA-ROUTER-008).
 
@@ -87,10 +91,10 @@ sequenceDiagram
         crypto->>router: saDataIn[port](status, processed data, context)
         router->>router: record processed buffer and port in tracking table
         router->>up: dataOut(status, processed data, context)
-        crypto->>router: saBufferReturnIn[port](data, context)
-        router->>up: bufferReturnOut(data, context)
         up->>router: dataReturnIn(processed data, context)
         router->>crypto: saDataReturnOut[port](processed data, context)
+        crypto->>router: saBufferReturnIn[port](data, context)
+        router->>up: bufferReturnOut(data, context)
     else no map entry or port not usable
         router->>router: record buffer as router error in tracking table
         router->>up: dataOut(UNKNOWN_SA or UNKNOWN_PORT, data, context)
@@ -98,6 +102,7 @@ sequenceDiagram
         router->>up: bufferReturnOut(data, context)
     end
 ```
+
 ## See Also
 
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsDecrypt.fpp`](../../Interfaces/CcsdsSdlsDecrypt.fpp)

@@ -26,6 +26,7 @@ For more information on the driver interfaces see: [`Drv FPP Interfaces`](../../
 LinuxGpioDriver is a passive component implementing the design specified by the [`Drv.Gpio`](../../Interfaces/Gpio.fpp) interface.
 
 ![Component Drv.LinuxGpioDriver](img/LinuxGpioDriver.svg)
+
 ### 3.1 Port Descriptions
 
 | Name | Type | Kind | Description |
@@ -33,6 +34,9 @@ LinuxGpioDriver is a passive component implementing the design specified by the 
 | gpioRead | [`Drv.GpioRead`](../../Ports/GpioDriverPorts.fpp) | sync input | Reads the current logic state of the line |
 | gpioWrite | [`Drv.GpioWrite`](../../Ports/GpioDriverPorts.fpp) | sync input | Sets the logic state of the line |
 | gpioInterrupt | `Svc.Cycle` | output | Emits a timestamp when a configured line transition is detected |
+| Log | `Fw.Log` | event | Sends configuration and runtime error events |
+| LogText | `Fw.LogText` | text event | Sends events as text |
+| Time | `Fw.Time` | time get | Gets the time tag for events |
 
 The component declares no commands, telemetry channels, or parameters. Since the component is passive, `gpioRead` and `gpioWrite` execute on the caller's thread.
 
@@ -199,6 +203,7 @@ sequenceDiagram
     setup->>gpio: stop()
     setup->>gpio: join()
 ```
+
 ## 5. Configuration
 
 ### 5.1 Open Parameters

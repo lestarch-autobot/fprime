@@ -37,6 +37,15 @@ Svc::FileWorker is an active F' component used for writing and reading files on 
 |guarded input|`cancelIn`|`Svc.CancelStatus`|Cancels a current operation|
 |async input|`verifyIn`|`Svc.VerifyStatus`|Initiates a verification of a file against an expected CRC checksum|
 |output|`verifyDoneOut`|`Svc.SignalDone`|File verification results|
+|time get|`timeCaller`|`Fw.Time`|Gets the time tag for events and telemetry|
+|command reg|`cmdRegOut`|`Fw.CmdReg`|Registers commands with the dispatcher|
+|command recv|`cmdIn`|`Fw.Cmd`|Receives commands|
+|command resp|`cmdResponseOut`|`Fw.CmdResponse`|Sends command responses|
+|text event|`logTextOut`|`Fw.LogText`|Sends events as text|
+|event|`logOut`|`Fw.Log`|Sends events|
+|telemetry|`tlmOut`|`Fw.Tlm`|Sends telemetry channels|
+|param get|`prmGetOut`|`Fw.PrmGet`|Gets parameter values|
+|param set|`prmSetOut`|`Fw.PrmSet`|Saves parameter values|
 
 ## Events
 
@@ -125,4 +134,5 @@ sequenceDiagram
     fw->>client: writeDoneOut(DONE_WRITE, bytes written)
     fw->>fw: set state to IDLE
 ```
+
 Component Development Checklist: [checklist.md](checklist.md)
