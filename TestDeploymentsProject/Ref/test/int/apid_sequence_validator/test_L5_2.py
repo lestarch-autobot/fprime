@@ -18,7 +18,7 @@ def test_L5_2(window, send, bench, check, require):
         send("Ref.apidSequenceTester.VALIDATE", ["FW_PACKET_LOG", 0, 1])
         bracket(bench)
         link_rows(bench)
-        require(FILE_OVERLAP, link_counts.commands_during_file_downlink(VALIDATE, VALIDATE_DONE, "FW_PACKET_FILE"))
+        require(FILE_OVERLAP, link_counts.commands_during_file_downlink(FILE_COMMANDS, "FW_PACKET_FILE"))
         check("ABS")
         check("event fileDownlink.FileSent count == 1")
         check("event apidSequenceValidator.SequenceCountMismatch(apid=FW_PACKET_FILE, received=4020, "

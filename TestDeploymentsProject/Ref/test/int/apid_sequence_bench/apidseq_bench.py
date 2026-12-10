@@ -5,7 +5,7 @@ Every action is one command line of a plan's bench.json, run from the campaign r
 hardware: "flash" installs the Ref binary into the work directory, "dump" reads it back, "gds" starts the
 ground system, the link capture and then Ref, "reset" stops and starts the Ref process.
 
-The link capture is a TCP pass-through between Ref and the ground system: Ref connects to the capture, the
+The link capture is a TCP relay between Ref and the ground system that paces the downlink: Ref connects to the capture, the
 capture connects to the ground system, and every block of bytes relayed is written with its direction and
 host time to `link-capture.jsonl` in the record. `link-counts` decodes that file with
 `link_counts.decode` and prints one evidence row per Space Packet not printed by an earlier call.
@@ -31,7 +31,7 @@ PID_FILE = WORK / "ref.pid"
 STATE_FILE = WORK / "link-counts.next"
 CAPTURE = "link-capture.jsonl"
 FILE_NAME = "apidseq_16m.bin"
-FILE_SIZE = 16 * 1024 * 1024  # about 32 s of downlink on this bench, so commands can overlap it
+FILE_SIZE = 16 * 1024 * 1024  # about 45 s of downlink on this bench, so commands can overlap it
 FALLBACK_TM_FRAME_SIZE = 1024
 
 
@@ -80,15 +80,16 @@ def dump(args):
 
 
 #: Rate of the bench downlink, in bytes of frames per second. A 16 MiB file is about 31 MiB of frames and takes
-#: about 32 s, the duration the plans' file tests are written for; unpaced, Ref sends it in about 2 s.
-DOWNLINK_RATE = 1024 * 1024
+#: about 45 s: a second command, about 22 s in, has half of it left, and it ends before the 40 s wait of the file
+#: tests does. Unpaced, Ref sends the file in about 2 s.
+DOWNLINK_RATE = 700 * 1024
 DOWNLINK_BLOCK = 4096  # bytes read at once from Ref
 DOWNLINK_BURST = 0.05  # seconds of unused rate that may be caught up
 DOWNLINK_BUFFER = 32 * 1024  # receive buffer of the socket Ref connects to
 
 
 class Capture:
-    """TCP pass-through between Ref and the ground system that writes what it relays."""
+    """TCP relay between Ref and the ground system that writes what it relays and paces the downlink."""
 
     def __init__(self, listen_port, ground_port, path):
         self.ground_port = ground_port

@@ -19,7 +19,7 @@ def test_L5_2(window, send, bench, check, require):
         bench.wait(40)
         bracket(bench, 2)
         link_rows(bench)
-        require(FILE_OVERLAP, link_counts.commands_during_file_downlink(VALIDATE, VALIDATE_DONE, "FW_PACKET_FILE"))
+        require(FILE_OVERLAP, link_counts.commands_during_file_downlink(FILE_COMMANDS, "FW_PACKET_FILE"))
         check("ABS")
         check("event fileDownlink.FileSent count == 1")
         check("event apidSequenceTester.ValidateDone count == 2")

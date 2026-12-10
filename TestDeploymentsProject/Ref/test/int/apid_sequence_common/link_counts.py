@@ -314,31 +314,37 @@ def command_opcode(h, command):
     return None
 
 
-def commands_during_file_downlink(command, done_event, apid, least=5):
-    """Required predicate: every `command` of the window on `apid` was carried out while file packets were
-    being generated.
+def commands_during_file_downlink(pairs, apid, least=5):
+    """Required predicate: every command of the window on `apid` was carried out while file packets were
+    being generated. `pairs` names the commands judged, each as (command, event that ends it).
 
     Read from the position of packets in the link capture alone. The capture writes a block before it relays
     it, so a file packet captured before the uplink packet of a command was generated before Ref received
     that command. One framer puts every downlinked packet on the link, so a file packet after the packet of
-    the command's `done_event` was generated after that event, which Ref emits when the command's last count
-    has been handed over. A command with at least `least` file packets on each side lies inside the downlink.
+    the command's event was generated after that event, which Ref emits when the command's last count has
+    been handed over or requested. A command with at least `least` file packets on each side lies inside the
+    downlink.
 
-    The k-th `command` uplink packet, the k-th `done_event` of the record and the k-th `done_event` packet of
-    the window are the same command; the predicate does not hold when the three lists differ in length."""
+    The k-th uplink packet of a command, the k-th of its events in the record and the k-th packet of that
+    event in the window are the same command; the predicate does not hold when the three lists differ in
+    length, nor when the window has no command on `apid` at all. A pair with no command in the window is
+    not judged."""
     def judge(h):
         rows = window_rows(h)
-        events = h.window.events(done_event)
-        opcode = command_opcode(h, command)
-        if rows is None or opcode is None or not events:
-            return (False, "no link rows from the opening marker on, no such command or no such event in the window")
+        if rows is None:
+            return (False, "no link rows from the opening marker on")
         files = [i for i, row in enumerate(rows) if row.get("dir") == "down" and row.get("name") == FILE]
-        sent = [i for i, row in enumerate(rows) if (command_of(row) or (None,))[0] == opcode]
-        done = [i for i, row in enumerate(rows) if event_of(row) == events[0].id]
-        if not len(sent) == len(done) == len(events):
-            return (False, f"{len(sent)} command packets, {len(done)} event packets and {len(events)} events do not pair")
-        seen = [(sum(1 for i in files if i < up), sum(1 for i in files if i > down))
-                for up, down, event in zip(sent, done, events) if event.args.get("apid") == apid]
+        seen = []
+        for command, done_event in pairs:
+            opcode = command_opcode(h, command)
+            events = h.window.events(done_event)
+            sent = [i for i, row in enumerate(rows) if opcode is not None and (command_of(row) or (None,))[0] == opcode]
+            done = [i for i, row in enumerate(rows) if events and event_of(row) == events[0].id]
+            if not len(sent) == len(done) == len(events):
+                return (False, f"{command}: {len(sent)} command packets, {len(done)} event packets and "
+                               f"{len(events)} events do not pair")
+            seen += [(sum(1 for i in files if i < up), sum(1 for i in files if i > down))
+                     for up, down, event in zip(sent, done, events) if event.args.get("apid") == apid]
         return (bool(seen) and all(before >= least and after >= least for before, after in seen),
                 f"file packets (before the command, after its event) per command: {seen}")
     return judge

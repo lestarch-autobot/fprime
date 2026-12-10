@@ -178,6 +178,10 @@ VAL = 0x10008000
 DONE_ID = 0x10008001
 VALIDATE = "Ref.apidSequenceTester.VALIDATE"
 DONE = "apidSequenceTester.ValidateDone"
+REQ = 0x10008002
+REQUEST_DONE_ID = 0x10008003
+REQUEST = "Ref.apidSequenceTester.REQUEST"
+REQUEST_DONE = "apidSequenceTester.RequestDone"
 
 
 def done(apid="FW_PACKET_FILE"):
@@ -199,8 +203,19 @@ def overlap_rows(before, after):
 
 
 def overlap(rows, events, apid="FW_PACKET_FILE"):
-    judge = lc.commands_during_file_downlink(VALIDATE, DONE, apid, 5)
-    return judge(context(rows, cmds=[cmd(2, VALIDATE, VAL)], events=events))[0]
+    judge = lc.commands_during_file_downlink(((VALIDATE, DONE), (REQUEST, REQUEST_DONE)), apid, 5)
+    return judge(context(rows, cmds=[cmd(2, VALIDATE, VAL), cmd(3, REQUEST, REQ)], events=events))[0]
+
+
+def test_commands_during_file_downlink_judges_a_request_too():
+    """What the planted fault `steal_file_count` inserts: a REQUEST on the file APID after the VALIDATE."""
+    asked = NS(short=REQUEST_DONE, id=REQUEST_DONE_ID, args={"apid": "FW_PACKET_FILE"})
+    inside = overlap_rows(5, 12)
+    inside[12:12] = [up(0, 2, REQ), down_event(0, 1, REQUEST_DONE_ID)]  # five file packets follow
+    assert overlap([dict(row, n=n) for n, row in enumerate(inside)], [done(), asked])
+    late = overlap_rows(5, 5) + [up(0, 2, REQ), down_event(0, 1, REQUEST_DONE_ID)]
+    assert not overlap([dict(row, n=n) for n, row in enumerate(late)], [done(), asked])
+    assert not overlap([dict(row, n=n) for n, row in enumerate(late)], [done()])  # packet without its event
 
 
 def test_commands_during_file_downlink():
