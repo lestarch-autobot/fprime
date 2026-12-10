@@ -64,3 +64,50 @@ cd TestDeploymentsProject/Ref/test/int/apid_sequence_bench && python3 -m pytest 
 - `Ref` runs in `bench-work/` under the campaign directory; `flash` empties that directory.
 - The time of a link row is the host time at which the capture relayed the bytes. Checks that compare it
   with an event time rely on `Ref` and the bench being one host with one clock.
+
+## Development coverage
+
+`fth dev-campaign` makes the development evidence of a plan: unit-test coverage of the component, coverage of
+one run of the plan on an instrumented `Ref`, and one run on the uninstrumented `Ref`. The instrumented `Ref`
+is never the image a campaign qualifies.
+
+`Ref` runs on the host, so the instrumented `Ref` writes its `.gcda` files beside the `.gcno` files of its
+build cache when it stops; no dump command or dump plan is needed, and `fth dev-campaign` reads them with
+`--gcda-dir`. The bench stops `Ref` with SIGTERM, which `Ref` handles by leaving `main`, so the files are
+complete after the run. gcov adds up the counts of every start of `Ref` inside one run (the `reset` action).
+
+The instrumented build is opt-in. `-DREF_APID_SEQUENCE_COVERAGE=ON` instruments three files only:
+`ApidSequenceValidator.cpp`, `ApidSequenceGenerator.cpp` and `ApidSequenceTester.cpp`. It goes in a build cache
+and an install directory of its own (`DESTDIR`), so the uninstrumented build and its binary are left as they
+are:
+
+```bash
+cd uut/TestDeploymentsProject/Ref
+fprime-util generate --build-cache <cov>/build -DREF_APID_SEQUENCE_COVERAGE=ON
+DESTDIR=<cov>/artifacts fprime-util build --build-cache <cov>/build
+```
+
+From the campaign directory, with `B=$I/../apid_sequence_bench/apidseq_bench.py`, `C` the component
+(`ApidSequenceValidator` or `ApidSequenceGenerator`) and `manifest.json` the manifest of the uninstrumented
+`Ref` made as above with `--toolchain-json toolchain-pure.json`:
+
+```bash
+python3 $B toolchain uut/TestDeploymentsProject/build-fprime-automatic-native > toolchain-pure.json
+python3 $B toolchain <cov>/build > toolchain-coverage.json
+fth manifest --uut uut --harness uut --tool <fth checkout> --plan $I/plan.json --menu $I/faults-menu.json \
+    --bench $I/bench.json --tests $I --toolchain-json toolchain-coverage.json \
+    --image Ref=<cov>/artifacts/Linux/Ref/bin/Ref -o manifest-coverage.json
+find <cov>/build -name '*.gcda' -delete          # counts of this run only
+fth dev-campaign --out dev-evidence --plan $I/plan.json --tests $I --bench $I/bench.json \
+    --ut-project uut/Svc/Ccsds/$C --coverage-run coverage-run --coverage-manifest manifest-coverage.json \
+    --coverage-toolchain toolchain-coverage.json --gcda-dir <cov>/build --gcno-root <cov>/build \
+    --project-root uut/TestDeploymentsProject --filter ../Svc/Ccsds/$C --gcov gcov \
+    --pure-run pure-run --pure-manifest manifest.json --pure-toolchain toolchain-pure.json
+```
+
+`fth dev-campaign` runs the plan itself on each `Ref`, one after the other, when `coverage-run` and `pure-run`
+do not exist. `--ut-project` runs `fprime-util check --coverage` in the component directory, against the
+unit-test build cache of the repository root (`fprime-util generate --ut` there), which has the default
+configuration. The system report holds the files under the project root, which is the tester, and under
+`--filter`, which is the component of the plan; the plan's `coverage.system` threshold is judged on the two
+together. Both plans use the same instrumented build; delete the `.gcda` files before each.

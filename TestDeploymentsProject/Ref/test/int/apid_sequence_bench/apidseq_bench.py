@@ -3,7 +3,8 @@
 
 Every action is one command line of a plan's bench.json, run from the campaign root. The bench has no
 hardware: "flash" installs the Ref binary into the work directory, "dump" reads it back, "gds" starts the
-ground system, the link capture and then Ref, "reset" stops and starts the Ref process.
+ground system, the link capture and then Ref, "reset" stops and starts the Ref process. "toolchain" is
+not a bench action: it prints the toolchain JSON of a build cache for `fth manifest`.
 
 The link capture is a TCP relay between Ref and the ground system that paces the downlink: Ref connects to the capture, the
 capture connects to the ground system, and every block of bytes relayed is written with its direction and
@@ -317,6 +318,27 @@ def manifest_versions(args):
     evidence({"describe": sorted({str(r["describe"]) for r in pinned.get("repos", []) if r.get("describe")})})
 
 
+def cache_values(build_cache):
+    """The entries of a build cache's CMakeCache.txt, by name."""
+    values = {}
+    for line in (Path(build_cache) / "CMakeCache.txt").read_text(encoding="utf-8").splitlines():
+        name, sep, value = line.partition("=")
+        if sep and not line.startswith(("#", "//")):
+            values[name.split(":")[0]] = value
+    return values
+
+
+def toolchain(args):
+    """Print the toolchain JSON of a build cache: the compiler that built it and whether it is instrumented."""
+    values = cache_values(args.build_cache)
+    compiler = values["CMAKE_CXX_COMPILER"]
+    version = subprocess.run([compiler, "--version"], capture_output=True, text=True, check=True).stdout.splitlines()[0]
+    print(json.dumps({"compiler": version, "compiler_path": compiler,
+                      "cmake_build_type": values.get("CMAKE_BUILD_TYPE", ""),
+                      "cmake_generator": values.get("CMAKE_GENERATOR", ""),
+                      "gcov_instrumented": values.get("REF_APID_SEQUENCE_COVERAGE", "OFF") == "ON"}, indent=1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -346,6 +368,9 @@ def main():
     p.set_defaults(run=link_counts_action)
     p = sub.add_parser("manifest-versions")
     p.set_defaults(run=manifest_versions)
+    p = sub.add_parser("toolchain")
+    p.add_argument("build_cache")
+    p.set_defaults(run=toolchain)
     args = parser.parse_args()
     args.run(args)
 
