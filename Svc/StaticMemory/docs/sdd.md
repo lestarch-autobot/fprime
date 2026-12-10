@@ -1,6 +1,8 @@
 # Svc::StaticMemory Component
 
-The StaticMemory component is a drop in replacement for Svc::BufferManager that allocates memory out of a static pool of
+## 1. Introduction
+
+`Svc::StaticMemory` is a passive component. The StaticMemory component is a drop in replacement for Svc::BufferManager that allocates memory out of a static pool of
 memory. This allows for allocations of known sizes and usage patterns to avoid extra dynamic memory complexity at the
 expense of extra allocations.
 
@@ -12,28 +14,37 @@ expense of extra allocations.
 
 **See:** Svc::BufferManager for usage examples.
 
-## Requirements
+## 2. Requirements
 
 | Name | Description | Validation |
 |---|---|---|
 | STAMEM-001 | The static memory shall allocate a fixed block per port index | unit test |
 | STAMEM-002 | The static memory shall define allocate and deallocate ports shadowing Svc::BufferManager | unit test |
 
+### 2.1. External References
 
-## Design
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
 
-### Component Diagram
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.StaticMemory](img/StaticMemory.svg)
 
-### Ports
+### 3.2. Ports
 
-| Name | Kind | Port Type | Use Case |
-|---|---|---|---|
-| `bufferAllocate` | guarded input, `[StaticMemoryAllocations]` | `Fw.BufferGet` | Allocates the fixed block of its index |
-| `bufferDeallocate` | guarded input, `[StaticMemoryAllocations]` | `Fw.BufferSend` | Releases the fixed block of its index |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `bufferAllocate` | `guarded input [StaticMemoryAllocations]` | `Fw.BufferGet` | Allocates the fixed block of its index | STAMEM-001, STAMEM-002 |
+| `bufferDeallocate` | `guarded input [StaticMemoryAllocations]` | `Fw.BufferSend` | Releases the fixed block of its index | STAMEM-001, STAMEM-002 |
 
-## Configuration
+### 3.3. State
+
+State is held in the member variables declared in [`StaticMemoryComponentImpl.hpp`](../StaticMemoryComponentImpl.hpp).
+
+### 3.4. Configuration and Setup
 
 StaticMemory number of allocations and ports are configured using `AcConstants.fpp` as shown below. This sets the number
 of allocate and deallocate port indices as well as the memory segments.
@@ -52,7 +63,29 @@ STATIC_MEMORY_ALLOCATION_SIZE = 2048
 This means the total memory used is `StaticMemoryAllocations` * `STATIC_MEMORY_ALLOCATION_SIZE` bytes. 
 
 
-## Example Uses
+### 3.5. Port Handlers
+
+The Ports table states what each handler does.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
 
 The diagram below shows the main operation: a client allocates the block of its port index and later returns it.
 
@@ -68,6 +101,10 @@ sequenceDiagram
     mem->>mem: assert block i is allocated and fwBuffer lies within it
     mem->>mem: mark block i free
 ```
+
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 ## Change Log
 

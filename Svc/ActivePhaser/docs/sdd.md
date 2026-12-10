@@ -1,5 +1,7 @@
 # Svc::ActivePhaser
 
+## 1. Introduction
+
 `Svc::ActivePhaser` is an active component that drives a set of components connected to `Svc::Sched` output ports.
 It periodically schedules port calls by dividing each periodic cycle into ticks and mapping each port call to a window of ticks.
 Port calls are invoked in the order of their registrations during phaser configuration.
@@ -15,7 +17,7 @@ The schedule repeats every 10 ticks.
 If a port call is specified a length, this component checks
 if the call overruns its specified length at runtime.
 
-## Requirements
+## 2. Requirements
 
 The requirements for `Svc::ActivePhaser` are as follows:
 
@@ -25,9 +27,15 @@ AP-001 | The `Svc::ActivePhaser` component shall be active and will be woken up 
 AP-002 | The `Svc::ActivePhaser` component shall invoke its output ports in the order of port call registrations | Unit Test
 AP-003 | The `Svc::ActivePhaser` component shall report a `MissedDeadline` warning event when a port call overruns its specified length  | Unit Test
 
-## Design
+### 2.1. External References
 
-### Component Diagram
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
+## 3. Design
+
+### 3.1. Component Diagram
 
 The `Svc::ActivePhaser` component has the following component diagram:
 
@@ -35,40 +43,40 @@ The `Svc::ActivePhaser` component has the following component diagram:
 
 ![Component Svc.ActivePhaser](img/ActivePhaser.svg)
 
-### Ports
+### 3.2. Ports
 
 The `Svc::ActivePhaser` component uses the following port types:
 
-Port Data Type | Name | Direction | Kind | Usage
--------------- | ---- | --------- | ---- | -----
-[`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Asynchronous | Receive a call to run one cycle of the phaser
-[`Svc::Sched`](../../Sched/docs/sdd.md) | PhaserMemberOut | Output | n/a | Phaser ports
-n/a | Tick | Internal | Asynchronous (`drop` on overflow) | Run the phaser on the component thread
-`Fw::Time` | timeCaller | Output | time get | Get time for event time tags
-`Fw::LogText` | logTextOut | Output | text event | Emit text events
-`Fw::Log` | logOut | Output | event | Emit events
-`Fw::Tlm` | tlmOut | Output | telemetry | Write telemetry channels (none defined)
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `CycleIn` | `async input` | [`Svc.Cycle`](../../Sched/docs/sdd.md) | Receive a call to run one cycle of the phaser. Scheduling input port for executing a phaser cycle | AP-001 |
+| `PhaserMemberOut` | `output [ActiveRateGroupOutputPorts]` | [`Sched`](../../Sched/docs/sdd.md) | Phaser ports. Output ports for invoking downstream components | AP-002 |
+| `Tick` | `internal` | - | Run the phaser on the component thread; asynchronous (`drop` on overflow) | AP-001 |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for event time tags. Port for requesting current time for telemetry timestamps | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Emit text events. Text event port for logging messages | - |
+| `logOut` | `event` | `Fw.Log` | Emit events. Event port for binary logs | AP-003 |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Write telemetry channels (none defined). Port for sending telemetry channels to downlink | - |
 
 `PhaserMemberOut` is an array of `ActiveRateGroupOutputPorts` ports.
 
-### Port Descriptions
+### 3.3. State
 
-| Name | Description |
-|---|---|
-| CycleIn | Scheduling input port for executing a phaser cycle |
-| PhaserMemberOut | Output ports for invoking downstream components |
-| timeCaller | Port for requesting current time for telemetry timestamps |
-| logTextOut | Text event port for logging messages |
-| logOut | Event port for binary logs |
-| tlmOut | Port for sending telemetry channels to downlink |
+State is held in the member variables declared in [`ActivePhaser.hpp`](../ActivePhaser.hpp).
 
-### Events
+### 3.4. Configuration and Setup
 
-| Name | Description |
-|---|---|
-| MissedDeadline | Emitted when a port call overruns its specified length |
+The cycle length is set with the setup function `configure` and each port call is registered with `register_phased`:
 
-### Dropped Cycles
+```c++
+void configure(U32 cycle_ticks);
+void register_phased(FwIndexType port, U32 length, U32 start = DONT_CARE, U32 userContext = DONT_CARE);
+```
+
+### 3.5. Port Handlers
+
+The Ports table states what each handler does.
+
+### 3.6. Dropped Cycles
 
 `CycleIn` and the internal `Tick` port are declared `drop`, so a cycle arriving while the queue is
 full is discarded. This is intended behavior and is reported by no event or telemetry channel:
@@ -78,7 +86,27 @@ leaves the phase base permanently lagged by that cycle, and `MissedDeadline` doe
 since it measures overrun within a cycle that did execute. Operators should not read the absence of
 events from this component as evidence that no cycle was dropped.
 
-## Example Uses
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `MissedDeadline` | warning high | Emitted when a port call overruns its specified length | AP-003 |
+
+## 5. Example Uses
 
 The following sequence diagram shows one tick of the phaser, where the tick source is any component with a `Svc.Cycle` output port and each member is a component with a `Svc.Sched` input port:
 
@@ -102,7 +130,7 @@ sequenceDiagram
     end
 ```
 
-## Unit Tests
+## 6. Tests
 
 To see unit test coverage run fprime-util check --coverage
 

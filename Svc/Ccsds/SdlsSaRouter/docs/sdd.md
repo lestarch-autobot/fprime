@@ -1,20 +1,14 @@
 # Svc::Ccsds::SdlsSaRouter
 
+## 1. Introduction
+
+`Svc::Ccsds::SdlsSaRouter` is a passive component.
+
 The `Svc::Ccsds::SdlsSaRouter` component routes CCSDS SDLS (Space Data Link Security) encryption and decryption requests to downstream crypto components (encryptors or decryptors) based on the security association (SA) index. Its upstream ports mirror the `Svc.Ccsds.CcsdsSdlsEncrypt`/`CcsdsSdlsDecrypt` interfaces (which share the same port types) with operation-neutral names, and its downstream side provides arrays of the matching client-style ports (inlined, as FPP interfaces are not array-able at this time). Separate instances may serve the uplink (decryption) and downlink (encryption) paths.
 
 The SA-to-port mapping is a compile-time FPP array of {`U16` SA, `FwIndexType` port index} pairs (`SdlsCfg.SaMap`, entry type `Svc.Ccsds.SaMapEntry` defined in `Svc/Ccsds/Types`). The map values and sizing constants are defined in a component-local configuration module (`Svc/Ccsds/SdlsSaRouter/config/SdlsSaRouterConfig/SdlsSaRouterCfg.fpp`, TlmPacketizer-style), which projects may override. This permits more SAs than ports, sparse SAs, or project-defined non-linear SA ranges that all map down to a linear, compact array of outputs.
 
-## Functionality
-
-- Loads the compile-time `SdlsCfg.SaMap` into an internal `Fw::ArrayMap` from SA index to port index at construction, so an instance is usable with no topology setup.
-- Accepts a replacement table via `configure(const SdlsCfg::SaMap&)`, called during topology setup before any frame is routed. This exists so the uplink and downlink instances can hold different tables: an SA is simplex (CCSDS 355.0-B-2 §2.3.1.1), and giving both directions the same table would let each accept the other's SPI.
-- Receives an SA index, iv/data buffer, and frame context on the guarded `dataIn` port.
-- Looks up the SA index in the map; if found, forwards the request out the mapped `saDataOut` port.
-- Passes an `UNKNOWN_SA` status forward on `dataOut` (with the untouched buffer) if the SA index has no map entry, or `UNKNOWN_PORT` if the mapped port index is out of range or unconnected; the buffer is not forwarded downstream in either case.
-- Passes buffers returned by downstream crypto components (deallocation path) upstream via `bufferReturnOut`.
-- Passes the operation status and processed data emitted by downstream crypto components upstream via `dataOut`, recording the originating port in an `Fw::ArrayMap` bookkeeping table (sized by `SdlsCfg.SaRouterMaxOutstandingBuffers`), and routes ownership returns received on `dataReturnIn` back to the originating crypto component via `saDataReturnOut` — or upstream via `bufferReturnOut` for buffers the router itself forwarded on routing errors.
-
-## Requirements
+## 2. Requirements
 
 | Name | Description | Validation |
 |------|-------------|------------|
@@ -29,37 +23,46 @@ The SA-to-port mapping is a compile-time FPP array of {`U16` SA, `FwIndexType` p
 | SVC-CCSDS-SDLS-SA-ROUTER-009 | The SdlsSaRouter shall accept a replacement SA-to-port map via `configure()`, applied before any frame is routed, so that the uplink and downlink instances may hold distinct tables as required for simplex security associations (CCSDS 355.0-B-2 §2.3.1.1). | Unit Test |
 | SVC-CCSDS-SDLS-SA-ROUTER-010 | The SdlsSaRouter shall select the security association of a frame by its Security Parameter Index as specified by the Space Data Link Security Protocol, CCSDS 355.0-B-2, subject to the deviations listed under Idiosyncrasies. | Inspection |
 
-## External References
+### 2.1. External References
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
 | [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Security Parameter Index as the index identifying a security association |
 
-## Component Diagram
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.Ccsds.SdlsSaRouter](img/SdlsSaRouter.svg)
 
-## Port Descriptions
+### 3.2. Ports
 
-| Kind          | Name               | Port Type                       | Description |
-|---------------|--------------------|---------------------------------|-------------|
-| guarded input | dataIn          | Svc.Ccsds.CcsdsSdlsEncryption   | Receives the SA index and iv/data buffer to route. |
-| output        | dataOut         | Svc.Ccsds.CcsdsSdlsData         | Sends the operation status and processed data (possibly newly allocated) upstream. |
-| sync input    | dataReturnIn    | Svc.ComDataWithContext          | Receives back ownership of buffers sent on `dataOut`. |
-| output        | bufferReturnOut    | Svc.ComDataWithContext          | Returns incoming iv/data buffers for deallocation. |
-| output        | saDataOut       | [SdlsCfg.SaRouterPortCount] Svc.Ccsds.CcsdsSdlsEncryption | Sends the SA index and iv/data buffer to the mapped downstream crypto component. |
-| sync input    | saDataIn        | [SdlsCfg.SaRouterPortCount] Svc.Ccsds.CcsdsSdlsData | Receives the operation status and processed data from downstream crypto components. |
-| output        | saDataReturnOut | [SdlsCfg.SaRouterPortCount] Svc.ComDataWithContext | Returns ownership of processed data buffers to downstream crypto components. |
-| sync input    | saBufferReturnIn   | [SdlsCfg.SaRouterPortCount] Svc.ComDataWithContext | Receives back iv/data buffers from downstream crypto components for deallocation. |
-| text event    | logTextOut         | Fw.LogText                      | Sends events as text. |
-| event         | logOut             | Fw.Log                          | Sends the `TrackingTableFull` and `UntrackedBufferReturned` events. |
-| time get      | timeCaller         | Fw.Time                         | Gets the time tag for events. |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `dataIn` | `guarded input` | `Svc.Ccsds.CcsdsSdlsEncryption` | Receives the SA index and iv/data buffer to route. | SVC-CCSDS-SDLS-SA-ROUTER-001, SVC-CCSDS-SDLS-SA-ROUTER-002, SVC-CCSDS-SDLS-SA-ROUTER-003, SVC-CCSDS-SDLS-SA-ROUTER-005, SVC-CCSDS-SDLS-SA-ROUTER-006, SVC-CCSDS-SDLS-SA-ROUTER-010 |
+| `dataOut` | `output` | `Svc.Ccsds.CcsdsSdlsData` | Sends the operation status and processed data (possibly newly allocated) upstream. | SVC-CCSDS-SDLS-SA-ROUTER-003, SVC-CCSDS-SDLS-SA-ROUTER-005, SVC-CCSDS-SDLS-SA-ROUTER-006 |
+| `dataReturnIn` | `sync input` | `Svc.ComDataWithContext` | Receives back ownership of buffers sent on `dataOut`. | - |
+| `bufferReturnOut` | `output` | `Svc.ComDataWithContext` | Returns incoming iv/data buffers for deallocation. | SVC-CCSDS-SDLS-SA-ROUTER-004 |
+| `saDataOut` | `output [SdlsCfg.SaRouterPortCount]` | `Svc.Ccsds.CcsdsSdlsEncryption` | Sends the SA index and iv/data buffer to the mapped downstream crypto component. | SVC-CCSDS-SDLS-SA-ROUTER-003, SVC-CCSDS-SDLS-SA-ROUTER-007, SVC-CCSDS-SDLS-SA-ROUTER-008 |
+| `saDataIn` | `sync input [SdlsCfg.SaRouterPortCount]` | `Svc.Ccsds.CcsdsSdlsData` | Receives the operation status and processed data from downstream crypto components. | SVC-CCSDS-SDLS-SA-ROUTER-003, SVC-CCSDS-SDLS-SA-ROUTER-007, SVC-CCSDS-SDLS-SA-ROUTER-008 |
+| `saDataReturnOut` | `output [SdlsCfg.SaRouterPortCount]` | `Svc.ComDataWithContext` | Returns ownership of processed data buffers to downstream crypto components. | SVC-CCSDS-SDLS-SA-ROUTER-007, SVC-CCSDS-SDLS-SA-ROUTER-008 |
+| `saBufferReturnIn` | `sync input [SdlsCfg.SaRouterPortCount]` | `Svc.ComDataWithContext` | Receives back iv/data buffers from downstream crypto components for deallocation. | SVC-CCSDS-SDLS-SA-ROUTER-004, SVC-CCSDS-SDLS-SA-ROUTER-007, SVC-CCSDS-SDLS-SA-ROUTER-008 |
+| `logTextOut` | `text event` | `Fw.LogText` | Sends events as text. | - |
+| `logOut` | `event` | `Fw.Log` | Sends the `TrackingTableFull` and `UntrackedBufferReturned` events. | - |
+| `timeCaller` | `time get` | `Fw.Time` | Gets the time tag for events. | - |
 
 Three inputs are `sync` rather than `guarded`, for the same reason on both sides of the component. Downstream, `saDataIn` and `saBufferReturnIn` are called back synchronously by the crypto component on the caller's thread, which already holds the component guard. Upstream, `dataReturnIn` is called from inside the client's own `dataOut` handler: `CcsdsSdlsFramer` and `CcsdsSdlsDeframer` return the buffer before the routed `dataIn` call has unwound, so the guard is still held there too. `Os::Mutex` is `PTHREAD_MUTEX_ERRORCHECK`, so a `guarded` kind on any of the three would assert on the re-lock rather than deadlock. This is a topology constraint, not a convention: connected crypto components and upstream clients must be passive with synchronous handlers (see SVC-CCSDS-SDLS-SA-ROUTER-008).
 
 Because those three handlers run unguarded, the outstanding-buffer tracking table they all touch is protected by its own `Os::Mutex`, held across each individual map operation rather than for the whole handler. The component guard alone would not cover them.
 
-## Configuration
+### 3.3. State
+
+State is held in the member variables declared in [`SdlsSaRouter.hpp`](../SdlsSaRouter.hpp).
+
+### 3.4. Configuration and Setup
+
+- Loads the compile-time `SdlsCfg.SaMap` into an internal `Fw::ArrayMap` from SA index to port index at construction, so an instance is usable with no topology setup.
+- Accepts a replacement table via `configure(const SdlsCfg::SaMap&)`, called during topology setup before any frame is routed. This exists so the uplink and downlink instances can hold different tables: an SA is simplex (CCSDS 355.0-B-2 §2.3.1.1), and giving both directions the same table would let each accept the other's SPI.
 
 | Constant | Description |
 |----------|-------------|
@@ -75,14 +78,36 @@ The default map routes SA 1 to the `PLAINTEXT` port, matching the `SA_INDEX` par
 
 A deployment overriding the configuration module changes the table for every instance at once. To give the uplink and downlink instances different tables — which the simplex-SA rule requires whenever the two directions do not route identically — call `configure()` on each instance instead.
 
-## Events
+### 3.5. Port Handlers
 
-| Name | Severity | Description |
-|------|----------|-------------|
-| TrackingTableFull | WARNING_HI | The outstanding-buffer tracking table is full; the data was dropped and its buffer returned. |
-| UntrackedBufferReturned | WARNING_HI | A returned buffer was not found in the tracking table; it was returned upstream. |
+- Receives an SA index, iv/data buffer, and frame context on the guarded `dataIn` port.
+- Looks up the SA index in the map; if found, forwards the request out the mapped `saDataOut` port.
+- Passes an `UNKNOWN_SA` status forward on `dataOut` (with the untouched buffer) if the SA index has no map entry, or `UNKNOWN_PORT` if the mapped port index is out of range or unconnected; the buffer is not forwarded downstream in either case.
+- Passes buffers returned by downstream crypto components (deallocation path) upstream via `bufferReturnOut`.
+- Passes the operation status and processed data emitted by downstream crypto components upstream via `dataOut`, recording the originating port in an `Fw::ArrayMap` bookkeeping table (sized by `SdlsCfg.SaRouterMaxOutstandingBuffers`), and routes ownership returns received on `dataReturnIn` back to the originating crypto component via `saDataReturnOut` — or upstream via `bufferReturnOut` for buffers the router itself forwarded on routing errors.
 
-## Example Uses
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `TrackingTableFull` | WARNING_HI | The outstanding-buffer tracking table is full; the data was dropped and its buffer returned. | - |
+| `UntrackedBufferReturned` | WARNING_HI | A returned buffer was not found in the tracking table; it was returned upstream. | - |
+
+## 5. Example Uses
 
 The diagram below shows the main operation: a request for a mapped SA index is routed to its crypto component, and the buffers are returned to their owners.
 
@@ -110,7 +135,7 @@ sequenceDiagram
     end
 ```
 
-## Idiosyncrasies
+## 6. Idiosyncrasies
 
 Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
 
@@ -120,6 +145,10 @@ Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
 | Violation | §4.2.2.2.1, §4.2.4.3 a): every SA shall specify the Global Virtual Channel(s) it is used with, and the receiver shall verify that association. | The lookup uses the SPI alone; the context VCID is not consulted. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:42-48` |
 | Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | `configure()` accepts any SPI; the default map holds an entry for SPI 0, pointing at the unconnected port. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:25-32`, `Svc/Ccsds/SdlsSaRouter/config/SdlsSaRouterConfig/SdlsSaRouterCfg.fpp:33-36` |
 | Simplification | §3.4.3, §1.8 [6]: SA management over the link is specified by the SDLS Extended Procedures, CCSDS 355.1-B-1. | Not implemented; the table is fixed at compile time or by `configure()` at setup. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:20-32` |
+
+## 7. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 ## See Also
 

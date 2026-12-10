@@ -2,7 +2,7 @@
 
 ## 1. Introduction
 
-The `Ref::SignalGen` is a demonstration component that generates different waveforms. It is a source for testing plots in the ground software. It also provides a demonstration of data products.
+`Ref::SignalGen` is a queued component. The `Ref::SignalGen` is a demonstration component that generates different waveforms. It is a source for testing plots in the ground software. It also provides a demonstration of data products.
 
 ## 2. Requirements
 
@@ -13,11 +13,15 @@ Requirement | Description | Verification Method
 REF-SGN-001 | The `Ref::SignalGen` component shall generate telemetry with tunable waveforms | Unit Test, System test
 REF-SGN-002 | The `Ref::SignalGen` component shall store waveform data using data products | Unit Test, System test
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
-### 3.1 Context
-
-#### 3.1.1 Component Diagram
+### 3.1. Component Diagram
 
 The `Ref::SignalGen` component has the following component diagram:
 
@@ -25,34 +29,96 @@ The `Ref::SignalGen` component has the following component diagram:
 
 ![Component Ref.SignalGen](img/SignalGen.svg)
 
-#### 3.1.2 Data Products
+### 3.2. Ports
+
+The `Ref::SignalGen` component has the following ports:
+
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `schedIn` | `sync input` | `Svc.Sched` | Generates one sample per call | REF-SGN-001, REF-SGN-002 |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receives commands | REF-SGN-001, REF-SGN-002 |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Registers commands | - |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Sends command responses | REF-SGN-001, REF-SGN-002 |
+| `logOut` | `event` | `Fw.Log` | Emits events | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Emits text events | - |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Writes telemetry channels | REF-SGN-001 |
+| `timeCaller` | `time get` | `Fw.Time` | Gets time for time tags | - |
+| `productGetOut` | `product get` | `Fw.DpGet` | Gets a container buffer synchronously | REF-SGN-002 |
+| `productRequestOut` | `product request` | `Fw.DpRequest` | Requests a container buffer asynchronously | REF-SGN-002 |
+| `productRecvIn` | `async product recv` | `Fw.DpResponse` | Receives the requested container buffer | REF-SGN-002 |
+| `productSendOut` | `product send` | `Fw.DpSend` | Sends the filled container | REF-SGN-002 |
+
+### 3.3. State
+
+State is held in the member variables declared in [`SignalGen.hpp`](../SignalGen.hpp).
+
+### 3.4. Configuration and Setup
+
+This component has no configuration constants and no setup function.
+
+### 3.5. Port Handlers
+
+The Ports table states what each handler does.
+
+## 4. Data Product Format
 
 The `Ref::SignalGen` component will generate data products using the `Dp` command.
 It will demonstrate the two different ways to request data product buffers and will generate
 a data product based on storing a commanded number of 
 
-#### 3.1.3 Ports
+| Record | Type | Description | Requirements |
+|---|---|---|---|
+| `DataRecord` | `SignalInfo` | Signal generation data product record | REF-SGN-002 |
 
-The `Ref::SignalGen` component has the following ports:
+| Container | Description | Requirements |
+|---|---|---|
+| `DataContainer` | Data product container | REF-SGN-002 |
 
-Name | Kind | Type | Purpose
----- | ---- | ---- | -------
-`schedIn` | sync input | `Svc.Sched` | Generates one sample per call
-`cmdIn` | command recv | `Fw.Cmd` | Receives commands
-`cmdRegOut` | command reg | `Fw.CmdReg` | Registers commands
-`cmdResponseOut` | command resp | `Fw.CmdResponse` | Sends command responses
-`logOut` | event | `Fw.Log` | Emits events
-`logTextOut` | text event | `Fw.LogText` | Emits text events
-`tlmOut` | telemetry | `Fw.Tlm` | Writes telemetry channels
-`timeCaller` | time get | `Fw.Time` | Gets time for time tags
-`productGetOut` | product get | `Fw.DpGet` | Gets a container buffer synchronously
-`productRequestOut` | product request | `Fw.DpRequest` | Requests a container buffer asynchronously
-`productRecvIn` | async product recv | `Fw.DpResponse` | Receives the requested container buffer
-`productSendOut` | product send | `Fw.DpSend` | Sends the filled container
+## 5. Ground Interface
 
-### 3.2 Scenarios
+### 5.1. Commands
 
-#### 3.2.1 Generate Waveform and Data Product
+| Command | Kind | Description | Requirements |
+|---|---|---|---|
+| `Settings` | async | Signal Generator Settings | REF-SGN-001 |
+| `Toggle` | async | Toggle Signal Generator On/Off. | REF-SGN-001 |
+| `Skip` | async | Skip next sample | - |
+| `Dp` | async | Signal Generator Settings | REF-SGN-002 |
+
+### 5.2. Parameters
+
+This component has no parameters.
+
+### 5.3. Telemetry
+
+| Channel | Type | Description | Requirements |
+|---|---|---|---|
+| `Type` | `Ref.SignalType` | Type of the output signal: SINE, TRIANGLE, etc. | REF-SGN-001 |
+| `Output` | `F32` | Single Y value of the output | REF-SGN-001 |
+| `PairOutput` | `Ref.SignalPair` | Single (time, value) pair of the signal | REF-SGN-001 |
+| `History` | `Ref.SignalSet` | Last 10 Y values of the signal | REF-SGN-001 |
+| `PairHistory` | `Ref.SignalPairSet` | Last 10 (time, value) pairs of the signal | REF-SGN-001 |
+| `Info` | `Ref.SignalInfo` | Composite field of signal information, containing histories, pairs etc | REF-SGN-001 |
+| `DpBytes` | `U32` | DP bytes written | - |
+| `DpRecords` | `U32` | DP records written | - |
+
+### 5.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `SettingsChanged` | activity low | Signal Generator Settings Changed | - |
+| `DpStarted` | activity low | Data product started with the reported number of records to write | - |
+| `DpComplete` | activity low | Commanded number of records written, with the total bytes | - |
+| `DpRecordFull` | warning low | Container full before the commanded number of records, data product closed | - |
+| `DpsNotConnected` | warning high | `Dp` command received while `productGetOut` is not connected | - |
+| `DpMemoryFail` | warning high | Failed to acquire a data product buffer | - |
+| `InSufficientDpRecords` | warning high | `Dp` command requested zero records | - |
+| `DpMemRequested` | activity low | Requesting the reported number of bytes for the data product | - |
+| `DpMemReceived` | activity low | Received a data product buffer of the reported size | - |
+
+## 6. Example Uses
+
+### Generate Waveform and Data Product
 
 The following sequence diagram shows the component, after the `Toggle` command has started it, generating telemetry and storing samples in a data product requested with the `Dp` command and `reqType` `IMMEDIATE`, where the rate group is typically a `Svc.ActiveRateGroup`:
 
@@ -88,21 +154,16 @@ sequenceDiagram
     end
 ```
 
-## 4. Dictionaries
+## 7. Tests
 
-## 5. Module Checklists
+Unit tests are in [`test/ut`](../test/ut).
 
-## 6. Unit Testing
-
-## 7. Change Log
+## Change Log
 
 Date | Description
 ---- | -----------
 4/20/2017 | Initial Version
 4/26/2024 | Added data product demonstration
 12/11/2026 | Documented the 25 Hz sample frequency assumption behind the `Frequency` argument
-
-
-
 
 Component Development Checklist: [checklist.md](checklist.md)

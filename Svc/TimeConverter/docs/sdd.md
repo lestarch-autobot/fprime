@@ -2,7 +2,7 @@
 
 ## 1. Introduction
 
-`Svc::TimeConverter` converts `Fw::Time` objects between time bases. It owns a
+`Svc::TimeConverter` is a passive component. `Svc::TimeConverter` converts `Fw::Time` objects between time bases. It owns a
 fixed-capacity table of offsets between pairs of time bases, populated at runtime by a
 project-specific correlation component over a port or by ground command. The component
 knows nothing about concrete time-base values, so it remains project-agnostic: a project
@@ -29,7 +29,15 @@ the component applies it.
 | REQ-TIMECONVERTER-014 | `Svc::TimeConverter` shall perform conversions and offset updates without dynamic memory allocation and in bounded time. | Inspection |
 | REQ-TIMECONVERTER-015 | `Svc::TimeConverter` shall reject a time base that denotes no clock, `TB_NONE` or `TB_DONT_CARE`, wherever it is supplied as an end of a pair, and shall emit a throttled high-severity warning event naming it. | Unit Test |
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
+
+### 3.1. Component Diagram
 
 `Svc::TimeConverter` is a passive component: conversions execute in the caller's thread.
 The offset table is shared between the conversion port, the update port, and the
@@ -37,24 +45,22 @@ commands, so all of them are guarded.
 
 ![Component Svc.TimeConverter](img/TimeConverter.svg)
 
-### 3.1 Ports
+### 3.2. Ports
 
-| Port | Kind | Data Type | Description |
-|---|---|---|---|
-| `convertTime` | guarded input | `Svc.ConvertTime` | Converts a time into the base carried by `out_time` |
-| `offsetUpdate` | guarded input | `Svc.TimeOffsetSend` | Receives an offset between a pair of time bases |
-| `cmdIn` | command recv | `Fw.Cmd` | Receive commands |
-| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
-| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Send command responses |
-| `eventOut` | event | `Fw.Log` | Send events |
-| `textEventOut` | text event | `Fw.LogText` | Send text events |
-| `timeCaller` | time get | `Fw.Time` | Get time for events |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `convertTime` | `guarded input` | `Svc.ConvertTime` | Converts a time into the base carried by `out_time` | REQ-TIMECONVERTER-005, REQ-TIMECONVERTER-006, REQ-TIMECONVERTER-007, REQ-TIMECONVERTER-008, REQ-TIMECONVERTER-009, REQ-TIMECONVERTER-015 |
+| `offsetUpdate` | `guarded input` | `Svc.TimeOffsetSend` | Receives an offset between a pair of time bases | REQ-TIMECONVERTER-001, REQ-TIMECONVERTER-002, REQ-TIMECONVERTER-003, REQ-TIMECONVERTER-004, REQ-TIMECONVERTER-015 |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receive commands | REQ-TIMECONVERTER-001, REQ-TIMECONVERTER-003, REQ-TIMECONVERTER-004, REQ-TIMECONVERTER-010, REQ-TIMECONVERTER-011, REQ-TIMECONVERTER-012, REQ-TIMECONVERTER-013, REQ-TIMECONVERTER-015 |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register commands | - |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Send command responses | REQ-TIMECONVERTER-001, REQ-TIMECONVERTER-003, REQ-TIMECONVERTER-004, REQ-TIMECONVERTER-010, REQ-TIMECONVERTER-011, REQ-TIMECONVERTER-012, REQ-TIMECONVERTER-013, REQ-TIMECONVERTER-015 |
+| `eventOut` | `event` | `Fw.Log` | Send events | REQ-TIMECONVERTER-004, REQ-TIMECONVERTER-008, REQ-TIMECONVERTER-009, REQ-TIMECONVERTER-010, REQ-TIMECONVERTER-011, REQ-TIMECONVERTER-012, REQ-TIMECONVERTER-013, REQ-TIMECONVERTER-015 |
+| `textEventOut` | `text event` | `Fw.LogText` | Send text events | - |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for events | - |
 
-`offsetUpdate` emits no event on success: a correlation component is expected to update
-offsets continuously, which would otherwise flood the event stream. Rejected updates are
-reported.
+### 3.3. State
 
-### 3.2 Offset table
+#### Offset table
 
 An entry maps a pair of time bases, held as an `Svc.TimeBasePair`, to the offset in
 microseconds between them. Each unordered pair occupies exactly one entry, keyed in a
@@ -79,7 +85,27 @@ A deployment must not route this component's `timeCaller` or `eventOut` through 
 component that converts time through it: the guard is not recursive, so such a cycle
 would deadlock the calling thread.
 
-### 3.3 Conversion
+### 3.4. Configuration and Setup
+
+`Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` in
+`Svc/TimeConverter/TimeConverterConfig/TimeConverterCfg.fpp` sets the table
+capacity; projects override it. The default of 2 suits the three convertible time bases
+of the default configuration; a project should raise it to the number of pairs it
+correlates, keeping it small enough that a `DUMP_OFFSETS` remains a short operation.
+
+The constant lives in a component-local configuration module rather than
+`default/config`, so a project overrides it by listing its own `TimeConverterCfg.fpp`
+under `CONFIGURATION_OVERRIDES` in a project configuration module, as described under
+"Library Default Configuration" in
+[configuring F Prime](../../../docs/user-manual/framework/configuring-fprime.md).
+
+### 3.5. Port Handlers
+
+`offsetUpdate` emits no event on success: a correlation component is expected to update
+offsets continuously, which would otherwise flood the event stream. Rejected updates are
+reported.
+
+#### Conversion
 
 The caller pre-sets the time base of the `out_time` argument to the base it wants; the
 component fills in the seconds and microseconds on success. The time context of
@@ -100,7 +126,7 @@ are reachable through an intermediate base.
 Offsets are range-checked when stored, bounded to the largest time an `Fw::Time` can
 represent, so applying or negating a stored offset cannot overflow.
 
-### 3.3.1 Time bases that denote no clock
+#### Time bases that denote no clock
 
 `TB_NONE` records that no time base has been established and `TB_DONT_CARE` is a
 sequencer wildcard; neither names a clock an offset could relate to another. The
@@ -109,28 +135,16 @@ updates over the port, `SET_OFFSET`, and `GET_OFFSET` — emitting `UnusableTime
 each end supplied that way. A project that replaces the `TimeBase` enumeration keeps
 this behavior, as both values are required members of it.
 
-### 3.4 Configuration
+## 4. Ground Interface
 
-`Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` in
-`Svc/TimeConverter/TimeConverterConfig/TimeConverterCfg.fpp` sets the table
-capacity; projects override it. The default of 2 suits the three convertible time bases
-of the default configuration; a project should raise it to the number of pairs it
-correlates, keeping it small enough that a `DUMP_OFFSETS` remains a short operation.
+### 4.1. Commands
 
-The constant lives in a component-local configuration module rather than
-`default/config`, so a project overrides it by listing its own `TimeConverterCfg.fpp`
-under `CONFIGURATION_OVERRIDES` in a project configuration module, as described under
-"Library Default Configuration" in
-[configuring F Prime](../../../docs/user-manual/framework/configuring-fprime.md).
-
-### 3.5 Commands
-
-| Command | Description | Failure |
-|---|---|---|
-| `SET_OFFSET` | Stores the offset for a pair of time bases and reports it with `OffsetSet` | `VALIDATION_ERROR` with `UnusableTimeBase`, `IdenticalTimeBases`, or `OffsetOutOfRange` for a rejected argument; `EXECUTION_ERROR` with `OffsetTableFull` when the table is full |
-| `CLEAR_OFFSETS` | Discards every stored offset and reports the number discarded | none |
-| `GET_OFFSET` | Reports the offset stored for one pair with `OffsetReport` | `VALIDATION_ERROR` with `UnusableTimeBase` or `IdenticalTimeBases`; `EXECUTION_ERROR` with `NoOffsetStored` when the pair is not stored |
-| `DUMP_OFFSETS` | Reports every stored offset with `OffsetReport`, one event per entry with the lesser time base first, in the order the pairs were first stored, or `OffsetTableEmpty` | none |
+| Command | Description | Failure | Requirements |
+|---|---|---|---|
+| `SET_OFFSET` | Stores the offset for a pair of time bases and reports it with `OffsetSet` | `VALIDATION_ERROR` with `UnusableTimeBase`, `IdenticalTimeBases`, or `OffsetOutOfRange` for a rejected argument; `EXECUTION_ERROR` with `OffsetTableFull` when the table is full | REQ-TIMECONVERTER-001, REQ-TIMECONVERTER-003, REQ-TIMECONVERTER-004, REQ-TIMECONVERTER-010, REQ-TIMECONVERTER-015 |
+| `CLEAR_OFFSETS` | Discards every stored offset and reports the number discarded | none | REQ-TIMECONVERTER-011 |
+| `GET_OFFSET` | Reports the offset stored for one pair with `OffsetReport` | `VALIDATION_ERROR` with `UnusableTimeBase` or `IdenticalTimeBases`; `EXECUTION_ERROR` with `NoOffsetStored` when the pair is not stored | REQ-TIMECONVERTER-012, REQ-TIMECONVERTER-015 |
+| `DUMP_OFFSETS` | Reports every stored offset with `OffsetReport`, one event per entry with the lesser time base first, in the order the pairs were first stored, or `OffsetTableEmpty` | none | REQ-TIMECONVERTER-013 |
 
 A full table is an operator-clearable state rather than a bad argument, which is why
 `SET_OFFSET` distinguishes it with `EXECUTION_ERROR`.
@@ -138,23 +152,31 @@ A full table is an operator-clearable state rather than a bad argument, which is
 `CLEAR_OFFSETS` also resets the throttle counters of the six throttled events, so those
 warnings resume after the operator has acted on them.
 
-### 3.6 Events
+### 4.2. Parameters
 
-| Event | Severity | Throttle | Description |
-|---|---|---|---|
-| `NoConversionAvailable` | warning low | 5 | No offset is stored for a requested conversion |
-| `InvalidTime` | warning low | 5 | A conversion result is not representable as an `Fw::Time` |
-| `OffsetSet` | activity high | none | An offset was stored by command |
-| `OffsetTableFull` | warning high | 5 | An offset was discarded because the table is full |
-| `OffsetsCleared` | activity high | none | Every stored offset was discarded |
-| `OffsetReport` | activity high | none | Report of a stored offset |
-| `NoOffsetStored` | warning low | none | No offset is stored for a requested pair |
-| `OffsetTableEmpty` | activity high | none | The table holds no entries |
-| `IdenticalTimeBases` | warning low | 5 | A single time base was supplied as both ends of a pair |
-| `OffsetOutOfRange` | warning high | 5 | An offset exceeds the representable time range |
-| `UnusableTimeBase` | warning high | 5 | A time base denoting no clock was supplied as an end of a pair |
+This component has no parameters.
 
-## 4. Example Uses
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Throttle | Description | Requirements |
+|---|---|---|---|---|
+| `NoConversionAvailable` | warning low | 5 | No offset is stored for a requested conversion | REQ-TIMECONVERTER-008 |
+| `InvalidTime` | warning low | 5 | A conversion result is not representable as an `Fw::Time` | REQ-TIMECONVERTER-009 |
+| `OffsetSet` | activity high | none | An offset was stored by command | REQ-TIMECONVERTER-010 |
+| `OffsetTableFull` | warning high | 5 | An offset was discarded because the table is full | REQ-TIMECONVERTER-004 |
+| `OffsetsCleared` | activity high | none | Every stored offset was discarded | REQ-TIMECONVERTER-011 |
+| `OffsetReport` | activity high | none | Report of a stored offset | REQ-TIMECONVERTER-012, REQ-TIMECONVERTER-013 |
+| `NoOffsetStored` | warning low | none | No offset is stored for a requested pair | REQ-TIMECONVERTER-012 |
+| `OffsetTableEmpty` | activity high | none | The table holds no entries | REQ-TIMECONVERTER-013 |
+| `IdenticalTimeBases` | warning low | 5 | A single time base was supplied as both ends of a pair | REQ-TIMECONVERTER-010, REQ-TIMECONVERTER-012 |
+| `OffsetOutOfRange` | warning high | 5 | An offset exceeds the representable time range | REQ-TIMECONVERTER-010 |
+| `UnusableTimeBase` | warning high | 5 | A time base denoting no clock was supplied as an end of a pair | REQ-TIMECONVERTER-015 |
+
+## 5. Example Uses
 
 The following diagram shows an offset stored by command and a time converted with it. The participants other than `timeConverter` stand for whatever a deployment connects to the named ports.
 
@@ -183,7 +205,11 @@ sequenceDiagram
     end
 ```
 
-## 5. Change Log
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
+
+## Change Log
 
 Date | Description
 ---- | -----------

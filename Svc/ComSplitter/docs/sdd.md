@@ -2,7 +2,7 @@
 
 ## 1. Introduction
 
-The ComSplitter component duplicates a stream of `Fw::Com` buffers to multiple consumers. Each Com buffer received on its input port is copied and forwarded to every connected output port. A typical use is fanning a single downlink stream out to several sinks, for example a radio path and an on-board logger such as [`Svc::ComLogger`](../../ComLogger/docs/sdd.md).
+`Svc::ComSplitter` is a passive component. The ComSplitter component duplicates a stream of `Fw::Com` buffers to multiple consumers. Each Com buffer received on its input port is copied and forwarded to every connected output port. A typical use is fanning a single downlink stream out to several sinks, for example a radio path and an on-board logger such as [`Svc::ComLogger`](../../ComLogger/docs/sdd.md).
 
 ## 2. Requirements
 
@@ -11,22 +11,58 @@ The ComSplitter component duplicates a stream of `Fw::Com` buffers to multiple c
 | SVC-COMSPLITTER-001 | The ComSplitter component shall forward each Com buffer received on `comIn` to every connected `comOut` port | unit test |
 | SVC-COMSPLITTER-002 | The ComSplitter component shall pass a copy of the buffer to each output so that consumers cannot affect one another | unit test |
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
-The ComSplitter is a passive component. The `comIn` handler executes synchronously on the caller's thread: it iterates over the `comOut` output port array (5 ports) and, for each connected port, invokes it with a copy of the incoming `Fw::ComBuffer`. The context value forwarded to consumers is always 0. At least one output port must be connected; the handler asserts otherwise.
+### 3.1. Component Diagram
 
 ![Component Svc.ComSplitter](img/ComSplitter.svg)
 
-### 3.1 Port Description
+### 3.2. Ports
 
-| Port | Kind | Type | Description |
-|---|---|---|---|
-| `comIn` | sync input | `Fw.Com` | Com buffer stream to split |
-| `comOut` | output (array of 5) | `Fw.Com` | Duplicated Com buffer stream |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `comIn` | `sync input` | `Fw.Com` | Com buffer stream to split | SVC-COMSPLITTER-001, SVC-COMSPLITTER-002 |
+| `comOut` | `output [5]` | `Fw.Com` | Duplicated Com buffer stream | SVC-COMSPLITTER-001, SVC-COMSPLITTER-002 |
+
+### 3.3. State
+
+This component holds no state.
+
+### 3.4. Configuration and Setup
+
+This component has no configuration constants and no setup function.
+
+### 3.5. Port Handlers
+
+The ComSplitter is a passive component. The `comIn` handler executes synchronously on the caller's thread: it iterates over the `comOut` output port array (5 ports) and, for each connected port, invokes it with a copy of the incoming `Fw::ComBuffer`. The context value forwarded to consumers is always 0. At least one output port must be connected; the handler asserts otherwise.
+
+## 4. Ground Interface
 
 The component has no commands, events, telemetry, or parameters.
 
-## 4. Usage
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
 
 1. **Instantiate** the component in the topology.
 2. **Connect** the source Com stream to `comIn`.
@@ -45,7 +81,11 @@ sequenceDiagram
     end
 ```
 
-## 5. Change Log
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
+
+## Change Log
 
 | Date | Description |
 |---|---|

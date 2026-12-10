@@ -1,12 +1,14 @@
 # Svc::Ccsds::AosFramer
 
-The `Svc::Ccsds::AosFramer` is an implementation of the [FramerInterface](../../../Interfaces/docs/sdd.md) for the CCSDS [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2025/10/732x0b5ec1.pdf).
+## 1. Introduction
+
+`Svc::Ccsds::AosFramer` is a passive component. The `Svc::Ccsds::AosFramer` is an implementation of the [FramerInterface](../../../Interfaces/docs/sdd.md) for the CCSDS [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2025/10/732x0b5ec1.pdf).
 
 It receives payload data (such as a Space Packet or Encapsulation Packet) on input and produces a AOS frame on its output port as a result. Please refer to the CCSDS [AOS specification (CCSDS 732.0-B-5)](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2025/10/732x0b5ec1.pdf) for details on the frame format and protocol.
 
 The `Svc::Ccsds::AosFramer` is designed to work in the common F Prime telemetry stack, receiving data from an upstream [`Svc::ComQueue`](../../../ComQueue/docs/sdd.md) and passing frames to a [Communications Adapter](../../../Interfaces/docs/sdd.md), such as a Radio manager component or [`Svc::ComStub`](../../../ComStub/docs/sdd.md), for transmission on the wire. It is commonly coupled with the [`Svc::Ccsds::SpacePacketFramer`](../../SpacePacketFramer/docs/sdd.md) to wrap CCSDS Space Packets into AOS frames.
 
-## Requirements
+## 2. Requirements
 
 | Name | Description | Validation |
 |---|---|---|
@@ -32,14 +34,49 @@ The `Svc::Ccsds::AosFramer` is designed to work in the common F Prime telemetry 
 | SVC-CCSDS-AOS-FRAMER-020 | The AosFramer shall not return its internal idle packet buffer on `dataReturnOut`. | Inspection |
 | SVC-CCSDS-AOS-FRAMER-021 | The AosFramer shall frame data as AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol), with Idle Packets per CCSDS 133.0-B-2 (Space Packet Protocol), subject to the deviations listed under Idiosyncrasies. | Inspection |
 
-## External References
+### 2.1. External References
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
 | [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | Standard | AOS Transfer Frame and M_PDU format, sending-end procedures (Section 4) |
 | [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | Standard | Idle Packet format (Section 4.1) |
 
-## AOS Framing Support
+## 3. Design
+
+### 3.1. Component Diagram
+
+![Component Svc.Ccsds.AosFramer](img/AosFramer.svg)
+
+### 3.2. Ports
+
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `dataIn` | `sync input` | `Svc.ComDataWithContext` | Receives data to frame, in a Fw::Buffer with optional context | SVC-CCSDS-AOS-FRAMER-001, SVC-CCSDS-AOS-FRAMER-003, SVC-CCSDS-AOS-FRAMER-006, SVC-CCSDS-AOS-FRAMER-008, SVC-CCSDS-AOS-FRAMER-010, SVC-CCSDS-AOS-FRAMER-011, SVC-CCSDS-AOS-FRAMER-015, SVC-CCSDS-AOS-FRAMER-017, SVC-CCSDS-AOS-FRAMER-018, SVC-CCSDS-AOS-FRAMER-019, SVC-CCSDS-AOS-FRAMER-021 |
+| `dataOut` | `output` | `Svc.ComDataWithContext` | Outputs framed data with optional context | SVC-CCSDS-AOS-FRAMER-001, SVC-CCSDS-AOS-FRAMER-002, SVC-CCSDS-AOS-FRAMER-003, SVC-CCSDS-AOS-FRAMER-004, SVC-CCSDS-AOS-FRAMER-005, SVC-CCSDS-AOS-FRAMER-007, SVC-CCSDS-AOS-FRAMER-008, SVC-CCSDS-AOS-FRAMER-009, SVC-CCSDS-AOS-FRAMER-015, SVC-CCSDS-AOS-FRAMER-016, SVC-CCSDS-AOS-FRAMER-017, SVC-CCSDS-AOS-FRAMER-018, SVC-CCSDS-AOS-FRAMER-021 |
+| `dataReturnOut` | `output` | `Svc.ComDataWithContext` | Returns ownership of the incoming Fw::Buffer to its sender once framing is handled | SVC-CCSDS-AOS-FRAMER-001, SVC-CCSDS-AOS-FRAMER-010, SVC-CCSDS-AOS-FRAMER-020 |
+| `dataReturnIn` | `sync input` | `Svc.ComDataWithContext` | Receives buffer from a deallocate call in a ComDriver component | SVC-CCSDS-AOS-FRAMER-001, SVC-CCSDS-AOS-FRAMER-007, SVC-CCSDS-AOS-FRAMER-011, SVC-CCSDS-AOS-FRAMER-016, SVC-CCSDS-AOS-FRAMER-018, SVC-CCSDS-AOS-FRAMER-019 |
+| `comStatusIn` | `sync input` | `Fw.SuccessCondition` | Receives status from downstream communication adapter per the [Communication Adapter Protocol](../../../../docs/reference/communication-adapter-interface.md#communication-adapter-protocol) | SVC-CCSDS-AOS-FRAMER-001, SVC-CCSDS-AOS-FRAMER-012 |
+| `comStatusOut` | `output` | `Fw.SuccessCondition` | Passes status through to upstream `Svc::ComQueue` per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) | SVC-CCSDS-AOS-FRAMER-001, SVC-CCSDS-AOS-FRAMER-012, SVC-CCSDS-AOS-FRAMER-013 |
+| `timeCaller` | `time get` | `Fw.Time` | Gets the time tag for events and telemetry | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Sends events as text | - |
+| `logOut` | `event` | `Fw.Log` | Sends events | - |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Sends telemetry channels | - |
+| `prmGetOut` | `param get` | `Fw.PrmGet` | Gets parameter values | - |
+| `prmSetOut` | `param set` | `Fw.PrmSet` | Saves parameter values | - |
+
+### 3.3. State
+
+State is held in the member variables declared in [`AosFramer.hpp`](../AosFramer.hpp).
+
+### 3.4. Configuration and Setup
+
+The AOS protocol specifies a fixed frame size. The maximum for all AOS framers can be configured in the `config/ComCfg.fpp` file. Individual AOS Framer instances can have their frame size overridden via the `configure` function.
+
+### 3.5. Port Handlers
+
+The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed size frame. The buffer **must** be returned to the AosFramer via the `dataReturnIn` port once it has been used or consumed. When the buffer returns to the AosFramer it will reuse the buffer for the next frame. Should a component want to use the frame data past the time it is returned to the AosFramer, data should be copied before the original buffer is returned to the AosFramer via the `dataReturnIn` port.
+
+### 3.6. AOS Framing Support
 
 The AOS Framer and Deframer support the following subset of CCSDS AOS SDL:
 
@@ -53,34 +90,25 @@ The AOS Framer and Deframer support the following subset of CCSDS AOS SDL:
 * Frame Error Control Field is configurable per instance via `configure`
 * This component supports packing multiple CCSDS Recognized packets (i.e. Space Packet Protocol or Encapsulation Packet Protocol) into one AOS SDL Frame. It also supports striping a single packet across multiple frames. Extra space is padded with idle packets.
 
-## Component Diagram
+## 4. Ground Interface
 
-![Component Svc.Ccsds.AosFramer](img/AosFramer.svg)
+### 4.1. Commands
 
-## Port Descriptions
+This component has no commands.
 
-| Kind | Name | Port Type | Description |
-|---|---|---|---|
-| sync input | dataIn | Svc.ComDataWithContext | Receives data to frame, in a Fw::Buffer with optional context |
-| output | dataOut | Svc.ComDataWithContext | Outputs framed data with optional context |
-| output | dataReturnOut | Svc.ComDataWithContext | Returns ownership of the incoming Fw::Buffer to its sender once framing is handled |
-| sync input | dataReturnIn | Svc.ComDataWithContext | Receives buffer from a deallocate call in a ComDriver component |
-| sync input | comStatusIn | Fw.SuccessCondition | Receives status from downstream communication adapter per the [Communication Adapter Protocol](../../../../docs/reference/communication-adapter-interface.md#communication-adapter-protocol) |
-| output | comStatusOut | Fw.SuccessCondition | Passes status through to upstream `Svc::ComQueue` per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) |
-| time get | timeCaller | Fw.Time | Gets the time tag for events and telemetry |
-| text event | logTextOut | Fw.LogText | Sends events as text |
-| event | logOut | Fw.Log | Sends events |
-| telemetry | tlmOut | Fw.Tlm | Sends telemetry channels |
-| param get | prmGetOut | Fw.PrmGet | Gets parameter values |
-| param set | prmSetOut | Fw.PrmSet | Saves parameter values |
+### 4.2. Parameters
 
-## Internals
+This component has no parameters.
 
-The AOS protocol specifies a fixed frame size. The maximum for all AOS framers can be configured in the `config/ComCfg.fpp` file. Individual AOS Framer instances can have their frame size overridden via the `configure` function.
+### 4.3. Telemetry
 
-The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed size frame. The buffer **must** be returned to the AosFramer via the `dataReturnIn` port once it has been used or consumed. When the buffer returns to the AosFramer it will reuse the buffer for the next frame. Should a component want to use the frame data past the time it is returned to the AosFramer, data should be copied before the original buffer is returned to the AosFramer via the `dataReturnIn` port. 
+This component has no telemetry.
 
-## Example Uses
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
 
 The diagram below shows the main operation: a packet received on `dataIn` is packed into the current frame, and the frame is emitted once it is full.
 
@@ -112,7 +140,7 @@ sequenceDiagram
     end
 ```
 
-## Idiosyncrasies
+## 6. Idiosyncrasies
 
 The table lists the violations, simplifications and assumptions of this component that may not be fully compliant with CCSDS 732.0-B-5.
 
@@ -128,5 +156,9 @@ The table lists the violations, simplifications and assumptions of this componen
 | 4.1.3 | Simplification | The Transfer Frame Insert Zone is not supported; the M_PDU header follows the Primary Header. | `AosFramer.cpp:220` |
 | 4.1.5 | Simplification | The Operational Control Field is not supported. | `AosFramer.cpp:227-229` |
 | Section 6 | Simplification | The Space Data Link Security (SDLS) option is not supported: no Security Header or Trailer is written. | `AosFramer.cpp:227-229` |
+
+## 7. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)

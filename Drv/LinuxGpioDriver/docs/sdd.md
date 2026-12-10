@@ -2,6 +2,8 @@
 
 ## 1. Introduction
 
+`Drv::LinuxGpioDriver` is a passive component.
+
 The LinuxGpioDriver component provides a Linux-specific implementation of a General Purpose Input/Output (GPIO) pin driver. It implements the [`Drv.Gpio`](../../Interfaces/Gpio.fpp) interface to enable reading, writing, and interrupt detection on a single GPIO line.
 
 The component wraps the Linux GPIO character device ABI (`/dev/gpiochip*`), configuring and accessing a line through `ioctl` requests rather than the deprecated sysfs interface. Each component instance manages exactly one GPIO line, and that line is fixed to a single mode chosen at configuration time.
@@ -21,36 +23,40 @@ For more information on the driver interfaces see: [`Drv FPP Interfaces`](../../
 | LINUX-GPIO-COMP-007 | The LinuxGpioDriver component shall emit a timestamped interrupt on the gpioInterrupt output port when a configured transition occurs | inspection |
 | LINUX-GPIO-COMP-008 | The LinuxGpioDriver component shall report configuration and runtime errors via events | inspection |
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
 LinuxGpioDriver is a passive component implementing the design specified by the [`Drv.Gpio`](../../Interfaces/Gpio.fpp) interface.
 
+### 3.1. Component Diagram
+
 ![Component Drv.LinuxGpioDriver](img/LinuxGpioDriver.svg)
 
-### 3.1 Port Descriptions
+### 3.2. Ports
 
-| Name | Type | Kind | Description |
-|---|---|---|---|
-| gpioRead | [`Drv.GpioRead`](../../Ports/GpioDriverPorts.fpp) | sync input | Reads the current logic state of the line |
-| gpioWrite | [`Drv.GpioWrite`](../../Ports/GpioDriverPorts.fpp) | sync input | Sets the logic state of the line |
-| gpioInterrupt | `Svc.Cycle` | output | Emits a timestamp when a configured line transition is detected |
-| Log | `Fw.Log` | event | Sends configuration and runtime error events |
-| LogText | `Fw.LogText` | text event | Sends events as text |
-| Time | `Fw.Time` | time get | Gets the time tag for events |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `gpioRead` | `sync input` | [`Drv.GpioRead`](../../Ports/GpioDriverPorts.fpp) | Reads the current logic state of the line | LINUX-GPIO-COMP-001, LINUX-GPIO-COMP-004 |
+| `gpioWrite` | `sync input` | [`Drv.GpioWrite`](../../Ports/GpioDriverPorts.fpp) | Sets the logic state of the line | LINUX-GPIO-COMP-001, LINUX-GPIO-COMP-004 |
+| `gpioInterrupt` | `output` | `Svc.Cycle` | Emits a timestamp when a configured line transition is detected | LINUX-GPIO-COMP-001, LINUX-GPIO-COMP-005, LINUX-GPIO-COMP-007 |
+| `Log` | `event` | `Fw.Log` | Sends configuration and runtime error events | LINUX-GPIO-COMP-008 |
+| `LogText` | `text event` | `Fw.LogText` | Sends events as text | - |
+| `Time` | `time get` | `Fw.Time` | Gets the time tag for events | - |
 
 The component declares no commands, telemetry channels, or parameters. Since the component is passive, `gpioRead` and `gpioWrite` execute on the caller's thread.
 
-### 3.2 Architecture
+### 3.3. State
 
-The component consists of the following key elements:
+State is held in the member variables declared in [`LinuxGpioDriver.hpp`](../LinuxGpioDriver.hpp).
 
-- **Chip and Line Configuration**: Opens the `/dev/gpiochip*` device, validates the requested line, and requests either a line handle or a line event from the kernel
-- **Read/Write Handlers**: Synchronous access to the line value via the `gpioRead` and `gpioWrite` ports
-- **Interrupt Thread**: An optional thread that polls the line event descriptor and drives the `gpioInterrupt` output port
-- **Status Translation**: Maps `errno` values from the underlying system calls onto `Os::File::Status` and `Drv::GpioStatus`
-- **Error Reporting**: Reports open, polling, and read failures via events
+### 3.4. Configuration and Setup
 
-### 3.3 Pin Configuration
+#### Pin Configuration
 
 A line is configured once through the `open()` method, which selects one of five modes:
 
@@ -72,7 +78,42 @@ A line is configured once through the `open()` method, which selects one of five
 
 The component name is passed to the kernel as the consumer label for the line (when object names are enabled via `FW_OBJECT_NAMES`), so the owning component is identifiable in tools such as `gpioinfo`.
 
-### 3.4 Read and Write Operations
+#### Open Parameters
+
+| Parameter | Type | Description | Valid Values |
+|---|---|---|---|
+| device | const char* | Path to the GPIO chip device | Linux device path (e.g. "/dev/gpiochip0") |
+| gpio | U32 | Line number on the given chip | Less than the line count reported by the chip |
+| configuration | Drv::LinuxGpioDriver::GpioConfiguration | Pin mode | See pin configuration table |
+| default_state | Fw::Logic | Initial state for output pins | Fw::Logic::LOW (default), Fw::Logic::HIGH |
+
+#### Thread Configuration
+
+The interrupt thread can be configured with:
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| priority | FwTaskPriorityType | TASK_PRIORITY_DEFAULT | Thread priority |
+| stackSize | FwSizeType | TASK_DEFAULT | Thread stack size |
+| cpuAffinity | FwSizeType | TASK_DEFAULT | CPU affinity mask |
+| identifier | FwTaskIdType | TASK_DEFAULT | Task identifier |
+
+#### Status Codes
+
+Port handlers return `Drv::GpioStatus`:
+
+| Status | Meaning |
+|---|---|
+| OP_OK | Operation succeeded |
+| NOT_OPENED | Pin was never opened |
+| INVALID_MODE | Operation not permitted with the current configuration |
+| UNKNOWN_ERROR | An unknown error occurred |
+
+`open()` returns `Os::File::Status`, translated from the `errno` reported by the underlying system call. Note: in the current implementation, a request for a line number beyond the chip's line count logs `OpenPinError` but returns the preceding status (`OP_OK`); callers should not rely on `open()` returning an error in that case.
+
+### 3.5. Port Handlers
+
+#### Read and Write Operations
 
 The read and write handlers are strictly gated on the configured mode:
 
@@ -81,7 +122,7 @@ The read and write handlers are strictly gated on the configured mode:
 
 A request that does not match the configured mode returns `Drv::GpioStatus::INVALID_MODE` and performs no hardware access. Notably, the interrupt configurations do not support `gpioRead`; a line that must be both polled and interrupt-driven requires a separate component instance.
 
-### 3.5 Interrupt Detection
+#### Interrupt Detection
 
 Interrupt detection runs on a dedicated thread started by `start()`. The thread is only available in the three interrupt configurations; calling `start()` in any other mode returns `Drv::GpioStatus::INVALID_MODE` and starts no thread.
 
@@ -95,7 +136,17 @@ The polling loop performs the following:
 
 Because `gpioInterrupt` is invoked directly from the polling thread, the receiving component is responsible for any thread-safety and execution-time constraints on that path. Connecting the port to an `async` input port, such as `CycleIn` on `Svc::ActiveRateGroup`, keeps work off the polling thread.
 
-### 3.6 Threading Model
+### 3.6. Architecture
+
+The component consists of the following key elements:
+
+- **Chip and Line Configuration**: Opens the `/dev/gpiochip*` device, validates the requested line, and requests either a line handle or a line event from the kernel
+- **Read/Write Handlers**: Synchronous access to the line value via the `gpioRead` and `gpioWrite` ports
+- **Interrupt Thread**: An optional thread that polls the line event descriptor and drives the `gpioInterrupt` output port
+- **Status Translation**: Maps `errno` values from the underlying system calls onto `Os::File::Status` and `Drv::GpioStatus`
+- **Error Reporting**: Reports open, polling, and read failures via events
+
+### 3.7. Threading Model
 
 The interrupt thread is controlled by three methods:
 
@@ -105,63 +156,42 @@ The interrupt thread is controlled by three methods:
 
 The running flag is guarded by a mutex. The poll timeout bounds how long the loop can block, so the thread observes a `stop()` request and exits within one timeout period. `stop()` must be called before `join()`, otherwise `join()` will not return.
 
-### 3.7 Platform Support
+### 3.8. Platform Support
 
 Outside of the stubbed build, this component is restricted to Linux targets. When the `FPRIME_USE_STUBBED_DRIVERS` CMake option is set, a stub implementation is built instead, allowing topologies that instantiate this component to build on platforms without GPIO character device support. The stub returns `Os::File::Status::NOT_SUPPORTED` from `open()` and `Drv::GpioStatus::UNKNOWN_ERROR` from the port handlers, and its polling loop delays instead of accessing hardware.
 
-## 4. Configuration
+## 4. Ground Interface
 
-### 4.1 Open Parameters
+### 4.1. Commands
 
-| Parameter | Type | Description | Valid Values |
-|---|---|---|---|
-| device | const char* | Path to the GPIO chip device | Linux device path (e.g. "/dev/gpiochip0") |
-| gpio | U32 | Line number on the given chip | Less than the line count reported by the chip |
-| configuration | Drv::LinuxGpioDriver::GpioConfiguration | Pin mode | See pin configuration table |
-| default_state | Fw::Logic | Initial state for output pins | Fw::Logic::LOW (default), Fw::Logic::HIGH |
+This component has no commands.
 
-### 4.2 Thread Configuration
+### 4.2. Parameters
 
-The interrupt thread can be configured with:
+This component has no parameters.
 
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| priority | FwTaskPriorityType | TASK_PRIORITY_DEFAULT | Thread priority |
-| stackSize | FwSizeType | TASK_DEFAULT | Thread stack size |
-| cpuAffinity | FwSizeType | TASK_DEFAULT | CPU affinity mask |
-| identifier | FwTaskIdType | TASK_DEFAULT | Task identifier |
+### 4.3. Telemetry
 
-### 4.3 Status Codes
+This component has no telemetry.
 
-Port handlers return `Drv::GpioStatus`:
-
-| Status | Meaning |
-|---|---|
-| OP_OK | Operation succeeded |
-| NOT_OPENED | Pin was never opened |
-| INVALID_MODE | Operation not permitted with the current configuration |
-| UNKNOWN_ERROR | An unknown error occurred |
-
-`open()` returns `Os::File::Status`, translated from the `errno` reported by the underlying system call. Note: in the current implementation, a request for a line number beyond the chip's line count logs `OpenPinError` but returns the preceding status (`OP_OK`); callers should not rely on `open()` returning an error in that case.
-
-### 4.4 Events
+### 4.4. Events
 
 The component generates the following events:
 
-| Event | Severity | Description |
-|---|---|---|
-| OpenChip | diagnostic | Chip and line configured successfully |
-| OpenChipError | warning high | GPIO chip device could not be opened or queried |
-| OpenPinError | warning high | GPIO line could not be configured |
-| InterruptReadError | warning high | Interrupt event record read returned an unexpected size |
-| PollingError | warning high | Interrupt polling returned an error |
-| InterruptTimeError | warning high | Interrupt timestamp could not be read |
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `OpenChip` | diagnostic | Chip and line configured successfully | - |
+| `OpenChipError` | warning high | GPIO chip device could not be opened or queried | LINUX-GPIO-COMP-008 |
+| `OpenPinError` | warning high | GPIO line could not be configured | LINUX-GPIO-COMP-008 |
+| `InterruptReadError` | warning high | Interrupt event record read returned an unexpected size | LINUX-GPIO-COMP-008 |
+| `PollingError` | warning high | Interrupt polling returned an error | LINUX-GPIO-COMP-008 |
+| `InterruptTimeError` | warning high | Interrupt timestamp could not be read | LINUX-GPIO-COMP-008 |
 
-## 5. Usage
+## 5. Example Uses
 
 The LinuxGpioDriver must be configured before use. Each instance drives exactly one GPIO line, so a topology using several lines instantiates several components.
 
-### 5.1 Configuration Example
+### Configuration Example
 
 The component should be instantiated in the FPP topology and configured using separate functions following F´ patterns:
 
@@ -203,7 +233,7 @@ void teardownTopology() {
 }
 ```
 
-### 5.2 Topology Connections
+### Topology Connections
 
 The read and write ports are connected to the component that uses the line, and an interrupt line is connected to a consumer of `Svc.Cycle`:
 
@@ -218,7 +248,7 @@ connections Gpio {
 }
 ```
 
-### 5.3 Interrupt Detection Sequence
+### Interrupt Detection Sequence
 
 The diagram below shows the main interrupt operation: the polling thread started by `start()` emits `gpioInterrupt` for each line event until `stop()` clears the running flag.
 
@@ -251,5 +281,9 @@ sequenceDiagram
     setup->>gpio: stop()
     setup->>gpio: join()
 ```
+
+## 6. Tests
+
+This component has no unit tests.
 
 Component Development Checklist: [checklist.md](checklist.md)

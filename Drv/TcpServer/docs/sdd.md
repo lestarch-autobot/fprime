@@ -1,5 +1,9 @@
 # Drv::TcpServer Tcp Server Component
 
+## 1. Introduction
+
+`Drv::TcpServer` is a passive component.
+
 The TCP server component bridges the byte stream driver model interface to a remote TCP client to which this tcp server
 connects and sends/receives bytes. It implements the callback formation (shown below) using a thread to receive data
 and producing the callback port call. Since it is a server, it must startup and listen for client connections. Designed
@@ -8,7 +12,7 @@ for single client communication, it does not permit a queue of connecting client
 For more information on the supporting TCP implementation see: [Drv::TcpServerSocket](../../Ip/docs/sdd.md#drvtcpserversocket-class).
 For more information on the ByteStreamModelDriver see: [Drv::ByteStreamDriverModel](../../ByteStreamDriverModel/docs/sdd.md).
 
-## Requirements
+## 2. Requirements
 
 | Name | Description | Validation |
 |---|---|---|
@@ -16,26 +20,72 @@ For more information on the ByteStreamModelDriver see: [Drv::ByteStreamDriverMod
 | TCP-SERVER-COMP-002 | The tcp server component shall provide a read thread | unit test |
 | TCP-SERVER-COMP-003 | The tcp server component shall provide bidirectional communication with a tcp client | unit test |
 
-## Design
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
+## 3. Design
 
 The TcpServer component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
 
-### Component Diagram
+### 3.1. Component Diagram
 
 ![Component Drv.TcpServer](img/TcpServer.svg)
 
-### Ports
+### 3.2. Ports
 
-| Name | Kind | Port Type | Use Case |
-|---|---|---|---|
-| `ready` | output | `Drv.ByteStreamReady` | Signal that the client connection is open |
-| `recv` | output | `Drv.ByteStreamData` | Deliver received bytes and receive status |
-| `send` | guarded input | `Drv.ByteStreamSend` | Send bytes to the connected TCP client |
-| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
-| `allocate` | output | `Fw.BufferGet` | Allocate the buffer for received data |
-| `deallocate` | output | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `ready` | `output` | `Drv.ByteStreamReady` | Signal that the client connection is open | TCP-SERVER-COMP-001 |
+| `recv` | `output` | `Drv.ByteStreamData` | Deliver received bytes and receive status | TCP-SERVER-COMP-001, TCP-SERVER-COMP-003 |
+| `send` | `guarded input` | `Drv.ByteStreamSend` | Send bytes to the connected TCP client | TCP-SERVER-COMP-001, TCP-SERVER-COMP-003 |
+| `recvReturnIn` | `guarded input` | `Fw.BufferSend` | Take back buffers sent on `recv` | TCP-SERVER-COMP-001 |
+| `allocate` | `output` | `Fw.BufferGet` | Allocate the buffer for received data | - |
+| `deallocate` | `output` | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` | - |
 
-## Usage
+### 3.3. State
+
+State is held in the member variables declared in [`TcpServerComponentImpl.hpp`](../TcpServerComponentImpl.hpp).
+
+### 3.4. Configuration and Setup
+
+The listening address is set with the setup function `configure`:
+
+```c++
+SocketIpStatus configure(const char* const ipv4_address,
+                         const U16 port,
+                         const U32 send_timeout_seconds = SOCKET_SEND_TIMEOUT_SECONDS,
+                         const U32 send_timeout_microseconds = SOCKET_SEND_TIMEOUT_MICROSECONDS,
+                         FwSizeType buffer_size = 1024);
+```
+
+### 3.5. Port Handlers
+
+The Ports table states what each handler does.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
+
+### Usage
 
 The Drv::TcpServer must be configured with the address of the remote connection using the `configure` method.
 The `configure` method will also start the TCP server listening for remote connections. However, clients will not be accepted
@@ -107,5 +157,9 @@ sequenceDiagram
     TcpServer->>Remote: bytes
     TcpServer-->>Client: OP_OK, SEND_RETRY or OTHER_ERROR
 ```
+
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)
