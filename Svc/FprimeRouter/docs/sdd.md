@@ -34,6 +34,31 @@ In the canonical uplink communications stack, `Svc::FprimeRouter` is connected t
 
 ![uplink_stack](../../FprimeDeframer/docs/img/deframer_uplink_stack.png)
 
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant Def as Deframer
+    participant Rtr as FprimeRouter
+    participant Cmd as CmdDispatcher
+    participant File as FileUplink
+    Def ->> Rtr: dataIn (command packet, context)
+    Rtr ->> Cmd: commandOut (Fw.ComBuffer)
+    Rtr ->> Def: dataReturnOut (buffer, context)
+    Def ->> Rtr: dataIn (file packet, context)
+    Note over Rtr: save context keyed by buffer data pointer
+    Rtr ->> File: fileOut (buffer)
+    File ->> Rtr: fileBufferReturnIn (buffer)
+    Note over Rtr: restore saved context
+    Rtr ->> Def: dataReturnOut (buffer, context)
+```
+
+## Component Diagram
+
+![Component Svc.FprimeRouter](img/FprimeRouter.svg)
+
+Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event).
+
 ## Port Descriptions
 
 | Kind | Name | Type | Description |

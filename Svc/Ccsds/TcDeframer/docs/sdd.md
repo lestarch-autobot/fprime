@@ -22,6 +22,12 @@ void configure(U16 vcId, U16 spacecraftId, bool acceptAllVcid);
 
 When the spacecraft ID is set at runtime, the `Svc::FrameDetectors::CcsdsTcFrameDetector` used by the upstream `Svc::FrameAccumulator` must be given the same value with its `configure(U16 spacecraftId)` method. Otherwise, the frame accumulator drops frames that do not carry the `config/ComCfg.fpp` spacecraft ID before they reach the deframer.
 
+## Component Diagram
+
+![Component Svc.Ccsds.TcDeframer](img/TcDeframer.svg)
+
+Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event), `tlmOut` (telemetry), `prmGetOut` (param get), `prmSetOut` (param set).
+
 ## Port Descriptions
 
 | Kind | Name | Port Type | Description |
@@ -56,5 +62,26 @@ When the spacecraft ID is set at runtime, the `Svc::FrameDetectors::CcsdsTcFrame
 | SVC-CCSDS-TC-DEFRAMER-009 | The TcDeframer shall provide an input port (`dataIn`) to receive framed data, and emit deframed data packets on its `dataOut` output port. | Unit Test |
 | SVC-CCSDS-TC-DEFRAMER-010 | The TcDeframer shall emit notifications on its `errorNotify` port when deframing errors occur. | Unit Test |
 | SVC-CCSDS-TC-DEFRAMER-011 | The TcDeframer shall record the received frame's Virtual Channel ID in the `vcId` field of the `ComCfg.FrameContext` emitted on `dataOut`. | Unit Test |
+
+## Example Uses
+
+The diagram shows a valid frame being deframed and its buffer returned, then a frame that fails the CRC check:
+
+```mermaid
+sequenceDiagram
+    participant Up as Upstream
+    participant Tc as TcDeframer
+    participant Down as Downstream
+    participant Err as Error listener
+    Up ->> Tc: dataIn (frame, context)
+    Note over Tc: check spacecraft ID, frame length, VCID, CRC
+    Tc ->> Down: dataOut (data field, context with vcId)
+    Down ->> Tc: dataReturnIn (buffer, context)
+    Tc ->> Up: dataReturnOut (buffer, context)
+    Up ->> Tc: dataIn (frame with bad CRC, context)
+    Note over Tc: event InvalidCrc
+    Tc ->> Err: errorNotify (TC_INVALID_CRC)
+    Tc ->> Up: dataReturnOut (frame, context)
+```
 
 Component Development Checklist: [checklist.md](checklist.md)
