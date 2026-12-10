@@ -28,6 +28,7 @@ TEST(TmFramer, testNominalFraming) {
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-010");
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-012");
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-013");
+    REQUIREMENT("SVC-Ccsds-TM-FRAMER-017");
     Svc::Ccsds::TmFramerTester tester;
     tester.testNominalFraming();
 }

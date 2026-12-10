@@ -25,6 +25,7 @@ TEST(SpacePacketDeframer, testNominalDeframing) {
 }
 
 TEST(SpacePacketDeframer, testDeframingIncorrectLength) {
+    REQUIREMENT("SVC-CCSDS-SPD-011");
     REQUIREMENT("SVC-CCSDS-SPD-003");
     REQUIREMENT("SVC-CCSDS-SPD-009");
     Svc::Ccsds::SpacePacketDeframerTester tester;
@@ -32,6 +33,7 @@ TEST(SpacePacketDeframer, testDeframingIncorrectLength) {
 }
 
 TEST(SpacePacketDeframer, testPacketDataLengthMaxU16Overflow) {
+    REQUIREMENT("SVC-CCSDS-SPD-011");
     REQUIREMENT("SVC-CCSDS-SPD-003");
     REQUIREMENT("SVC-CCSDS-SPD-009");
     Svc::Ccsds::SpacePacketDeframerTester tester;
@@ -43,27 +45,28 @@ TEST(SpacePacketDeframer, testPacketDataLengthMaxU16Overflow) {
 // ----------------------------------------------------------------------
 
 TEST(SpacePacketDeframer, testBufferExactlyHeaderSize) {
+    REQUIREMENT("SVC-CCSDS-SPD-011");
     REQUIREMENT("SVC-CCSDS-SPD-003");
-    REQUIREMENT("SVC-CCSDS-SPD-009");
     Svc::Ccsds::SpacePacketDeframerTester tester;
     tester.testBufferExactlyHeaderSize();
 }
 
 TEST(SpacePacketDeframer, testBufferSmallerThanHeaderSize) {
+    REQUIREMENT("SVC-CCSDS-SPD-011");
     REQUIREMENT("SVC-CCSDS-SPD-003");
-    REQUIREMENT("SVC-CCSDS-SPD-009");
     Svc::Ccsds::SpacePacketDeframerTester tester;
     tester.testBufferSmallerThanHeaderSize();
 }
 
 TEST(SpacePacketDeframer, testBufferSingleByte) {
+    REQUIREMENT("SVC-CCSDS-SPD-011");
     REQUIREMENT("SVC-CCSDS-SPD-003");
-    REQUIREMENT("SVC-CCSDS-SPD-009");
     Svc::Ccsds::SpacePacketDeframerTester tester;
     tester.testBufferSingleByte();
 }
 
 TEST(SpacePacketDeframer, testInvalidPacketIdentificationControlFields) {
+    REQUIREMENT("SVC-CCSDS-SPD-011");
     REQUIREMENT("SVC-CCSDS-SPD-010");
     Svc::Ccsds::SpacePacketDeframerTester tester;
     tester.testInvalidPacketIdentificationControlFields();
