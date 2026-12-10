@@ -283,6 +283,33 @@ event connections instance hub
 telemetry connections instance hub
 ```
 
+## Example Uses
+
+The diagram below shows one serial port call carried from deployment A to deployment B.
+
+```mermaid
+sequenceDiagram
+    participant SA as Sender (A)
+    participant HA as Svc.GenericHub (A)
+    participant MA as Buffer manager (A)
+    participant DA as Buffer driver (A)
+    participant DB as Buffer driver (B)
+    participant HB as Svc.GenericHub (B)
+    participant RB as Receiver (B)
+    SA->>HA: serialIn[n]
+    HA->>MA: allocate
+    MA-->>HA: Fw::Buffer
+    Note over HA: Serialize type, port index, size, payload
+    HA->>DA: toBufferDriver
+    DA-)DB: transport
+    DA->>HA: toBufferDriverReturn
+    HA->>MA: deallocate
+    DB->>HB: fromBufferDriver
+    Note over HB: Validate type, port index and size
+    HB->>RB: serialOut[n]
+    HB->>DB: fromBufferDriverReturn
+```
+
 ## Idiosyncrasies
 
 The buffer driver can report send and receive errors, but GenericHub currently

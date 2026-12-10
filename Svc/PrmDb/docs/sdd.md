@@ -92,6 +92,31 @@ This diagram shows the scenario where parameters are saved to a file.
 
 ![External User Scenario](img/ParameterSaveScenario.jpg) 
 
+#### 3.3.4 Parameter Get, Set and Save Sequence
+
+This diagram shows a component reading and updating a parameter, followed by a save to file.
+
+```mermaid
+sequenceDiagram
+    participant Comp as Component
+    participant Prm as Svc.PrmDb
+    participant Gnd as Ground
+    participant File as Parameter file
+    Comp->>Prm: getPrm (id)
+    Prm-->>Comp: Fw::ParamValid and value
+    Comp-)Prm: setPrm (id, value)
+    Note over Prm: State IDLE, update active database
+    Prm->>Gnd: event PrmIdUpdated
+    Gnd-)Prm: command PRM_SAVE_FILE
+    Prm->>File: open, write CRC placeholder
+    loop for each used entry
+        Prm->>File: write delimiter, record size, id, value
+    end
+    Prm->>File: seek to start, write CRC
+    Prm->>Gnd: event PrmFileSaveComplete
+    Prm->>Gnd: CmdStatus (OK)
+```
+
 ### 3.4 State
 
 `Svc::PrmDb` uses the `PrmDbFileLoadState` state machine:

@@ -125,4 +125,32 @@ The `drvAsyncSendReturnIn` handler receives the send status and buffer ownership
 On `RETRY` status it resends the buffer on `drvAsyncSendOut` up to the retry limit; otherwise it returns the buffer
 via `dataReturnOut` and reports success or failure on `comStatusOut`.
 
+## 5. Example Uses
+
+The diagram below shows a driver connection, one downlink send through a synchronous driver, and one uplink receive.
+
+```mermaid
+sequenceDiagram
+    participant Down as Downlink stack
+    participant Stub as Svc.ComStub
+    participant Drv as Byte stream driver
+    participant Up as Uplink stack
+    Note over Stub,Drv: Driver connects
+    Drv->>Stub: drvConnected
+    Stub->>Down: comStatusOut (SUCCESS)
+    Note over Down,Drv: Downlink
+    Down->>Stub: dataIn (buffer, context)
+    loop while SEND_RETRY, up to RETRY_LIMIT
+        Stub->>Drv: drvSendOut (buffer)
+        Drv-->>Stub: ByteStreamStatus
+    end
+    Stub->>Down: dataReturnOut (buffer, context)
+    Stub->>Down: comStatusOut (SUCCESS on OP_OK, else FAILURE)
+    Note over Stub,Up: Uplink
+    Drv->>Stub: drvReceiveIn (buffer, OP_OK)
+    Stub->>Up: dataOut (buffer, empty context)
+    Up->>Stub: dataReturnIn (buffer, context)
+    Stub->>Drv: drvReceiveReturnOut (buffer)
+```
+
 Component Development Checklist: [checklist.md](checklist.md)

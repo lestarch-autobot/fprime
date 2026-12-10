@@ -15,6 +15,10 @@ The `Svc::Ccsds::ClearTextDecryptor` component is a pass-through implementation 
 - Forwards the buffer and context unmodified out `decryptOut` alongside an `SdlsStatus.SUCCESS` status.
 - Passes ownership returns received on `decryptReturnIn` upstream via `bufferReturnOut` (the forwarded buffer is the incoming buffer, as no allocation occurs).
 
+## Design
+
+![Component Svc.Ccsds.ClearTextDecryptor](img/ClearTextDecryptor.svg)
+
 ## Port Descriptions
 
 | Kind          | Name            | Port Type                     | Description |
@@ -29,6 +33,22 @@ The `Svc::Ccsds::ClearTextDecryptor` component is a pass-through implementation 
 | Name | Severity | Description |
 |------|----------|-------------|
 | NullCipherInUse | WARNING_HI (throttle 5) | Raised for every frame handled, carrying the SA index. Its presence in telemetry means a frame was accepted or emitted with no authentication and no decryption; a deployment requiring security must replace this component and must not leave any SA mapped to it. |
+
+## Example Uses
+
+The diagram below shows one frame passed through, followed by the buffer return.
+
+```mermaid
+sequenceDiagram
+    participant Client as Decryption client
+    participant Dec as Svc.Ccsds.ClearTextDecryptor
+    participant Log as Event log
+    Client->>Dec: decryptIn (SA index, buffer, context)
+    Dec->>Log: event NullCipherInUse (SA index)
+    Dec->>Client: decryptOut (SUCCESS, same buffer, same context)
+    Client->>Dec: decryptReturnIn (buffer, context)
+    Dec->>Client: bufferReturnOut (buffer, context)
+```
 
 ## Requirements
 
