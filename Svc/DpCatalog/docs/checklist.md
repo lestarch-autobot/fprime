@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.5 for `Svc/DpCatalog` at `fb070d5c62dd`. 🟢 YES 48, 🟠 NO 17, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.6 for `Svc/DpCatalog` at `8c6b59f85f2c`. 🟢 YES 48, 🟠 NO 17, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=d373b38ae4fd 2=04c76bb75b28 3=4f02f8174886 4=2bad96b9f77a 5=0b17b267095a_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -41,93 +41,93 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds the catalog size (number of products, directories) or the allocator memory it takes at configure(). Tracked in lestarch-autobot/fprime#511. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model. |
 | 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds catalog build time or work per dispatch for large directories; add one or state N/A in the SDD. Tracked in lestarch-autobot/fprime#511. |
-| 1.7 | Does every requirement specify a verification method? | 🟢 YES @fb070d5c62dd | R8 pass (28 requirement(s) checked) |
-| 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @fb070d5c62dd | D9 pass (no failures concern this item) |
+| 1.7 | Does every requirement specify a verification method? | 🟢 YES @8c6b59f85f2c | R8 pass (28 requirement(s) checked) |
+| 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @8c6b59f85f2c | D9 pass (no failures concern this item) |
 
 ## 2. Design
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 2.1 | Is the high level component functionality documented/described in the SDD? | 🟢 YES @fb070d5c62dd | SDD pass (tier gold) |
-| 2.2 | Is the component block diagram documented in the SDD and consistent with the FPP model? | 🟢 YES @fb070d5c62dd | D9 pass (no failures concern this item) |
-| 2.3 | Is the component port table documented in the SDD and consistent with the FPP model? | 🟢 YES @fb070d5c62dd | D7 pass (5 port(s) checked) |
-| 2.4 | Are the component input port behaviors described in the SDD? | 🟠 NO @fb070d5c62dd | D10: input port 'pingIn' is not described in SDD prose (only in a table, or absent) |
-| 2.5 | Are the component input port handlers defined? | 🟢 YES @fb070d5c62dd | D1 pass (3 input port(s) checked) |
-| 2.6 | Are the component command handlers defined? | 🟢 YES @fb070d5c62dd | D2 pass (9 command(s) checked) |
-| 2.7 | Are the component sequence diagrams documented? | 🟢 YES @fb070d5c62dd | D9 pass (no failures concern this item) |
-| 2.8 | Are component state machines and use-cases described in the SDD? | 🟢 YES @fb070d5c62dd | D9 pass (no failures concern this item) |
-| 2.9 | Are the state machine actions defined? | ⚪ N/A @fb070d5c62dd | D3: no state machines declared |
-| 2.10 | Are component commands, telemetry, events and parameters documented in the SDD (and consistent with the FPP model)? | 🟠 NO @fb070d5c62dd | D8: no telemetry channel table in SDD (2 declared in FPP)<br>D8: no event table in SDD (57 declared in FPP) |
-| 2.11 | Are component data products documented and consistent with the FPP model? | 🟢 YES @fb070d5c62dd | D8 pass (no failures concern this item) |
-| 2.12 | Are all data product containers assigned a default priority? | ⚪ N/A @fb070d5c62dd | D4: no data product containers declared |
-| 2.13 | Does each component port in the FPP model have a known/planned use-case? | 🟠 NO @fb070d5c62dd | R6 pass (5 port(s) traced against 28 requirement(s); 5 covered by companion/SDD evidence)<br>D10: input port 'pingIn' is not described in SDD prose (only in a table, or absent) |
-| 2.14 | Are port directions and types as expected? | 🟢 YES @fb070d5c62dd | D7 pass (5 port(s) checked) |
-| 2.15 | Is the component type as expected (passive, queued or active)? | 🟢 YES @fb070d5c62dd | D9 pass (no failures concern this item) |
-| 2.16 | Are all the component requirements mapped to design description and/or artifacts? | 🟠 NO @fb070d5c62dd | D5: requirement 'SVC-DPCAT-001' (Svc/DpCatalog/docs/sdd.md:30) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-002' (Svc/DpCatalog/docs/sdd.md:31) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-003' (Svc/DpCatalog/docs/sdd.md:32) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-004' (Svc/DpCatalog/docs/sdd.md:33) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-005' (Svc/DpCatalog/docs/sdd.md:34) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-006' (Svc/DpCatalog/docs/sdd.md:35) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>... 13 more |
-| 2.17 | Does the component FPP compile and generate auto-code? | 🟢 YES @fb070d5c62dd | D6 pass (1 FPP file(s) checked) |
+| 2.1 | Is the high level component functionality documented/described in the SDD? | 🟢 YES @8c6b59f85f2c | SDD pass (tier gold) |
+| 2.2 | Is the component block diagram documented in the SDD and consistent with the FPP model? | 🟢 YES @8c6b59f85f2c | D9 pass (no failures concern this item) |
+| 2.3 | Is the component port table documented in the SDD and consistent with the FPP model? | 🟢 YES @8c6b59f85f2c | D7 pass (5 port(s) checked) |
+| 2.4 | Are the component input port behaviors described in the SDD? | 🟠 NO @8c6b59f85f2c | D10: input port 'pingIn' is not described in SDD prose (only in a table, or absent) |
+| 2.5 | Are the component input port handlers defined? | 🟢 YES @8c6b59f85f2c | D1 pass (3 input port(s) checked) |
+| 2.6 | Are the component command handlers defined? | 🟢 YES @8c6b59f85f2c | D2 pass (9 command(s) checked) |
+| 2.7 | Are the component sequence diagrams documented? | 🟢 YES @8c6b59f85f2c | D9 pass (no failures concern this item) |
+| 2.8 | Are component state machines and use-cases described in the SDD? | 🟢 YES @8c6b59f85f2c | D9 pass (no failures concern this item) |
+| 2.9 | Are the state machine actions defined? | ⚪ N/A @8c6b59f85f2c | D3: no state machines declared |
+| 2.10 | Are component commands, telemetry, events and parameters documented in the SDD (and consistent with the FPP model)? | 🟠 NO @8c6b59f85f2c | D8: no telemetry channel table in SDD (2 declared in FPP)<br>D8: no event table in SDD (57 declared in FPP) |
+| 2.11 | Are component data products documented and consistent with the FPP model? | 🟢 YES @8c6b59f85f2c | D8 pass (no failures concern this item) |
+| 2.12 | Are all data product containers assigned a default priority? | ⚪ N/A @8c6b59f85f2c | D4: no data product containers declared |
+| 2.13 | Does each component port in the FPP model have a known/planned use-case? | 🟠 NO @8c6b59f85f2c | R6 pass (5 port(s) traced against 28 requirement(s); 5 covered by companion/SDD evidence)<br>D10: input port 'pingIn' is not described in SDD prose (only in a table, or absent) |
+| 2.14 | Are port directions and types as expected? | 🟢 YES @8c6b59f85f2c | D7 pass (5 port(s) checked) |
+| 2.15 | Is the component type as expected (passive, queued or active)? | 🟢 YES @8c6b59f85f2c | D9 pass (no failures concern this item) |
+| 2.16 | Are all the component requirements mapped to design description and/or artifacts? | 🟠 NO @8c6b59f85f2c | D5: requirement 'SVC-DPCAT-001' (Svc/DpCatalog/docs/sdd.md:30) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-002' (Svc/DpCatalog/docs/sdd.md:31) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-003' (Svc/DpCatalog/docs/sdd.md:32) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-004' (Svc/DpCatalog/docs/sdd.md:33) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-005' (Svc/DpCatalog/docs/sdd.md:34) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>D5: requirement 'SVC-DPCAT-006' (Svc/DpCatalog/docs/sdd.md:35) is not mapped to any design artifact (add a Design column entry or reference it in a design section)<br>... 13 more |
+| 2.17 | Does the component FPP compile and generate auto-code? | 🟢 YES @8c6b59f85f2c | D6 pass (1 FPP file(s) checked) |
 
 ## 3. Implementation
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 3.1 | Are all component source dependencies listed in the CMakeLists.txt file for the component? | 🟠 NO @fb070d5c62dd | I1: dependency 'Fw' (from #include "Fw/FPrimeBasicTypes.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw)<br>I1: dependency 'Fw/DataStructures' (from #include "Fw/DataStructures/ExternalArray.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw_DataStructures)<br>I1: dependency 'Fw/Dp' (from #include "Fw/Dp/DpContainer.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw_Dp)<br>I1: dependency 'Os' (from #include "Os/File.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Os)<br>I1: dependency 'Utils/Hash' (from #include "Utils/Hash/Hash.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Utils_Hash) |
-| 3.2 | Does the component compile without warnings for all required targets? | 🟢 YES @fb070d5c62dd | I2 pass (1 target(s) built) |
-| 3.3 | Are all loops properly terminated/bounded? | 🟠 NO @fb070d5c62dd | `cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1448 This loop does not have a fixed bound.<br>`cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1461 This loop does not have a fixed bound. |
-| 3.4 | Has gating been provided for any potential cyclic error/status messages (e.g. log messages, events)? | 🟢 YES @fb070d5c62dd | `cpp/fprime/unthrottled-cyclic-event` 0 findings |
-| 3.5 | Do all switch statements have a break after each case and terminate with a default case? | 🟢 YES @fb070d5c62dd | `cpp/fprime/switch-default` 0 findings<br>`cpp/fprime/switch-case-fallthrough` 0 findings |
-| 3.6 | Verify all non-empty case statements that fall through to the following case statement are explicitly commented as such | 🟢 YES @fb070d5c62dd | `cpp/fprime/switch-case-fallthrough` 0 findings |
-| 3.7 | Are all variables locally defined unless global or specific visibility is required? | 🟢 YES @fb070d5c62dd | `cpp/fprime/global-mutable-variable` 0 findings |
-| 3.8 | Are all class members defined appropriately using private, public and protected keywords? | 🟢 YES @fb070d5c62dd | `cpp/fprime/public-data-member` 0 findings |
-| 3.9 | Verify that no floating point expressions are tested for equality/inequality | 🟢 YES @fb070d5c62dd | `cpp/fprime/float-equality` 0 findings |
-| 3.10 | Is the precision of floating point numbers sufficient to ensure accuracy and floating-point equivalence is evaluated with margin (i.e. safe floating-point usage), and is not used in a loop control? | 🟢 YES @fb070d5c62dd | `cpp/fprime/float-narrowing` 0 findings<br>`cpp/fprime/float-loop-control` 0 findings<br>`cpp/fprime/float-equality` 0 findings |
-| 3.11 | Are all variables initialized before use? | 🟢 YES @fb070d5c62dd | `cpp/fprime/uninitialized-member` 0 findings<br>`cpp/uninitialized-local` 0 findings |
-| 3.12 | Are the priorities of all data products produced by the component configurable via command(s) or parameter(s)? | ⚪ N/A @fb070d5c62dd | I3: no data product containers declared |
-| 3.13 | Are all commands acknowledged with success/failure? | 🟢 YES @fb070d5c62dd | `cpp/fprime/command-response` 0 findings |
-| 3.14 | Do all validation failure cases for port and command handlers include a return statement to avoid unintended code execution beyond validation failures? | 🟢 YES @fb070d5c62dd | `cpp/fprime/validation-failure-return` 0 findings |
-| 3.15 | Are all internal port interfaces invoked via the auto-coded internal port invoke() function? | 🟢 YES @fb070d5c62dd | `cpp/fprime/internal-port-invoke` 0 findings |
-| 3.16 | All pointer arguments to functions are checked to be not nullptr using FW_ASSERT | 🟢 YES @fb070d5c62dd | `cpp/fprime/checking-parameter-values` 0 findings |
-| 3.17 | Assumptions on software state are validated using FW_ASSERT. | 🟠 NO @fb070d5c62dd | `cpp/fprime/jpl-c/use-of-assertions-density` Svc/DpCatalog/DpCatalog.cpp:723 All functions of more than 10 lines should have at least one assertion, unless they handle errors by returning a status enum or bool, or by emitting a WARNING/FATAL event. |
-| 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @fb070d5c62dd | `cpp/fprime/assert-on-untrusted-input` 0 findings |
-| 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @fb070d5c62dd | `cpp/fprime/no-float-in-isr` 0 findings |
-| 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @fb070d5c62dd | `cpp/fprime/isr-complexity` 0 findings |
+| 3.1 | Are all component source dependencies listed in the CMakeLists.txt file for the component? | 🟠 NO @8c6b59f85f2c | I1: dependency 'Fw' (from #include "Fw/FPrimeBasicTypes.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw)<br>I1: dependency 'Fw/DataStructures' (from #include "Fw/DataStructures/ExternalArray.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw_DataStructures)<br>I1: dependency 'Fw/Dp' (from #include "Fw/Dp/DpContainer.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Fw_Dp)<br>I1: dependency 'Os' (from #include "Os/File.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Os)<br>I1: dependency 'Utils/Hash' (from #include "Utils/Hash/Hash.hpp") is not declared in CMakeLists.txt (add it to DEPENDS as Utils_Hash) |
+| 3.2 | Does the component compile without warnings for all required targets? | 🟢 YES @8c6b59f85f2c | I2 pass (1 target(s) built) |
+| 3.3 | Are all loops properly terminated/bounded? | 🟠 NO @8c6b59f85f2c | `cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1448 This loop does not have a fixed bound.<br>`cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1461 This loop does not have a fixed bound. |
+| 3.4 | Has gating been provided for any potential cyclic error/status messages (e.g. log messages, events)? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/unthrottled-cyclic-event` 0 findings |
+| 3.5 | Do all switch statements have a break after each case and terminate with a default case? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/switch-default` 0 findings<br>`cpp/fprime/switch-case-fallthrough` 0 findings |
+| 3.6 | Verify all non-empty case statements that fall through to the following case statement are explicitly commented as such | 🟢 YES @8c6b59f85f2c | `cpp/fprime/switch-case-fallthrough` 0 findings |
+| 3.7 | Are all variables locally defined unless global or specific visibility is required? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/global-mutable-variable` 0 findings |
+| 3.8 | Are all class members defined appropriately using private, public and protected keywords? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/public-data-member` 0 findings |
+| 3.9 | Verify that no floating point expressions are tested for equality/inequality | 🟢 YES @8c6b59f85f2c | `cpp/fprime/float-equality` 0 findings |
+| 3.10 | Is the precision of floating point numbers sufficient to ensure accuracy and floating-point equivalence is evaluated with margin (i.e. safe floating-point usage), and is not used in a loop control? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/float-narrowing` 0 findings<br>`cpp/fprime/float-loop-control` 0 findings<br>`cpp/fprime/float-equality` 0 findings |
+| 3.11 | Are all variables initialized before use? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/uninitialized-member` 0 findings<br>`cpp/uninitialized-local` 0 findings |
+| 3.12 | Are the priorities of all data products produced by the component configurable via command(s) or parameter(s)? | ⚪ N/A @8c6b59f85f2c | I3: no data product containers declared |
+| 3.13 | Are all commands acknowledged with success/failure? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/command-response` 0 findings |
+| 3.14 | Do all validation failure cases for port and command handlers include a return statement to avoid unintended code execution beyond validation failures? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/validation-failure-return` 0 findings |
+| 3.15 | Are all internal port interfaces invoked via the auto-coded internal port invoke() function? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/internal-port-invoke` 0 findings |
+| 3.16 | All pointer arguments to functions are checked to be not nullptr using FW_ASSERT | 🟢 YES @8c6b59f85f2c | `cpp/fprime/checking-parameter-values` 0 findings |
+| 3.17 | Assumptions on software state are validated using FW_ASSERT. | 🟠 NO @8c6b59f85f2c | `cpp/fprime/jpl-c/use-of-assertions-density` Svc/DpCatalog/DpCatalog.cpp:723 All functions of more than 10 lines should have at least one assertion, unless they handle errors by returning a status enum or bool, or by emitting a WARNING/FATAL event. |
+| 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @8c6b59f85f2c | `cpp/fprime/assert-on-untrusted-input` 0 findings |
+| 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @8c6b59f85f2c | `cpp/fprime/no-float-in-isr` 0 findings |
+| 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/isr-complexity` 0 findings |
 | 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @c919feb4309f by review | No ISR-named function and no interrupt enable/mask operation exists in the component source. |
-| 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @fb070d5c62dd | `cpp/fprime/no-blocking-in-isr` 0 findings |
+| 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @8c6b59f85f2c | `cpp/fprime/no-blocking-in-isr` 0 findings |
 | 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @c919feb4309f by review | No ISR-named function and no interrupt enable/mask operation exists in the component source. |
-| 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @fb070d5c62dd | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
-| 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @fb070d5c62dd | `cpp/fprime/no-file-access-in-critical` 0 findings |
-| 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @fb070d5c62dd | `cpp/fprime/compound-statements` 0 findings |
-| 3.27 | Verify that all divisions first check for small numbers (including zero) | 🟢 YES @fb070d5c62dd | `cpp/fprime/division-guard` 0 findings<br>`cpp/fprime/float-division-guard` 0 findings |
-| 3.28 | Verify all array accesses are checked to be within array index bounds | 🟠 NO @fb070d5c62dd | `cpp/fprime/unchecked-array-index` Svc/DpCatalog/DpCatalog.cpp:823 Index dir is not checked against the array bounds before this access.<br>`cpp/fprime/checking-parameter-values` 0 findings |
-| 3.29 | Verify there are no function declarations within a function. | 🟢 YES @fb070d5c62dd | `cpp/fprime/no-function-decl-in-function` 0 findings |
-| 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @fb070d5c62dd | `cpp/fprime/for-header-flow-control` 0 findings |
-| 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @fb070d5c62dd | `cpp/fprime/signed-overflow` 0 findings |
-| 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @fb070d5c62dd | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
+| 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
+| 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @8c6b59f85f2c | `cpp/fprime/no-file-access-in-critical` 0 findings |
+| 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @8c6b59f85f2c | `cpp/fprime/compound-statements` 0 findings |
+| 3.27 | Verify that all divisions first check for small numbers (including zero) | 🟢 YES @8c6b59f85f2c | `cpp/fprime/division-guard` 0 findings<br>`cpp/fprime/float-division-guard` 0 findings |
+| 3.28 | Verify all array accesses are checked to be within array index bounds | 🟠 NO @8c6b59f85f2c | `cpp/fprime/unchecked-array-index` Svc/DpCatalog/DpCatalog.cpp:823 Index dir is not checked against the array bounds before this access.<br>`cpp/fprime/checking-parameter-values` 0 findings |
+| 3.29 | Verify there are no function declarations within a function. | 🟢 YES @8c6b59f85f2c | `cpp/fprime/no-function-decl-in-function` 0 findings |
+| 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @8c6b59f85f2c | `cpp/fprime/for-header-flow-control` 0 findings |
+| 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @8c6b59f85f2c | `cpp/fprime/signed-overflow` 0 findings |
+| 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @8c6b59f85f2c | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
 | 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @c919feb4309f by review | `size: U64` (record) and event argument `size: I32` have no unit in name or FPP annotation; other volumes use *_bytes. |
-| 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟢 YES @fb070d5c62dd | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` 0 findings |
-| 3.35 | Verify no use of printf | 🟢 YES @fb070d5c62dd | `cpp/fprime/no-printf` 0 findings |
-| 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @fb070d5c62dd | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
-| 3.37 | Does the component pass static analysis? | 🟠 NO @fb070d5c62dd | I4: Svc/DpCatalog/DpCatalog.cpp:1448: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/DpCatalog/DpCatalog.cpp:1461: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/DpCatalog/DpCatalog.cpp:823: [medium] cpp/fprime/unchecked-array-index: Index dir is not checked against the array bounds before this access. |
+| 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟢 YES @8c6b59f85f2c | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` 0 findings |
+| 3.35 | Verify no use of printf | 🟢 YES @8c6b59f85f2c | `cpp/fprime/no-printf` 0 findings |
+| 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @8c6b59f85f2c | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
+| 3.37 | Does the component pass static analysis? | 🟠 NO @8c6b59f85f2c | I4: Svc/DpCatalog/DpCatalog.cpp:1448: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/DpCatalog/DpCatalog.cpp:1461: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/DpCatalog/DpCatalog.cpp:823: [medium] cpp/fprime/unchecked-array-index: Index dir is not checked against the array bounds before this access. |
 | 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @c919feb4309f by review | SVC-DPCAT-012 and -013 (catalog data product and its filters) have no implementing product declaration or handler; the other rows trace to command and port handlers. |
 
 ## 4. Unit Testing
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @fb070d5c62dd | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
-| 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟠 NO @fb070d5c62dd | U3: unit-test dependency 'Fw/Dp' (from #include "Fw/Dp/DpContainer.hpp") is not declared in the module's CMake files (add it to UT_DEPENDS/DEPENDS)<br>U3: unit-test dependency 'Fw/Types' (from #include "Fw/Types/MallocAllocator.hpp") is not declared in the module's CMake files (add it to UT_DEPENDS/DEPENDS)<br>U3: unit-test dependency 'Os' (from #include "Os/File.hpp") is not declared in the module's CMake files (add it to UT_DEPENDS/DEPENDS) |
+| 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @8c6b59f85f2c | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
+| 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟠 NO @8c6b59f85f2c | U3: unit-test dependency 'Fw/Dp' (from #include "Fw/Dp/DpContainer.hpp") is not declared in the module's CMake files (add it to UT_DEPENDS/DEPENDS)<br>U3: unit-test dependency 'Fw/Types' (from #include "Fw/Types/MallocAllocator.hpp") is not declared in the module's CMake files (add it to UT_DEPENDS/DEPENDS)<br>U3: unit-test dependency 'Os' (from #include "Os/File.hpp") is not declared in the module's CMake files (add it to UT_DEPENDS/DEPENDS) |
 | 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @c919feb4309f by review |  |
-| 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @fb070d5c62dd | U4 pass (1 unit-test executable(s) clean under LeakSanitizer) |
-| 4.5 | Is there sufficient code coverage? | 🟢 YES @fb070d5c62dd | U5 pass (line coverage 96.24% (threshold 80.00%)) |
+| 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @8c6b59f85f2c | U4 pass (1 unit-test executable(s) clean under LeakSanitizer) |
+| 4.5 | Is there sufficient code coverage? | 🟢 YES @8c6b59f85f2c | U5 pass (line coverage 96.24% (threshold 80.00%)) |
 
 ## 5. Close-Out
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 5.1 | Verify no TBDs, TODOs or printfs in the code (no incomplete code). | 🟠 NO @fb070d5c62dd | `cpp/fprime/incomplete-code` Svc/DpCatalog/DpCatalog.cpp:351 Comment contains the incomplete-code marker TODO.<br>`cpp/fprime/no-printf` 0 findings |
-| 5.2 | Verify that component can be instantiated, connected, and compiled along with the Topology for all applicable targets. | 🟢 YES @fb070d5c62dd overridden by reviewer | C1: component 'DpCatalog' is not instantiated in any topology FPP under TestDeploymentsProject/Ref<br>Instantiated through an imported subtopology: RefTopologyAc.hpp includes Svc/DpCatalog/DpCatalog.hpp; TestDeploymentsProject/Ref native build passed |
-| 5.3 | Verify that the flight deployment with component instantiation/connections runs successfully on a hardware platform. Indicate hardware platform used for checkout in Notes. | 🟠 NO @fb070d5c62dd | Human: Run the flight deployment that instantiates this component on the target hardware and record platform, deployment, commit, date, result and tester in docs/hardware-run.md (check C2 validates the record).<br>C2: no docs/hardware-run.md: record the hardware run (Platform, Deployment, Commit, Date, Result, Tester) |
-| 5.4 | Update the SDD to accurately reflect the final state of the component. Add any additional design detail, including any known idiosyncrasies. | 🟠 NO @fb070d5c62dd | D7 pass (5 port(s) checked)<br>D8: no telemetry channel table in SDD (2 declared in FPP)<br>D8: no event table in SDD (57 declared in FPP)<br>D9: no External References table (Document \| Identifier \| Type \| Governs; a 'None' row waives), no cited datasheet/ICD/FDD, and no external-interfaces section<br>SDD pass (tier gold) |
-| 5.5 | Validate that CI passes. | ⚫ UNCHECKED @fb070d5c62dd | C3 not run: not done yet: CI status not consulted (needs the repository, the commit and GITHUB_TOKEN) |
+| 5.1 | Verify no TBDs, TODOs or printfs in the code (no incomplete code). | 🟠 NO @8c6b59f85f2c | `cpp/fprime/incomplete-code` Svc/DpCatalog/DpCatalog.cpp:351 Comment contains the incomplete-code marker TODO.<br>`cpp/fprime/no-printf` 0 findings |
+| 5.2 | Verify that component can be instantiated, connected, and compiled along with the Topology for all applicable targets. | 🟢 YES @fb070d5c62dd overridden by reviewer | C1: component 'DpCatalog' is not instantiated in any topology FPP under TestDeploymentsProject/Ref<br>C1 not run: not done yet: no topology build performed by this run (pass --deployment with --build, or the process builds the deployment)<br>Instantiated through an imported subtopology: RefTopologyAc.hpp includes Svc/DpCatalog/DpCatalog.hpp; TestDeploymentsProject/Ref native build passed |
+| 5.3 | Verify that the flight deployment with component instantiation/connections runs successfully on a hardware platform. Indicate hardware platform used for checkout in Notes. | 🟠 NO @8c6b59f85f2c | Human: Run the flight deployment that instantiates this component on the target hardware and record platform, deployment, commit, date, result and tester in docs/hardware-run.md (check C2 validates the record).<br>C2: no docs/hardware-run.md: record the hardware run (Platform, Deployment, Commit, Date, Result, Tester) |
+| 5.4 | Update the SDD to accurately reflect the final state of the component. Add any additional design detail, including any known idiosyncrasies. | 🟠 NO @8c6b59f85f2c | D7 pass (5 port(s) checked)<br>D8: no telemetry channel table in SDD (2 declared in FPP)<br>D8: no event table in SDD (57 declared in FPP)<br>D9: no External References table (Document \| Identifier \| Type \| Governs; a 'None' row waives), no cited datasheet/ICD/FDD, and no external-interfaces section<br>SDD pass (tier gold) |
+| 5.5 | Validate that CI passes. | ⚫ UNCHECKED @8c6b59f85f2c | C3 not run: not done yet: CI status not consulted (needs the repository, the commit and GITHUB_TOKEN) |
 
 ## Hand-off
 
