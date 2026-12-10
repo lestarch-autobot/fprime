@@ -31,6 +31,13 @@ The output store is a single per-instance buffer; it must be returned on `encryp
 | SVC-CCSDS-AES-ENCRYPTOR-009 | The AesGcmEncryptor shall drop a frame with `ENCRYPTION_FAILURE` and the `OutputBufferBusy` event, rather than overwrite its output store, when a previously emitted frame has not yet returned on `encryptReturnIn`. | The store is a single buffer; overwriting it would let the new frame's MAC cover a silent substitution. | Unit Test |
 | SVC-CCSDS-AES-ENCRYPTOR-010 | The AesGcmEncryptor shall emit on `encryptOut` only its own output store, and shall return the incoming plaintext on `bufferReturnOut` on every path, with a failed frame reporting its status against an empty buffer. | Keeps buffer ownership unambiguous on the return path. | Unit Test |
 | SVC-CCSDS-AES-ENCRYPTOR-011 | The AesGcmEncryptor shall return `ENCRYPTION_FAILURE` rather than emit a frame if the CSPRNG cannot supply an IV. | Encrypting under a stale or predictable IV is worse than dropping the frame. | Inspection |
+| SVC-CCSDS-AES-ENCRYPTOR-012 | The AesGcmEncryptor shall perform the authenticated-encryption sending procedure of the Space Data Link Security Protocol, CCSDS 355.0-B-2, on TM frame data, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Security Header and Trailer layout, authentication mask and sending procedure |
 
 ## Design
 
@@ -89,6 +96,17 @@ sequenceDiagram
     F->>E: encryptReturnIn (output store buffer)
     Note over E: Output store is available again
 ```
+
+## Idiosyncrasies
+
+Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
+
+| Kind | CCSDS 355.0-B-2 | Observed | Code |
+|---|---|---|---|
+| Violation | §4.1.1.4.2, §4.2.3.4 a)–b): with authenticated encryption the sender shall increment a managed sequence number and transmit it in the Sequence Number field, or in the Initialization Vector field when that is an incrementing counter. | No sequence number is kept or transmitted; the IV is random, so it cannot serve as one. | `Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptor.cpp:92-95` |
+| Simplification | §4.2.2.5, §4.2.2.8, Table 6-1: algorithm, IV length, MAC length and authentication mask are managed parameters of each SA. | AES-256-GCM, a 12-octet IV, a 16-octet MAC and one mask are compile-time constants for every SA. | `Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptor.cpp:19-23`, `Svc/Ccsds/Utils/SdlsAuthMask.hpp:50-69` |
+| Assumption | §4.2.3.2.2.3 a) 2), §4.2.3.4 d): the AAD is the masked partial frame from the first octet of the Transfer Frame Primary Header to the octet preceding the Frame Data Field. | The AAD is built from the context VCID and the SA index before the frame header exists, and assumes no Transfer Frame Secondary Header. | `Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptor.cpp:103-105`, `Svc/Ccsds/Utils/SdlsAuthMask.hpp:48-54` |
+| Simplification | §5.1–§5.4: the protocol applies to TM, TC, AOS and USLP frames. | Only the TM primary header layout is authenticated. | `Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptor.cpp:105` |
 
 ## Unit Testing
 
