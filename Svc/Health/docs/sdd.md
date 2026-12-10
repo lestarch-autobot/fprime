@@ -39,7 +39,16 @@ Port Data Type | Name | Direction | Kind | Usage
 [`Svc::Ping`](../../../Svc/Ping/docs/sdd.md) | PingSend | Output | n/a | Send ping requests from components
 [`Svc::Ping`](../../../Svc/Ping/docs/sdd.md) | PingReturn | Input | Asynchronous | Receive ping responses from components
 [`Svc::Sched`](../../../Svc/Sched/docs/sdd.md) | Run | Input | Synchronous | Execute periodic behavior
-[`Svc::WatchDog`](../../../Svc/WatchDog/docs/sdd.md) | Wdog | Output | n/a | Send ping requests from components
+[`Svc::WatchDog`](../../../Svc/WatchDog/docs/sdd.md) | WdogStroke | Output | n/a | Send ping requests from components
+`Fw::Cmd` | CmdDisp | Input | command recv | Receive commands
+`Fw::CmdReg` | CmdReg | Output | command reg | Register commands
+`Fw::CmdResponse` | CmdStatus | Output | command resp | Send command responses
+`Fw::Log` | Log | Output | event | Emit events
+`Fw::LogText` | LogText | Output | text event | Emit text events
+`Fw::Time` | Time | Output | time get | Get time for time tags
+`Fw::Tlm` | Tlm | Output | telemetry | Write telemetry channels
+
+`PingSend` and `PingReturn` are arrays of `HealthPingPorts` ports.
 
 ### 3.2 Functional Description
 
@@ -74,10 +83,10 @@ sequenceDiagram
     alt PingReturn dispatched with the matching key
         Note over H: Clear cycle count of the entry
         H->>C: PingSend[entry] (next key)
-    else no reply and cycle count equals warning threshold
+    else no reply and cycle count equals warning threshold below FATAL threshold
         H->>E: Log (HLTH_PING_WARN)
         H->>T: Tlm (PingLateWarnings)
-    else no reply and cycle count reached FATAL threshold
+    else no reply and cycle count reached nonzero FATAL threshold, first time
         H->>E: Log (HLTH_PING_LATE)
     end
     H->>W: WdogStroke

@@ -355,6 +355,45 @@ TBD
 
 ![Execute Sequence](img/SequenceExecution.jpg)
 
+The following sequence diagram shows a sequence run by the `CS_RUN` command with `block` set to `BLOCK` while the sequencer is in `AUTO` mode:
+
+```mermaid
+sequenceDiagram
+    participant D as Svc.CmdDispatcher
+    participant R as Svc.ActiveRateGroup
+    participant S as Svc.CmdSequencer
+    participant X as seqStartOut and seqDone receiver
+    participant T as Svc.TlmChan
+    participant E as Svc.EventManager
+    D->>S: cmdIn (CS_RUN)
+    Note over S: Check sandbox, load and validate the sequence file
+    S->>E: logOut (CS_SequenceLoaded)
+    S->>T: tlmOut (CS_LoadCommands)
+    S->>T: tlmOut (CS_CurrentSequence)
+    opt seqStartOut connected
+        S->>X: seqStartOut
+    end
+    loop each command record of the sequence
+        alt time tag of the record reached
+            S->>D: comCmdOut
+        else time tag in the future
+            Note over S: Set the command timer
+            R->>S: schedIn (command timer expired)
+            S->>D: comCmdOut
+        end
+        D->>S: cmdResponseIn (OK)
+        S->>E: logOut (CS_CommandComplete)
+        S->>T: tlmOut (CS_CommandsExecuted)
+    end
+    S->>E: logOut (CS_SequenceComplete)
+    S->>T: tlmOut (CS_SequencesCompleted)
+    opt seqDone connected
+        S->>X: seqDone (OK)
+    end
+    S->>D: cmdResponseOut (OK)
+    S->>T: tlmOut (CS_CurrentSequence)
+```
+
 ## 4 Module Checklists
 
 Checklist |

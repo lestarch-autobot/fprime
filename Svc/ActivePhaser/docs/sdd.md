@@ -43,6 +43,13 @@ Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Asynchronous | Receive a call to run one cycle of the phaser
 [`Svc::Sched`](../../Sched/docs/sdd.md) | PhaserMemberOut | Output | n/a | Phaser ports
+n/a | Tick | Internal | Asynchronous (`drop` on overflow) | Run the phaser on the component thread
+`Fw::Time` | timeCaller | Output | time get | Get time for event time tags
+`Fw::LogText` | logTextOut | Output | text event | Emit text events
+`Fw::Log` | logOut | Output | event | Emit events
+`Fw::Tlm` | tlmOut | Output | telemetry | Write telemetry channels (none defined)
+
+`PhaserMemberOut` is an array of `ActiveRateGroupOutputPorts` ports.
 
 ### Port Descriptions
 

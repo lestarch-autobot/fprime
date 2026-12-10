@@ -74,7 +74,7 @@ These ports will be automatically connected in the topology to F Prime services.
 
 |Name|Role|
 |---|---|
-|cmdDisp|Receives commands|
+|CmdDisp|Receives commands|
 |CmdReg|Registers commands |
 |CmdStatus|Returns command status|
 |Log|Outputs events for ground|
@@ -91,6 +91,25 @@ pingOut|Svc.Ping|output|Ping response to Health
 fileOut|Svc.SendFileRequest|output|Send next file to downlink
 fileDone|Svc.SendFileComplete|async input|Last requested file is complete
 addToCat|Svc.DpWritten|async input|Insert a newly written data product into the catalog
+
+#### 3.2.3 Ports
+
+The complete set of ports, with kind and type, is:
+
+Name | Kind | Type | Purpose
+---- | ---- | ---- | -------
+`CmdDisp` | command recv | `Fw.Cmd` | Receives commands
+`CmdReg` | command reg | `Fw.CmdReg` | Registers commands
+`CmdStatus` | command resp | `Fw.CmdResponse` | Returns command status
+`Log` | event | `Fw.Log` | Outputs events for ground
+`LogText` | text event | `Fw.LogText` | Outputs events for console
+`Time` | time get | `Fw.Time` | Gets time for time tags
+`Tlm` | telemetry | `Fw.Tlm` | Outputs telemetry
+`pingIn` | async input (`drop` on overflow) | `Svc.Ping` | Ping from Health
+`pingOut` | output | `Svc.Ping` | Ping response to Health
+`fileOut` | output | `Svc.SendFileRequest` | Send next file to downlink
+`fileDone` | async input | `Svc.SendFileComplete` | Last requested file is complete
+`addToCat` | async input | `Svc.DpWritten` | Insert newly written data product
 
 ### 3.3 Constants
 
