@@ -8,9 +8,32 @@ for single client communication, it does not permit a queue of connecting client
 For more information on the supporting TCP implementation see: [Drv::TcpServerSocket](../../Ip/docs/sdd.md#drvtcpserversocket-class).
 For more information on the ByteStreamModelDriver see: [Drv::ByteStreamDriverModel](../../ByteStreamDriverModel/docs/sdd.md).
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| TCP-SERVER-COMP-001 | The tcp server component shall implement the ByteStreamDriverModel  | inspection |
+| TCP-SERVER-COMP-002 | The tcp server component shall provide a read thread | unit test |
+| TCP-SERVER-COMP-003 | The tcp server component shall provide bidirectional communication with a tcp client | unit test |
+
 ## Design
 
 The TcpServer component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
+
+### Component Diagram
+
+![Component Drv.TcpServer](img/TcpServer.svg)
+
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `ready` | output | `Drv.ByteStreamReady` | Signal that the client connection is open |
+| `recv` | output | `Drv.ByteStreamData` | Deliver received bytes and receive status |
+| `send` | guarded input | `Drv.ByteStreamSend` | Send bytes to the connected TCP client |
+| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
+| `allocate` | output | `Fw.BufferGet` | Allocate the buffer for received data |
+| `deallocate` | output | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` |
 
 ## Usage
 
@@ -58,12 +81,31 @@ void exitTasks() {
 }
 ```
 
-## Requirements
+The sequence below shows the read task receiving data and a client sending data.
 
-| Name | Description | Validation |
-|---|---|---|
-| TCP-SERVER-COMP-001 | The tcp server component shall implement the ByteStreamDriverModel  | inspection |
-| TCP-SERVER-COMP-002 | The tcp server component shall provide a read thread | unit test |
-| TCP-SERVER-COMP-003 | The tcp server component shall provide bidirectional communication with a tcp client | unit test |
+```mermaid
+sequenceDiagram
+    participant Client as Byte stream client
+    participant TcpServer
+    participant Mgr as Buffer manager
+    participant Remote as TCP client
+    Note over TcpServer: configure() listens, start() starts the read task
+    Remote->>TcpServer: connect
+    opt ready port connected
+        TcpServer->>Client: ready
+    end
+    loop read task, while running
+        TcpServer->>Mgr: allocate (size)
+        Mgr-->>TcpServer: Fw::Buffer
+        Remote->>TcpServer: bytes
+        Note over TcpServer: status is OP_OK, RECV_NO_DATA or OTHER_ERROR
+        TcpServer->>Client: recv (buffer, status)
+        Client->>TcpServer: recvReturnIn (buffer)
+        TcpServer->>Mgr: deallocate (buffer)
+    end
+    Client->>TcpServer: send (buffer)
+    TcpServer->>Remote: bytes
+    TcpServer-->>Client: OP_OK, SEND_RETRY or OTHER_ERROR
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

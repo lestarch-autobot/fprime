@@ -25,6 +25,8 @@ The Svc::RateGroupDriver component has the following component diagram:
 
 ![RateGroupDriver Diagram](img/RateGroupDriverBDD.jpg "RateGroupDriver")
 
+![Component Svc.RateGroupDriver](img/RateGroupDriver.svg)
+
 #### 3.1.2 Ports
 
 The Svc::RateGroupDriver component uses the following port types:
@@ -33,6 +35,7 @@ Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Synchronous | Receive the system tick
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleOut| Output | n/a | Used to drive rate groups
+`CycleOut` is an array of `RateGroupDriverRateGroupPorts` ports.
 
 #### 3.2 Functional Description
 
@@ -72,6 +75,22 @@ For instance,
 As described in the Functional Description section, the RateGroupDriver component accepts calls to `CycleIn` and divides them down to the `CycleOut` ports:
 
 ![System Tick Port Call](img/RateGroupDriverPortCallSequence.jpg) 
+
+The following sequence diagram shows the same scenario with the port names of the model, where the tick source is any component with a `Svc.Cycle` output port and the rate groups are typically `Svc.ActiveRateGroup` instances:
+
+```mermaid
+sequenceDiagram
+    participant T as Tick source
+    participant D as Svc.RateGroupDriver
+    participant R as Svc.ActiveRateGroup
+    T->>D: CycleIn
+    loop each connected CycleOut port n with a non-zero divisor
+        opt ticks % divisor of n equals offset of n
+            D->>R: CycleOut[n]
+        end
+    end
+    Note over D: ticks = (ticks + 1) % rollover
+```
 
 ### 3.4 State
 

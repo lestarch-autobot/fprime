@@ -7,9 +7,35 @@ the callback port call.  Udp does not require bidirectional operation and can be
 For more information on the supporting UDP implementation see: Drv::UdpSocket.
 For more information on the ByteStreamModelDriver see: Drv::ByteStreamDriverModel.
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| UDP-COMP-001 | The udp component shall implement the ByteStreamDriverModel  | inspection |
+| UDP-COMP-002 | The udp component shall provide a read thread | unit test |
+| UDP-COMP-003 | The udp component shall provide single and bidirectional communication across udp | unit test |
+
+
 ## Design
 
 The Udp component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
+
+### Component Diagram
+
+![Component Drv.Udp](img/Udp.svg)
+
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `ready` | output | `Drv.ByteStreamReady` | Signal that the socket is open |
+| `recv` | output | `Drv.ByteStreamData` | Deliver received datagram and receive status |
+| `send` | guarded input | `Drv.ByteStreamSend` | Send caller's buffer as a datagram |
+| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
+| `allocate` | output | `Fw.BufferGet` | Allocate a buffer for each receive |
+| `deallocate` | output | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` |
+
+`ready`, `recv`, `send` and `recvReturnIn` come from the imported `Drv.ByteStreamDriver` interface. The component has no special ports.
 
 ## Usage
 
@@ -58,13 +84,31 @@ void exitTasks() {
 }
 ```
 
-## Requirements
+## Example Uses
 
-| Name | Description | Validation |
-|---|---|---|
-| UDP-COMP-001 | The udp component shall implement the ByteStreamDriverModel  | inspection |
-| UDP-COMP-002 | The udp component shall provide a read thread | unit test |
-| UDP-COMP-003 | The udp component shall provide single and bidirectional communication across udp | unit test |
+The diagram below shows the socket opening, one pass of the receive thread, and one send.
 
+```mermaid
+sequenceDiagram
+    participant Client as Byte stream client
+    participant Udp as Drv.Udp
+    participant Mgr as Buffer manager
+    participant Sock as Drv::UdpSocket
+    Note over Udp,Sock: Socket opened
+    Udp->>Client: ready
+    Note over Udp,Sock: Receive thread, one pass of the read loop
+    Udp->>Mgr: allocate
+    Mgr-->>Udp: Fw::Buffer
+    Udp->>Sock: recv
+    Sock-->>Udp: SocketIpStatus and size
+    Udp->>Client: recv (buffer, ByteStreamStatus)
+    Client->>Udp: recvReturnIn
+    Udp->>Mgr: deallocate
+    Note over Client,Sock: Send, on the caller's thread
+    Client->>Udp: send
+    Udp->>Sock: send
+    Sock-->>Udp: SocketIpStatus
+    Udp-->>Client: ByteStreamStatus
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

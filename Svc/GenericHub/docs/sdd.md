@@ -30,7 +30,19 @@ The reference implementation uses a `Drv::ByteStreamDriver` together with a
 `Drv::ByteStreamBufferAdapter`. Other transport-specific drivers may be used
 provided that they implement the buffer-driver interfaces described below.
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| GENHUB-001 | The GenericHub shall receive incoming port and buffer calls. | Unit test |
+| GENHUB-002 | The GenericHub shall serialize incoming port and buffer calls to an output buffer-driver port. | Unit test |
+| GENHUB-003 | The GenericHub shall deserialize incoming transport buffers to output port and buffer calls. | Unit test |
+| GENHUB-004 | The GenericHub shall work with another GenericHub to send port and buffer calls. | Unit test |
+| GENHUB-005 | The GenericHub shall forward command dispatches and command responses between deployments. | Unit test |
+
 ## Design
+
+![Component Svc.GenericHub](img/GenericHub.svg)
 
 The GenericHub has four interfaces:
 
@@ -146,6 +158,67 @@ genericHub.cmdDispOut[0]           -> commandDispatcher.seqCmdBuff[0]
 commandDispatcher.seqCmdStatus[0] -> genericHub.cmdRespIn[0]
 ```
 
+### 5. Ports
+
+The table below lists every port in the FPP model with its kind and array size. `allocate` and `deallocate` come from the imported `Svc.BufferAllocation` interface, `toBufferDriver` and `toBufferDriverReturn` from `Drv.PassiveBufferDriverClientSend`, and `fromBufferDriver` and `fromBufferDriverReturn` from `Drv.PassiveBufferDriverClientRecv`. The component has no special ports.
+
+| Name | Kind | Array Size | Port Type | Use Case |
+|---|---|---|---|---|
+| `eventIn` | sync input | — | `Fw.Log` | Send an event to the remote hub |
+| `tlmIn` | sync input | — | `Fw.Tlm` | Send a telemetry value to the remote hub |
+| `serialIn` | sync input | `GenericHubCfg.NumSerialInputPorts` | `serial` | Send a serialized port call to remote hub |
+| `bufferIn` | sync input | `GenericHubCfg.NumBufferInputPorts` | `Fw.BufferSend` | Send buffer data to the remote hub |
+| `bufferInReturn` | output | `GenericHubCfg.NumBufferInputPorts` | `Fw.BufferSend` | Return `bufferIn` buffers to their senders |
+| `cmdDispIn` | sync input | `CmdDispatcherSequencePorts` | `Fw.Com` | Send a command to the remote hub |
+| `cmdRespOut` | output | `CmdDispatcherSequencePorts` | `Fw.CmdResponse` | Emit a command response from remote hub |
+| `allocate` | output | — | `Fw.BufferGet` | Allocate a transport buffer per outgoing message |
+| `deallocate` | output | — | `Fw.BufferSend` | Deallocate transport buffers returned by the driver |
+| `toBufferDriver` | output | — | `Fw.BufferSend` | Send a serialized message to the driver |
+| `toBufferDriverReturn` | sync input | — | `Fw.BufferSend` | Take back buffers sent on `toBufferDriver` |
+| `fromBufferDriver` | sync input | — | `Fw.BufferSend` | Receive a serialized message from the driver |
+| `fromBufferDriverReturn` | output | — | `Fw.BufferSend` | Return received buffers to the driver |
+| `eventOut` | output | — | `Fw.Log` | Emit an event received from remote hub |
+| `tlmOut` | output | — | `Fw.Tlm` | Emit telemetry received from the remote hub |
+| `serialOut` | output | `GenericHubCfg.NumSerialOutputPorts` | `serial` | Emit a port call received from remote hub |
+| `bufferOut` | output | `GenericHubCfg.NumBufferOutputPorts` | `Fw.BufferSend` | Emit a buffer received from remote hub |
+| `bufferOutReturn` | sync input | `GenericHubCfg.NumBufferOutputPorts` | `Fw.BufferSend` | Take back buffers sent on `bufferOut` |
+| `cmdDispOut` | output | `CmdDispatcherSequencePorts` | `Fw.Com` | Forward a received command to local dispatcher |
+| `cmdRespIn` | sync input | `CmdDispatcherSequencePorts` | `Fw.CmdResponse` | Send a command response to remote hub |
+
+## Configuration
+
+The default GenericHub configuration is defined in
+`default/config/GenericHubCfg.fpp`:
+
+```text
+Svc.GenericHubCfg.NumSerialInputPorts  = 10
+Svc.GenericHubCfg.NumBufferInputPorts  = 10
+Svc.GenericHubCfg.NumSerialOutputPorts = 10
+Svc.GenericHubCfg.NumBufferOutputPorts = 10
+```
+
+The command ports use the framework constant
+`CmdDispatcherSequencePorts`, defined in `default/config/AcConstants.fpp`
+and set to `5` by default.
+
+Both deployments must use matching settings. In particular, the inputs on hub
+A must match the outputs on hub B, and the outputs on hub A must match the
+inputs on hub B. The port index is part of the serialized message, so the
+corresponding arrays must be wired in parallel.
+
+The serialized message carries no version field. Both deployments must also use
+the same serialized framework types and limits, including `FwBuffSizeType`,
+`FwOpcodeType`, `FwEventIdType`, `FwChanIdType`, the `Fw::Time` fields, and
+`FW_COM_BUFFER_MAX_SIZE`. GenericHub requires `FW_PORT_SERIALIZATION`.
+
+To use the event and telemetry pattern connections, include the hub in the
+corresponding topology specifiers:
+
+```text
+event connections instance hub
+telemetry connections instance hub
+```
+
 ## Message framing and behavior
 
 Every message sent to the buffer driver has this outer framing:
@@ -249,39 +322,44 @@ Pointers must never be passed through a GenericHub. An address is valid only
 in the address space that owns it, so a pointer transmitted across the hub
 would refer to invalid or unrelated memory in the receiving deployment.
 
-## Configuration
+## Example Uses
 
-The default GenericHub configuration is defined in
-`default/config/GenericHubCfg.fpp`:
+The diagram below shows one serial port call carried from deployment A to deployment B.
 
-```text
-Svc.GenericHubCfg.NumSerialInputPorts  = 10
-Svc.GenericHubCfg.NumBufferInputPorts  = 10
-Svc.GenericHubCfg.NumSerialOutputPorts = 10
-Svc.GenericHubCfg.NumBufferOutputPorts = 10
+```mermaid
+sequenceDiagram
+    participant SA as Sender (A)
+    participant HA as Svc.GenericHub (A)
+    participant MA as Buffer manager (A)
+    participant DA as Buffer driver (A)
+    participant DB as Buffer driver (B)
+    participant HB as Svc.GenericHub (B)
+    participant RB as Receiver (B)
+    SA->>HA: serialIn[n]
+    HA->>MA: allocate
+    MA-->>HA: Fw::Buffer
+    Note over HA: Serialize type, port index, size, payload
+    HA->>DA: toBufferDriver
+    DA-)DB: transport
+    DA->>HA: toBufferDriverReturn
+    HA->>MA: deallocate
+    DB->>HB: fromBufferDriver
+    Note over HB: Validate type, port index and size
+    HB->>RB: serialOut[n]
+    HB->>DB: fromBufferDriverReturn
 ```
 
-The command ports use the framework constant
-`CmdDispatcherSequencePorts`, defined in `default/config/AcConstants.fpp`
-and set to `5` by default.
+## Example formations
 
-Both deployments must use matching settings. In particular, the inputs on hub
-A must match the outputs on hub B, and the outputs on hub A must match the
-inputs on hub B. The port index is part of the serialized message, so the
-corresponding arrays must be wired in parallel.
+The following diagrams show progressively more detail:
 
-The serialized message carries no version field. Both deployments must also use
-the same serialized framework types and limits, including `FwBuffSizeType`,
-`FwOpcodeType`, `FwEventIdType`, `FwChanIdType`, the `Fw::Time` fields, and
-`FW_COM_BUFFER_MAX_SIZE`. GenericHub requires `FW_PORT_SERIALIZATION`.
+![Top Level Generic Hub](./img/gh-top.png)
 
-To use the event and telemetry pattern connections, include the hub in the
-corresponding topology specifiers:
+![Top Level Generic Hub with buffers](./img/gh-top-buff.png)
 
-```text
-event connections instance hub
-telemetry connections instance hub
-```
+![Generic Hub input-side connections](./img/gh-left.png)
+
+![Generic Hub output-side connections](./img/gh-right.png)
 
 ## Idiosyncrasies
 
@@ -301,28 +379,6 @@ input ports concurrently.
 The hub is not itself an event source or telemetry database. Its `eventOut`
 and `tlmOut` ports still need to be wired to the deployment's event manager and
 telemetry database, respectively.
-
-## Requirements
-
-| Name | Description | Validation |
-|---|---|---|
-| GENHUB-001 | The GenericHub shall receive incoming port and buffer calls. | Unit test |
-| GENHUB-002 | The GenericHub shall serialize incoming port and buffer calls to an output buffer-driver port. | Unit test |
-| GENHUB-003 | The GenericHub shall deserialize incoming transport buffers to output port and buffer calls. | Unit test |
-| GENHUB-004 | The GenericHub shall work with another GenericHub to send port and buffer calls. | Unit test |
-| GENHUB-005 | The GenericHub shall forward command dispatches and command responses between deployments. | Unit test |
-
-## Example formations
-
-The following diagrams show progressively more detail:
-
-![Top Level Generic Hub](./img/gh-top.png)
-
-![Top Level Generic Hub with buffers](./img/gh-top-buff.png)
-
-![Generic Hub input-side connections](./img/gh-left.png)
-
-![Generic Hub output-side connections](./img/gh-right.png)
 
 ## Change Log
 

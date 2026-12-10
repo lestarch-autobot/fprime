@@ -28,6 +28,8 @@ The `Svc::PassiveRateGroup` component has the following component diagram:
 
 ![PassiveRateGroup Diagram](img/PassiveRateGroupBDD.png "PassiveRateGroup")
 
+![Component Svc.PassiveRateGroup](img/PassiveRateGroup.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::PassiveRateGroup` component uses the following port types:

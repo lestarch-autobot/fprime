@@ -18,6 +18,8 @@ The `Svc::OsTime` is a component that provides system time on any system that im
 
 If at any point an error status is returned from the RawTime implementation then a ZERO_TIME value is returned from the port call
 
+![Component Svc.OsTime](img/OsTime.svg)
+
 ## 3.1 Setup
 
 The epoch timestamp pair should be set prior to using the component. Prior to passing in the epoch timestamp, OsTime will return ZERO_TIME to all port requests.
@@ -32,6 +34,29 @@ The epoch timestamp pair may be changed after initial operation to update the ep
 |---------------|------------|-------------------|--------------------------------------|
 | `timeGetPort` | sync input | `Fw.Time`         | Port returning current system design |
 | `setEpoch`    | sync input | `Svc.OsTimeEpoch` | Port to set an epoch timestamp pair  |
+| `CmdDisp`     | command recv | `Fw.Cmd`       | Receives the `SetCurrentTime` command |
+| `CmdReg`      | command reg  | `Fw.CmdReg`    | Registers commands with the dispatcher |
+| `CmdStatus`   | command resp | `Fw.CmdResponse` | Sends command responses          |
+| `EventOut`    | event      | `Fw.Log`          | Sends the `SetCurrentTimeError` event |
+| `LogText`     | text event | `Fw.LogText`      | Sends events as text                 |
+| `timeCaller`  | time get   | `Fw.Time`         | Gets the time tag for events         |
+
+## 4. Example Uses
+
+The diagram below shows the main operation: the epoch is set, then each `timeGetPort` call returns the epoch time plus the time elapsed since the epoch.
+
+```mermaid
+sequenceDiagram
+    participant client as Client component
+    participant ostime as OsTime
+    client->>ostime: setEpoch(fw_time, os_time)
+    ostime->>ostime: store epoch pair and mark epoch valid
+    client->>ostime: timeGetPort(time)
+    ostime->>ostime: copy epoch pair under lock
+    ostime->>ostime: Os::RawTime now()
+    ostime->>ostime: compute interval since epoch os_time
+    ostime-->>client: time set to fw_time plus interval
+```
 
 ## 7. Change Log
 

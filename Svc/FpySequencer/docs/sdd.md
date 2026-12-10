@@ -39,6 +39,74 @@ The FpySequencer runs files compiled by `fprime-fpyc` (in the `fprime-gds` packa
 | FPY-SEQ-019 | The sequencer shall support working with complex modeled data structures (Arrays, Serializables).                                                 | Unit Test                       |
 | FPY-SEQ-021 | The sequencer shall support the directives described in the [Directives](#directives) section.                                                    | Unit Test                       |
 
+## Design
+
+### Component Diagram
+
+![Component Svc.FpySequencer](img/FpySequencer.svg)
+
+Special ports: `timeCaller` (time get), `cmdRegOut` (command registration), `cmdIn` (command receive), `cmdResponseOut` (command response), `logTextOut` (text event), `logOut` (event), `tlmOut` (telemetry), `prmGet` (parameter get), `prmSet` (parameter set).
+
+### Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `cmdOut` | output | `Fw.Com` | Send sequence commands for dispatch |
+| `cmdResponseIn` | async input (priority 5, assert) | `Fw.CmdResponse` | Receive responses to sequence commands |
+| `pingIn` | async input (priority 10, drop) | `Svc.Ping` | Receive health ping |
+| `pingOut` | output | `Svc.Ping` | Answer health ping |
+| `checkTimers` | sync input | `Svc.Sched` | Trigger wake-up and timeout checks |
+| `checkTimersInternal` | internal (priority 4, assert) | n/a | Run the timer check on the component thread |
+| `tlmWrite` | sync input | `Svc.Sched` | Trigger a write of all telemetry |
+| `tlmWriteInternal` | internal (priority 1, hook) | n/a | Write telemetry on the component thread |
+| `seqRunIn` | async input (priority 7, assert) | `Svc.CmdSeqIn` | Request a sequence run from a component |
+| `seqCancelIn` | async input (priority 8, assert) | `Svc.CmdSeqCancel` | Request cancel of the current sequence |
+| `seqStartOut` | output | `Svc.CmdSeqIn` | Notify that a sequence started |
+| `seqDoneOut` | output | `Fw.CmdResponse` | Notify that a sequence finished |
+| `getTlmChan` | output | `Fw.TlmGet` | Read a telemetry channel for a directive |
+| `getParam` | output | `Fw.PrmGet` | Read a parameter value for a directive |
+| `serialOut` | output, array of `Svc.Fpy.SerialPortIndex.MAX_SERIAL_PORTS` | serial | Send serializable data popped from the stack |
+| `timeCaller` | time get | `Fw.Time` | Get time for events, telemetry and directives |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register the sequencer commands |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive the sequencer commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Respond to the sequencer commands |
+| `logTextOut` | text event | `Fw.LogText` | Send events as text |
+| `logOut` | event | `Fw.Log` | Send the sequencer events |
+| `tlmOut` | telemetry | `Fw.Tlm` | Write the sequencer telemetry channels |
+| `prmGet` | param get | `Fw.PrmGet` | Load the sequencer parameters |
+| `prmSet` | param set | `Fw.PrmSet` | Save the sequencer parameters |
+| `directive_waitRel` | internal (priority 6, assert) | n/a | Run the `waitRel` directive on the component thread |
+| `directive_waitAbs` | internal (priority 6, assert) | n/a | Run the `waitAbs` directive on the component thread |
+| `directive_goto` | internal (priority 6, assert) | n/a | Run the `goto` directive on the component thread |
+| `directive_if` | internal (priority 6, assert) | n/a | Run the `if` directive on the component thread |
+| `directive_noOp` | internal (priority 6, assert) | n/a | Run the `noOp` directive on the component thread |
+| `directive_pushTlmVal` | internal (priority 6, assert) | n/a | Run the `pushTlmVal` directive on the component thread |
+| `directive_pushTlmValAndTime` | internal (priority 6, assert) | n/a | Run the `pushTlmValAndTime` directive on the component thread |
+| `directive_pushPrm` | internal (priority 6, assert) | n/a | Run the `pushPrm` directive on the component thread |
+| `directive_constCmd` | internal (priority 6, assert) | n/a | Run the `constCmd` directive on the component thread |
+| `directive_stackOp` | internal (priority 6, assert) | n/a | Run the `stackOp` directive on the component thread |
+| `directive_exit` | internal (priority 6, assert) | n/a | Run the `exit` directive on the component thread |
+| `directive_allocate` | internal (priority 6, assert) | n/a | Run the `allocate` directive on the component thread |
+| `directive_storeRelConstOffset` | internal (priority 6, assert) | n/a | Run the `storeRelConstOffset` directive on the component thread |
+| `directive_loadRel` | internal (priority 6, assert) | n/a | Run the `loadRel` directive on the component thread |
+| `directive_pushVal` | internal (priority 6, assert) | n/a | Run the `pushVal` directive on the component thread |
+| `directive_discard` | internal (priority 6, assert) | n/a | Run the `discard` directive on the component thread |
+| `directive_memCmp` | internal (priority 6, assert) | n/a | Run the `memCmp` directive on the component thread |
+| `directive_stackCmd` | internal (priority 6, assert) | n/a | Run the `stackCmd` directive on the component thread |
+| `directive_pushTime` | internal (priority 6, assert) | n/a | Run the `pushTime` directive on the component thread |
+| `directive_setSeed` | internal (priority 6, assert) | n/a | Run the `setSeed` directive on the component thread |
+| `directive_pushRand` | internal (priority 6, assert) | n/a | Run the `pushRand` directive on the component thread |
+| `directive_getField` | internal (priority 6, assert) | n/a | Run the `getField` directive on the component thread |
+| `directive_peek` | internal (priority 6, assert) | n/a | Run the `peek` directive on the component thread |
+| `directive_storeRel` | internal (priority 6, assert) | n/a | Run the `storeRel` directive on the component thread |
+| `directive_call` | internal (priority 6, assert) | n/a | Run the `call` directive on the component thread |
+| `directive_return` | internal (priority 6, assert) | n/a | Run the `return` directive on the component thread |
+| `directive_loadAbs` | internal (priority 6, assert) | n/a | Run the `loadAbs` directive on the component thread |
+| `directive_storeAbs` | internal (priority 6, assert) | n/a | Run the `storeAbs` directive on the component thread |
+| `directive_storeAbsConstOffset` | internal (priority 6, assert) | n/a | Run the `storeAbsConstOffset` directive on the component thread |
+| `directive_popEvent` | internal (priority 6, assert) | n/a | Run the `popEvent` directive on the component thread |
+| `directive_popSerializable` | internal (priority 6, assert) | n/a | Run the `popSerializable` directive on the component thread |
+
 ## States
 
 The following diagram represents the states of the `FpySequencer`.
@@ -153,5 +221,30 @@ The FpySequencer has a set of debugging commands which can be used to pause and 
 
 ## Directives
 See `directives.md` for documentation on all directives.
+
+## Example Uses
+
+A blocking `RUN` of a sequence whose statement is a command directive:
+
+```mermaid
+sequenceDiagram
+    participant Ground as Command source
+    participant FpySequencer
+    participant Dispatcher as Command dispatcher
+    participant Client as Sequence client
+    Ground->>FpySequencer: RUN(fileName, BLOCK)
+    Note over FpySequencer: IDLE to VALIDATING
+    FpySequencer->>Client: seqStartOut(filePath, args)
+    Note over FpySequencer: validate the sequence file, enter RUNNING
+    loop each command statement
+        FpySequencer->>FpySequencer: directive_constCmd(directive, sequenceIndex)
+        FpySequencer->>Dispatcher: cmdOut(cmdBuf, cmdUid)
+        Dispatcher->>FpySequencer: cmdResponseIn(opCode, cmdUid, response)
+    end
+    Note over FpySequencer: no more statements, event SequenceDone
+    FpySequencer->>Client: seqDoneOut(OK)
+    FpySequencer->>Ground: command response OK
+    Note over FpySequencer: RUNNING to IDLE
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

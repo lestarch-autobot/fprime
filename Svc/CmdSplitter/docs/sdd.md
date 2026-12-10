@@ -21,6 +21,8 @@ The requirements for `Svc::CmdSplitter` are as follows:
 
 ## 3. Design
 
+![Component Svc.CmdSplitter](img/CmdSplitter.svg)
+
 ### 3.1 Ports
 
 | Name                | Type           | Kind             | Description                                                              |
@@ -36,6 +38,23 @@ The requirements for `Svc::CmdSplitter` are as follows:
 ### 3.2 Functional Description
 
 The `Svc::CmdSplitter` routes an incoming command buffer of type `Fw::ComBuffer` to a local or remote command dispatcher.  This is done by comparing the command's opcode to the configured base opcode value. All command responses are forwarded through.
+
+```mermaid
+sequenceDiagram
+    participant Src as Command source
+    participant Split as CmdSplitter
+    participant Local as Local CmdDispatcher
+    participant Remote as Remote CmdDispatcher
+    Src->>Split: CmdBuff[N]
+    alt deserialization fails or opcode below remote base
+        Split->>Local: LocalCmd[N]
+        Local->>Split: seqCmdStatus[N]
+    else opcode at or above remote base
+        Split->>Remote: RemoteCmd[N]
+        Remote->>Split: seqCmdStatus[N]
+    end
+    Split->>Src: forwardSeqCmdStatus[N]
+```
 
 ### 3.1 State
 

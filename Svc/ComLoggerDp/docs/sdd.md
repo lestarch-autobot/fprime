@@ -19,20 +19,13 @@ The ComLoggerDp component logs `Fw::ComBuffer` buffers (e.g., framed telemetry, 
 
 ![ComLoggerDp Component Diagram](ComLoggerDp.png)
 
+![Component Svc.ComLoggerDp](img/ComLoggerDp.svg)
+
 The ComLoggerDp is an active component. Com buffers arriving on the async `comIn` port are dispatched on the component's thread and written synchronously to data product records. The component maintains state for whether logging is enabled, the current container being filled, and the number of packets to pack per container.
 
-### 3.1 Component Architecture
+### 3.1 Port Description
 
-The component uses a stateful design that:
-1. Allocates a data product container when logging is enabled and the first packet arrives
-2. Serializes incoming Com buffers as records into the container
-3. Sends the container when it reaches the configured packet count
-4. Flushes any partial container when recording is stopped
-5. Flushes any partial container after `flushTimeout` consecutive `schedIn` calls with no packet received (`flushTimeout` is the last argument of `configure()`, 0 disables auto-flush; with the 1 Hz rate group of §5.3, `flushTimeout = 10` is a 10 s inactivity flush). A continuous stream never idles, so its containers close only at `packetsPerContainer`; a sparse stream with gaps longer than the timeout produces one data product per burst regardless of `packetsPerContainer`, each occupying a full `ComLoggerDpBuffSize(packetsPerContainer)` buffer and one `DpCatalog` file slot.
-
-### 3.2 Port Description
-
-#### 3.2.1 Input Ports
+#### 3.1.1 Input Ports
 
 | Port | Type | Description |
 |---|---|---|
@@ -43,7 +36,7 @@ The component uses a stateful design that:
 | `stopRecordingIn` | `Svc.ComLoggerStop` | Async port to stop recording via port interface |
 | `cmdIn` | Command receive | Standard command receive port |
 
-#### 3.2.2 Output Ports
+#### 3.1.2 Output Ports
 
 | Port | Type | Description |
 |---|---|---|
@@ -57,7 +50,28 @@ The component uses a stateful design that:
 | `cmdResponseOut` | Command response | Standard command response port |
 | `cmdRegOut` | Command registration | Standard command registration port |
 
-### 3.3 State Variables
+#### 3.1.3 Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `comIn` | `async input` (`drop`) | `Fw.Com` | Receive Com buffers to log |
+| `pingIn` | `async input` | `Svc.Ping` | Receive a health ping |
+| `pingOut` | `output` | `Svc.Ping` | Return the health ping key |
+| `schedIn` | `sync input` | `Svc.Sched` | Trigger auto-flush check and telemetry |
+| `schedInInternal` | `internal` (`hook`) | n/a | Run the `schedIn` work on the component thread |
+| `startRecordingIn` | `async input` | `Svc.ComLoggerStart` | Start recording by port |
+| `stopRecordingIn` | `async input` | `Svc.ComLoggerStop` | Stop recording by port |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register commands |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receive commands |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Send command responses |
+| `logOut` | `event` | `Fw.Log` | Send events |
+| `LogText` | `text event` | `Fw.LogText` | Send text events |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for events, telemetry and containers |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Send telemetry |
+| `productGetOut` | `product get` | `Fw.DpGet` | Get a container buffer |
+| `productSendOut` | `product send` | `Fw.DpSend` | Send a filled container |
+
+### 3.2 State Variables
 
 | Variable | Type | Initial Value | Description |
 |---|---|---|---|
@@ -72,7 +86,7 @@ The component uses a stateful design that:
 | `m_schedCallsSinceLastPacket` | `U32` | `0` | Counter for schedIn calls since last packet received (used for auto-flush) |
 | `m_flushTimeout` | `U32` | `0` | Number of schedIn calls without packets before auto-flush (0 = disabled) |
 
-### 3.4 Configuration
+### 3.3 Configuration
 
 The component uses constants defined in `default/config/ComLoggerDpCfg.fpp` and `default/config/ComLoggerDpCfg.hpp` for configuration:
 
@@ -85,7 +99,7 @@ These constants can be overridden in deployment-specific configuration files to 
 
 **Note on Sentry Values**: Each ComBuffer record now includes a 4-byte sentry value prepended to the data. This sentry serves as a corruption detection mechanism that allows downstream deserialization code to validate record integrity. The sentry is serialized using F Prime's serialization to handle endianness correctly across platforms.
 
-### 3.5 Initialization
+### 3.4 Initialization
 
 The component requires calling `configure(bool enabled, FwSizeType packetsPerContainer, FwDpPriorityType priority, U32 flushTimeout)` during initialization to set the initial state:
 
@@ -96,54 +110,16 @@ The component requires calling `configure(bool enabled, FwSizeType packetsPerCon
 
 If `enabled` is `true`, the function validates `packetsPerContainer` exactly as `StartComDp` does (`> 0` and the resulting container size fits in a `U32`) and enables logging with the specified configuration; an invalid value is a programming error and triggers `FW_ASSERT` (no `StartRecordingFailed` event is emitted). If `enabled` is `false`, the `packetsPerContainer` and `priority` parameters are ignored but `flushTimeout` is still stored. Typically `enabled` is set to `false`, and logging is started later via command or port.
 
-### 3.5 Commands
+### 3.5 Component Architecture
 
-| Command | Opcode | Parameters | Description |
-|---|---|---|---|
-| `StartComDp` | 0x00 | `packetsPerContainer: FwSizeType`<br>`priority: FwDpPriorityType` | Starts recording Com buffers into data products with the specified configuration. Validates that `packetsPerContainer > 0` and that the resulting container size fits in a `U32` (`packetsPerContainer <= (U32 max - Fw::DpContainer::MIN_PACKET_SIZE) / RECORD_SIZE`, where `RECORD_SIZE = SIZE_OF_ComBufferRecord_RECORD(MAX_RECORD_DATA_SIZE)` and `MAX_RECORD_DATA_SIZE = FW_COM_BUFFER_MAX_SIZE + sizeof(ComLoggerDpSentry)`). If validation fails, logs `StartRecordingFailed` event and returns `VALIDATION_ERROR`. If recording is already active with a partial container, sends the partial container before reconfiguring. Logs `ComDpStarted` event on success. |
-| `UpdatePriority` | 0x01 | `priority: FwDpPriorityType` | Updates the priority of the currently active container (if any) and stores the priority for future containers. Logs `PriorityUpdated` event. |
-| `StopComDp` | 0x02 | None | Stops recording and sends any partial container. Logs `ComDpStopped` event indicating whether a partial container was sent. |
-| `CLEAR_COUNTERS` | 0x03 | None | Clears the `NumBuffersLogged` and `NumBuffersDropped` telemetry counters to 0 and resets the `DpBufferError` event throttle. Logs `CountersCleared` event. |
+The component uses a stateful design that:
+1. Allocates a data product container when logging is enabled and the first packet arrives
+2. Serializes incoming Com buffers as records into the container
+3. Sends the container when it reaches the configured packet count
+4. Flushes any partial container when recording is stopped
+5. Flushes any partial container after `flushTimeout` consecutive `schedIn` calls with no packet received (`flushTimeout` is the last argument of `configure()`, 0 disables auto-flush; with the 1 Hz rate group of §4.3, `flushTimeout = 10` is a 10 s inactivity flush). A continuous stream never idles, so its containers close only at `packetsPerContainer`; a sparse stream with gaps longer than the timeout produces one data product per burst regardless of `packetsPerContainer`, each occupying a full `ComLoggerDpBuffSize(packetsPerContainer)` buffer and one `DpCatalog` file slot.
 
-### 3.6 Events
-
-| Event | ID | Severity | Parameters | Throttle | Description |
-|---|---|---|---|---|---|
-| `DpBufferError` | 0x00 | WARNING_HI | `size: U32` | `DpBufferErrorThrottle` (default: 1) | Error getting data product buffer of the requested size |
-| `ComDpStarted` | 0x01 | ACTIVITY_HI | `packetsPerContainer: FwSizeType` | None | Recording started with specified configuration |
-| `ComDpStopped` | 0x02 | ACTIVITY_HI | `partialContainer: PartialContainerStatus` | None | Recording stopped; `SENT` if a partial container was sent, `NOT_SENT` otherwise |
-| `PriorityUpdated` | 0x03 | ACTIVITY_LO | `priority: FwDpPriorityType` | None | Data product priority updated |
-| `CountersCleared` | 0x04 | ACTIVITY_LO | None | None | Counters and throttles cleared |
-| `StartRecordingFailed` | 0x05 | WARNING_LO | `packetsPerContainer: FwSizeType` | None | Failed to start recording due to invalid configuration (`packetsPerContainer` is 0 or exceeds the container-size limit given for `StartComDp`) |
-
-### 3.7 Telemetry
-
-| Channel | ID | Type | Description |
-|---|---|---|---|
-| `LoggingEnabled` | 0x00 | `bool` | Whether data product logging is currently active |
-| `NumBuffersLogged` | 0x01 | `U32` | Total number of Com buffers logged since initialization |
-| `NumBuffersDropped` | 0x02 | `U32` | Number of Com buffers dropped due to container allocation failure |
-| `NumQueueDrops` | 0x04 | `U32` | Number of messages dropped from the component's queue due to queue full condition |
-
-Telemetry is written periodically when the `schedIn` port is invoked (typically connected to a rate group).
-
-**Note on Auto-Flush**: If `flushTimeout` is configured > 0, the `schedIn` handler also checks for auto-flush conditions. When logging is enabled with a partial container and no packets have arrived for `flushTimeout` consecutive schedIn calls, the partial container is automatically flushed. This prevents stale data from sitting indefinitely in memory.
-
-### 3.8 Data Products
-
-#### 3.8.1 Records
-
-| Record | ID | Type | Description |
-|---|---|---|---|
-| `ComBufferRecord` | 0 | `U8 array` | Variable-length array containing a 4-byte sentry value (serialized with proper endianness) followed by Com buffer data |
-
-#### 3.8.2 Containers
-
-| Container | ID | Default Priority | Description |
-|---|---|---|---|
-| `ComBuffContainer` | 0 | 5 | Container holding multiple Com buffer records |
-
-### 3.9 Internal Helper Functions
+### 3.6 Internal Helper Functions
 
 The component uses private helper functions to share logic between command handlers and port handlers:
 
@@ -157,9 +133,9 @@ The component uses private helper functions to share logic between command handl
 
 This design allows both command-based and port-based control to use the same implementation, provides consistent error handling across different failure modes, and encapsulates the complexity of sentry value handling and container management.
 
-### 3.10 Operational Flow
+### 3.7 Operational Flow
 
-#### 3.10.1 Starting Recording
+#### 3.7.1 Starting Recording
 
 1. `StartComDp` command or `startRecordingIn` port is invoked
 2. `startRecordingInternal()` validates `packetsPerContainer > 0`
@@ -171,7 +147,7 @@ This design allows both command-based and port-based control to use the same imp
 5. `ComDpStarted` event is logged
 6. Component awaits incoming Com buffers
 
-#### 3.10.2 Recording Com Buffers
+#### 3.7.2 Recording Com Buffers
 
 1. Com buffer arrives on `comIn` port
 2. If not enabled, return immediately
@@ -188,7 +164,7 @@ This design allows both command-based and port-based control to use the same imp
 7. If container is full (`m_currentPacketCount >= m_packetsPerContainer`):
    - Call `finalizeContainer()` to send container and reset count
 
-#### 3.10.3 Auto-Flush on Inactivity
+#### 3.7.3 Auto-Flush on Inactivity
 
 If `flushTimeout` is configured > 0 during `configure()`:
 
@@ -217,7 +193,7 @@ If `flushTimeout` is configured > 0 during `configure()`:
 - On the 10th schedIn call, the partial container with 3 packets is automatically flushed
 - This prevents stale data from sitting indefinitely in memory
 
-#### 3.10.4 Stopping Recording
+#### 3.7.4 Stopping Recording
 
 1. `StopComDp` command or `stopRecordingIn` port is invoked
 2. `stopRecordingInternal()` checks for partial container
@@ -225,19 +201,62 @@ If `flushTimeout` is configured > 0 during `configure()`:
 4. Disable logging and reset auto-flush counter
 5. Log `ComDpStopped` event indicating whether a partial container was sent
 
-## 4. Unit Tests
+### 3.8 Data Products
 
-Unit tests are located in `test/ut/`. Each test case that validates a requirement records it with the `REQUIREMENT` macro from `Fw/Test/UnitTest.hpp`, so requirement traceability is derived from the test code.
+#### 3.8.1 Records
 
-## 5. Usage
+| Record | ID | Type | Description |
+|---|---|---|---|
+| `ComBufferRecord` | 0 | `U8 array` | Variable-length array containing a 4-byte sentry value (serialized with proper endianness) followed by Com buffer data |
 
-### 5.1 Component Instantiation
+#### 3.8.2 Containers
+
+| Container | ID | Default Priority | Description |
+|---|---|---|---|
+| `ComBuffContainer` | 0 | 5 | Container holding multiple Com buffer records |
+
+### 3.9 Commands
+
+| Command | Opcode | Parameters | Description |
+|---|---|---|---|
+| `StartComDp` | 0x00 | `packetsPerContainer: FwSizeType`<br>`priority: FwDpPriorityType` | Starts recording Com buffers into data products with the specified configuration. Validates that `packetsPerContainer > 0` and that the resulting container size fits in a `U32` (`packetsPerContainer <= (U32 max - Fw::DpContainer::MIN_PACKET_SIZE) / RECORD_SIZE`, where `RECORD_SIZE = SIZE_OF_ComBufferRecord_RECORD(MAX_RECORD_DATA_SIZE)` and `MAX_RECORD_DATA_SIZE = FW_COM_BUFFER_MAX_SIZE + sizeof(ComLoggerDpSentry)`). If validation fails, logs `StartRecordingFailed` event and returns `VALIDATION_ERROR`. If recording is already active with a partial container, sends the partial container before reconfiguring. Logs `ComDpStarted` event on success. |
+| `UpdatePriority` | 0x01 | `priority: FwDpPriorityType` | Updates the priority of the currently active container (if any) and stores the priority for future containers. Logs `PriorityUpdated` event. |
+| `StopComDp` | 0x02 | None | Stops recording and sends any partial container. Logs `ComDpStopped` event indicating whether a partial container was sent. |
+| `CLEAR_COUNTERS` | 0x03 | None | Clears the `NumBuffersLogged` and `NumBuffersDropped` telemetry counters to 0 and resets the `DpBufferError` event throttle. Logs `CountersCleared` event. |
+
+### 3.10 Telemetry
+
+| Channel | ID | Type | Description |
+|---|---|---|---|
+| `LoggingEnabled` | 0x00 | `bool` | Whether data product logging is currently active |
+| `NumBuffersLogged` | 0x01 | `U32` | Total number of Com buffers logged since initialization |
+| `NumBuffersDropped` | 0x02 | `U32` | Number of Com buffers dropped due to container allocation failure |
+| `NumQueueDrops` | 0x04 | `U32` | Number of messages dropped from the component's queue due to queue full condition |
+
+Telemetry is written periodically when the `schedIn` port is invoked (typically connected to a rate group).
+
+**Note on Auto-Flush**: If `flushTimeout` is configured > 0, the `schedIn` handler also checks for auto-flush conditions. When logging is enabled with a partial container and no packets have arrived for `flushTimeout` consecutive schedIn calls, the partial container is automatically flushed. This prevents stale data from sitting indefinitely in memory.
+
+### 3.11 Events
+
+| Event | ID | Severity | Parameters | Throttle | Description |
+|---|---|---|---|---|---|
+| `DpBufferError` | 0x00 | WARNING_HI | `size: U32` | `DpBufferErrorThrottle` (default: 1) | Error getting data product buffer of the requested size |
+| `ComDpStarted` | 0x01 | ACTIVITY_HI | `packetsPerContainer: FwSizeType` | None | Recording started with specified configuration |
+| `ComDpStopped` | 0x02 | ACTIVITY_HI | `partialContainer: PartialContainerStatus` | None | Recording stopped; `SENT` if a partial container was sent, `NOT_SENT` otherwise |
+| `PriorityUpdated` | 0x03 | ACTIVITY_LO | `priority: FwDpPriorityType` | None | Data product priority updated |
+| `CountersCleared` | 0x04 | ACTIVITY_LO | None | None | Counters and throttles cleared |
+| `StartRecordingFailed` | 0x05 | WARNING_LO | `packetsPerContainer: FwSizeType` | None | Failed to start recording due to invalid configuration (`packetsPerContainer` is 0 or exceeds the container-size limit given for `StartComDp`) |
+
+## 4. Usage
+
+### 4.1 Component Instantiation
 
 ```cpp
 Svc::ComLoggerDp comLogger("comLogger");
 ```
 
-### 5.2 Initialization
+### 4.2 Initialization
 
 ```cpp
 // Initialize component with queue depth and instance ID
@@ -260,7 +279,7 @@ of buffers needed to support the ComBuffer data products. This size
 can be used for Svc::BufferManager or equivalent.
 
 
-### 5.3 Port Connections
+### 4.3 Port Connections
 
 #### Typical Deployment Connections
 
@@ -294,7 +313,7 @@ externalControl.startOut[0].connect(comLogger.startRecordingIn[0]);
 externalControl.stopOut[0].connect(comLogger.stopRecordingIn[0]);
 ```
 
-### 5.4 Command Usage
+### 4.4 Command Usage
 
 #### Starting Recording via Command
 
@@ -320,7 +339,7 @@ StopComDp()
 
 This stops recording and sends any partial container.
 
-### 5.5 Port-Based Control
+### 4.5 Port-Based Control
 
 The component can also be controlled via ports for integration with autonomous flight software or other components:
 
@@ -334,7 +353,7 @@ comLogger.get_startRecordingIn_InputPort(0)->invoke(packetsPerContainer, priorit
 comLogger.get_stopRecordingIn_InputPort(0)->invoke();
 ```
 
-### 5.6 Telemetry Monitoring
+### 4.6 Telemetry Monitoring
 
 Monitor the following telemetry channels:
 
@@ -342,7 +361,7 @@ Monitor the following telemetry channels:
 - `NumBuffersLogged`: Total count of Com buffers logged since initialization
 - `NumBuffersDropped`: Count of Com buffers dropped due to allocation failures
 
-### 5.7 Typical Use Case: Downlink Recording
+### 4.7 Typical Use Case: Downlink Recording
 
 A common deployment pattern:
 
@@ -358,6 +377,46 @@ A common deployment pattern:
    ```
 5. Data products are downlinked via the data product manager
 6. Ground can reconstruct the full telemetry stream from the data products using `fprime-dp comlog`, the decoder shipped with [fprime-gds](https://github.com/nasa/fprime-gds).
+
+### 4.8 Sequence Diagram
+
+The following diagram shows recording started by command, one container filled and sent, and recording stopped. The participants other than `comLogger` stand for whatever a deployment connects to the named ports.
+
+```mermaid
+sequenceDiagram
+    participant ground as Command dispatcher
+    participant src as Com buffer source
+    participant cl as comLogger
+    participant dp as Data product manager
+    ground-)cl: StartComDp(packetsPerContainer, priority) [cmdIn]
+    alt packetsPerContainer is 0 or above the container-size limit
+        cl->>cl: event StartRecordingFailed [logOut]
+        cl->>ground: VALIDATION_ERROR [cmdResponseOut]
+    else valid
+        cl->>cl: event ComDpStarted [logOut]
+        cl->>ground: OK [cmdResponseOut]
+    end
+    loop packetsPerContainer times
+        src-)cl: Com buffer [comIn]
+        opt first buffer of a container
+            cl->>dp: Get container ComBuffContainer [productGetOut]
+            dp-->>cl: Container
+            Note over cl,dp: On failure the buffer is dropped with event DpBufferError
+        end
+        cl->>cl: Serialize record ComBufferRecord
+    end
+    cl->>dp: Send container [productSendOut]
+    ground-)cl: StopComDp [cmdIn]
+    opt partial container pending
+        cl->>dp: Send container [productSendOut]
+    end
+    cl->>cl: event ComDpStopped [logOut]
+    cl->>ground: OK [cmdResponseOut]
+```
+
+## 5. Unit Tests
+
+Unit tests are located in `test/ut/`. Each test case that validates a requirement records it with the `REQUIREMENT` macro from `Fw/Test/UnitTest.hpp`, so requirement traceability is derived from the test code.
 
 ## 6. Change Log
 

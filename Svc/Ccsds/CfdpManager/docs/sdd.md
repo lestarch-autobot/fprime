@@ -43,11 +43,41 @@ The F' implementation adds new components built specifically for the F' ecosyste
 
 For detailed attribution, licensing information, and a breakdown of ported vs. new code, see [ATTRIBUTION.md](../ATTRIBUTION.md).
 
+## Requirements
+
+| Requirement | Description | Rationale | Verification Method |
+|---|---|---|---|
+| CFDP-001 | `CfdpManager` shall support CFDP Class 1 (unacknowledged) file transfers | Provides unreliable but low-overhead file transfer for non-critical data where speed is prioritized over guaranteed delivery | Unit Test, System Test |
+| CFDP-002 | `CfdpManager` shall support CFDP Class 2 (acknowledged) file transfers with automatic retransmission | Ensures reliable file delivery with guaranteed completion even over lossy communication links | Unit Test, System Test |
+| CFDP-003 | `CfdpManager` shall detect missing file segments using gap tracking and request retransmission via NAK PDUs | Provides the mechanism to recover from lost file data PDUs in Class 2 transfers | Unit Test |
+| CFDP-004 | `CfdpManager` shall verify file integrity using CRC checksums and reject files with checksum mismatches | Ensures data corruption is detected and prevents accepting corrupted files | Unit Test |
+| CFDP-005 | `CfdpManager` shall support multiple simultaneous file transfers across configurable channels | Allows concurrent file operations to maximize throughput and operational flexibility | Unit Test, System Test |
+| CFDP-006 | `CfdpManager` shall support directory playback operations to transfer all files from a specified directory | Provides batch file transfer capability for operational efficiency | Unit Test |
+| CFDP-007 | `CfdpManager` shall support directory polling operations to automatically detect and transfer new files at configurable intervals | Enables autonomous file downlink without ground intervention | Unit Test |
+| CFDP-008 | `CfdpManager` shall enforce configurable ACK and NAK retry limits and abandon transactions that exceed these limits | Prevents infinite retry loops and ensures forward progress when peer becomes unresponsive | Unit Test |
+| CFDP-009 | `CfdpManager` shall detect transaction inactivity using configurable timeout values and abandon inactive transactions | Reclaims resources from stalled transactions and prevents resource exhaustion | Unit Test |
+| CFDP-010 | `CfdpManager` shall support configurable file archiving to move completed files instead of deletion | Preserves files for audit trails and operational analysis while managing storage | Unit Test |
+| CFDP-011 | `CfdpManager` shall support both command-initiated and port-initiated file transfers | Allows both ground operators and onboard components to initiate file transfers | Unit Test, System Test |
+| CFDP-012 | `CfdpManager` shall support flow control to freeze and resume channel operations | Provides mechanism to temporarily halt file transfers during critical spacecraft operations | Unit Test |
+| CFDP-013 | `CfdpManager` shall process malformed or degenerate received PDUs, including zero-length FileData segments, without raising a FATAL assertion | Preserves deployment availability against untrusted link input and prevents a single crafted PDU from terminating the process ([GHSA-mh5x-2m6h-8267](https://github.com/nasa/fprime/security/advisories/GHSA-mh5x-2m6h-8267)) | Unit Test |
+| CFDP-014 | `CfdpManager` shall skip and report a playback or poll directory entry whose combined source or destination path exceeds `MaxFilePathSize`, continuing with the remaining entries without raising a FATAL assertion | Directory contents and the `PlaybackDirectory` arguments are ground-controlled and must not be able to assert the flight software ([#5890](https://github.com/nasa/fprime/issues/5890)) | Unit Test |
+| CFDP-015 | `CfdpManager` shall treat an `ack_timer` or `inactivity_timer` of zero as expiring on the first 1 Hz cycle after it is armed, without raising a FATAL assertion | `ChannelConfig` is a ground-settable parameter and must not be able to assert the flight software ([#5890](https://github.com/nasa/fprime/issues/5890)) | Unit Test |
+| CFDP-016 | `CfdpManager` shall refuse to transmit a source file whose size is not representable in the configured `FileSize` type, without sending any PDU, reporting completion, or deleting or moving the source file | A truncated size would send a prefix of the file, report it as a complete transfer, and remove the only complete copy under `DELETE` retention | Unit Test |
+| CFDP-017 | `CfdpManager` shall implement the CFDP Class 1 and Class 2 procedures and PDU formats per CCSDS 727.0-B-5 (CCSDS File Delivery Protocol, Blue Book, Issue 5, July 2020) | Fixes the standard and issue that peer CFDP entities must interoperate with, and that deviations are judged against | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [CCSDS File Delivery Protocol (CFDP)](https://ccsds.org/Pubs/727x0b5e1.pdf) | CCSDS 727.0-B-5, Issue 5, July 2020 (with Editorial Change 1) | Standard | CFDP PDU formats and the Class 1 / Class 2 copy-file procedures implemented by `CfdpManager` |
+
 ## Class Diagram
 
 The CfdpManager component diagram shows the port organization by functional grouping:
 
 ![CfdpManager Component Diagram](img/CfdpManager.png)
+
+![Component Svc.Ccsds.Cfdp.CfdpManager](img/CfdpManager.svg)
 
 Ports are organized as follows:
 - **Top (System Ports)**: Scheduling and system health - `run1Hz`, `pingIn`, `pingOut`
@@ -88,16 +118,69 @@ Ports are organized as follows:
 | fileIn | guarded input | `Svc.SendFileRequest` | Programmatic file send request interface. Allows other components to initiate CFDP file transfers without using commands. The handler runs on the caller's thread and only validates the request and copies it into an internal queue; the transfer is initiated later on the component's active thread when `run1Hz` drains the queue, so all engine state is mutated on a single thread. The synchronous response therefore reports only acceptance: `STATUS_OK` if the request was queued, `STATUS_BUSY` if the queue (depth set by the `fileQueueDepth` argument to `configure()`) is full, or `STATUS_INVALID` if `offset`/`length` are non-zero (unsupported, must be `0`) or the filenames do not fit. The final transfer result is delivered later via `fileDoneOut`. Transaction arguments are populated from component parameters: `FileInDefaultChannel`, `FileInDefaultDestEntityId`, `FileInDefaultClass`, `FileInDefaultKeep`, and `FileInDefaultPriority`. |
 | fileDoneOut | output | `Svc.SendFileComplete` | Asynchronous notification of file transfer completion for transfers initiated via `fileIn` port. Provides final transfer status. Only invoked for port-initiated transactions (not command-initiated). |
 
-## Usage Examples
+#### Special Ports
 
-The following diagram shows typical CfdpManager port connections with other F' components:
+| Name | Type | Port Type | Description |
+|------|------|-----------|-------------|
+| cmdIn | command recv | `Fw.Cmd` | Receive commands |
+| cmdRegOut | command reg | `Fw.CmdReg` | Register commands |
+| cmdResponseOut | command resp | `Fw.CmdResponse` | Report command completion status |
+| logOut | event | `Fw.Log` | Send events |
+| logTextOut | text event | `Fw.LogText` | Send events as text |
+| tlmOut | telemetry | `Fw.Tlm` | Send telemetry channels |
+| prmGetOut | param get | `Fw.PrmGet` | Load parameter values |
+| prmSetOut | param set | `Fw.PrmSet` | Save parameter values |
+| timeCaller | time get | `Fw.Time` | Time-tag events and telemetry |
 
-![CfdpManager Usage Example](img/CfdpManager_usage.png)
+## Configuration
 
-This example demonstrates:
-- **Uplink data flow**: FprimeRouter deframes incoming CFDP PDUs and sends them to CfdpManager via `dataIn`
-- **Downlink data flow**: CfdpManager sends outgoing CFDP PDUs to ComQueue via `dataOut` for transmission
-- **Port-based file transfers**: a `SendFile` client initiates file transfers via CfdpManager's `fileIn` port and receives completion notifications via `fileDoneOut`. Note that `fileIn` returns the port number as `context` and `fileDoneOut` echoes a constant, so a client that relies on a per-send unique context to discriminate late completions (`Svc/DpCatalog`, see its SDD §3.6.6) is not supported behind CfdpManager; `Svc/FileDownlink` assigns a distinct context per send.
+`CfdpManager` uses compile-time configuration defined in two files:
+- **[CfdpCfg.fpp](../../../../default/config/CfdpCfg.fpp)**: FPP constants and types visible to both FPP and C++ code
+- **[CfdpCfg.hpp](../../../../default/config/CfdpCfg.hpp)**: C++ preprocessor definitions for implementation details
+
+### FPP Constants (CfdpCfg.fpp)
+
+These constants are defined in the `Svc.Ccsds.Cfdp` module and must be configured at compile time:
+
+| Constant | Purpose |
+|----------|---------|
+| `NumChannels` | Number of CFDP channels to instantiate. Determines the size of channel-specific port arrays and the number of independent CFDP channel instances. Each channel has its own transaction pool, configuration, and state. |
+| `MaxFilePathSize` | Maximum length for file path strings. Used to size string parameters (`ChannelConfig.tmp_dir`, `ChannelConfig.fail_dir`, `ChannelConfig.move_dir`, `ChannelConfig.rx_dir`) and internal file path buffers. |
+| `MaxPduSize` | Maximum PDU size in bytes. Limits the maximum possible TX PDU size. Must respect any CCSDS packet size limits on the system. The default of 1001 is the largest PDU the stock `Svc.ComCcsds` downlink carries without packet spanning: TM data field (1016 with the default 1024-byte frame) minus a minimum idle packet (7), the Space Packet header (6) and the packet descriptor (2). |
+
+### FPP Types (CfdpCfg.fpp)
+
+These types define the size of CFDP protocol fields:
+
+| Type | Purpose |
+|------|---------|
+| `EntityId` | Entity ID size. Maximum size of entity IDs in CFDP packets. The protocol supports variable-size entity IDs at runtime, but this establishes the maximum. Must be one of: U8, U16, U32, U64. |
+| `TransactionSeq` | Transaction sequence number size. Maximum size of transaction sequence numbers in CFDP packets. The protocol supports variable sizes at runtime, but this establishes the maximum. Must be one of: U8, U16, U32, U64. |
+| `FileSize` | File size and offset type. Used for file sizes and offsets in CFDP operations. The protocol permits 64-bit values, but the current implementation uses 32-bit. A source file larger than this type can represent (4,294,967,295 bytes for `U32`) cannot be sent and is refused with `TxFileTooLarge`. Must be one of: U8, U16, U32, U64. |
+
+### C++ Configuration Constants (CfdpCfg.hpp)
+
+#### Protocol Configuration
+
+| Constant | Purpose |
+|----------|---------|
+| `NakMaxSegments` | Maximum NAK segments supported in a NAK PDU. When sending or receiving NAK PDUs, this is the maximum number of segment requests supported. Should match ground CFDP engine configuration. |
+| `MaxTlv` | Maximum TLVs (Type-Length-Value) per PDU. Limits the number of TLV metadata fields in EOF and FIN PDUs for diagnostic information (entity IDs, fault handler overrides, messages). A received EOF or FIN PDU with more TLVs than this, or with a malformed TLV, is rejected. |
+| `R2CrcChunkSize` | Class 2 CRC calculation chunk size. Buffer size for CRC calculation upon file completion. Larger values use more stack but complete faster. Total bytes per scheduler cycle controlled by `RxCrcCalcBytesPerCycle` parameter. |
+| `CFDP_CHANNEL_NUM_RX_CHUNKS_PER_TRANSACTION` | RX chunks per transaction per channel (array). For Class 2 receive transactions, each chunk tracks a contiguous received file segment. Used for gap detection and NAK generation. Needs an entry for each of the `NumChannels` channels, each 2 to 65535 (checked at compile time). The minimum is 2 because a NAK PDU built from a full list requests at most (entries - 1) gaps after the first tracked chunk, so a full 1-entry list never requests a lost end of file. Each gap in the received data adds a chunk. When the list is full, new data that joins no tracked chunk replaces the smallest tracked chunk if it is larger, and otherwise is not tracked; that data is in the file but is requested again, so on a lossy link a list that is too small makes the sender resend much more than was lost. Size it for about (file size / file data bytes per File Data PDU) × PDU loss rate gaps, plus margin. The default, `NakMaxSegments` (58), tracks up to 58 separate runs of received data. Values above `NakMaxSegments` are allowed: a NAK PDU carries at most `NakMaxSegments` segment requests and later NAK PDUs request the remaining gaps. A later NAK PDU is sent only after the channel's `ack_timer` (2 s by default) expires with no file data received, so G gaps take about G / `NakMaxSegments` such waits (2048 gaps: 36 waits, 72 s at the default). Memory: `sizeof(Chunk)` (8 bytes with a `U32` `FileSize`) per entry for each of the channel's `CFDP_NUM_TRANSACTIONS_PER_CHANNEL` (50 by default) transactions, allocated at `configure()`; 2048 RX chunks use 800 KiB per channel and 65535 use 25 MiB. CPU: each File Data PDU that starts a new chunk moves up to (entries × `sizeof(Chunk)`) bytes, and when the list is full each untracked PDU also scans every entry, on the component thread: up to 16 KiB and 2048 entries at 2048, 512 KiB and 65535 entries at 65535. |
+| `CFDP_CHANNEL_NUM_TX_CHUNKS_PER_TRANSACTION` | TX chunks per transaction per channel (array). For Class 2 transmit transactions, each chunk tracks a gap requested via NAK that needs retransmission. Needs an entry for each of the `NumChannels` channels, each 1 to 65535 (checked at compile time). When the list is full, a request that joins no queued request replaces the smallest queued request if it is larger, and otherwise is dropped; the receiver requests data that is still missing in a later NAK PDU. The default, `NakMaxSegments`, holds every request of one NAK PDU. Memory per entry is the same as for RX chunks. |
+
+#### Resource Pool Configuration
+
+| Constant | Purpose |
+|----------|---------|
+| `MaxRxFileSize` | Largest file a receive transaction accepts, in bytes. File Data PDUs received before the Metadata PDU must end at or below it, and a Metadata PDU declaring a larger file fails the transaction. Clamped to the `FileSize` range; the default (`0xFFFFFFFF`) leaves the `FileSize` maximum as the only limit. |
+| `MaxSimultaneousRx` | Maximum simultaneous file receives. Each channel can support this many active/concurrent receive transactions. Contributes to total transaction pool size. |
+| `MaxCommandedPlaybackFilesPerChan` | Maximum commanded playback files per channel. Maximum number of outstanding ground-commanded file transmits per channel. |
+| `MaxCommandedPlaybackDirectoriesPerChan` | Maximum commanded playback directories per channel. Each channel can support this many ground-commanded directory playbacks. |
+| `MaxPollingDirPerChan` | Maximum polling directories per channel. Determines the size of the per-channel polling directory array. |
+| `NumTransactionsPerPlayback` | Number of transactions per playback directory. Each playback/polling directory operation can have this many active transfers pending or active at once. |
+| `NumHistoriesPerChannel` | Number of history entries per channel. Each channel maintains a circular buffer of completed transaction records for debugging and reference. Maximum value is 65536. |
 
 ## Component Design
 
@@ -258,6 +341,275 @@ Each polling slot owns an interval timer that is evaluated once per `run1Hz` cyc
 3. When the timer expires, the slot initiates a playback of the source directory and re-arms the timer for the next interval. Re-arming happens regardless of whether the playback started successfully — `playbackDirInitiate` emits its own event on failure, and re-arming ensures the poll retries on the next interval rather than stalling.
 
 Polling continues until stopped with the `StopPollDirectory` command. Stopping is only honored for a slot that is currently enabled; stopping an inactive slot produces a `PollDirNotActive` event.
+
+## Commands
+
+| Name | Description |
+|---|---|
+| SendFile | Initiates a CFDP file transaction to send a file to a remote entity. Specifies channel, destination entity ID, CFDP class (1 or 2), file retention policy, priority, source filename, and destination filename. |
+| PlaybackDirectory | Starts a directory playback operation to send all files from a source directory to a destination directory on a remote entity. Files are sent sequentially as individual CFDP transactions. Completes when all files in the directory have been processed. |
+| PollDirectory | Establishes a recurring directory poll that periodically checks a source directory for new files and automatically sends them to a destination directory on a remote entity. Poll interval is configurable in seconds and must be non-zero (a zero interval is rejected with a `VALIDATION_ERROR` response and an `InvalidPollInterval` event). |
+| StopPollDirectory | Stops an active directory poll operation identified by channel ID and poll ID. |
+| SetChannelFlow | Sets the flow control state for a specific CFDP channel. Can freeze (pause) or resume PDU transmission on the channel. |
+| SuspendResumeTransaction | Suspend or resume a transaction. When suspended, the transaction remains in memory but stops making progress (no PDUs sent or processed, no timers tick). Useful during critical spacecraft operations. Takes an action parameter (SUSPEND or RESUME). Transactions are identified by channel ID, transaction sequence number, and entity ID. |
+| CancelTransaction | Gracefully cancel a transaction with protocol close-out. Sends FIN/ACK PDUs as appropriate for the transaction type and state. Transaction is removed from memory. Transactions are identified by channel ID, transaction sequence number, and entity ID. |
+| AbandonTransaction | Immediately terminate a transaction without protocol close-out. No FIN/ACK sent. Transaction is immediately removed from memory. Used for stuck or unresponsive transactions. An abandoned reception is reported with `RxFileTransferFailed` and its file is disposed of per `ChannelConfig.rx_keep_incomplete`. Transactions are identified by channel ID, transaction sequence number, and entity ID. A transaction that has already finished and is waiting to be recycled is rejected with `EXECUTION_ERROR` and `TransactionNotFound`. |
+| ResetCounters | Resets telemetry counters for the specified CFDP channel. Pass `channelId` 0xFF to reset all channels. |
+
+## Parameters
+
+| Name | Description |
+|---|---|
+| LocalEid | Local CFDP entity ID used in PDU headers to identify this node in the CFDP network |
+| OutgoingFileChunkSize | Maximum number of bytes to include in each File Data PDU. Limits PDU size for transmission. The default of 981 keeps a File Data PDU within the default `MaxPduSize` with 4-byte entity IDs and sequence number: 1001 - 16 (header) - 4 (offset). Independently of this value, each File Data PDU is capped at `MaxPduSize` using the header size computed from the transaction's actual entity IDs and sequence number. |
+| RxCrcCalcBytesPerCycle | Maximum number of received file bytes to process for CRC calculation in a single scheduler cycle. Prevents blocking during large file verification |
+| PostInactivitySendRetries | Extra scheduler cycles a pending terminal send (EOF or FIN-ACK) is retried after the inactivity timer fires before the transaction is recycled regardless |
+| FileInDefaultChannel | CFDP channel ID used for file transfers initiated via the `fileIn` port interface (not commands) |
+| FileInDefaultDestEntityId | Destination entity ID used for file transfers initiated via the `fileIn` port interface |
+| FileInDefaultClass | CFDP class (CLASS_1 or CLASS_2) for file transfers initiated via the `fileIn` port interface |
+| FileInDefaultKeep | File retention policy (KEEP or DELETE) for file transfers initiated via the `fileIn` port interface |
+| FileInDefaultPriority | Priority (0-255, where 0 is highest) for file transfers initiated via the `fileIn` port interface |
+| ChannelConfig.ack_limit | Maximum number of ACK retransmission attempts before abandoning a transaction. Applies when waiting for ACK(EOF) or ACK(FIN) acknowledgments |
+| ChannelConfig.nack_limit | Maximum number of NAK retransmission attempts before abandoning a transaction. Applies when waiting for retransmitted file data after sending NAK |
+| ChannelConfig.ack_timer | ACK timeout duration in seconds. Determines how long to wait for ACK(EOF) or ACK(FIN) before retransmitting. A value of 0 is accepted and expires on the first 1 Hz cycle after the timer is armed, so every wait for an acknowledgment retransmits once per cycle until `ack_limit` is reached; 0 is not an operational value (see [Deep Space Timer Configuration](#deep-space-timer-configuration)) |
+| ChannelConfig.inactivity_timer | Inactivity timeout duration in seconds. Transaction is abandoned if no PDUs are received within this period. A value of 0 is accepted and expires on the first 1 Hz cycle after the timer is armed, so every receive transaction (Class 1 and Class 2) and every Class 2 transmit transaction on the channel is abandoned with an inactivity timeout; 0 is not an operational value (see [Deep Space Timer Configuration](#deep-space-timer-configuration)) |
+| ChannelConfig.dequeue_enabled | Enable or disable transaction dequeuing and processing for this channel. Can be used to pause channel activity |
+| ChannelConfig.move_dir | Directory path to move source files after successful TX (transmit) transactions when keep is set to DELETE. If set, provides an archive mechanism to preserve files instead of deleting them: the source file is moved to `<move_dir>/<basename>`. If empty or if the move fails (e.g. the directory does not exist), source files are deleted from the filesystem. Only applies to sending files, not receiving |
+| ChannelConfig.max_outgoing_pdus_per_cycle | Maximum number of outgoing PDUs to transmit per execution cycle. Throttles transmission rate to prevent overwhelming downstream components |
+| ChannelConfig.tmp_dir | Directory path for temporary files during receive (RX) transactions. Only used for Class 2 transfers whose File Data PDUs arrive before the Metadata PDU; the temporary file is moved to the final destination once Metadata arrives |
+| ChannelConfig.fail_dir | Directory path for storing files from polling operations that failed to transfer successfully; the file is moved to `<fail_dir>/<basename>`. If empty or if the move fails (e.g. the directory does not exist), files are deleted from the filesystem |
+| ChannelConfig.rx_dir | Receive sandbox directory. If non-empty, destination paths from incoming Metadata PDUs are resolved against this directory and rejected if they resolve outside it (see Security Considerations). If empty (default), destination paths are accepted as-is |
+| ChannelConfig.rx_keep_incomplete | Disposition of the file of a reception that does not complete (`Cfdp.Keep`). `KEEP` (default) retains the partial file; `DELETE` removes it. The reception is reported with `RxFileTransferFailed` either way (see Received File Disposal) |
+
+### Deep Space Timer Configuration
+
+The timer parameters (`ack_timer`, `inactivity_timer`, `ack_limit`, `nack_limit`) must be configured appropriately for the communication delay environment:
+
+- **Near-Earth Operations**: Default values (ack_timer=2s, inactivity_timer=120s) are appropriate for round-trip light times well under 2 seconds. The timer counts 1 Hz scheduler ticks, so `ack_timer=2` expires 1-2 seconds of wall-clock time after arming, and the configured value must stay clearly longer than the expected round-trip light time (see the Critical Relationship below)
+- **Lunar Operations**: Increases recommended (ack_timer=5-10s, inactivity_timer=300s) for ~2.5 second round-trip light times. The inactivity value leaves room for a full `ack_limit`=10 retry sequence plus NAK retransmission gaps before the transaction is abandoned
+- **Deep Space Operations**: Significant increases required (ack_timer and inactivity_timer scaled to mission-specific round-trip light times, which can range from minutes to hours)
+
+**Critical Relationship**: The `ack_timer` must be **longer than the round-trip light time** to avoid premature retransmissions. The `inactivity_timer` should be **several times larger than ack_timer** to account for file segmentation and processing delays.
+
+CfdpManager's per-channel parameter architecture supports multiple mission profiles simultaneously. Different channels can be configured for near-Earth, lunar, and deep space operations, allowing the system to communicate with multiple destinations concurrently.
+
+## Telemetry
+
+Telemetry is emitted as the `ChannelTelemetry` array, one `ChannelTelemetry` struct per CFDP channel. Each struct contains the following fields:
+
+#### Receive Counters
+| Field | Type | Description |
+|---|---|---|
+| recvErrors | U32 | Number of PDU receive errors. Incremented when malformed or invalid PDUs are received |
+| recvDropped | U32 | Number of PDUs dropped due to lack of resources (buffers, transactions) |
+| recvSpurious | U32 | Number of spurious PDUs received (PDUs for nonexistent or completed transactions) |
+| recvFileDataBytes | U64 | Total file data bytes received across all transactions |
+| recvNakSegmentRequests | U32 | Number of NAK segment requests received from peer entity |
+| recvPdu | U32 | Number of PDUs received with valid headers |
+| recvEofCanceled | U32 | Number of EOF PDUs received with cancellation condition code |
+
+#### Sent Counters
+| Field | Type | Description |
+|---|---|---|
+| sentNakSegmentRequests | U32 | Number of NAK segment requests sent to peer entity |
+| sentFileDataBytes | U64 | Total file data bytes sent across all transactions |
+| sentPdu | U32 | Number of PDUs sent with valid headers |
+| sentEofCanceled | U32 | Number of EOF PDUs sent with cancellation condition code |
+
+#### Fault Counters
+| Field | Type | Description |
+|---|---|---|
+| faultAckLimit | U32 | Number of transactions abandoned due to ACK limit exceeded (no ACK(EOF) or ACK(FIN) received) |
+| faultNakLimit | U32 | Number of transactions abandoned due to NAK limit exceeded (retransmitted data not received) |
+| faultInactivityTimer | U32 | Number of transactions abandoned due to inactivity timeout. Each such TX transaction is also reported with `TxFileTransferFailed` |
+| faultCrcMismatch | U32 | Number of CRC mismatches detected in received files |
+| faultFileSizeMismatch | U32 | Number of file size mismatches detected (EOF size vs actual received size), plus source files refused for transmission because they are zero-length or larger than `FileSize` can represent |
+| faultFileOpen | U32 | Number of file open failures, plus Metadata PDU destination paths rejected by `rx_dir` |
+| faultFileRead | U32 | Number of file read failures |
+| faultFileWrite | U32 | Number of file write failures |
+| faultFileSeek | U32 | Number of file seek failures |
+| faultFileRename | U32 | Number of file rename failures |
+| faultDirectoryRead | U32 | Number of directory read failures during playback/poll operations |
+| faultRxEofError | U32 | Number of EOF PDUs received with error condition code (other than cancel) |
+| faultTxEofError | U32 | Number of EOF PDUs sent with error condition code (other than cancel) |
+
+#### Queue Depths
+| Field | Type | Description |
+|---|---|---|
+| queueFree | U16 | Number of transactions in FREE queue (available for allocation) |
+| queueTxActive | U16 | Number of transactions in active transmit queue (TXA) |
+| queueTxWaiting | U16 | Number of transactions in waiting transmit queue (TXW) |
+| queueRx | U16 | Number of transactions in receive queue (RX) |
+| queueHistory | U16 | Number of completed transactions in history queue |
+
+#### Activity Counters
+| Field | Type | Description |
+|---|---|---|
+| playbackCounter | U8 | Number of active directory playback operations |
+| pollCounter | U8 | Number of active directory poll operations |
+
+#### Parameter Telemetry
+
+In addition to `ChannelTelemetry`, `CfdpManager` mirrors every parameter to a
+telemetry channel so ground operators can verify the active configuration
+without relying on parameter-set confirmations alone. The component overrides
+`parameterUpdated()`, which the framework invokes both at load — `loadParameters()`
+calls `parameterLoaded()` for each parameter, which in turn calls
+`parameterUpdated()` — and whenever a parameter is set at runtime. Every channel
+therefore emits an initial sample on load; thereafter only the channel for the
+parameter that changed is re-emitted. Channel names carry a `PRM_` prefix to mark them
+as parameter mirrors, and each is declared `update on change` so a value is only
+reported when it differs from the last sample. Descriptions and units are
+documented once at the parameter definitions in the [Parameters](#parameters)
+section above.
+
+| Channel | Type | Mirrors Parameter |
+|---|---|---|
+| PRM_LOCAL_EID | `EntityId` | LocalEid |
+| PRM_OUTGOING_FILE_CHUNK_SIZE | U32 | OutgoingFileChunkSize |
+| PRM_RX_CRC_CALC_BYTES_PER_CYCLE | U32 | RxCrcCalcBytesPerCycle |
+| PRM_POST_INACTIVITY_SEND_RETRIES | U8 | PostInactivitySendRetries |
+| PRM_FILE_IN_DEFAULT_CHANNEL | U8 | FileInDefaultChannel |
+| PRM_FILE_IN_DEFAULT_DEST_ENTITY_ID | `EntityId` | FileInDefaultDestEntityId |
+| PRM_FILE_IN_DEFAULT_CLASS | `Class` | FileInDefaultClass |
+| PRM_FILE_IN_DEFAULT_KEEP | `Keep` | FileInDefaultKeep |
+| PRM_FILE_IN_DEFAULT_PRIORITY | U8 | FileInDefaultPriority |
+| PRM_CHANNEL_CONFIG | `ChannelArrayParams` | ChannelConfig |
+
+## Events
+
+The CFDP Manager provides comprehensive event reporting covering all aspects of file transfer operations, organized by functional category. Most events are warning-level to alert operators of potential issues, while activity-high events mark significant milestones like transfer start/completion and transaction control operations.
+
+### Command/Control Events
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| TxFileQueued | activity low | TX file queued for source file (transaction sequence number) |
+| SendFileInitiateFail | warning low | Failed to initiate file send transfer for source file |
+| UnsupportedSendFileArguments | warning low | Invalid send file port request with offset and length |
+| InvalidChannel | warning low | Invalid channel ID, maximum channel ID is specified |
+| PlaybackInitiated | activity low | Successfully initiated directory playback for source directory |
+| PollDirInitiated | activity low | Successfully initiated directory poll for source directory (identified by channel poll index) |
+| PollDirStopped | activity low | Successfully stopped directory poll for channel and poll index |
+| PollDirBusy | warning low | Cannot start directory poll - channel poll already in use |
+| PollDirNotActive | warning low | Cannot stop directory poll - channel poll is not active |
+| InvalidChannelPoll | warning low | Invalid poll ID, maximum poll ID is specified |
+| InvalidPollInterval | warning low | Invalid poll interval requested (must be non-zero) |
+| SetFlowState | activity low | Set channel to specified flow state |
+| ResetCounters | activity high | Reset telemetry counters for channel (0xFF indicates all channels) |
+
+### PDU Serialization/Deserialization Errors
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| FailPduHeaderDeserialization | warning low | Failed to deserialize PDU header on channel |
+| FailPduSerialization | warning low | Failed to serialize PDU type on channel |
+| FailMetadataPduDeserialization | warning low | Failed to deserialize Metadata PDU on channel |
+| FailFileDataPduDeserialization | warning low | Failed to deserialize File Data PDU on channel |
+| FailEofPduDeserialization | warning low | Failed to deserialize EOF PDU on channel |
+| FailAckPduDeserialization | warning low | Failed to deserialize ACK PDU on channel |
+| FailFinPduDeserialization | warning low | Failed to deserialize FIN PDU on channel |
+| FailNakPduDeserialization | warning low | Failed to deserialize NAK PDU on channel |
+
+### RX Transaction Events
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| RxAckLimitReached | warning low | RX ACK limit reached for transaction, no fin-ack sent |
+| RxTempFileCreated | activity low | RX transaction creating temp file without metadata |
+| RxFileCreateFailed | warning low | RX transaction failed to create file |
+| RxDestPathRejected | warning high | RX transaction rejected a Metadata PDU destination path; carries the path, the channel's `rx_dir`, and the reason (see Security Considerations) |
+| RxCrcMismatch | warning low | RX transaction CRC mismatch: expected vs actual |
+| RxNakLimitReached | warning low | RX transaction NAK limit reached |
+| RxSeekFailed | warning low | RX transaction failed to seek to offset |
+| RxWriteFailed | warning low | RX transaction write failed: expected bytes vs actual bytes |
+| RxFileSizeMismatch | warning low | RX transaction EOF file size mismatch: expected vs actual |
+| RxEofCancelReceived | activity high | RX transaction cancelled by sender |
+| RxEofWithError | warning low | RX transaction received EOF with error condition code |
+| RxSeekCrcFailed | warning low | RX transaction failed to seek during CRC calculation |
+| RxReadCrcFailed | warning low | RX transaction failed to read, or read fewer bytes than expected, during CRC calculation |
+| RxEofMdSizeMismatch | warning low | RX transaction EOF/metadata size mismatch |
+| RxFileTooLarge | warning low | RX metadata declares a file larger than `MaxRxFileSize` |
+| RxDataPastMdSize | warning low | RX file data received before metadata extends past the declared file size |
+| RxFileRenameFailed | warning low | RX transaction failed to rename temp file to final file |
+| RxFileReopenFailed | warning low | RX transaction failed to reopen file after rename |
+| RxInactivityTimeout | warning low | RX transaction inactivity timer expired |
+| RxInvalidDirectiveCode | warning low | RX transaction received invalid directive code for substate |
+| RxTransactionLimitReached | warning low | Dropping packet due to max RX transactions reached |
+
+### TX Transaction Events
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| TxAckLimitReached | warning low | TX transaction ACK limit reached, no eof-ack received |
+| TxInactivityTimeout | warning low | TX transaction inactivity timer expired while waiting on the peer; the transaction is then finished as failed (see below) |
+| TxZeroLengthFile | warning low | TX transaction cannot transfer zero-length file |
+| TxFileTooLarge | warning high | TX transaction cannot transfer a file larger than the configured `FileSize` can represent; the file is left in place |
+| TxFileOpenFailed | warning low | TX transaction failed to open file |
+| TxFileSeekFailed | warning low | TX transaction failed to seek to beginning of file |
+| TxFileShortRead | warning low | TX source file ended before its starting size (truncated while being sent); transfer failed |
+| TxSendMetadataFailed | warning low | TX transaction failed to send metadata PDU |
+| TxEarlyFinReceived | warning low | TX transaction received early FIN, cancelling transfer |
+| TxInvalidNakPdu | warning low | TX transaction received invalid NAK PDU |
+| TxInvalidSegmentRequests | warning low | TX transaction received invalid NAK segment requests |
+| TxNonFileDirectivePduReceived | warning low | TX transaction received non-file-directive PDU |
+| TxInvalidDirectiveCode | warning low | TX transaction received invalid directive code for substate |
+| TxLateFinAcked | diagnostic | Retransmitted FIN acknowledged statelessly for an already-completed/recycled TX transaction (source EID, transaction sequence number) |
+
+A Class 2 TX transaction whose inactivity timer expires while it is still waiting on the peer (for the EOF acknowledgement or the FIN) is finished as a failed transfer before its transaction object is recycled, the same as one that reaches its ACK limit. In addition to `TxInactivityTimeout` it emits `TxFileTransferFailed` with status `INACTIVITY_DETECTED`, releases its commanded-transfer slot, is removed from its playback's or poll's outstanding count, reports `STATUS_ERROR` on `fileDoneOut` if it was port-initiated, and gets the retention handling of a failed transfer (a polled file is moved to `fail_dir` or deleted; any other source is left in place). With the default parameters this is the case where the peer acknowledges EOF and then never sends its FIN; a peer that never acknowledges EOF reaches the ACK limit first.
+
+### File Transfer Complete Events
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| TxFileTransferStarted | activity high | TX starting file transfer: source file -> dest file |
+| TxFileTransferCompleted | activity high | TX completed file transfer: source file -> dest file |
+| TxFileTransferFailed | warning low | TX transaction FAILED: source file -> dest file, error code |
+| RxFileTransferCompleted | activity high | RX completed file transfer: source file -> dest file |
+| RxFileTransferFailed | warning low | RX transaction FAILED: source file -> dest file, error code |
+| MetadataReceived | activity low | Metadata received for source and destination files |
+
+### Transaction Control Events
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| TransactionSuspended | activity low | Transaction suspended |
+| TransactionResumed | activity low | Transaction resumed |
+| TransactionCanceled | activity high | Transaction canceled |
+| TransactionAbandoned | activity high | Transaction abandoned |
+| TransactionNotFound | warning low | Transaction not found |
+
+### Miscellaneous/Diagnostic Events
+
+| Event Name | Severity | Description |
+|------------|----------|-------------|
+| BuffersExhausted | warning low | Unable to allocate a PDU buffer. Throttled to 10; the throttle is cleared by the next successful PDU buffer allocation |
+| FailKeepFileMove | warning low | Failed to move source file to move directory |
+| FailPollFileMove | warning low | Failed to move source file to fail directory |
+| FileDataSegmentMetadata | warning low | File data PDU with unsupported segment metadata received |
+| ChunklistUnavailable | warning low | Cannot get chunklist, abandoning transaction |
+| UnhandledPduInIdleState | warning low | Unhandled PDU type received in idle state |
+| InvalidDestinationEid | warning low | Dropping packet for invalid destination entity ID |
+| MaxTxTransactionsReached | warning low | Maximum number of commanded TX files reached |
+| PlaybackDirOpenFailed | warning low | Failed to open playback directory |
+| PlaybackDirSlotUnavailable | warning low | No playback directory slot available |
+| DanglingFileHandleClosed | warning low | Closed dangling file handle for channel and transaction |
+| PlaybackDirReadFailed | warning low | Failed to read from playback directory |
+| PlaybackSourcePathTooLong | warning low | Playback or poll entry skipped: combined source directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) |
+| PlaybackDestinationPathTooLong | warning low | Playback or poll entry skipped: combined destination directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) |
+| ResetFreedTransaction | diagnostic | Attempt to reset a transaction that has already been freed |
+| FileRemoveFailed | warning low | Failed to remove file |
+
+## Usage Examples
+
+The following diagram shows typical CfdpManager port connections with other F' components:
+
+![CfdpManager Usage Example](img/CfdpManager_usage.png)
+
+This example demonstrates:
+- **Uplink data flow**: FprimeRouter deframes incoming CFDP PDUs and sends them to CfdpManager via `dataIn`
+- **Downlink data flow**: CfdpManager sends outgoing CFDP PDUs to ComQueue via `dataOut` for transmission
+- **Port-based file transfers**: a `SendFile` client initiates file transfers via CfdpManager's `fileIn` port and receives completion notifications via `fileDoneOut`. Note that `fileIn` returns the port number as `context` and `fileDoneOut` echoes a constant, so a client that relies on a per-send unique context to discriminate late completions (`Svc/DpCatalog`, see its SDD §3.6.6) is not supported behind CfdpManager; `Svc/FileDownlink` assigns a distinct context per send.
 
 ## Sequence Diagrams
 
@@ -442,333 +794,19 @@ sequenceDiagram
   - Spacecraft ACK timer: Armed when FIN is sent with duration `ChannelConfig.ack_timer`, cancelled when ACK(FIN) is received. If the timer expires, the spacecraft retransmits FIN and rearms the timer. After `ChannelConfig.ack_limit` retries without ACK(FIN), the transaction is abandoned
 - Transaction completes only after FIN/ACK exchange
 
-## Configuration
+## Idiosyncrasies
 
-`CfdpManager` uses compile-time configuration defined in two files:
-- **[CfdpCfg.fpp](../../../../default/config/CfdpCfg.fpp)**: FPP constants and types visible to both FPP and C++ code
-- **[CfdpCfg.hpp](../../../../default/config/CfdpCfg.hpp)**: C++ preprocessor definitions for implementation details
+Known violations, simplifications and assumptions relative to CCSDS 727.0-B-5. Code locations are relative to `Svc/Ccsds/CfdpManager/`.
 
-### FPP Constants (CfdpCfg.fpp)
-
-These constants are defined in the `Svc.Ccsds.Cfdp` module and must be configured at compile time:
-
-| Constant | Purpose |
-|----------|---------|
-| `NumChannels` | Number of CFDP channels to instantiate. Determines the size of channel-specific port arrays and the number of independent CFDP channel instances. Each channel has its own transaction pool, configuration, and state. |
-| `MaxFilePathSize` | Maximum length for file path strings. Used to size string parameters (`ChannelConfig.tmp_dir`, `ChannelConfig.fail_dir`, `ChannelConfig.move_dir`, `ChannelConfig.rx_dir`) and internal file path buffers. |
-| `MaxPduSize` | Maximum PDU size in bytes. Limits the maximum possible TX PDU size. Must respect any CCSDS packet size limits on the system. The default of 1001 is the largest PDU the stock `Svc.ComCcsds` downlink carries without packet spanning: TM data field (1016 with the default 1024-byte frame) minus a minimum idle packet (7), the Space Packet header (6) and the packet descriptor (2). |
-
-### FPP Types (CfdpCfg.fpp)
-
-These types define the size of CFDP protocol fields:
-
-| Type | Purpose |
-|------|---------|
-| `EntityId` | Entity ID size. Maximum size of entity IDs in CFDP packets. The protocol supports variable-size entity IDs at runtime, but this establishes the maximum. Must be one of: U8, U16, U32, U64. |
-| `TransactionSeq` | Transaction sequence number size. Maximum size of transaction sequence numbers in CFDP packets. The protocol supports variable sizes at runtime, but this establishes the maximum. Must be one of: U8, U16, U32, U64. |
-| `FileSize` | File size and offset type. Used for file sizes and offsets in CFDP operations. The protocol permits 64-bit values, but the current implementation uses 32-bit. A source file larger than this type can represent (4,294,967,295 bytes for `U32`) cannot be sent and is refused with `TxFileTooLarge`. Must be one of: U8, U16, U32, U64. |
-
-### C++ Configuration Constants (CfdpCfg.hpp)
-
-#### Protocol Configuration
-
-| Constant | Purpose |
-|----------|---------|
-| `NakMaxSegments` | Maximum NAK segments supported in a NAK PDU. When sending or receiving NAK PDUs, this is the maximum number of segment requests supported. Should match ground CFDP engine configuration. |
-| `MaxTlv` | Maximum TLVs (Type-Length-Value) per PDU. Limits the number of TLV metadata fields in EOF and FIN PDUs for diagnostic information (entity IDs, fault handler overrides, messages). A received EOF or FIN PDU with more TLVs than this, or with a malformed TLV, is rejected. |
-| `R2CrcChunkSize` | Class 2 CRC calculation chunk size. Buffer size for CRC calculation upon file completion. Larger values use more stack but complete faster. Total bytes per scheduler cycle controlled by `RxCrcCalcBytesPerCycle` parameter. |
-| `CFDP_CHANNEL_NUM_RX_CHUNKS_PER_TRANSACTION` | RX chunks per transaction per channel (array). For Class 2 receive transactions, each chunk tracks a contiguous received file segment. Used for gap detection and NAK generation. Needs an entry for each of the `NumChannels` channels, each 2 to 65535 (checked at compile time). The minimum is 2 because a NAK PDU built from a full list requests at most (entries - 1) gaps after the first tracked chunk, so a full 1-entry list never requests a lost end of file. Each gap in the received data adds a chunk. When the list is full, new data that joins no tracked chunk replaces the smallest tracked chunk if it is larger, and otherwise is not tracked; that data is in the file but is requested again, so on a lossy link a list that is too small makes the sender resend much more than was lost. Size it for about (file size / file data bytes per File Data PDU) × PDU loss rate gaps, plus margin. The default, `NakMaxSegments` (58), tracks up to 58 separate runs of received data. Values above `NakMaxSegments` are allowed: a NAK PDU carries at most `NakMaxSegments` segment requests and later NAK PDUs request the remaining gaps. A later NAK PDU is sent only after the channel's `ack_timer` (2 s by default) expires with no file data received, so G gaps take about G / `NakMaxSegments` such waits (2048 gaps: 36 waits, 72 s at the default). Memory: `sizeof(Chunk)` (8 bytes with a `U32` `FileSize`) per entry for each of the channel's `CFDP_NUM_TRANSACTIONS_PER_CHANNEL` (50 by default) transactions, allocated at `configure()`; 2048 RX chunks use 800 KiB per channel and 65535 use 25 MiB. CPU: each File Data PDU that starts a new chunk moves up to (entries × `sizeof(Chunk)`) bytes, and when the list is full each untracked PDU also scans every entry, on the component thread: up to 16 KiB and 2048 entries at 2048, 512 KiB and 65535 entries at 65535. |
-| `CFDP_CHANNEL_NUM_TX_CHUNKS_PER_TRANSACTION` | TX chunks per transaction per channel (array). For Class 2 transmit transactions, each chunk tracks a gap requested via NAK that needs retransmission. Needs an entry for each of the `NumChannels` channels, each 1 to 65535 (checked at compile time). When the list is full, a request that joins no queued request replaces the smallest queued request if it is larger, and otherwise is dropped; the receiver requests data that is still missing in a later NAK PDU. The default, `NakMaxSegments`, holds every request of one NAK PDU. Memory per entry is the same as for RX chunks. |
-
-#### Resource Pool Configuration
-
-| Constant | Purpose |
-|----------|---------|
-| `MaxRxFileSize` | Largest file a receive transaction accepts, in bytes. File Data PDUs received before the Metadata PDU must end at or below it, and a Metadata PDU declaring a larger file fails the transaction. Clamped to the `FileSize` range; the default (`0xFFFFFFFF`) leaves the `FileSize` maximum as the only limit. |
-| `MaxSimultaneousRx` | Maximum simultaneous file receives. Each channel can support this many active/concurrent receive transactions. Contributes to total transaction pool size. |
-| `MaxCommandedPlaybackFilesPerChan` | Maximum commanded playback files per channel. Maximum number of outstanding ground-commanded file transmits per channel. |
-| `MaxCommandedPlaybackDirectoriesPerChan` | Maximum commanded playback directories per channel. Each channel can support this many ground-commanded directory playbacks. |
-| `MaxPollingDirPerChan` | Maximum polling directories per channel. Determines the size of the per-channel polling directory array. |
-| `NumTransactionsPerPlayback` | Number of transactions per playback directory. Each playback/polling directory operation can have this many active transfers pending or active at once. |
-| `NumHistoriesPerChannel` | Number of history entries per channel. Each channel maintains a circular buffer of completed transaction records for debugging and reference. Maximum value is 65536. |
-
-## Events
-
-The CFDP Manager provides comprehensive event reporting covering all aspects of file transfer operations, organized by functional category. Most events are warning-level to alert operators of potential issues, while activity-high events mark significant milestones like transfer start/completion and transaction control operations.
-
-### Command/Control Events
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| TxFileQueued | activity low | TX file queued for source file (transaction sequence number) |
-| SendFileInitiateFail | warning low | Failed to initiate file send transfer for source file |
-| UnsupportedSendFileArguments | warning low | Invalid send file port request with offset and length |
-| InvalidChannel | warning low | Invalid channel ID, maximum channel ID is specified |
-| PlaybackInitiated | activity low | Successfully initiated directory playback for source directory |
-| PollDirInitiated | activity low | Successfully initiated directory poll for source directory (identified by channel poll index) |
-| PollDirStopped | activity low | Successfully stopped directory poll for channel and poll index |
-| PollDirBusy | warning low | Cannot start directory poll - channel poll already in use |
-| PollDirNotActive | warning low | Cannot stop directory poll - channel poll is not active |
-| InvalidChannelPoll | warning low | Invalid poll ID, maximum poll ID is specified |
-| InvalidPollInterval | warning low | Invalid poll interval requested (must be non-zero) |
-| SetFlowState | activity low | Set channel to specified flow state |
-| ResetCounters | activity high | Reset telemetry counters for channel (0xFF indicates all channels) |
-
-### PDU Serialization/Deserialization Errors
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| FailPduHeaderDeserialization | warning low | Failed to deserialize PDU header on channel |
-| FailPduSerialization | warning low | Failed to serialize PDU type on channel |
-| FailMetadataPduDeserialization | warning low | Failed to deserialize Metadata PDU on channel |
-| FailFileDataPduDeserialization | warning low | Failed to deserialize File Data PDU on channel |
-| FailEofPduDeserialization | warning low | Failed to deserialize EOF PDU on channel |
-| FailAckPduDeserialization | warning low | Failed to deserialize ACK PDU on channel |
-| FailFinPduDeserialization | warning low | Failed to deserialize FIN PDU on channel |
-| FailNakPduDeserialization | warning low | Failed to deserialize NAK PDU on channel |
-
-### RX Transaction Events
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| RxAckLimitReached | warning low | RX ACK limit reached for transaction, no fin-ack sent |
-| RxTempFileCreated | activity low | RX transaction creating temp file without metadata |
-| RxFileCreateFailed | warning low | RX transaction failed to create file |
-| RxDestPathRejected | warning high | RX transaction rejected a Metadata PDU destination path; carries the path, the channel's `rx_dir`, and the reason (see Security Considerations) |
-| RxCrcMismatch | warning low | RX transaction CRC mismatch: expected vs actual |
-| RxNakLimitReached | warning low | RX transaction NAK limit reached |
-| RxSeekFailed | warning low | RX transaction failed to seek to offset |
-| RxWriteFailed | warning low | RX transaction write failed: expected bytes vs actual bytes |
-| RxFileSizeMismatch | warning low | RX transaction EOF file size mismatch: expected vs actual |
-| RxEofCancelReceived | activity high | RX transaction cancelled by sender |
-| RxEofWithError | warning low | RX transaction received EOF with error condition code |
-| RxSeekCrcFailed | warning low | RX transaction failed to seek during CRC calculation |
-| RxReadCrcFailed | warning low | RX transaction failed to read, or read fewer bytes than expected, during CRC calculation |
-| RxEofMdSizeMismatch | warning low | RX transaction EOF/metadata size mismatch |
-| RxFileTooLarge | warning low | RX metadata declares a file larger than `MaxRxFileSize` |
-| RxDataPastMdSize | warning low | RX file data received before metadata extends past the declared file size |
-| RxFileRenameFailed | warning low | RX transaction failed to rename temp file to final file |
-| RxFileReopenFailed | warning low | RX transaction failed to reopen file after rename |
-| RxInactivityTimeout | warning low | RX transaction inactivity timer expired |
-| RxInvalidDirectiveCode | warning low | RX transaction received invalid directive code for substate |
-| RxTransactionLimitReached | warning low | Dropping packet due to max RX transactions reached |
-
-### TX Transaction Events
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| TxAckLimitReached | warning low | TX transaction ACK limit reached, no eof-ack received |
-| TxInactivityTimeout | warning low | TX transaction inactivity timer expired while waiting on the peer; the transaction is then finished as failed (see below) |
-| TxZeroLengthFile | warning low | TX transaction cannot transfer zero-length file |
-| TxFileTooLarge | warning high | TX transaction cannot transfer a file larger than the configured `FileSize` can represent; the file is left in place |
-| TxFileOpenFailed | warning low | TX transaction failed to open file |
-| TxFileSeekFailed | warning low | TX transaction failed to seek to beginning of file |
-| TxFileShortRead | warning low | TX source file ended before its starting size (truncated while being sent); transfer failed |
-| TxSendMetadataFailed | warning low | TX transaction failed to send metadata PDU |
-| TxEarlyFinReceived | warning low | TX transaction received early FIN, cancelling transfer |
-| TxInvalidNakPdu | warning low | TX transaction received invalid NAK PDU |
-| TxInvalidSegmentRequests | warning low | TX transaction received invalid NAK segment requests |
-| TxNonFileDirectivePduReceived | warning low | TX transaction received non-file-directive PDU |
-| TxInvalidDirectiveCode | warning low | TX transaction received invalid directive code for substate |
-| TxLateFinAcked | diagnostic | Retransmitted FIN acknowledged statelessly for an already-completed/recycled TX transaction (source EID, transaction sequence number) |
-
-A Class 2 TX transaction whose inactivity timer expires while it is still waiting on the peer (for the EOF acknowledgement or the FIN) is finished as a failed transfer before its transaction object is recycled, the same as one that reaches its ACK limit. In addition to `TxInactivityTimeout` it emits `TxFileTransferFailed` with status `INACTIVITY_DETECTED`, releases its commanded-transfer slot, is removed from its playback's or poll's outstanding count, reports `STATUS_ERROR` on `fileDoneOut` if it was port-initiated, and gets the retention handling of a failed transfer (a polled file is moved to `fail_dir` or deleted; any other source is left in place). With the default parameters this is the case where the peer acknowledges EOF and then never sends its FIN; a peer that never acknowledges EOF reaches the ACK limit first.
-
-### File Transfer Complete Events
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| TxFileTransferStarted | activity high | TX starting file transfer: source file -> dest file |
-| TxFileTransferCompleted | activity high | TX completed file transfer: source file -> dest file |
-| TxFileTransferFailed | warning low | TX transaction FAILED: source file -> dest file, error code |
-| RxFileTransferCompleted | activity high | RX completed file transfer: source file -> dest file |
-| RxFileTransferFailed | warning low | RX transaction FAILED: source file -> dest file, error code |
-| MetadataReceived | activity low | Metadata received for source and destination files |
-
-### Transaction Control Events
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| TransactionSuspended | activity low | Transaction suspended |
-| TransactionResumed | activity low | Transaction resumed |
-| TransactionCanceled | activity high | Transaction canceled |
-| TransactionAbandoned | activity high | Transaction abandoned |
-| TransactionNotFound | warning low | Transaction not found |
-
-### Miscellaneous/Diagnostic Events
-
-| Event Name | Severity | Description |
-|------------|----------|-------------|
-| BuffersExhausted | warning low | Unable to allocate a PDU buffer. Throttled to 10; the throttle is cleared by the next successful PDU buffer allocation |
-| FailKeepFileMove | warning low | Failed to move source file to move directory |
-| FailPollFileMove | warning low | Failed to move source file to fail directory |
-| FileDataSegmentMetadata | warning low | File data PDU with unsupported segment metadata received |
-| ChunklistUnavailable | warning low | Cannot get chunklist, abandoning transaction |
-| UnhandledPduInIdleState | warning low | Unhandled PDU type received in idle state |
-| InvalidDestinationEid | warning low | Dropping packet for invalid destination entity ID |
-| MaxTxTransactionsReached | warning low | Maximum number of commanded TX files reached |
-| PlaybackDirOpenFailed | warning low | Failed to open playback directory |
-| PlaybackDirSlotUnavailable | warning low | No playback directory slot available |
-| DanglingFileHandleClosed | warning low | Closed dangling file handle for channel and transaction |
-| PlaybackDirReadFailed | warning low | Failed to read from playback directory |
-| PlaybackSourcePathTooLong | warning low | Playback or poll entry skipped: combined source directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) |
-| PlaybackDestinationPathTooLong | warning low | Playback or poll entry skipped: combined destination directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) |
-| ResetFreedTransaction | diagnostic | Attempt to reset a transaction that has already been freed |
-| FileRemoveFailed | warning low | Failed to remove file |
-
-## Commands
-
-| Name | Description |
-|---|---|
-| SendFile | Initiates a CFDP file transaction to send a file to a remote entity. Specifies channel, destination entity ID, CFDP class (1 or 2), file retention policy, priority, source filename, and destination filename. |
-| PlaybackDirectory | Starts a directory playback operation to send all files from a source directory to a destination directory on a remote entity. Files are sent sequentially as individual CFDP transactions. Completes when all files in the directory have been processed. |
-| PollDirectory | Establishes a recurring directory poll that periodically checks a source directory for new files and automatically sends them to a destination directory on a remote entity. Poll interval is configurable in seconds and must be non-zero (a zero interval is rejected with a `VALIDATION_ERROR` response and an `InvalidPollInterval` event). |
-| StopPollDirectory | Stops an active directory poll operation identified by channel ID and poll ID. |
-| SetChannelFlow | Sets the flow control state for a specific CFDP channel. Can freeze (pause) or resume PDU transmission on the channel. |
-| SuspendResumeTransaction | Suspend or resume a transaction. When suspended, the transaction remains in memory but stops making progress (no PDUs sent or processed, no timers tick). Useful during critical spacecraft operations. Takes an action parameter (SUSPEND or RESUME). Transactions are identified by channel ID, transaction sequence number, and entity ID. |
-| CancelTransaction | Gracefully cancel a transaction with protocol close-out. Sends FIN/ACK PDUs as appropriate for the transaction type and state. Transaction is removed from memory. Transactions are identified by channel ID, transaction sequence number, and entity ID. |
-| AbandonTransaction | Immediately terminate a transaction without protocol close-out. No FIN/ACK sent. Transaction is immediately removed from memory. Used for stuck or unresponsive transactions. An abandoned reception is reported with `RxFileTransferFailed` and its file is disposed of per `ChannelConfig.rx_keep_incomplete`. Transactions are identified by channel ID, transaction sequence number, and entity ID. A transaction that has already finished and is waiting to be recycled is rejected with `EXECUTION_ERROR` and `TransactionNotFound`. |
-| ResetCounters | Resets telemetry counters for the specified CFDP channel. Pass `channelId` 0xFF to reset all channels. |
-
-## Parameters
-
-| Name | Description |
-|---|---|
-| LocalEid | Local CFDP entity ID used in PDU headers to identify this node in the CFDP network |
-| OutgoingFileChunkSize | Maximum number of bytes to include in each File Data PDU. Limits PDU size for transmission. The default of 981 keeps a File Data PDU within the default `MaxPduSize` with 4-byte entity IDs and sequence number: 1001 - 16 (header) - 4 (offset). Independently of this value, each File Data PDU is capped at `MaxPduSize` using the header size computed from the transaction's actual entity IDs and sequence number. |
-| RxCrcCalcBytesPerCycle | Maximum number of received file bytes to process for CRC calculation in a single scheduler cycle. Prevents blocking during large file verification |
-| PostInactivitySendRetries | Extra scheduler cycles a pending terminal send (EOF or FIN-ACK) is retried after the inactivity timer fires before the transaction is recycled regardless |
-| FileInDefaultChannel | CFDP channel ID used for file transfers initiated via the `fileIn` port interface (not commands) |
-| FileInDefaultDestEntityId | Destination entity ID used for file transfers initiated via the `fileIn` port interface |
-| FileInDefaultClass | CFDP class (CLASS_1 or CLASS_2) for file transfers initiated via the `fileIn` port interface |
-| FileInDefaultKeep | File retention policy (KEEP or DELETE) for file transfers initiated via the `fileIn` port interface |
-| FileInDefaultPriority | Priority (0-255, where 0 is highest) for file transfers initiated via the `fileIn` port interface |
-| ChannelConfig.ack_limit | Maximum number of ACK retransmission attempts before abandoning a transaction. Applies when waiting for ACK(EOF) or ACK(FIN) acknowledgments |
-| ChannelConfig.nack_limit | Maximum number of NAK retransmission attempts before abandoning a transaction. Applies when waiting for retransmitted file data after sending NAK |
-| ChannelConfig.ack_timer | ACK timeout duration in seconds. Determines how long to wait for ACK(EOF) or ACK(FIN) before retransmitting. A value of 0 is accepted and expires on the first 1 Hz cycle after the timer is armed, so every wait for an acknowledgment retransmits once per cycle until `ack_limit` is reached; 0 is not an operational value (see [Deep Space Timer Configuration](#deep-space-timer-configuration)) |
-| ChannelConfig.inactivity_timer | Inactivity timeout duration in seconds. Transaction is abandoned if no PDUs are received within this period. A value of 0 is accepted and expires on the first 1 Hz cycle after the timer is armed, so every receive transaction (Class 1 and Class 2) and every Class 2 transmit transaction on the channel is abandoned with an inactivity timeout; 0 is not an operational value (see [Deep Space Timer Configuration](#deep-space-timer-configuration)) |
-| ChannelConfig.dequeue_enabled | Enable or disable transaction dequeuing and processing for this channel. Can be used to pause channel activity |
-| ChannelConfig.move_dir | Directory path to move source files after successful TX (transmit) transactions when keep is set to DELETE. If set, provides an archive mechanism to preserve files instead of deleting them: the source file is moved to `<move_dir>/<basename>`. If empty or if the move fails (e.g. the directory does not exist), source files are deleted from the filesystem. Only applies to sending files, not receiving |
-| ChannelConfig.max_outgoing_pdus_per_cycle | Maximum number of outgoing PDUs to transmit per execution cycle. Throttles transmission rate to prevent overwhelming downstream components |
-| ChannelConfig.tmp_dir | Directory path for temporary files during receive (RX) transactions. Only used for Class 2 transfers whose File Data PDUs arrive before the Metadata PDU; the temporary file is moved to the final destination once Metadata arrives |
-| ChannelConfig.fail_dir | Directory path for storing files from polling operations that failed to transfer successfully; the file is moved to `<fail_dir>/<basename>`. If empty or if the move fails (e.g. the directory does not exist), files are deleted from the filesystem |
-| ChannelConfig.rx_dir | Receive sandbox directory. If non-empty, destination paths from incoming Metadata PDUs are resolved against this directory and rejected if they resolve outside it (see Security Considerations). If empty (default), destination paths are accepted as-is |
-| ChannelConfig.rx_keep_incomplete | Disposition of the file of a reception that does not complete (`Cfdp.Keep`). `KEEP` (default) retains the partial file; `DELETE` removes it. The reception is reported with `RxFileTransferFailed` either way (see Received File Disposal) |
-
-### Deep Space Timer Configuration
-
-The timer parameters (`ack_timer`, `inactivity_timer`, `ack_limit`, `nack_limit`) must be configured appropriately for the communication delay environment:
-
-- **Near-Earth Operations**: Default values (ack_timer=2s, inactivity_timer=120s) are appropriate for round-trip light times well under 2 seconds. The timer counts 1 Hz scheduler ticks, so `ack_timer=2` expires 1-2 seconds of wall-clock time after arming, and the configured value must stay clearly longer than the expected round-trip light time (see the Critical Relationship below)
-- **Lunar Operations**: Increases recommended (ack_timer=5-10s, inactivity_timer=300s) for ~2.5 second round-trip light times. The inactivity value leaves room for a full `ack_limit`=10 retry sequence plus NAK retransmission gaps before the transaction is abandoned
-- **Deep Space Operations**: Significant increases required (ack_timer and inactivity_timer scaled to mission-specific round-trip light times, which can range from minutes to hours)
-
-**Critical Relationship**: The `ack_timer` must be **longer than the round-trip light time** to avoid premature retransmissions. The `inactivity_timer` should be **several times larger than ack_timer** to account for file segmentation and processing delays.
-
-CfdpManager's per-channel parameter architecture supports multiple mission profiles simultaneously. Different channels can be configured for near-Earth, lunar, and deep space operations, allowing the system to communicate with multiple destinations concurrently.
-
-## Telemetry
-
-Telemetry is emitted as the `ChannelTelemetry` array, one `ChannelTelemetry` struct per CFDP channel. Each struct contains the following fields:
-
-#### Receive Counters
-| Field | Type | Description |
-|---|---|---|
-| recvErrors | U32 | Number of PDU receive errors. Incremented when malformed or invalid PDUs are received |
-| recvDropped | U32 | Number of PDUs dropped due to lack of resources (buffers, transactions) |
-| recvSpurious | U32 | Number of spurious PDUs received (PDUs for nonexistent or completed transactions) |
-| recvFileDataBytes | U64 | Total file data bytes received across all transactions |
-| recvNakSegmentRequests | U32 | Number of NAK segment requests received from peer entity |
-| recvPdu | U32 | Number of PDUs received with valid headers |
-| recvEofCanceled | U32 | Number of EOF PDUs received with cancellation condition code |
-
-#### Sent Counters
-| Field | Type | Description |
-|---|---|---|
-| sentNakSegmentRequests | U32 | Number of NAK segment requests sent to peer entity |
-| sentFileDataBytes | U64 | Total file data bytes sent across all transactions |
-| sentPdu | U32 | Number of PDUs sent with valid headers |
-| sentEofCanceled | U32 | Number of EOF PDUs sent with cancellation condition code |
-
-#### Fault Counters
-| Field | Type | Description |
-|---|---|---|
-| faultAckLimit | U32 | Number of transactions abandoned due to ACK limit exceeded (no ACK(EOF) or ACK(FIN) received) |
-| faultNakLimit | U32 | Number of transactions abandoned due to NAK limit exceeded (retransmitted data not received) |
-| faultInactivityTimer | U32 | Number of transactions abandoned due to inactivity timeout. Each such TX transaction is also reported with `TxFileTransferFailed` |
-| faultCrcMismatch | U32 | Number of CRC mismatches detected in received files |
-| faultFileSizeMismatch | U32 | Number of file size mismatches detected (EOF size vs actual received size), plus source files refused for transmission because they are zero-length or larger than `FileSize` can represent |
-| faultFileOpen | U32 | Number of file open failures, plus Metadata PDU destination paths rejected by `rx_dir` |
-| faultFileRead | U32 | Number of file read failures |
-| faultFileWrite | U32 | Number of file write failures |
-| faultFileSeek | U32 | Number of file seek failures |
-| faultFileRename | U32 | Number of file rename failures |
-| faultDirectoryRead | U32 | Number of directory read failures during playback/poll operations |
-| faultRxEofError | U32 | Number of EOF PDUs received with error condition code (other than cancel) |
-| faultTxEofError | U32 | Number of EOF PDUs sent with error condition code (other than cancel) |
-
-#### Queue Depths
-| Field | Type | Description |
-|---|---|---|
-| queueFree | U16 | Number of transactions in FREE queue (available for allocation) |
-| queueTxActive | U16 | Number of transactions in active transmit queue (TXA) |
-| queueTxWaiting | U16 | Number of transactions in waiting transmit queue (TXW) |
-| queueRx | U16 | Number of transactions in receive queue (RX) |
-| queueHistory | U16 | Number of completed transactions in history queue |
-
-#### Activity Counters
-| Field | Type | Description |
-|---|---|---|
-| playbackCounter | U8 | Number of active directory playback operations |
-| pollCounter | U8 | Number of active directory poll operations |
-
-#### Parameter Telemetry
-
-In addition to `ChannelTelemetry`, `CfdpManager` mirrors every parameter to a
-telemetry channel so ground operators can verify the active configuration
-without relying on parameter-set confirmations alone. The component overrides
-`parameterUpdated()`, which the framework invokes both at load — `loadParameters()`
-calls `parameterLoaded()` for each parameter, which in turn calls
-`parameterUpdated()` — and whenever a parameter is set at runtime. Every channel
-therefore emits an initial sample on load; thereafter only the channel for the
-parameter that changed is re-emitted. Channel names carry a `PRM_` prefix to mark them
-as parameter mirrors, and each is declared `update on change` so a value is only
-reported when it differs from the last sample. Descriptions and units are
-documented once at the parameter definitions in the [Parameters](#parameters)
-section above.
-
-| Channel | Type | Mirrors Parameter |
-|---|---|---|
-| PRM_LOCAL_EID | `EntityId` | LocalEid |
-| PRM_OUTGOING_FILE_CHUNK_SIZE | U32 | OutgoingFileChunkSize |
-| PRM_RX_CRC_CALC_BYTES_PER_CYCLE | U32 | RxCrcCalcBytesPerCycle |
-| PRM_POST_INACTIVITY_SEND_RETRIES | U8 | PostInactivitySendRetries |
-| PRM_FILE_IN_DEFAULT_CHANNEL | U8 | FileInDefaultChannel |
-| PRM_FILE_IN_DEFAULT_DEST_ENTITY_ID | `EntityId` | FileInDefaultDestEntityId |
-| PRM_FILE_IN_DEFAULT_CLASS | `Class` | FileInDefaultClass |
-| PRM_FILE_IN_DEFAULT_KEEP | `Keep` | FileInDefaultKeep |
-| PRM_FILE_IN_DEFAULT_PRIORITY | U8 | FileInDefaultPriority |
-| PRM_CHANNEL_CONFIG | `ChannelArrayParams` | ChannelConfig |
-
-## Requirements
-
-| Requirement | Description | Rationale | Verification Method |
+| Kind | CCSDS 727.0-B-5 clause | Behavior | Code |
 |---|---|---|---|
-| CFDP-001 | `CfdpManager` shall support CFDP Class 1 (unacknowledged) file transfers | Provides unreliable but low-overhead file transfer for non-critical data where speed is prioritized over guaranteed delivery | Unit Test, System Test |
-| CFDP-002 | `CfdpManager` shall support CFDP Class 2 (acknowledged) file transfers with automatic retransmission | Ensures reliable file delivery with guaranteed completion even over lossy communication links | Unit Test, System Test |
-| CFDP-003 | `CfdpManager` shall detect missing file segments using gap tracking and request retransmission via NAK PDUs | Provides the mechanism to recover from lost file data PDUs in Class 2 transfers | Unit Test |
-| CFDP-004 | `CfdpManager` shall verify file integrity using CRC checksums and reject files with checksum mismatches | Ensures data corruption is detected and prevents accepting corrupted files | Unit Test |
-| CFDP-005 | `CfdpManager` shall support multiple simultaneous file transfers across configurable channels | Allows concurrent file operations to maximize throughput and operational flexibility | Unit Test, System Test |
-| CFDP-006 | `CfdpManager` shall support directory playback operations to transfer all files from a specified directory | Provides batch file transfer capability for operational efficiency | Unit Test |
-| CFDP-007 | `CfdpManager` shall support directory polling operations to automatically detect and transfer new files at configurable intervals | Enables autonomous file downlink without ground intervention | Unit Test |
-| CFDP-008 | `CfdpManager` shall enforce configurable ACK and NAK retry limits and abandon transactions that exceed these limits | Prevents infinite retry loops and ensures forward progress when peer becomes unresponsive | Unit Test |
-| CFDP-009 | `CfdpManager` shall detect transaction inactivity using configurable timeout values and abandon inactive transactions | Reclaims resources from stalled transactions and prevents resource exhaustion | Unit Test |
-| CFDP-010 | `CfdpManager` shall support configurable file archiving to move completed files instead of deletion | Preserves files for audit trails and operational analysis while managing storage | Unit Test |
-| CFDP-011 | `CfdpManager` shall support both command-initiated and port-initiated file transfers | Allows both ground operators and onboard components to initiate file transfers | Unit Test, System Test |
-| CFDP-012 | `CfdpManager` shall support flow control to freeze and resume channel operations | Provides mechanism to temporarily halt file transfers during critical spacecraft operations | Unit Test |
-| CFDP-013 | `CfdpManager` shall process malformed or degenerate received PDUs, including zero-length FileData segments, without raising a FATAL assertion | Preserves deployment availability against untrusted link input and prevents a single crafted PDU from terminating the process ([GHSA-mh5x-2m6h-8267](https://github.com/nasa/fprime/security/advisories/GHSA-mh5x-2m6h-8267)) | Unit Test |
-| CFDP-014 | `CfdpManager` shall skip and report a playback or poll directory entry whose combined source or destination path exceeds `MaxFilePathSize`, continuing with the remaining entries without raising a FATAL assertion | Directory contents and the `PlaybackDirectory` arguments are ground-controlled and must not be able to assert the flight software ([#5890](https://github.com/nasa/fprime/issues/5890)) | Unit Test |
-| CFDP-015 | `CfdpManager` shall treat an `ack_timer` or `inactivity_timer` of zero as expiring on the first 1 Hz cycle after it is armed, without raising a FATAL assertion | `ChannelConfig` is a ground-settable parameter and must not be able to assert the flight software ([#5890](https://github.com/nasa/fprime/issues/5890)) | Unit Test |
-| CFDP-016 | `CfdpManager` shall refuse to transmit a source file whose size is not representable in the configured `FileSize` type, without sending any PDU, reporting completion, or deleting or moving the source file | A truncated size would send a prefix of the file, report it as a complete transfer, and remove the only complete copy under `DELETE` retention | Unit Test |
+| Simplification | 4.1, 5.1 table 5-1 (CRC Flag) | The optional PDU CRC is not supported: PDUs are sent with the CRC flag clear, and a received PDU with the CRC flag set is rejected rather than CRC-checked. | `Types/PduHeader.cpp:27`, `Types/PduHeader.cpp:197` |
+| Simplification | 5.1 table 5-1 (Large File flag) | Large (64-bit) file sizes are not supported in the default configuration (`FileSize` = `U32`): PDUs are sent with the Large File flag clear, and a received PDU with it set is rejected. | `Types/PduHeader.cpp:28`, `Types/PduHeader.cpp:198`, `default/config/CfdpCfg.fpp:47-56` |
+| Violation | 4.2.2.4, 4.2.2.8, 4.2.3.2, 4.2.4.2 | The checksum type is not negotiated: the sender always declares the modular checksum (type 0), the receiver never reads the checksum type of the Metadata PDU and always verifies the modular checksum, the mandatory null checksum (type 15) is not implemented, and no Unsupported Checksum Type fault is raised. | `Engine.cpp:212`, `Types/MetadataPdu.hpp:82` (no caller) |
+| Violation | 4.6.3.2.2, 4.6.3.3 | Transaction closure is not supported in unacknowledged mode: Class 1 Metadata PDUs are sent with Closure Requested clear, and the receiver never reads the flag, so a Class 1 receive never issues a Finished PDU. | `Engine.cpp:199`, `Types/MetadataPdu.hpp:85` (no caller), `TransactionRx.cpp:1045` (only `sendFin` call, Class 2) |
+| Violation | 4.6.4.4.3, 4.6.5.2.2 | Prompt and Keep Alive PDUs are not supported: no Prompt or Keep Alive PDU type exists, and a received Prompt or Keep Alive directive has no handler and is dropped, so no NAK or Keep Alive PDU is issued in response to a Prompt. | `TransactionRx.cpp:143-146`, `TransactionRx.cpp:169-172`, `TransactionRx.cpp:1244-1248` |
+| Simplification | 4.6.1.1.5, 4.6.1.1.6 | Record boundaries and segment metadata are not supported: PDUs are sent with Segmentation Control and the Segment Metadata flag clear, and a received File Data PDU with the Segment Metadata flag set is treated as a protocol error. | `Types/PduHeader.cpp:29-30`, `Engine.cpp:490-496` |
+| Simplification | 4.6.1.1.3 c) | Metadata PDU options (Messages to User, fault handler overrides, flow label) are neither generated nor parsed. | `Types/MetadataPdu.cpp:94-167`, `Types/MetadataPdu.cpp:169-248` |
+| Violation | 4.9.3 | Filestore requests are neither generated nor parsed; filestore requests in a received Metadata PDU are not executed, although their execution is mandatory. | `Types/MetadataPdu.cpp:94-167`, `Types/MetadataPdu.cpp:169-248` |
 
 Component Development Checklist: [checklist.md](checklist.md)

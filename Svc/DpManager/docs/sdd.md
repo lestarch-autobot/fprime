@@ -43,6 +43,8 @@ The diagram below shows the `DpManager` component.
 
 ![DpManager](img/DpManager.png)
 
+![Component Svc.DpManager](img/DpManager.svg)
+
 ### 3.2. Ports
 
 `DpManager` has the following ports:
@@ -61,6 +63,9 @@ The diagram below shows the `DpManager` component.
 | `telemetry` | `tlmOut` | `Fw.Tlm` | Telemetry port |
 | `event` | `eventOut` | `Fw.Log` | Event port |
 | `text event` | `textEventOut` | `Fw.LogText` | Text event port |
+| `command recv` | `cmdIn` | `Fw.Cmd` | Receives commands |
+| `command reg` | `cmdRegIn` | `Fw.CmdReg` | Registers commands with the dispatcher |
+| `command resp` | `cmdResponseOut` | `Fw.CmdResponse` | Sends command responses |
 
 ### 3.3. State
 

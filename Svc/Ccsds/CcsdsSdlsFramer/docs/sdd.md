@@ -27,8 +27,19 @@ Buffer ownership follows the standard F Prime data-with-context return pattern: 
 | SVC-CCSDS-SDLS-FRAMER-007 | The CcsdsSdlsFramer shall pass com status received on `comStatusIn` through to `comStatusOut` unmodified. | Ready signals must traverse the framing pipeline. | Unit test |
 | SVC-CCSDS-SDLS-FRAMER-008 | Upon an invalid or undersized buffer allocation, the CcsdsSdlsFramer shall emit the `BufferAllocationFailed` WARNING_HI event subject to its throttle, deallocate the undersized buffer when valid, return the encrypted buffer via `encryptReturnOut`, and emit a ready-for-more com status on `comStatusOut`. | Allocation failures must be reported, no buffer may leak, and a ComQueue-driven downlink must not stall; invalid buffers need not be deallocated. | Unit test |
 | SVC-CCSDS-SDLS-FRAMER-009 | Each failure event shall be limited to five emissions per 60-second throttle period per component instance; the period starts at the first emission and the quota is re-armed by the first emission request at or after the period elapses. Buffer returns and ready-for-more status shall continue while an event is suppressed. | Persistent failures must not flood the event stream or stall ownership returns, yet must remain observable while they persist. | Unit test |
+| SVC-CCSDS-SDLS-FRAMER-010 | The CcsdsSdlsFramer shall place the Security Parameter Index at the start of the Security Header as specified by the Space Data Link Security Protocol, CCSDS 355.0-B-2, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Position and width of the Security Parameter Index in the Security Header |
 
 ## Design
+
+![Component Svc.Ccsds.CcsdsSdlsFramer](img/CcsdsSdlsFramer.svg)
+
+Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event), `cmdRegOut` (command registration), `cmdIn` (command receive), `cmdResponseOut` (command response), `prmGetOut` (parameter get), `prmSetOut` (parameter set).
 
 The component is passive with no commands or telemetry. It composes two interfaces plus allocation ports:
 
@@ -46,6 +57,14 @@ The component is passive with no commands or telemetry. It composes two interfac
 | sync input | bufferReturnIn | Svc.ComDataWithContext | Receives back the data buffer sent on `encryptOut`. |
 | output | bufferAllocate | Fw.BufferGet | Allocates the frame buffer for the SA prepend. |
 | output | bufferDeallocate | Fw.BufferSend | Deallocates frame buffers. |
+| time get | timeCaller | Fw.Time | Gets the time tag for events. |
+| text event | logTextOut | Fw.LogText | Sends events as text. |
+| event | logOut | Fw.Log | Sends the component events. |
+| command reg | cmdRegOut | Fw.CmdReg | Registers the `SA_INDEX` parameter commands. |
+| command recv | cmdIn | Fw.Cmd | Receives the `SA_INDEX` parameter commands. |
+| command resp | cmdResponseOut | Fw.CmdResponse | Responds to the parameter commands. |
+| param get | prmGetOut | Fw.PrmGet | Loads the `SA_INDEX` parameter. |
+| param set | prmSetOut | Fw.PrmSet | Saves the `SA_INDEX` parameter. |
 
 Events: `EncryptionFailed` (WARNING_HI, carries the `SdlsStatus`) and `BufferAllocationFailed` (WARNING_HI, carries the requested size as `FwSizeType`). Each event has an independent time-based throttle (`throttle 5 every { seconds = 60 }`): at most five emissions per 60-second period, measured with the component's time port from the first emission of the period. Once the quota is exhausted, further failures are suppressed until the period elapses; the next failure at or after that point is emitted and re-arms the quota, so a persistent failure keeps reporting at a bounded rate. Successful frames do not reset either quota. This component exposes no reset command.
 
@@ -56,6 +75,42 @@ Parameters: `SA_INDEX` (U16, default 1) — the SA index used when the incoming 
 The `SA_INDEX` parameter selects the default security association for downlink frames. Its default of 1 matches the `SdlsCfg.SaMap` default in `Svc.Ccsds.SdlsSaRouter`, which routes SA 1 to the `PLAINTEXT` port, so the shipped `ComCcsdsSdls` subtopology downlinks through the default encryptor with no deployment configuration. Changing this parameter without a matching router entry yields `UNKNOWN_SA` and a dropped frame.
 
 Note that `Svc.Ccsds.SpacePacketFramer` does not set `saIndex` on the frame context, so on the standard downlink path this parameter supplies the SA index for every frame.
+
+## Example Uses
+
+Framing of one buffer, shown with an encryption helper that returns the data buffer when its encrypted buffer is returned (as `Svc.Ccsds.ClearTextEncryptor` does).
+
+```mermaid
+sequenceDiagram
+    participant Up as Upstream
+    participant Framer as CcsdsSdlsFramer
+    participant Helper as Encryption helper
+    participant Pool as Buffer allocator
+    participant Down as Downstream
+    Up->>Framer: dataIn(data, context)
+    Framer->>Helper: encryptOut(saIndex, data, context)
+    Helper->>Framer: encryptIn(status, encrypted, context)
+    Framer->>Pool: bufferAllocate(size)
+    Pool-->>Framer: frame buffer
+    Framer->>Helper: encryptReturnOut(encrypted, context)
+    Helper->>Framer: bufferReturnIn(data, context)
+    Framer->>Up: dataReturnOut(data, context)
+    Framer->>Down: dataOut(frame, context)
+    Down->>Framer: dataReturnIn(frame, context)
+    Framer->>Pool: bufferDeallocate(frame)
+    Down->>Framer: comStatusIn(condition)
+    Framer->>Up: comStatusOut(condition)
+```
+
+## Idiosyncrasies
+
+Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
+
+| Kind | CCSDS 355.0-B-2 | Observed | Code |
+|---|---|---|---|
+| Violation | §4.2.3.2.1: the sender shall use the GVCID to determine the SA that applies to the frame. | The SA is taken from the frame context, else from the `SA_INDEX` parameter; the VCID is not consulted. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-52` |
+| Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | `SA_INDEX` and the context SA index are not range-checked, so 0 can be sent; 65535 in the context means "unset". | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-58`, `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.fpp:13` |
+| Simplification | §4.1.1.1.3: the Security Header is the SPI followed by optional Initialization Vector, Sequence Number and Pad Length fields. | Only the 16-bit SPI is written; the rest of the header and the trailer are whatever the encryption helper returned. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:98-100` |
 
 ## Unit Testing
 

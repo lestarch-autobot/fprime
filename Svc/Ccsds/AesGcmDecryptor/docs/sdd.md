@@ -37,8 +37,17 @@ What it does not provide, and which an operator must plan for:
 | SVC-CCSDS-AES-DECRYPTOR-005 | The AesGcmDecryptor shall return `KEY_ERROR` when the key manager reports failure or supplies a key that is not AES-256 sized. | A wrong-sized key would otherwise decrypt under unintended material. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-006 | The buffer emitted on `decryptOut` shall retain the allocation context and original allocation pointer of the buffer received on `decryptIn`. | `Svc.BufferManager` deallocates by context and asserts the data pointer lies within the slot it issued. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-007 | A buffer received on `decryptReturnIn` shall be returned on `bufferReturnOut`. | Every buffer emitted is the one that arrived. | Unit Test |
+| SVC-CCSDS-AES-DECRYPTOR-008 | The AesGcmDecryptor shall perform the authenticated-encryption receiving procedure of the Space Data Link Security Protocol, CCSDS 355.0-B-2, on TC frame data, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Security Header and Trailer layout, authentication mask, receiving procedure and verification status codes |
 
 ## Design
+
+![Component Svc.Ccsds.AesGcmDecryptor](img/AesGcmDecryptor.svg)
 
 The component is passive with no commands, telemetry, or parameters, and allocates no memory after construction. It composes two interfaces:
 
@@ -49,6 +58,7 @@ The component is passive with no commands, telemetry, or parameters, and allocat
 | sync input | decryptReturnIn | Svc.ComDataWithContext | Receives back ownership of buffers sent on `decryptOut`. |
 | output | bufferReturnOut | Svc.ComDataWithContext | Returns the incoming buffer for deallocation. |
 | output | keyGet | Svc.Ccsds.SdlsKey | Requests the AES-256 key bound to the frame's security association. |
+| time get | timeCaller | Fw.Time | Time get port; the implementation never calls it. |
 
 The component emits no events: every outcome, including a failed authentication, is reported as an `SdlsStatus` on `decryptOut`.
 
@@ -59,6 +69,38 @@ Compile time: none.
 Runtime: none. The constructor builds the `EVP_CIPHER_CTX` every frame reuses, which is what keeps `decryptIn` free of dynamic allocation, and the authenticated virtual channel arrives per frame on the frame context. The [`Svc/Ccsds/AesGcmEncryptor`](../../AesGcmEncryptor/docs/sdd.md) downlink path is built the same way.
 
 A key source must be connected to `keyGet` and made ready before the first frame arrives; the component requests a key per frame and reports `KEY_ERROR` if none is available. The in-tree `Svc.Ccsds.SdlsFileKeyManager` needs `configure(path, keySize)` during topology setup.
+
+## Example Uses
+
+The diagram below shows one frame decrypted successfully, followed by the buffer return.
+
+```mermaid
+sequenceDiagram
+    participant Client as Decryption client
+    participant Dec as Svc.Ccsds.AesGcmDecryptor
+    participant Key as Key source
+    Client->>Dec: decryptIn (SA index, IV + ciphertext + MAC, context)
+    Note over Dec: Check size holds an IV and a MAC
+    Dec->>Key: keyGet (SA index, key buffer)
+    Key-->>Dec: SdlsStatus and key
+    Note over Dec: Decrypt in place and verify the MAC
+    Dec->>Client: decryptOut (SUCCESS, plaintext, context)
+    Client->>Dec: decryptReturnIn (buffer, context)
+    Dec->>Client: bufferReturnOut (buffer, context)
+```
+
+## Idiosyncrasies
+
+Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
+
+| Kind | CCSDS 355.0-B-2 | Observed | Code |
+|---|---|---|---|
+| Violation | §4.2.4.4 f)–j): the receiver shall compare a received anti-replay sequence number against a managed value and window, and discard replayed frames. | No sequence number is extracted or stored; a replayed frame passes. | `Svc/Ccsds/AesGcmDecryptor/AesGcmDecryptor.cpp:79-120` |
+| Violation | §3.3.3.2: the status codes shall at a minimum include anti-replay sequence number failure and padding error. | `SdlsStatus` has neither code. | `Svc/Ccsds/Types/Types.fpp:24-32` |
+| Violation | §4.2.4.3 a): the receiver shall verify that the SA referenced by the SPI is associated with the frame's Global Virtual Channel. | The VCID authenticated is the one carried by the received frame; no SA-to-VC association is held or checked. | `Svc/Ccsds/AesGcmDecryptor/AesGcmDecryptor.cpp:86-88` |
+| Simplification | §4.2.2.5, §4.2.2.8, Table 6-1: algorithm, IV length, MAC length and authentication mask are managed parameters of each SA. | AES-256-GCM, a 12-octet IV, a 16-octet MAC and one mask are compile-time constants for every SA. | `Svc/Ccsds/AesGcmDecryptor/AesGcmDecryptor.cpp:21-25`, `Svc/Ccsds/Utils/SdlsAuthMask.hpp:24-43` |
+| Assumption | §4.2.2.6.2 f): the mask bits of the TC Segment Header shall be all ones. | The AAD assumes no Segment Header; a link using one fails authentication. | `Svc/Ccsds/Utils/SdlsAuthMask.hpp:23-28` |
+| Simplification | §5.1–§5.4: the protocol applies to TM, TC, AOS and USLP frames. | Only the TC primary header layout is authenticated. | `Svc/Ccsds/AesGcmDecryptor/AesGcmDecryptor.cpp:88` |
 
 ## Unit Testing
 
