@@ -41,8 +41,8 @@ Add requirements in the chart below
 | `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Sends command responses | - |
 | `prmGetOut` | `param get` | `Fw.PrmGet` | Loads parameter values | SVC-DPCOMPRESSPROC-003 |
 | `prmSetOut` | `param set` | `Fw.PrmSet` | Saves parameter values | SVC-DPCOMPRESSPROC-003 |
-| `dpGet` | `product get` | `Fw.DpGet` | Unused: no data products are defined | SVC-DPCOMPRESSPROC-001 |
-| `dpSend` | `product send` | `Fw.DpSend` | Unused: no data products are defined | SVC-DPCOMPRESSPROC-001 |
+| `dpGet` | `product get` | `Fw.DpGet` | Unused: no data products are defined | - |
+| `dpSend` | `product send` | `Fw.DpSend` | Unused: no data products are defined | - |
 
 ### 3.3. State
 

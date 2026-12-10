@@ -38,10 +38,10 @@ Special ports: cmdIn (command recv), cmdRegOut (command reg), cmdResponseOut (co
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
 | `run` | `sync input` | `Svc.Sched` | Example port: receiving calls from the rate group. Writes the records and sends the container when a data product is in progress | REF-DPDEMO-003 |
-| `productGetOut` | `product get` | `Fw.DpGet` | Data product get port | REF-DPDEMO-002, REF-DPDEMO-003, REF-DPDEMO-005 |
-| `productRequestOut` | `product request` | `Fw.DpRequest` | Data product request port | REF-DPDEMO-002, REF-DPDEMO-003, REF-DPDEMO-005 |
-| `productRecvIn` | `async product recv` | `Fw.DpResponse` | Data product receive port | REF-DPDEMO-002, REF-DPDEMO-003, REF-DPDEMO-005 |
-| `productSendOut` | `product send` | `Fw.DpSend` | Data product send port | REF-DPDEMO-002, REF-DPDEMO-003, REF-DPDEMO-005 |
+| `productGetOut` | `product get` | `Fw.DpGet` | Data product get port | REF-DPDEMO-002, REF-DPDEMO-004 |
+| `productRequestOut` | `product request` | `Fw.DpRequest` | Data product request port | REF-DPDEMO-004, REF-DPDEMO-005 |
+| `productRecvIn` | `async product recv` | `Fw.DpResponse` | Data product receive port | REF-DPDEMO-004, REF-DPDEMO-005 |
+| `productSendOut` | `product send` | `Fw.DpSend` | Data product send port | REF-DPDEMO-003 |
 | `cmdIn` | `command recv` | `Fw.Cmd` | Port for receiving commands | REF-DPDEMO-001, REF-DPDEMO-002, REF-DPDEMO-004, REF-DPDEMO-005 |
 | `cmdRegOut` | `command reg` | `Fw.CmdReg` | Port for sending command registrations | - |
 | `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Port for sending command responses | REF-DPDEMO-001, REF-DPDEMO-002, REF-DPDEMO-004, REF-DPDEMO-005 |

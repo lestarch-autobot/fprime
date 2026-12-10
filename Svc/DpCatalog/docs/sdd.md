@@ -87,7 +87,7 @@ The complete set of ports, with kind and type, is:
 | `pingOut` | `output` | `Svc.Ping` | Ping response to Health | - |
 | `fileOut` | `output` | `Svc.SendFileRequest` | Send next file to downlink | SVC-DPCAT-007 |
 | `fileDone` | `async input` | `SendFileComplete` | Last requested file is complete | SVC-DPCAT-005 |
-| `addToCat` | `async input` | `DpWritten` | Insert a newly written data product into the catalog | SVC-DPCAT-009 |
+| `addToCat` | `async input` | `DpWritten` | Insert newly written data product | SVC-DPCAT-009 |
 
 The role ports are `CmdDisp`, `CmdReg`, `CmdStatus`, `Log`, `LogText`, `Time` and `Tlm`. These ports will be automatically connected in the topology to F Prime services.
 

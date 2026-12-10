@@ -458,92 +458,92 @@ section above.
 
 The CFDP Manager provides comprehensive event reporting covering all aspects of file transfer operations, organized by functional category. Most events are warning-level to alert operators of potential issues, while activity-high events mark significant milestones like transfer start/completion and transaction control operations.
 
-| Event | Severity | Description | Requirements |
-|---|---|---|---|
-| `TxFileQueued` | activity low | TX file queued for source file (transaction sequence number) | - |
-| `SendFileInitiateFail` | warning low | Failed to initiate file send transfer for source file | - |
-| `UnsupportedSendFileArguments` | warning low | Invalid send file port request with offset and length | - |
-| `InvalidChannel` | warning low | Invalid channel ID, maximum channel ID is specified | - |
-| `PlaybackInitiated` | activity low | Successfully initiated directory playback for source directory | - |
-| `PollDirInitiated` | activity low | Successfully initiated directory poll for source directory (identified by channel poll index) | - |
-| `PollDirStopped` | activity low | Successfully stopped directory poll for channel and poll index | - |
-| `PollDirBusy` | warning low | Cannot start directory poll - channel poll already in use | - |
-| `PollDirNotActive` | warning low | Cannot stop directory poll - channel poll is not active | - |
-| `InvalidChannelPoll` | warning low | Invalid poll ID, maximum poll ID is specified | - |
-| `InvalidPollInterval` | warning low | Invalid poll interval requested (must be non-zero) | - |
-| `SetFlowState` | activity low | Set channel to specified flow state | - |
-| `ResetCounters` | activity high | Reset telemetry counters for channel (0xFF indicates all channels) | - |
-| `FailPduHeaderDeserialization` | warning low | Failed to deserialize PDU header on channel | - |
-| `FailPduSerialization` | warning low | Failed to serialize PDU type on channel | - |
-| `FailMetadataPduDeserialization` | warning low | Failed to deserialize Metadata PDU on channel | - |
-| `FailFileDataPduDeserialization` | warning low | Failed to deserialize File Data PDU on channel | - |
-| `FailEofPduDeserialization` | warning low | Failed to deserialize EOF PDU on channel | - |
-| `FailAckPduDeserialization` | warning low | Failed to deserialize ACK PDU on channel | - |
-| `FailFinPduDeserialization` | warning low | Failed to deserialize FIN PDU on channel | - |
-| `FailNakPduDeserialization` | warning low | Failed to deserialize NAK PDU on channel | - |
-| `RxAckLimitReached` | warning low | RX ACK limit reached for transaction, no fin-ack sent | CFDP-008 |
-| `RxTempFileCreated` | activity low | RX transaction creating temp file without metadata | - |
-| `RxFileCreateFailed` | warning low | RX transaction failed to create file | - |
-| `RxDestPathRejected` | warning high | RX transaction rejected a Metadata PDU destination path; carries the path, the channel's `rx_dir`, and the reason (see Security Considerations) | - |
-| `RxCrcMismatch` | warning low | RX transaction CRC mismatch: expected vs actual | CFDP-004 |
-| `RxNakLimitReached` | warning low | RX transaction NAK limit reached | CFDP-008 |
-| `RxSeekFailed` | warning low | RX transaction failed to seek to offset | - |
-| `RxWriteFailed` | warning low | RX transaction write failed: expected bytes vs actual bytes | - |
-| `RxFileDataOutOfBounds` | warning low | RX file data exceeds the file size bound, PDU rejected | - |
-| `RxFileSizeMismatch` | warning low | RX transaction EOF file size mismatch: expected vs actual | - |
-| `RxEofCancelReceived` | activity high | RX transaction cancelled by sender | - |
-| `RxEofWithError` | warning low | RX transaction received EOF with error condition code | - |
-| `RxSeekCrcFailed` | warning low | RX transaction failed to seek during CRC calculation | - |
-| `RxReadCrcFailed` | warning low | RX transaction failed to read, or read fewer bytes than expected, during CRC calculation | - |
-| `RxEofMdSizeMismatch` | warning low | RX transaction EOF/metadata size mismatch | - |
-| `RxFileTooLarge` | warning low | RX metadata declares a file larger than `MaxRxFileSize` | - |
-| `RxDataPastMdSize` | warning low | RX file data received before metadata extends past the declared file size | - |
-| `RxFileRenameFailed` | warning low | RX transaction failed to rename temp file to final file | - |
-| `RxFileReopenFailed` | warning low | RX transaction failed to reopen file after rename | - |
-| `RxInactivityTimeout` | warning low | RX transaction inactivity timer expired | CFDP-009 |
-| `RxInvalidDirectiveCode` | warning low | RX transaction received invalid directive code for substate | - |
-| `RxTransactionLimitReached` | warning low | Dropping packet due to max RX transactions reached | - |
-| `TxAckLimitReached` | warning low | TX transaction ACK limit reached, no eof-ack received | CFDP-008 |
-| `TxInactivityTimeout` | warning low | TX transaction inactivity timer expired while waiting on the peer; the transaction is then finished as failed (see below) | CFDP-009 |
-| `TxZeroLengthFile` | warning low | TX transaction cannot transfer zero-length file | - |
-| `TxFileTooLarge` | warning high | TX transaction cannot transfer a file larger than the configured `FileSize` can represent; the file is left in place | CFDP-016 |
-| `TxFileOpenFailed` | warning low | TX transaction failed to open file | - |
-| `TxFileSeekFailed` | warning low | TX transaction failed to seek to beginning of file | - |
-| `TxFileShortRead` | warning low | TX source file ended before its starting size (truncated while being sent); transfer failed | - |
-| `TxSendMetadataFailed` | warning low | TX transaction failed to send metadata PDU | - |
-| `TxEarlyFinReceived` | warning low | TX transaction received early FIN, cancelling transfer | - |
-| `TxInvalidNakPdu` | warning low | TX transaction received invalid NAK PDU | - |
-| `TxInvalidSegmentRequests` | warning low | TX transaction received invalid NAK segment requests | - |
-| `TxNonFileDirectivePduReceived` | warning low | TX transaction received non-file-directive PDU | - |
-| `TxInvalidDirectiveCode` | warning low | TX transaction received invalid directive code for substate | - |
-| `TxLateFinAcked` | diagnostic | Retransmitted FIN acknowledged statelessly for an already-completed/recycled TX transaction (source EID, transaction sequence number) | - |
-| `TxFileTransferStarted` | activity high | TX starting file transfer: source file -> dest file | - |
-| `TxFileTransferCompleted` | activity high | TX completed file transfer: source file -> dest file | - |
-| `TxFileTransferFailed` | warning low | TX transaction FAILED: source file -> dest file, error code | - |
-| `RxFileTransferCompleted` | activity high | RX completed file transfer: source file -> dest file | - |
-| `RxFileTransferFailed` | warning low | RX transaction FAILED: source file -> dest file, error code | - |
-| `MetadataReceived` | activity low | Metadata received for source and destination files | - |
-| `TransactionSuspended` | activity low | Transaction suspended | - |
-| `TransactionResumed` | activity low | Transaction resumed | - |
-| `TransactionCanceled` | activity high | Transaction canceled | - |
-| `TransactionAbandoned` | activity high | Transaction abandoned | - |
-| `TransactionNotFound` | warning low | Transaction not found | - |
-| `BuffersExhausted` | warning low | Unable to allocate a PDU buffer. Throttled to 10; the throttle is cleared by the next successful PDU buffer allocation | - |
-| `FailKeepFileMove` | warning low | Failed to move source file to move directory | - |
-| `FailPollFileMove` | warning low | Failed to move source file to fail directory | - |
-| `FileDataSegmentMetadata` | warning low | File data PDU with unsupported segment metadata received | - |
-| `ChunklistUnavailable` | warning low | Cannot get chunklist, abandoning transaction | - |
-| `UnhandledPduInIdleState` | warning low | Unhandled PDU type received in idle state | - |
-| `InvalidDestinationEid` | warning low | Dropping packet for invalid destination entity ID | - |
-| `MaxTxTransactionsReached` | warning low | Maximum number of commanded TX files reached | - |
-| `PlaybackDirOpenFailed` | warning low | Failed to open playback directory | - |
-| `PlaybackDirSlotUnavailable` | warning low | No playback directory slot available | - |
-| `DanglingFileHandleClosed` | warning low | Closed dangling file handle for channel and transaction | - |
-| `PlaybackDirReadFailed` | warning low | Failed to read from playback directory | - |
-| `PlaybackSourcePathTooLong` | warning low | Playback or poll entry skipped: combined source directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) | CFDP-014 |
-| `PlaybackDestinationPathTooLong` | warning low | Playback or poll entry skipped: combined destination directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) | CFDP-014 |
-| `ResetFreedTransaction` | diagnostic | Attempt to reset a transaction that has already been freed | - |
-| `FileRemoveFailed` | warning low | Failed to remove file | - |
+| Event | Severity | Category | Description | Requirements |
+|---|---|---|---|---|
+| `TxFileQueued` | activity low | Command/Control Events | TX file queued for source file (transaction sequence number) | - |
+| `SendFileInitiateFail` | warning low | Command/Control Events | Failed to initiate file send transfer for source file | - |
+| `UnsupportedSendFileArguments` | warning low | Command/Control Events | Invalid send file port request with offset and length | - |
+| `InvalidChannel` | warning low | Command/Control Events | Invalid channel ID, maximum channel ID is specified | - |
+| `PlaybackInitiated` | activity low | Command/Control Events | Successfully initiated directory playback for source directory | - |
+| `PollDirInitiated` | activity low | Command/Control Events | Successfully initiated directory poll for source directory (identified by channel poll index) | - |
+| `PollDirStopped` | activity low | Command/Control Events | Successfully stopped directory poll for channel and poll index | - |
+| `PollDirBusy` | warning low | Command/Control Events | Cannot start directory poll - channel poll already in use | - |
+| `PollDirNotActive` | warning low | Command/Control Events | Cannot stop directory poll - channel poll is not active | - |
+| `InvalidChannelPoll` | warning low | Command/Control Events | Invalid poll ID, maximum poll ID is specified | - |
+| `InvalidPollInterval` | warning low | Command/Control Events | Invalid poll interval requested (must be non-zero) | - |
+| `SetFlowState` | activity low | Command/Control Events | Set channel to specified flow state | - |
+| `ResetCounters` | activity high | Command/Control Events | Reset telemetry counters for channel (0xFF indicates all channels) | - |
+| `FailPduHeaderDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize PDU header on channel | - |
+| `FailPduSerialization` | warning low | PDU Serialization/Deserialization Errors | Failed to serialize PDU type on channel | - |
+| `FailMetadataPduDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize Metadata PDU on channel | - |
+| `FailFileDataPduDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize File Data PDU on channel | - |
+| `FailEofPduDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize EOF PDU on channel | - |
+| `FailAckPduDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize ACK PDU on channel | - |
+| `FailFinPduDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize FIN PDU on channel | - |
+| `FailNakPduDeserialization` | warning low | PDU Serialization/Deserialization Errors | Failed to deserialize NAK PDU on channel | - |
+| `RxAckLimitReached` | warning low | RX Transaction Events | RX ACK limit reached for transaction, no fin-ack sent | CFDP-008 |
+| `RxTempFileCreated` | activity low | RX Transaction Events | RX transaction creating temp file without metadata | - |
+| `RxFileCreateFailed` | warning low | RX Transaction Events | RX transaction failed to create file | - |
+| `RxDestPathRejected` | warning high | RX Transaction Events | RX transaction rejected a Metadata PDU destination path; carries the path, the channel's `rx_dir`, and the reason (see Security Considerations) | - |
+| `RxCrcMismatch` | warning low | RX Transaction Events | RX transaction CRC mismatch: expected vs actual | CFDP-004 |
+| `RxNakLimitReached` | warning low | RX Transaction Events | RX transaction NAK limit reached | CFDP-008 |
+| `RxSeekFailed` | warning low | RX Transaction Events | RX transaction failed to seek to offset | - |
+| `RxWriteFailed` | warning low | RX Transaction Events | RX transaction write failed: expected bytes vs actual bytes | - |
+| `RxFileDataOutOfBounds` | warning low | - | RX file data exceeds the file size bound, PDU rejected | - |
+| `RxFileSizeMismatch` | warning low | RX Transaction Events | RX transaction EOF file size mismatch: expected vs actual | - |
+| `RxEofCancelReceived` | activity high | RX Transaction Events | RX transaction cancelled by sender | - |
+| `RxEofWithError` | warning low | RX Transaction Events | RX transaction received EOF with error condition code | - |
+| `RxSeekCrcFailed` | warning low | RX Transaction Events | RX transaction failed to seek during CRC calculation | - |
+| `RxReadCrcFailed` | warning low | RX Transaction Events | RX transaction failed to read, or read fewer bytes than expected, during CRC calculation | - |
+| `RxEofMdSizeMismatch` | warning low | RX Transaction Events | RX transaction EOF/metadata size mismatch | - |
+| `RxFileTooLarge` | warning low | RX Transaction Events | RX metadata declares a file larger than `MaxRxFileSize` | - |
+| `RxDataPastMdSize` | warning low | RX Transaction Events | RX file data received before metadata extends past the declared file size | - |
+| `RxFileRenameFailed` | warning low | RX Transaction Events | RX transaction failed to rename temp file to final file | - |
+| `RxFileReopenFailed` | warning low | RX Transaction Events | RX transaction failed to reopen file after rename | - |
+| `RxInactivityTimeout` | warning low | RX Transaction Events | RX transaction inactivity timer expired | CFDP-009 |
+| `RxInvalidDirectiveCode` | warning low | RX Transaction Events | RX transaction received invalid directive code for substate | - |
+| `RxTransactionLimitReached` | warning low | RX Transaction Events | Dropping packet due to max RX transactions reached | - |
+| `TxAckLimitReached` | warning low | TX Transaction Events | TX transaction ACK limit reached, no eof-ack received | CFDP-008 |
+| `TxInactivityTimeout` | warning low | TX Transaction Events | TX transaction inactivity timer expired while waiting on the peer; the transaction is then finished as failed (see below) | CFDP-009 |
+| `TxZeroLengthFile` | warning low | TX Transaction Events | TX transaction cannot transfer zero-length file | - |
+| `TxFileTooLarge` | warning high | TX Transaction Events | TX transaction cannot transfer a file larger than the configured `FileSize` can represent; the file is left in place | CFDP-016 |
+| `TxFileOpenFailed` | warning low | TX Transaction Events | TX transaction failed to open file | - |
+| `TxFileSeekFailed` | warning low | TX Transaction Events | TX transaction failed to seek to beginning of file | - |
+| `TxFileShortRead` | warning low | TX Transaction Events | TX source file ended before its starting size (truncated while being sent); transfer failed | - |
+| `TxSendMetadataFailed` | warning low | TX Transaction Events | TX transaction failed to send metadata PDU | - |
+| `TxEarlyFinReceived` | warning low | TX Transaction Events | TX transaction received early FIN, cancelling transfer | - |
+| `TxInvalidNakPdu` | warning low | TX Transaction Events | TX transaction received invalid NAK PDU | - |
+| `TxInvalidSegmentRequests` | warning low | TX Transaction Events | TX transaction received invalid NAK segment requests | - |
+| `TxNonFileDirectivePduReceived` | warning low | TX Transaction Events | TX transaction received non-file-directive PDU | - |
+| `TxInvalidDirectiveCode` | warning low | TX Transaction Events | TX transaction received invalid directive code for substate | - |
+| `TxLateFinAcked` | diagnostic | TX Transaction Events | Retransmitted FIN acknowledged statelessly for an already-completed/recycled TX transaction (source EID, transaction sequence number) | - |
+| `TxFileTransferStarted` | activity high | File Transfer Complete Events | TX starting file transfer: source file -> dest file | - |
+| `TxFileTransferCompleted` | activity high | File Transfer Complete Events | TX completed file transfer: source file -> dest file | - |
+| `TxFileTransferFailed` | warning low | File Transfer Complete Events | TX transaction FAILED: source file -> dest file, error code | - |
+| `RxFileTransferCompleted` | activity high | File Transfer Complete Events | RX completed file transfer: source file -> dest file | - |
+| `RxFileTransferFailed` | warning low | File Transfer Complete Events | RX transaction FAILED: source file -> dest file, error code | - |
+| `MetadataReceived` | activity low | File Transfer Complete Events | Metadata received for source and destination files | - |
+| `TransactionSuspended` | activity low | Transaction Control Events | Transaction suspended | - |
+| `TransactionResumed` | activity low | Transaction Control Events | Transaction resumed | - |
+| `TransactionCanceled` | activity high | Transaction Control Events | Transaction canceled | - |
+| `TransactionAbandoned` | activity high | Transaction Control Events | Transaction abandoned | - |
+| `TransactionNotFound` | warning low | Transaction Control Events | Transaction not found | - |
+| `BuffersExhausted` | warning low | Miscellaneous/Diagnostic Events | Unable to allocate a PDU buffer. Throttled to 10; the throttle is cleared by the next successful PDU buffer allocation | - |
+| `FailKeepFileMove` | warning low | Miscellaneous/Diagnostic Events | Failed to move source file to move directory | - |
+| `FailPollFileMove` | warning low | Miscellaneous/Diagnostic Events | Failed to move source file to fail directory | - |
+| `FileDataSegmentMetadata` | warning low | Miscellaneous/Diagnostic Events | File data PDU with unsupported segment metadata received | - |
+| `ChunklistUnavailable` | warning low | Miscellaneous/Diagnostic Events | Cannot get chunklist, abandoning transaction | - |
+| `UnhandledPduInIdleState` | warning low | Miscellaneous/Diagnostic Events | Unhandled PDU type received in idle state | - |
+| `InvalidDestinationEid` | warning low | Miscellaneous/Diagnostic Events | Dropping packet for invalid destination entity ID | - |
+| `MaxTxTransactionsReached` | warning low | Miscellaneous/Diagnostic Events | Maximum number of commanded TX files reached | - |
+| `PlaybackDirOpenFailed` | warning low | Miscellaneous/Diagnostic Events | Failed to open playback directory | - |
+| `PlaybackDirSlotUnavailable` | warning low | Miscellaneous/Diagnostic Events | No playback directory slot available | - |
+| `DanglingFileHandleClosed` | warning low | Miscellaneous/Diagnostic Events | Closed dangling file handle for channel and transaction | - |
+| `PlaybackDirReadFailed` | warning low | Miscellaneous/Diagnostic Events | Failed to read from playback directory | - |
+| `PlaybackSourcePathTooLong` | warning low | Miscellaneous/Diagnostic Events | Playback or poll entry skipped: combined source directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) | CFDP-014 |
+| `PlaybackDestinationPathTooLong` | warning low | Miscellaneous/Diagnostic Events | Playback or poll entry skipped: combined destination directory/entry path length exceeds `MaxFilePathSize` (length, maximum, directory, entry; the entry is read into a `MaxFilePathSize` buffer, so the reported length is a lower bound for longer names) | CFDP-014 |
+| `ResetFreedTransaction` | diagnostic | Miscellaneous/Diagnostic Events | Attempt to reset a transaction that has already been freed | - |
+| `FileRemoveFailed` | warning low | Miscellaneous/Diagnostic Events | Failed to remove file | - |
 
 A Class 2 TX transaction whose inactivity timer expires while it is still waiting on the peer (for the EOF acknowledgement or the FIN) is finished as a failed transfer before its transaction object is recycled, the same as one that reaches its ACK limit. In addition to `TxInactivityTimeout` it emits `TxFileTransferFailed` with status `INACTIVITY_DETECTED`, releases its commanded-transfer slot, is removed from its playback's or poll's outstanding count, reports `STATUS_ERROR` on `fileDoneOut` if it was port-initiated, and gets the retention handling of a failed transfer (a polled file is moved to `fail_dir` or deleted; any other source is left in place). With the default parameters this is the case where the peer acknowledges EOF and then never sends its FIN; a peer that never acknowledges EOF reaches the ACK limit first.
 
