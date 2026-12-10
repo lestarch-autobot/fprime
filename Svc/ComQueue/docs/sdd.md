@@ -58,6 +58,15 @@ The diagram below shows the `Svc::ComQueue` component.
 | `async input` | `comPacketQueueIn`| `[ComQueueComPorts] Fw.Com`           | Port array for receiving Fw::ComBuffers                  |
 | `async input` | `bufferQueueIn`   | `[ComQueueBufferPorts] Fw.BufferSend` | Port array for receiving Fw::Buffers                     |
 | `output`      | `bufferReturnOut` | `[ComQueueBufferPorts] Fw.BufferSend` | Port array returning ownership of buffers received on bufferQueueIn |
+| `sync input`  | `run`             | `Svc.Sched`                           | Port queueing the telemetry work on the component thread |
+| `internal`    | `runInternal`     | n/a (`hook` on overflow)              | Internal port emitting telemetry on the component thread |
+| `command recv`| `CmdDisp`         | `Fw.Cmd`                              | Port for receiving commands                              |
+| `command reg` | `CmdReg`          | `Fw.CmdReg`                           | Port for registering commands                            |
+| `command resp`| `CmdStatus`       | `Fw.CmdResponse`                      | Port for sending command responses                       |
+| `event`       | `Log`             | `Fw.Log`                              | Port for emitting events                                 |
+| `text event`  | `LogText`         | `Fw.LogText`                          | Port for emitting text events                            |
+| `time get`    | `Time`            | `Fw.Time`                             | Port for getting the time                                |
+| `telemetry`   | `Tlm`             | `Fw.Tlm`                              | Port for emitting telemetry                              |
 
 > [!NOTE]
 > ComQueue also has the port instances for autocoded functionality for events, telemetry and time.

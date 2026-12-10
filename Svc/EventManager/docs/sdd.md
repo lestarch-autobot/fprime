@@ -44,6 +44,13 @@ n/a | runInternal | Internal | Asynchronous (`hook` overflow behavior) | Perform
 [`Svc::Ping`](../../../Svc/Ping/docs/sdd.md) | pingIn | Input | Asynchronous | Ping input from health checker
 [`Svc::Ping`](../../../Svc/Ping/docs/sdd.md) | pingOut | Output | n/a | Ping response to health checker
 [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Tlm | Output | n/a | Send telemetry channels
+n/a | loqQueue | Internal | Asynchronous (`drop` overflow behavior) | Pass accepted events to the component thread
+`Fw::Cmd` | CmdDisp | Input | Command recv | Receive commands
+`Fw::CmdReg` | CmdReg | Output | Command reg | Register commands
+`Fw::CmdResponse` | CmdStatus | Output | Command resp | Send command responses
+`Fw::Log` | Log | Output | Event | Emit the component's own events
+`Fw::LogText` | LogText | Output | Text event | Emit the component's own text events
+`Fw::Time` | Time | Output | Time get | Get time for events and telemetry
 
 ### 3.2 Functional Description
 
@@ -104,7 +111,11 @@ sequenceDiagram
     Note over EM: apply severity filter, then ID filter
     EM ->> EM: loqQueue (id, timeTag, severity, args)
     opt severity is FATAL
-        EM ->> Fatal: FatalAnnounceWithArgs (id, args)
+        alt FatalAnnounceWithArgs is connected
+            EM ->> Fatal: FatalAnnounceWithArgs (id, args)
+        else FatalAnnounce is connected
+            EM ->> Fatal: FatalAnnounce (id)
+        end
     end
     EM -->> Comp: 
     Note over EM: component thread serializes the event packet

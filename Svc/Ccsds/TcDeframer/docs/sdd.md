@@ -37,6 +37,12 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 | Output | dataReturnOut | Svc.ComDataWithContext | Port for returning ownership of received buffers to deframe |
 | Input (sync) | dataReturnIn | Svc.ComDataWithContext | Port receiving back ownership of sent buffers |
 | Output | errorNotify | Ccsds.ErrorNotify | Port to send notification of deframing errors |
+| Time get | timeCaller | Fw.Time | Port to get time for events |
+| Text event | logTextOut | Fw.LogText | Port to emit text events |
+| Event | logOut | Fw.Log | Port to emit events |
+| Telemetry | tlmOut | Fw.Tlm | Port to emit telemetry |
+| Param get | prmGetOut | Fw.PrmGet | Port to get parameter values |
+| Param set | prmSetOut | Fw.PrmSet | Port to set parameter values |
 
 ## Events
 

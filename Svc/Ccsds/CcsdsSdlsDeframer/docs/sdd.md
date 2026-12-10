@@ -42,6 +42,9 @@ The component is passive with no commands, telemetry, or parameters. It composes
 | output | decryptReturnOut | Svc.ComDataWithContext | Returns ownership of decrypted buffers to the helper. |
 | sync input | bufferReturnIn | Svc.ComDataWithContext | Receives back the iv/data buffer sent on `decryptOut`. |
 | output | errorNotify | Svc.Ccsds.ErrorNotify | Notifies the pipeline of frame errors. |
+| text event | logTextOut | Fw.LogText | Emits text events. |
+| event | logOut | Fw.Log | Emits events. |
+| time get | timeCaller | Fw.Time | Gets time for events. |
 
 Events: `InsufficientLength` (WARNING_HI) and `DecryptionFailed` (WARNING_HI, carries the `SdlsStatus`).
 

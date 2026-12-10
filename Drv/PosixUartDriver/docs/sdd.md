@@ -81,6 +81,10 @@ Special ports: `Log` (event), `LogText` (text event), `Tlm` (telemetry), `Time` 
 | `allocate` | output | `Fw.BufferGet` | Get a receive buffer in the read thread |
 | `deallocate` | output | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` |
 | `run` | sync input | `Svc.Sched` | Write the byte-count telemetry channels |
+| `Log` | event | `Fw.Log` | Emit events |
+| `LogText` | text event | `Fw.LogText` | Emit text events |
+| `Tlm` | telemetry | `Fw.Tlm` | Emit telemetry channels |
+| `Time` | time get | `Fw.Time` | Get time for events and telemetry |
 
 ## 4. Usage
 
