@@ -66,6 +66,15 @@ Special ports: `timeCaller` (time get), `cmdRegOut` (command registration), `cmd
 | `getTlmChan` | output | `Fw.TlmGet` | Read a telemetry channel for a directive |
 | `getParam` | output | `Fw.PrmGet` | Read a parameter value for a directive |
 | `serialOut` | output, array of `Svc.Fpy.SerialPortIndex.MAX_SERIAL_PORTS` | serial | Send serializable data popped from the stack |
+| `timeCaller` | time get | `Fw.Time` | Get time for events, telemetry and directives |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register the sequencer commands |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive the sequencer commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Respond to the sequencer commands |
+| `logTextOut` | text event | `Fw.LogText` | Send events as text |
+| `logOut` | event | `Fw.Log` | Send the sequencer events |
+| `tlmOut` | telemetry | `Fw.Tlm` | Write the sequencer telemetry channels |
+| `prmGet` | param get | `Fw.PrmGet` | Load the sequencer parameters |
+| `prmSet` | param set | `Fw.PrmSet` | Save the sequencer parameters |
 | `directive_waitRel` | internal (priority 6, assert) | n/a | Run the `waitRel` directive on the component thread |
 | `directive_waitAbs` | internal (priority 6, assert) | n/a | Run the `waitAbs` directive on the component thread |
 | `directive_goto` | internal (priority 6, assert) | n/a | Run the `goto` directive on the component thread |

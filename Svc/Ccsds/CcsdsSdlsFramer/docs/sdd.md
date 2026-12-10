@@ -30,6 +30,10 @@ Buffer ownership follows the standard F Prime data-with-context return pattern: 
 
 ## Design
 
+![Component Svc.Ccsds.CcsdsSdlsFramer](img/CcsdsSdlsFramer.svg)
+
+Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event), `cmdRegOut` (command registration), `cmdIn` (command receive), `cmdResponseOut` (command response), `prmGetOut` (parameter get), `prmSetOut` (parameter set).
+
 The component is passive with no commands or telemetry. It composes two interfaces plus allocation ports:
 
 | Kind | Name | Port Type | Description |
@@ -46,16 +50,18 @@ The component is passive with no commands or telemetry. It composes two interfac
 | sync input | bufferReturnIn | Svc.ComDataWithContext | Receives back the data buffer sent on `encryptOut`. |
 | output | bufferAllocate | Fw.BufferGet | Allocates the frame buffer for the SA prepend. |
 | output | bufferDeallocate | Fw.BufferSend | Deallocates frame buffers. |
+| time get | timeCaller | Fw.Time | Gets the time tag for events. |
+| text event | logTextOut | Fw.LogText | Sends events as text. |
+| event | logOut | Fw.Log | Sends the component events. |
+| command reg | cmdRegOut | Fw.CmdReg | Registers the `SA_INDEX` parameter commands. |
+| command recv | cmdIn | Fw.Cmd | Receives the `SA_INDEX` parameter commands. |
+| command resp | cmdResponseOut | Fw.CmdResponse | Responds to the parameter commands. |
+| param get | prmGetOut | Fw.PrmGet | Loads the `SA_INDEX` parameter. |
+| param set | prmSetOut | Fw.PrmSet | Saves the `SA_INDEX` parameter. |
 
 Events: `EncryptionFailed` (WARNING_HI, carries the `SdlsStatus`) and `BufferAllocationFailed` (WARNING_HI, carries the requested size as `FwSizeType`). Each event has an independent time-based throttle (`throttle 5 every { seconds = 60 }`): at most five emissions per 60-second period, measured with the component's time port from the first emission of the period. Once the quota is exhausted, further failures are suppressed until the period elapses; the next failure at or after that point is emitted and re-arms the quota, so a persistent failure keeps reporting at a bounded rate. Successful frames do not reset either quota. This component exposes no reset command.
 
 Parameters: `SA_INDEX` (U16, default 1) — the SA index used when the incoming frame context does not specify one (context `saIndex` equal to its default value of 0xFFFF is treated as unset).
-
-### Component Diagram
-
-![Component Svc.Ccsds.CcsdsSdlsFramer](img/CcsdsSdlsFramer.svg)
-
-Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event), `cmdRegOut` (command registration), `cmdIn` (command receive), `cmdResponseOut` (command response), `prmGetOut` (parameter get), `prmSetOut` (parameter set).
 
 ## Configuration
 

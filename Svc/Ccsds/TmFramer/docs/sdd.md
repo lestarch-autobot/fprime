@@ -68,6 +68,12 @@ For each frame generated, the `Svc::Ccsds::TmFramer` will populate the CCSDS TM 
 | sync input | dataReturnIn | Svc.ComDataWithContext | Receives buffer from a deallocate call in a ComDriver component |
 | sync input | comStatusIn | Fw.SuccessCondition | Receives status from downstream communication adapter per the [Communication Adapter Protocol](../../../../docs/reference/communication-adapter-interface.md#communication-adapter-protocol) |
 | output | comStatusOut | Fw.SuccessCondition | Passes status through to upstream `Svc::ComQueue` per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) |
+| time get | timeCaller | Fw.Time | Not used: the model defines no events or telemetry |
+| text event | logTextOut | Fw.LogText | Not used: the model defines no events |
+| event | logOut | Fw.Log | Not used: the model defines no events |
+| telemetry | tlmOut | Fw.Tlm | Not used: the model defines no channels |
+| param get | prmGetOut | Fw.PrmGet | Not used: the model defines no parameters |
+| param set | prmSetOut | Fw.PrmSet | Not used: the model defines no parameters |
 
 ## Requirements
 
