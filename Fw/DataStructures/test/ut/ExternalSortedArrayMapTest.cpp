@@ -9,6 +9,7 @@
 #include "Fw/DataStructures/test/ut/STest/MapTestRules.hpp"
 #include "Fw/DataStructures/test/ut/STest/MapTestScenarios.hpp"
 #include "Fw/DataStructures/test/ut/SortedArraySetOrMapImplTester.hpp"
+
 namespace Fw {
 
 template <typename K, typename V>
