@@ -6,6 +6,13 @@ The `Svc::PassThroughRouter` component receives F´ packets (as [Fw::Buffer](../
 
 All buffers sent by `Svc::PassThroughRouter` on the `allPacketsOut` port are expected to be returned through the `allPacketsReturnIn` port. To satisfy the `dataReturnOut` port interface, the default context value is used when returning the buffer.
 
+## Requirements
+Add requirements in the chart below
+| Name | Description | Validation |
+|---|---|---|
+| SVC-PASS_THROUGH_ROUTER-001 | `Svc::PassThroughRouter` shall route packets received on `dataIn` to the `allPacketsOut` output port. | Unit test |
+| SVC-PASS_THROUGH_ROUTER-002 | `Svc::PassThroughRouter` shall return ownership of all buffers received on `dataIn` through `dataReturnOut` | Unit test |
+
 ## Component Diagram
 
 ![Component Svc.PassThroughRouter](img/PassThroughRouter.svg)
@@ -23,13 +30,6 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 | `time get` | `timeCaller` | `Fw.Time` | Gets the time for event time stamps |
 | `text event` | `logTextOut` | `Fw.LogText` | Emits events as text (no events defined) |
 | `event` | `logOut` | `Fw.Log` | Emits events (no events defined) |
-
-## Requirements
-Add requirements in the chart below
-| Name | Description | Validation |
-|---|---|---|
-| SVC-PASS_THROUGH_ROUTER-001 | `Svc::PassThroughRouter` shall route packets received on `dataIn` to the `allPacketsOut` output port. | Unit test |
-| SVC-PASS_THROUGH_ROUTER-002 | `Svc::PassThroughRouter` shall return ownership of all buffers received on `dataIn` through `dataReturnOut` | Unit test |
 
 ## Example Uses
 

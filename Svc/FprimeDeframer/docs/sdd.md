@@ -4,6 +4,33 @@ The `Svc::FprimeDeframer` component receives F´ frames on its input port, takes
 
 Following the [F Prime Protocol frame specification](../../FprimeProtocol/docs/sdd.md), the `Svc::FprimeDeframer` validates the passed in `Fw.Buffer` to ensure it represents a valid frame (see [Frame validation](#frame-validation)), extract the payload from the frame, and outputs the payload on the `dataOut` output port.
 
+## Requirements
+
+Requirement | Description | Rationale | Verification Method
+----------- | ----------- | ----------| -------------------
+SVC-DEFRAMER-001 | `Svc::FprimeDeframer` shall extract the payload field from input buffers that represent a valid F Prime frame as specified by the [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | Deframe valid frames and extract payload | Unit test |
+SVC-DEFRAMER-002 | `Svc::FprimeDeframer` shall return ownership of input buffers that are not a valid F Prime frame as specified by the [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | Drop invalid frames | Unit test |
+
+## Diagrams
+
+The below diagram shows a typical configuration in which the `Svc::FprimeDeframer` can be used. This is the configuration used in the [the tutorials source code](https://github.com/fprime-community#tutorials). It is receiving accumulated frames from a [Svc::FrameAccumulator](../../FrameAccumulator/docs/sdd.md) and passes packets to a [Svc::FprimeRouter](../../FprimeRouter/docs/sdd.md) for routing to other components.
+
+![./img/deframer_uplink_stack.png](./img/deframer_uplink_stack.png)
+
+![Component Svc.FprimeDeframer](img/FprimeDeframer.svg)
+
+## Port Descriptions
+
+| Kind | Name | Type | Description |
+|---|---|---|---|
+| `guarded input` | `dataIn` | `Svc.ComDataWithContext` | Receives a frame for deframing |
+| `output` | `dataOut` | `Svc.ComDataWithContext` | Emits deframed data (F´ packets) |
+| `sync input` | `dataReturnIn` | `Svc.ComDataWithContext` | Receives ownership of the emitted data back |
+| `output` | `dataReturnOut` | `Svc.ComDataWithContext` | Returns ownership of the input buffer back to the sender |
+| `time get` | `timeCaller` | `Fw.Time` | Gets the time for event time stamps |
+| `text event` | `logTextOut` | `Fw.LogText` | Emits events as text |
+| `event` | `logOut` | `Fw.Log` | Emits events |
+
 ## Internals
 
 The `Svc::FprimeDeframer` component is an implementation of the [DeframerInterface](../../Interfaces/docs/sdd.md) for the F´ communications protocol. It receives an F´ frame (in a [Fw::Buffer](../../../Fw/Buffer/docs/sdd.md) object) on its `dataIn` input port, modifies the input buffer to remove the header and trailer, and sends it out through its `dataOut` output port. 
@@ -46,33 +73,5 @@ sequenceDiagram
         Def->>Acc: dataReturnOut(data, context)
     end
 ```
-
-## Diagrams
-
-The below diagram shows a typical configuration in which the `Svc::FprimeDeframer` can be used. This is the configuration used in the [the tutorials source code](https://github.com/fprime-community#tutorials). It is receiving accumulated frames from a [Svc::FrameAccumulator](../../FrameAccumulator/docs/sdd.md) and passes packets to a [Svc::FprimeRouter](../../FprimeRouter/docs/sdd.md) for routing to other components.
-
-![./img/deframer_uplink_stack.png](./img/deframer_uplink_stack.png)
-
-![Component Svc.FprimeDeframer](img/FprimeDeframer.svg)
-
-## Requirements
-
-Requirement | Description | Rationale | Verification Method
------------ | ----------- | ----------| -------------------
-SVC-DEFRAMER-001 | `Svc::FprimeDeframer` shall extract the payload field from input buffers that represent a valid F Prime frame as specified by the [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | Deframe valid frames and extract payload | Unit test |
-SVC-DEFRAMER-002 | `Svc::FprimeDeframer` shall return ownership of input buffers that are not a valid F Prime frame as specified by the [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | Drop invalid frames | Unit test |
-
-## Port Descriptions
-
-| Kind | Name | Type | Description |
-|---|---|---|---|
-| `guarded input` | `dataIn` | `Svc.ComDataWithContext` | Receives a frame for deframing |
-| `output` | `dataOut` | `Svc.ComDataWithContext` | Emits deframed data (F´ packets) |
-| `sync input` | `dataReturnIn` | `Svc.ComDataWithContext` | Receives ownership of the emitted data back |
-| `output` | `dataReturnOut` | `Svc.ComDataWithContext` | Returns ownership of the input buffer back to the sender |
-| `time get` | `timeCaller` | `Fw.Time` | Gets the time for event time stamps |
-| `text event` | `logTextOut` | `Fw.LogText` | Emits events as text |
-| `event` | `logOut` | `Fw.Log` | Emits events |
-
 
 Component Development Checklist: [checklist.md](checklist.md)
