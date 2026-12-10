@@ -41,6 +41,8 @@ tcp.
 
 ## 4. Design
 
+![Component Svc.ComStub](img/ComStub.svg)
+
 The diagram below shows the `Svc::ComStub` port interface. `Svc::ComStub` is a basic *Communication Adapter* and can be
 used alongside the other F´ communication components (`Svc::Framer`, `Svc::Deframer`, `Svc::ComQueue`). 
 

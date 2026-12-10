@@ -10,6 +10,10 @@ Dispatches command sequences to available command sequencers, allowing the space
 ## State diagram
 ![State diagram of the SeqDispatcher](seq_dispatcher_model.png "SeqDispatcher model")
 
+## Component Diagram
+
+![Component Svc.SeqDispatcher](img/SeqDispatcher.svg)
+
 ## Port Descriptions
 |Type| Name | Description |
 |async input|seqRunIn|Equivalent to the RUN cmd, dispatches a sequence to the first available sequencer|

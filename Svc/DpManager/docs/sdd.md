@@ -43,6 +43,8 @@ The diagram below shows the `DpManager` component.
 
 ![DpManager](img/DpManager.png)
 
+![Component Svc.DpManager](img/DpManager.svg)
+
 ### 3.2. Ports
 
 `DpManager` has the following ports:

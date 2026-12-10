@@ -28,6 +28,8 @@ The `Svc::Health` component has the following component diagram:
 
 ![`Svc::Health` Diagram](img/HealthBDD.jpg "Svc::Health")
 
+![Component Svc.Health](img/Health.svg)
+
 #### 3.1.2 Ports
 
 The Svc::Health component uses the following port types:

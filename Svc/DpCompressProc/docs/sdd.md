@@ -9,6 +9,8 @@ See DataProduct subtopology
 
 ### Diagrams
 
+![Component Svc.DpCompressProc](img/DpCompressProc.svg)
+
 ```mermaid
 sequenceDiagram
     DpProducer->DpManager: DpSend

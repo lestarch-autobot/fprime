@@ -33,6 +33,8 @@ The `Svc::ActivePhaser` component has the following component diagram:
 
 ![ActivePhaser Diagram](img/phaser.svg "ActivePhaser")
 
+![Component Svc.ActivePhaser](img/ActivePhaser.svg)
+
 ### Ports
 
 The `Svc::ActivePhaser` component uses the following port types:

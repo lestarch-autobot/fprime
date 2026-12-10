@@ -45,6 +45,8 @@ The diagram below shows the `Svc::ComQueue` component.
 
 ![Svc::ComQueue](./img/ComQueue.png)
 
+![Component Svc.ComQueue](img/ComQueue.svg)
+
 ### 4.1. Ports
 `Svc::ComQueue` has the following ports:
 

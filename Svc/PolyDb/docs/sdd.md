@@ -25,6 +25,8 @@ The `Svc::PolyDb` component has the following component diagram:
 
 ![`Svc::PolyDb` Diagram](img/PolyDbBDD.jpg "Svc::PolyDb")
 
+![Component Svc.PolyDb](img/PolyDb.svg)
+
 #### 3.1.2 Ports
 
 The Svc::PolyDb component uses the following port types:

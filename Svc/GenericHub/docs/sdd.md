@@ -32,6 +32,8 @@ provided that they implement the buffer-driver interfaces described below.
 
 ## Design
 
+![Component Svc.GenericHub](img/GenericHub.svg)
+
 The GenericHub has four interfaces:
 
 1. ports from FSW into the hub for data that the hub sends;

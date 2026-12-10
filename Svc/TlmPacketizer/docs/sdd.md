@@ -41,6 +41,8 @@ The `Svc::TlmPacketizer` component has the following component diagram:
 
 ![Svc::TlmPacketizer Diagram](img/TlmPacketizerBDD.jpg "Svc::TlmPacketizer")
 
+![Component Svc.TlmPacketizer](img/TlmPacketizer.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::TlmPacketizer` component uses the following port types:

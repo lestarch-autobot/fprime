@@ -65,6 +65,8 @@ The `Svc::FrameAccumulator` component is used in the uplink stack of many refere
 
 ## Class Diagram
 
+![Component Svc.FrameAccumulator](img/FrameAccumulator.svg)
+
 ```mermaid
 classDiagram
     class FrameAccumulator~PassiveComponent~ {

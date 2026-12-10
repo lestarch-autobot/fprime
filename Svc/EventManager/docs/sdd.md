@@ -27,6 +27,8 @@ The `Svc::EventManager` component has the following component diagram:
 
 ![`Svc::EventManager` Diagram](img/EventManagerBDD.jpg "Svc::EventManager")
 
+![Component Svc.EventManager](img/EventManager.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::EventManager` component uses the following port types:

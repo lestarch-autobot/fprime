@@ -49,6 +49,8 @@ packets of the next file.
 
 ![`FileUplink` BDD](img/FileUplink.drawio.png "FileUplink")
 
+![Component Svc.FileUplink](img/FileUplink.svg)
+
 ### 3.3 Ports
 
 #### 3.3.1 Role Ports

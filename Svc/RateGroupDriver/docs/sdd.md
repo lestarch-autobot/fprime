@@ -25,6 +25,8 @@ The Svc::RateGroupDriver component has the following component diagram:
 
 ![RateGroupDriver Diagram](img/RateGroupDriverBDD.jpg "RateGroupDriver")
 
+![Component Svc.RateGroupDriver](img/RateGroupDriver.svg)
+
 #### 3.1.2 Ports
 
 The Svc::RateGroupDriver component uses the following port types:

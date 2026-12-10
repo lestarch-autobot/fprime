@@ -30,6 +30,8 @@ The `Svc::TlmChan` component has the following component diagram:
 
 ![Svc::TlmChan Diagram](img/TlmChanBDD.jpg "Svc::TlmChan")
 
+![Component Svc.TlmChan](img/TlmChan.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::TlmChan` component uses the following port types:

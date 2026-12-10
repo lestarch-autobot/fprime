@@ -26,6 +26,8 @@ The `Svc::PrmDb` component has the following component diagram:
 
 ![Svc::PrmDb Diagram](img/PrmDbBDD.jpg "Svc::TlmChan")
 
+![Component Svc.PrmDb](img/PrmDb.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::PrmDb` component uses the following port types:

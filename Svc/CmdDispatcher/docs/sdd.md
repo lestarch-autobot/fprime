@@ -28,6 +28,8 @@ The `Svc::CmdDispatcher` component has the following component diagram:
 
 ![`Svc::CmdDispatcher` Diagram](img/CommandDispatcherBDD.jpg "Svc::CmdDispatcher")
 
+![Component Svc.CommandDispatcher](img/CommandDispatcher.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::CmdDispatcher` component uses the following port types:

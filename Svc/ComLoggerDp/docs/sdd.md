@@ -19,6 +19,8 @@ The ComLoggerDp component logs `Fw::ComBuffer` buffers (e.g., framed telemetry, 
 
 ![ComLoggerDp Component Diagram](ComLoggerDp.png)
 
+![Component Svc.ComLoggerDp](img/ComLoggerDp.svg)
+
 The ComLoggerDp is an active component. Com buffers arriving on the async `comIn` port are dispatched on the component's thread and written synchronously to data product records. The component maintains state for whether logging is enabled, the current container being filled, and the number of packets to pack per container.
 
 ### 3.1 Component Architecture

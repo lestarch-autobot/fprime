@@ -27,6 +27,8 @@ The `Svc::ActiveRateGroup` component has the following component diagram:
 
 ![ActiveRateGroup Diagram](img/ActiveRateGroupBDD.jpg "ActiveRateGroup")
 
+![Component Svc.ActiveRateGroup](img/ActiveRateGroup.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::ActiveRateGroup` component uses the following port types:

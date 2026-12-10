@@ -22,6 +22,8 @@ The `Svc::AssertFatalAdapter` component has the following component diagram:
 
 ![AssertFatalAdapter Diagram](img/AssertFatalAdapterBDD.jpg "AssertFatalAdapter")
 
+![Component Svc.AssertFatalAdapter](img/AssertFatalAdapter.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::AssertFatalAdapter` component uses only the log infrastructure ports.

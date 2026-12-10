@@ -36,6 +36,8 @@ This fixed size is never exceeded by the outstanding allocations.
 
 ![`BufferManager` BDD](img/BufferManagerBDD.jpg "BufferManager")
 
+![Component Svc.BufferManager](img/BufferManager.svg)
+
 ### 3.3 Ports
 
 #### 3.3.1 Role Ports

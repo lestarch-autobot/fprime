@@ -28,6 +28,8 @@ Aggregates buffers in the downlink chain. This is for use with systems that have
 
 ![Component Block Diagram](./img/diagram.svg)
 
+![Component Svc.ComAggregator](img/ComAggregator.svg)
+
 `Svc.ComAggregator` implements `Svc.Framer`.  Additionally, it has a `Svc.Sched` timeout port enabling timeout to be driven via a rate group.
 
 ### Ports

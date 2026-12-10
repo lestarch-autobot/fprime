@@ -63,6 +63,8 @@ sequenceDiagram
 
 ![`FileDispatcher` Diagram](img/FileDispatcher.drawio.png "FileDispatcher")
 
+![Component Svc.FileDispatcher](img/FileDispatcher.svg)
+
 ## Port Descriptions
 
 | Name | Description |

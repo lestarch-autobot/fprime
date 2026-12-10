@@ -23,6 +23,8 @@ The `Ref::SignalGen` component has the following component diagram:
 
 ![`Ref::SignalGen` Diagram](img/SignalGenBDD.jpg "Ref::SignalGen")
 
+![Component Ref.SignalGen](img/SignalGen.svg)
+
 #### 3.1.2 Data Products
 
 The `Ref::SignalGen` component will generate data products using the `Dp` command.

@@ -49,6 +49,8 @@ The CfdpManager component diagram shows the port organization by functional grou
 
 ![CfdpManager Component Diagram](img/CfdpManager.png)
 
+![Component Svc.Ccsds.Cfdp.CfdpManager](img/CfdpManager.svg)
+
 Ports are organized as follows:
 - **Top (System Ports)**: Scheduling and system health - `run1Hz`, `pingIn`, `pingOut`
 - **Left (Uplink Ports)**: Receive CFDP PDUs from remote entities - `dataIn`, `dataInReturn`

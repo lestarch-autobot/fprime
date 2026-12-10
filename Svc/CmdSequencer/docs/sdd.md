@@ -27,6 +27,8 @@ ISF-CMDS-006 | The `Svc::CmdSequencer` component shall provide a per-command tim
 
 ![Component BDD](img/CmdSequencerBDD.jpg)
 
+![Component Svc.CmdSequencer](img/CmdSequencer.svg)
+
 #### 3.2.1 Port description table
 
 Port Name|Type|Direction|Usage

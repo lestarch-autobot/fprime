@@ -46,6 +46,8 @@ The diagram below shows the `DpWriter` component.
 
 ![DpWriter](img/DpWriter.png)
 
+![Component Svc.DpWriter](img/DpWriter.svg)
+
 ### 3.2. Ports
 
 `DpWriter` has the following ports:

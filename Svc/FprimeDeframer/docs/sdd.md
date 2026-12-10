@@ -50,6 +50,8 @@ The below diagram shows a typical configuration in which the `Svc::FprimeDeframe
 
 ![./img/deframer_uplink_stack.png](./img/deframer_uplink_stack.png)
 
+![Component Svc.FprimeDeframer](img/FprimeDeframer.svg)
+
 ## Requirements
 
 Requirement | Description | Rationale | Verification Method

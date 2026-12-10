@@ -16,6 +16,8 @@ Svc::FileWorker is an active F' component used for writing and reading files on 
 
 ![FileWorker component diagram](./FileWorker.png)
 
+![Component Svc.FileWorker](img/FileWorker.svg)
+
 ## States
 
 | State | Description |
