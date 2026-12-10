@@ -30,7 +30,7 @@ The `Svc::Ccsds::AosFramer` is designed to work in the common F Prime telemetry 
 | SVC-CCSDS-AOS-FRAMER-018 | The AosFramer shall idle-fill, per SVC-CCSDS-AOS-FRAMER-008 and SVC-CCSDS-AOS-FRAMER-015, the frame that receives the last bytes of a split packet whose `dataIn` context had the `sendNow` flag set. | Unit Test |
 | SVC-CCSDS-AOS-FRAMER-019 | The AosFramer shall assert when the Virtual Channel Identifier in the `context` of `dataIn` or `dataReturnIn` differs from the Virtual Channel Identifier passed to `configure`. | Inspection |
 | SVC-CCSDS-AOS-FRAMER-020 | The AosFramer shall not return its internal idle packet buffer on `dataReturnOut`. | Inspection |
-| SVC-CCSDS-AOS-FRAMER-021 | The AosFramer shall frame data as AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol), with Idle Packets per CCSDS 133.0-B-2 (Space Packet Protocol). | Unit Test, Inspection |
+| SVC-CCSDS-AOS-FRAMER-021 | The AosFramer shall frame data as AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol), with Idle Packets per CCSDS 133.0-B-2 (Space Packet Protocol), subject to the deviations listed under Idiosyncrasies. | Inspection |
 
 ## External References
 

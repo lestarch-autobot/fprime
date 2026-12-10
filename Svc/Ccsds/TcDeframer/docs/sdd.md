@@ -23,7 +23,7 @@ The TcDeframer currently functions only in the "Expedited Service" mode, for Typ
 | SVC-CCSDS-TC-DEFRAMER-009 | The TcDeframer shall provide an input port (`dataIn`) to receive framed data, and emit deframed data packets on its `dataOut` output port. | Unit Test |
 | SVC-CCSDS-TC-DEFRAMER-010 | The TcDeframer shall emit notifications on its `errorNotify` port when deframing errors occur. | Unit Test |
 | SVC-CCSDS-TC-DEFRAMER-011 | The TcDeframer shall record the received frame's Virtual Channel ID in the `vcId` field of the `ComCfg.FrameContext` emitted on `dataOut`. | Unit Test |
-| SVC-CCSDS-TC-DEFRAMER-012 | The TcDeframer shall deframe TC Transfer Frames per CCSDS 232.0-B-4 (TC Space Data Link Protocol). | Unit Test, Inspection |
+| SVC-CCSDS-TC-DEFRAMER-012 | The TcDeframer shall deframe TC Transfer Frames per CCSDS 232.0-B-4 (TC Space Data Link Protocol), subject to the deviations listed under Idiosyncrasies. | Inspection |
 
 ## External References
 

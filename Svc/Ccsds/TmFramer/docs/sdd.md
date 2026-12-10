@@ -115,7 +115,7 @@ The table lists the violations, simplifications and assumptions of this componen
 | 4.1.2.7.2, 4.1.3 | Simplification | The Transfer Frame Secondary Header is not supported; its flag is always 0. | `TmFramer.cpp:54-55` |
 | 4.1.2.7.3 | Simplification | The Synchronization Flag is always 0: VCA_SDU transfer is not supported. | `TmFramer.cpp:54-55` |
 | 4.2.2 | Assumption | The Packet Processing Function (packing, splitting, idle fill, First Header Pointer) is done upstream; the data field and First Header Pointer are used as received. | `TmFramer.cpp:29-31`, `TmFramer.cpp:55`, `TmFramer.cpp:76` |
-| 4.1.4.6, 4.2.4.4, 4.2.6.4 | Simplification | Only Idle Data (OID) Transfer Frames are not generated; a frame is emitted only when data arrives on `dataIn`. | `TmFramer.cpp:28-96` |
+| 4.1.4.6, 4.2.4.4, 4.2.6.4 | Violation | Only Idle Data (OID) Transfer Frames are not generated; a frame is emitted only when data arrives on `dataIn`. | `TmFramer.cpp:28-96` |
 | Section 6 | Simplification | The Space Data Link Security (SDLS) option is not supported: no Security Header or Trailer is written. | `TmFramer.cpp:72-92` |
 
 Component Development Checklist: [checklist.md](checklist.md)

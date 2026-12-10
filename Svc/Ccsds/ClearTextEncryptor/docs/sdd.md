@@ -76,7 +76,7 @@ Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
 
 | Kind | CCSDS 355.0-B-2 | Observed | Code |
 |---|---|---|---|
-| Violation | §4.2.2.4: every SA shall specify one of authentication, encryption or authenticated encryption. | No cryptographic function is performed and `SUCCESS` is always reported. | `Svc/Ccsds/ClearTextEncryptor/ClearTextEncryptor.cpp:25-32` |
+| Simplification | §4.2.2.4: every SA shall specify one of authentication, encryption or authenticated encryption. | No cryptographic function is performed and `SUCCESS` is always reported. | `Svc/Ccsds/ClearTextEncryptor/ClearTextEncryptor.cpp:25-32` |
 | Assumption | §4.2.2.4 note: a clear mode SA keeps the Security Header and Trailer field lengths constant across configurations, and is not recommended in normal operation. | No Initialization Vector or MAC field is added or removed, so the frame layout differs from an AES-GCM SA; the component is the default in `ComCcsdsSdls`. | `Svc/Ccsds/ClearTextEncryptor/ClearTextEncryptor.cpp:31`, `Svc/Subtopologies/ComCcsdsSdls/ComCcsdsSdlsConfig/ComCcsdsSdlsConfig.fpp:25` |
 
 ## See Also

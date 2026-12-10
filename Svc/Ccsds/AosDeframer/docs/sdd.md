@@ -29,7 +29,7 @@ The `Svc::Ccsds::AosDeframer` is designed to work in the common F Prime uplink s
 | SVC-CCSDS-AOS-DEFRAMER-017 | The AosDeframer shall not emit an idle packet (Space Packet with the idle APID, or Encapsulation Packet with the idle protocol ID) and shall stop extracting from the frame when it meets one. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-018 | When a packet whose buffer is already allocated is abandoned before completion (frame count gap, a First Header Pointer that starts a new packet first, or an invalid First Header Pointer), the AosDeframer shall emit `SpanningPacketAbandoned` and pass the buffer to `deallocate`. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-019 | When the FECF is disabled by `configure()`, the AosDeframer shall not check a CRC and shall treat the data zone as extending to the end of the frame. | Unit Test |
-| SVC-CCSDS-AOS-DEFRAMER-020 | The AosDeframer shall deframe AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol) and delimit the packets they carry per CCSDS 133.0-B-2 (Space Packet Protocol) and CCSDS 133.1-B-3 (Encapsulation Packet Protocol). | Unit Test, Inspection |
+| SVC-CCSDS-AOS-DEFRAMER-020 | The AosDeframer shall deframe AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol) and delimit the packets they carry per CCSDS 133.0-B-2 (Space Packet Protocol) and CCSDS 133.1-B-3 (Encapsulation Packet Protocol), subject to the deviations listed under Idiosyncrasies. | Inspection |
 
 ## External References
 

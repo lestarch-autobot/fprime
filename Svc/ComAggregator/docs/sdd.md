@@ -155,7 +155,7 @@ Known violations, simplifications and assumptions relative to CCSDS 132.0-B-3 an
 |---|---|---|---|
 | Assumption | CCSDS 132.0-B-3 3.2.2.2 | Each incoming buffer is assumed to be one complete Packet with a CCSDS-authorized Packet Version Number; the component does not inspect or validate buffer contents, so the reported First Header Pointer is only meaningful if that holds. | `Svc/ComAggregator/ComAggregator.cpp:106-113`, `Svc/ComAggregator/ComAggregator.cpp:160-169` |
 | Simplification | CCSDS 132.0-B-3 4.2.2.5 | Only Space Packet Idle Packets (minimum 7 octets) are generated for fill; Encapsulation Idle Packets are not supported. | `Svc/ComAggregator/ComAggregator.cpp:317-334`, `Svc/Ccsds/Utils/IdlePacket.cpp:22-26` |
-| Simplification | CCSDS 132.0-B-3 4.1.2.7.6.5, 4.2.2.6 | Idle Data Fields (First Header Pointer `0x7FE`) are never produced: an aggregate holding only carried-over idle bytes is not sent on timeout, and the component emits nothing when it has no data. | `Svc/ComAggregator/ComAggregator.cpp:178-182`, `Svc/ComAggregator/ComAggregator.cpp:244-247` |
+| Violation | CCSDS 132.0-B-3 4.1.2.7.6.5, 4.2.2.6 | Idle Data Fields (First Header Pointer `0x7FE`) are never produced: an aggregate holding only carried-over idle bytes is not sent on timeout, and the component emits nothing when it has no data. | `Svc/ComAggregator/ComAggregator.cpp:178-182`, `Svc/ComAggregator/ComAggregator.cpp:244-247` |
 | Assumption | CCSDS 133.0-B-2 4.1.4.3.4 | The Idle Data pattern, which the standard leaves to the mission, is fixed at compile time to `0x44`, and Idle Packets always carry Packet Sequence Count 0. | `Svc/Ccsds/Utils/IdlePacket.hpp:21-27`, `Svc/Ccsds/Utils/IdlePacket.cpp:24-25` |
 
 Component Development Checklist: [checklist.md](checklist.md)

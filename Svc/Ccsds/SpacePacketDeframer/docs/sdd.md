@@ -104,7 +104,6 @@ The table lists the violations, simplifications and assumptions of this componen
 | Standard clause | Kind | Description | Code |
 |---|---|---|---|
 | 4.3.3.2 | Simplification | Packets are not demultiplexed by APID; every valid packet is emitted on `dataOut`, an APID outside `ComCfg.Apid` being reported as `INVALID_UNINITIALIZED`. | `SpacePacketDeframer.cpp:98-102`, `SpacePacketDeframer.cpp:129` |
-| 4.1.3.4.3.4 | Simplification | The Packet Sequence Count is checked only when `validateApidSeqCount` is connected, and a discontinuity does not reject the packet. | `SpacePacketDeframer.cpp:119-123` |
 | 4.1.3.4.3.2 | Assumption | Bits 18–31 are always treated as a Packet Sequence Count, also for telecommand packets that may carry a Packet Name. | `SpacePacketDeframer.cpp:119-122` |
 | 4.1.2.1 | Assumption | Each buffer on `dataIn` holds one Space Packet starting at its first byte; bytes after the Packet Data Field are dropped. | `SpacePacketDeframer.cpp:64`, `SpacePacketDeframer.cpp:126-127` |
 

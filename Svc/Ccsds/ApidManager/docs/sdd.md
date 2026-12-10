@@ -14,7 +14,7 @@ The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`
 | SVC-Ccsds-APID-MANAGER-004         | The ApidManager shall provide validation of a received sequence counts for each APID.  | Unit Test |
 | SVC-Ccsds-APID-MANAGER-005         | The ApidManager shall emit an event if an unexpected sequence count is received.| Unit Test        |
 | SVC-Ccsds-APID-MANAGER-007         | The ApidManager shall synchronize the onboard sequence count if a mismatch is detected.| Unit Test   |
-| SVC-Ccsds-APID-MANAGER-008         | The ApidManager shall maintain Packet Sequence Counts per CCSDS 133.0-B-2 (Space Packet Protocol). | Unit Test, Inspection |
+| SVC-Ccsds-APID-MANAGER-008         | The ApidManager shall maintain Packet Sequence Counts per CCSDS 133.0-B-2 (Space Packet Protocol), subject to the deviations listed under Idiosyncrasies. | Inspection |
 
 ## External References
 
@@ -84,7 +84,6 @@ The table lists the violations, simplifications and assumptions of this componen
 | 4.1.3.4.3.4 | Simplification | Sequence counts are not persisted: every APID restarts at 0 when the component is constructed. | `ApidManager.cpp:46-48` |
 | 4.1.3.4.3.3 | Assumption | One count is kept per APID for both ports; an APID that is both generated (`getApidSeqCountIn`) and validated (`validateApidSeqCountIn`) through one instance shares its count. | `ApidManager.cpp:24-39`, `ApidManager.hpp:87` |
 | 4.1.3.4.3.3 | Assumption | Counts are keyed by `ComCfg.Apid` values; APIDs that callers map to `INVALID_UNINITIALIZED` share one count. | `ApidManager.cpp:45-55` |
-| 4.1.3.4.3.4 | Simplification | A count mismatch is reported and the count resynchronized to the received value; the packet is not rejected. | `ApidManager.cpp:26-34` |
 | 4.1.3.4.3.2 | Simplification | The Packet Name option is not supported; the 14-bit field is always a count. | `ApidManager.cpp:58-60` |
 
 ## See Also

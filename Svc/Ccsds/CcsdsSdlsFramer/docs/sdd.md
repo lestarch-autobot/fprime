@@ -108,7 +108,7 @@ Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
 
 | Kind | CCSDS 355.0-B-2 | Observed | Code |
 |---|---|---|---|
-| Simplification | §4.2.3.2.1: the sender shall use the GVCID to determine the SA that applies to the frame. | The SA is taken from the frame context, else from the `SA_INDEX` parameter; the VCID is not consulted. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-52` |
+| Violation | §4.2.3.2.1: the sender shall use the GVCID to determine the SA that applies to the frame. | The SA is taken from the frame context, else from the `SA_INDEX` parameter; the VCID is not consulted. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-52` |
 | Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | `SA_INDEX` and the context SA index are not range-checked, so 0 can be sent; 65535 in the context means "unset". | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-58`, `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.fpp:13` |
 | Simplification | §4.1.1.1.3: the Security Header is the SPI followed by optional Initialization Vector, Sequence Number and Pad Length fields. | Only the 16-bit SPI is written; the rest of the header and the trailer are whatever the encryption helper returned. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:98-100` |
 
