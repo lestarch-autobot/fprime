@@ -37,6 +37,12 @@ Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Asynchronous | Receive a call to run one cycle of the rate group
 [`Svc::Sched`](../../Sched/docs/sdd.md) | RateGroupMemberOut | Output | n/a | Rate group ports
+[`Svc::Ping`](../../Ping/docs/sdd.md) | PingIn | Input | Asynchronous | Receive health ping
+[`Svc::Ping`](../../Ping/docs/sdd.md) | PingOut | Output | n/a | Return health ping
+[`Fw::Log`](../../../Fw/Log/docs/sdd.md) | Log | Output | Event | Emit events
+[`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | LogText | Output | Text event | Emit text events
+[`Fw::Time`](../../../Fw/Time/docs/sdd.md) | Time | Output | Time get | Get time for event and telemetry timestamps
+[`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Tlm | Output | Telemetry | Emit telemetry channels
 
 #### 3.2 Functional Description
 

@@ -48,6 +48,20 @@ sequenceDiagram
 |---|---|
 |procRequest| Synchronous input port receiving `Fw::Buffer` data product containers from `DpWriter` for compression processing|
 |compressChunk| Pass chunks of the original file data to a compressor. See detailed documentation|
+| Name | Kind | Port Type | Use case |
+|---|---|---|---|
+| procRequest | sync input | Fw.BufferSend | Receives a data product container to compress |
+| compressChunk | output | Svc.CompressChunk | Sends one chunk to the compressor |
+| timeCaller | time get | Fw.Time | Gets time for event timestamps |
+| logTextOut | text event | Fw.LogText | Emits text events |
+| logOut | event | Fw.Log | Emits events |
+| cmdRegOut | command reg | Fw.CmdReg | Registers commands |
+| cmdIn | command recv | Fw.Cmd | Receives commands |
+| cmdResponseOut | command resp | Fw.CmdResponse | Sends command responses |
+| prmGetOut | param get | Fw.PrmGet | Loads parameter values |
+| prmSetOut | param set | Fw.PrmSet | Saves parameter values |
+| dpGet | product get | Fw.DpGet | Unused: no data products are defined |
+| dpSend | product send | Fw.DpSend | Unused: no data products are defined |
 
 ## Component States
 

@@ -13,11 +13,15 @@ The `Svc::Ccsds::SdlsFileKeyManager` component supplies SDLS keys read from a fi
 ## Component Diagram
 
 ![Component Svc.Ccsds.SdlsFileKeyManager](img/SdlsFileKeyManager.svg)
+
 ## Port Descriptions
 
 | Kind          | Name   | Port Type          | Description |
 |---------------|--------|--------------------|-------------|
 | guarded input | keyGet | Svc.Ccsds.SdlsKey  | Receives a key request for a security association: fills the provided `SdlsKeyBuffer` with the key and returns the operation status. |
+| text event | logTextOut | Fw.LogText | Emits text events |
+| event | logOut | Fw.Log | Emits events |
+| time get | timeCaller | Fw.Time | Gets time for event timestamps |
 
 ## Events
 
@@ -34,12 +38,17 @@ sequenceDiagram
     participant File as Key file
     Client->>Mgr: keyGet
     Mgr->>File: open
-    Mgr->>File: read keySize bytes
-    alt open and read succeed
-        Mgr-->>Client: SdlsStatus.SUCCESS
-    else open error, read error or short read
+    alt open fails
         Note over Mgr: event KeyReadFailed
         Mgr-->>Client: SdlsStatus.KEY_ERROR
+    else open succeeds
+        Mgr->>File: read keySize bytes
+        alt read error or short read
+            Note over Mgr: event KeyReadFailed
+            Mgr-->>Client: SdlsStatus.KEY_ERROR
+        else keySize bytes read
+            Mgr-->>Client: SdlsStatus.SUCCESS
+        end
     end
 ```
 

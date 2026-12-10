@@ -21,6 +21,20 @@ Dispatches command sequences to available command sequencers, allowing the space
 |output|seqCancelOut|This is used by the SeqDispatcher to cancel a running sequence on a specific sequencer|
 |async input|seqDoneIn|Called by a command sequencer whenever it has finished any sequence|
 |async input|seqStartIn|Called by a command sequencer whenever it starts any sequence|
+| Name | Kind | Port Type | Use case |
+|---|---|---|---|
+| seqRunIn | async input | Svc.CmdSeqIn | Receives a request to dispatch a sequence |
+| seqRunOut | output [SeqDispatcherSequencerPorts] | Svc.CmdSeqIn | Runs a sequence on sequencer i |
+| seqCancelOut | output [SeqDispatcherSequencerPorts] | Svc.CmdSeqCancel | Cancels the sequence on sequencer i |
+| seqDoneIn | async input [SeqDispatcherSequencerPorts] | Fw.CmdResponse | Receives sequence completion from sequencer i |
+| seqStartIn | async input [SeqDispatcherSequencerPorts] | Svc.CmdSeqIn | Receives sequence start from sequencer i |
+| timeCaller | time get | Fw.Time | Gets time for event and telemetry timestamps |
+| cmdRegOut | command reg | Fw.CmdReg | Registers commands |
+| cmdIn | command recv | Fw.Cmd | Receives commands |
+| cmdResponseOut | command resp | Fw.CmdResponse | Sends command responses |
+| logTextOut | text event | Fw.LogText | Emits text events |
+| logOut | event | Fw.Log | Emits events |
+| tlmOut | telemetry | Fw.Tlm | Emits telemetry channels |
 
 ## Commands
 | Name | Description |
@@ -97,8 +111,8 @@ Add requirements in the chart below
 | SVC-SEQ-DISPATCHER-009 | On `seqStartIn` from a running sequencer with a different file name, `Svc::SeqDispatcher` shall emit `ConflictingSequenceStarted` and record the new file name. | Unit Test |
 | SVC-SEQ-DISPATCHER-010 | On `seqDoneIn` from a sequencer it holds as available, `Svc::SeqDispatcher` shall emit `UnknownSequenceFinished`. | Unit Test |
 | SVC-SEQ-DISPATCHER-011 | On a `LOG_STATUS` command, `Svc::SeqDispatcher` shall emit one `LogSequencerStatus` event per sequencer port with its state and file name. | Unit Test |
-| SVC-SEQ-DISPATCHER-012 | On a `CANCEL_NAME` command, `Svc::SeqDispatcher` shall call `seqCancelOut` and emit `SequenceCanceled` for every running sequencer whose file name matches, and otherwise emit `CancelSequenceNotFound` and respond `EXECUTION_ERROR`. | Unit Test |
-| SVC-SEQ-DISPATCHER-013 | On a `CANCEL_ALL` command, `Svc::SeqDispatcher` shall call `seqCancelOut` and emit `SequenceCanceled` for every running sequencer and respond `OK`. | Unit Test |
+| SVC-SEQ-DISPATCHER-012 | On a `CANCEL_NAME` command, for every running sequencer whose file name matches and whose `seqCancelOut` port is connected, `Svc::SeqDispatcher` shall call `seqCancelOut`, emit `SequenceCanceled` and increment `canceledCount`. It shall respond `OK` if at least one sequencer was canceled, and otherwise emit `CancelSequenceNotFound` and respond `EXECUTION_ERROR`. | Unit Test |
+| SVC-SEQ-DISPATCHER-013 | On a `CANCEL_ALL` command, for every running sequencer whose `seqCancelOut` port is connected, `Svc::SeqDispatcher` shall call `seqCancelOut`, emit `SequenceCanceled` and increment `canceledCount`, and shall respond `OK` whether or not any sequencer was canceled. | Unit Test |
 | SVC-SEQ-DISPATCHER-014 | `Svc::SeqDispatcher` shall report the `dispatchedCount`, `sequencersAvailable` and `canceledCount` channels. | Unit Test |
 
 Component Development Checklist: [checklist.md](checklist.md)
