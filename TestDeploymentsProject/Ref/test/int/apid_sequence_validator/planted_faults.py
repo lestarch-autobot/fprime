@@ -55,9 +55,9 @@ def wrap_break(test_id, command_name, args):
 
 
 @planted_fault("disturb_file_expected", applies_to=["L5-1"], cls="uut-state", kind="insert",
-      mechanism="a VALIDATE(FW_PACKET_FILE, 9000, 1) is inserted after the in-order run: the validator expects 9001 on the file APID, so the injected count is a third mismatch event and the count rises by 2",
+      mechanism="a VALIDATE(FW_PACKET_FILE, 9000, 1) is inserted before the in-order run, in the first second of the file downlink: the validator then expects 9001 on the file APID, so 3000 is a third mismatch event and the count rises by 2",
       fails={"L5-1": [f"event {MISMATCH} count == 2", rise(0)]})
 def disturb_file_expected(test_id, command_name, args):
     if test_id == "L5-1" and is_command(command_name, VALIDATE) and args[0] == "FW_PACKET_FILE" and args[1] == 3000:
-        return [(command_name, args), (VALIDATE, ["FW_PACKET_FILE", 9000, 1])]
+        return [(VALIDATE, ["FW_PACKET_FILE", 9000, 1]), (command_name, args)]
     return None
