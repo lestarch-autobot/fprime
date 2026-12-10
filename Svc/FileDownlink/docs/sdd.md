@@ -25,6 +25,8 @@ FD-004 | `FileDownlink` shall issue a warning if a file with zero size is encoun
 
 ## 3 Design
 
+![Component Svc.FileDownlink](img/FileDownlink.svg)
+
 ### 3.1 Assumptions
 
 The design of `FileDownlink` assumes the following:
@@ -65,7 +67,8 @@ Name | Type | Role
 `cmdRegOut` | [`Fw::CmdReg`](../../../Fw/Cmd/docs/sdd.md) | CmdReg
 `cmdResponseOut` | [`Fw::CmdResponse`](../../../Fw/Cmd/docs/sdd.md) | CmdResponse
 `tlmOut` | [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry
-`eventOut` | [`Fw::LogEvent`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`eventOut` | [`Fw::Log`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`textEventOut` | [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | LogTextEvent
 
 #### 3.2.2 Component-Specific Ports
 
@@ -78,6 +81,8 @@ Name | Type | Kind | Purpose
 <a name="bufferReturn">`bufferReturn`</a> | [`Fw::BufferSend`](../../../Fw/Buffer/docs/sdd.md) | async_input | Receives back ownership of buffers sent on `bufferSendOut`.
 `pingIn` | `Svc::Ping` | async_input | Ping input from health checker
 `pingOut` | `Svc::Ping` | output | Ping response to health checker
+
+Array sizes: `FileComplete` is an array of `FileDownCompletePorts` ports. `pingIn` has `drop` overflow behavior.
 
 ### 3.3 Constants and Configuration
 
@@ -142,5 +147,38 @@ Checklist |
 [Design](Checklist/design.xlsx) |
 [Code](Checklist/code.xlsx) |
 [Unit Test](Checklist/unit_test.xls) |
+
+## 5 Example Uses
+
+The diagram below shows one file downlinked in response to a `SendFile` command.
+
+```mermaid
+sequenceDiagram
+    participant Gnd as Ground
+    participant RG as Rate group
+    participant FD as Svc.FileDownlink
+    participant Out as Buffer receiver
+    Gnd-)FD: command SendFile (sourceFileName, destFileName)
+    Note over FD: Entry added to the file queue
+    RG-)FD: Run
+    Note over FD: Mode IDLE, take entry and open file
+    FD->>Out: bufferSendOut (START packet)
+    FD->>Gnd: telemetry PacketsSent
+    FD->>Gnd: event SendStarted
+    Note over FD: Mode WAIT
+    loop until the last data packet is sent
+        Out-)FD: bufferReturn
+        FD->>Out: bufferSendOut (DATA packet)
+        FD->>Gnd: telemetry PacketsSent
+    end
+    Out-)FD: bufferReturn
+    FD->>Out: bufferSendOut (END packet)
+    FD->>Gnd: telemetry PacketsSent
+    Out-)FD: bufferReturn
+    FD->>Gnd: telemetry FilesSent
+    FD->>Gnd: event FileSent
+    Note over FD: Mode COOLDOWN
+    FD->>Gnd: cmdResponseOut (OK)
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

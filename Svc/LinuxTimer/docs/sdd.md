@@ -15,6 +15,8 @@ The LinuxTimer component provides a periodic tick source for Linux and Darwin sy
 
 ## 3. Design
 
+![Component Svc.LinuxTimer](img/LinuxTimer.svg)
+
 The LinuxTimer is a passive component with no thread of its own. The caller's thread — typically the deployment's main thread after topology startup — is donated to the timer by calling `startTimer()`, which blocks in the timer loop until `quit()` is called from another thread.
 
 ### 3.1 Port Description
@@ -41,6 +43,20 @@ In the timerfd implementation, a `read()` interrupted by a signal (`EINTR`) cons
 1. **Instantiate** the component in the topology and connect `CycleOut` to the rate group driver's cycle input.
 2. **Start the timer** from deployment startup code, donating the calling thread: `linuxTimer.startTimer(Fw::TimeInterval(0, 100000))` for a 100 ms (10 Hz) tick. This call blocks.
 3. **Shut down** by calling `linuxTimer.quit()` from an exit handler; `startTimer` then returns and the deployment can tear down.
+
+```mermaid
+sequenceDiagram
+    participant Main as Deployment thread
+    participant Timer as LinuxTimer
+    participant Rg as Rate group driver
+    participant Exit as Exit handler
+    Main->>Timer: startTimer(interval)
+    loop each interval until quit
+        Timer->>Rg: CycleOut
+    end
+    Exit->>Timer: quit()
+    Timer-->>Main: startTimer returns
+```
 
 ## 5. Change Log
 

@@ -33,6 +33,8 @@ The `Svc::ActivePhaser` component has the following component diagram:
 
 ![ActivePhaser Diagram](img/phaser.svg "ActivePhaser")
 
+![Component Svc.ActivePhaser](img/ActivePhaser.svg)
+
 ### Ports
 
 The `Svc::ActivePhaser` component uses the following port types:
@@ -41,6 +43,13 @@ Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Asynchronous | Receive a call to run one cycle of the phaser
 [`Svc::Sched`](../../Sched/docs/sdd.md) | PhaserMemberOut | Output | n/a | Phaser ports
+n/a | Tick | Internal | Asynchronous (`drop` on overflow) | Run the phaser on the component thread
+`Fw::Time` | timeCaller | Output | time get | Get time for event time tags
+`Fw::LogText` | logTextOut | Output | text event | Emit text events
+`Fw::Log` | logOut | Output | event | Emit events
+`Fw::Tlm` | tlmOut | Output | telemetry | Write telemetry channels (none defined)
+
+`PhaserMemberOut` is an array of `ActiveRateGroupOutputPorts` ports.
 
 ### Port Descriptions
 
@@ -68,6 +77,30 @@ unlike [`Svc::ActiveRateGroup`](../../ActiveRateGroup/docs/sdd.md), which emits
 leaves the phase base permanently lagged by that cycle, and `MissedDeadline` does not observe it,
 since it measures overrun within a cycle that did execute. Operators should not read the absence of
 events from this component as evidence that no cycle was dropped.
+
+## Example Uses
+
+The following sequence diagram shows one tick of the phaser, where the tick source is any component with a `Svc.Cycle` output port and each member is a component with a `Svc.Sched` input port:
+
+```mermaid
+sequenceDiagram
+    participant T as Tick source
+    participant P as Svc.ActivePhaser
+    participant M as PhaserMemberOut member
+    participant E as Svc.EventManager
+    T->>P: CycleIn
+    Note over P: m_ticks += 1
+    P->>P: Tick (internal port, queued)
+    Note over P: Tick handler runs on the component thread
+    Note over P: finishChild closes the started port call, if any
+    opt port call overran its registered length
+        P->>E: logOut (MissedDeadline)
+    end
+    opt no overrun and next port call start tick reached
+        Note over P: startChild marks the port call started
+        P->>M: PhaserMemberOut[port]
+    end
+```
 
 ## Unit Tests
 

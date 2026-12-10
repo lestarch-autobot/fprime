@@ -35,7 +35,26 @@ the component applies it.
 The offset table is shared between the conversion port, the update port, and the
 commands, so all of them are guarded.
 
-### 3.1 Offset table
+![Component Svc.TimeConverter](img/TimeConverter.svg)
+
+### 3.1 Ports
+
+| Port | Kind | Data Type | Description |
+|---|---|---|---|
+| `convertTime` | guarded input | `Svc.ConvertTime` | Converts a time into the base carried by `out_time` |
+| `offsetUpdate` | guarded input | `Svc.TimeOffsetSend` | Receives an offset between a pair of time bases |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive commands |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Send command responses |
+| `eventOut` | event | `Fw.Log` | Send events |
+| `textEventOut` | text event | `Fw.LogText` | Send text events |
+| `timeCaller` | time get | `Fw.Time` | Get time for events |
+
+`offsetUpdate` emits no event on success: a correlation component is expected to update
+offsets continuously, which would otherwise flood the event stream. Rejected updates are
+reported.
+
+### 3.2 Offset table
 
 An entry maps a pair of time bases, held as an `Svc.TimeBasePair`, to the offset in
 microseconds between them. Each unordered pair occupies exactly one entry, keyed in a
@@ -60,7 +79,7 @@ A deployment must not route this component's `timeCaller` or `eventOut` through 
 component that converts time through it: the guard is not recursive, so such a cycle
 would deadlock the calling thread.
 
-### 3.2 Conversion
+### 3.3 Conversion
 
 The caller pre-sets the time base of the `out_time` argument to the base it wants; the
 component fills in the seconds and microseconds on success. The time context of
@@ -81,7 +100,7 @@ are reachable through an intermediate base.
 Offsets are range-checked when stored, bounded to the largest time an `Fw::Time` can
 represent, so applying or negating a stored offset cannot overflow.
 
-### 3.2.1 Time bases that denote no clock
+### 3.3.1 Time bases that denote no clock
 
 `TB_NONE` records that no time base has been established and `TB_DONT_CARE` is a
 sequencer wildcard; neither names a clock an offset could relate to another. The
@@ -90,18 +109,21 @@ updates over the port, `SET_OFFSET`, and `GET_OFFSET` — emitting `UnusableTime
 each end supplied that way. A project that replaces the `TimeBase` enumeration keeps
 this behavior, as both values are required members of it.
 
-### 3.3 Ports
+### 3.4 Configuration
 
-| Port | Kind | Data Type | Description |
-|---|---|---|---|
-| `convertTime` | guarded input | `Svc.ConvertTime` | Converts a time into the base carried by `out_time` |
-| `offsetUpdate` | guarded input | `Svc.TimeOffsetSend` | Receives an offset between a pair of time bases |
+`Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` in
+`Svc/TimeConverter/TimeConverterConfig/TimeConverterCfg.fpp` sets the table
+capacity; projects override it. The default of 2 suits the three convertible time bases
+of the default configuration; a project should raise it to the number of pairs it
+correlates, keeping it small enough that a `DUMP_OFFSETS` remains a short operation.
 
-`offsetUpdate` emits no event on success: a correlation component is expected to update
-offsets continuously, which would otherwise flood the event stream. Rejected updates are
-reported.
+The constant lives in a component-local configuration module rather than
+`default/config`, so a project overrides it by listing its own `TimeConverterCfg.fpp`
+under `CONFIGURATION_OVERRIDES` in a project configuration module, as described under
+"Library Default Configuration" in
+[configuring F Prime](../../../docs/user-manual/framework/configuring-fprime.md).
 
-### 3.4 Commands
+### 3.5 Commands
 
 | Command | Description | Failure |
 |---|---|---|
@@ -116,7 +138,7 @@ A full table is an operator-clearable state rather than a bad argument, which is
 `CLEAR_OFFSETS` also resets the throttle counters of the six throttled events, so those
 warnings resume after the operator has acted on them.
 
-### 3.5 Events
+### 3.6 Events
 
 | Event | Severity | Throttle | Description |
 |---|---|---|---|
@@ -132,19 +154,34 @@ warnings resume after the operator has acted on them.
 | `OffsetOutOfRange` | warning high | 5 | An offset exceeds the representable time range |
 | `UnusableTimeBase` | warning high | 5 | A time base denoting no clock was supplied as an end of a pair |
 
-## 4. Configuration
+## 4. Example Uses
 
-`Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` in
-`Svc/TimeConverter/TimeConverterConfig/TimeConverterCfg.fpp` sets the table
-capacity; projects override it. The default of 2 suits the three convertible time bases
-of the default configuration; a project should raise it to the number of pairs it
-correlates, keeping it small enough that a `DUMP_OFFSETS` remains a short operation.
+The following diagram shows an offset stored by command and a time converted with it. The participants other than `timeConverter` stand for whatever a deployment connects to the named ports.
 
-The constant lives in a component-local configuration module rather than
-`default/config`, so a project overrides it by listing its own `TimeConverterCfg.fpp`
-under `CONFIGURATION_OVERRIDES` in a project configuration module, as described under
-"Library Default Configuration" in
-[configuring F Prime](../../../docs/user-manual/framework/configuring-fprime.md).
+```mermaid
+sequenceDiagram
+    participant ground as Command dispatcher
+    participant client as Client component
+    participant tc as timeConverter
+    ground->>tc: SET_OFFSET(from, to, offset_us) [cmdIn]
+    tc->>tc: Store offset in the offset table
+    tc->>tc: event OffsetSet [eventOut]
+    tc->>ground: OK [cmdResponseOut]
+    client->>tc: in_time, out_time [convertTime]
+    Note over client,tc: A time base that denotes no clock ends with event UnusableTimeBase and UNKNOWN_TIMEBASE
+    Note over client,tc: Equal time bases end with out_time set to in_time and OK
+    tc->>tc: Look up offset for the pair of time bases
+    alt no offset stored
+        tc->>tc: event NoConversionAvailable [eventOut]
+        tc-->>client: UNKNOWN_TIMEBASE
+    else result out of range
+        tc->>tc: event InvalidTime [eventOut]
+        tc-->>client: INVALID_TIME
+    else converted
+        tc->>tc: Write in_time + offset to out_time
+        tc-->>client: OK
+    end
+```
 
 ## 5. Change Log
 

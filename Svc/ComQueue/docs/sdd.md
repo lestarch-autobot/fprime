@@ -45,6 +45,8 @@ The diagram below shows the `Svc::ComQueue` component.
 
 ![Svc::ComQueue](./img/ComQueue.png)
 
+![Component Svc.ComQueue](img/ComQueue.svg)
+
 ### 4.1. Ports
 `Svc::ComQueue` has the following ports:
 
@@ -56,6 +58,15 @@ The diagram below shows the `Svc::ComQueue` component.
 | `async input` | `comPacketQueueIn`| `[ComQueueComPorts] Fw.Com`           | Port array for receiving Fw::ComBuffers                  |
 | `async input` | `bufferQueueIn`   | `[ComQueueBufferPorts] Fw.BufferSend` | Port array for receiving Fw::Buffers                     |
 | `output`      | `bufferReturnOut` | `[ComQueueBufferPorts] Fw.BufferSend` | Port array returning ownership of buffers received on bufferQueueIn |
+| `sync input`  | `run`             | `Svc.Sched`                           | Port queueing the telemetry work on the component thread |
+| `internal`    | `runInternal`     | n/a (`hook` on overflow)              | Internal port emitting telemetry on the component thread |
+| `command recv`| `CmdDisp`         | `Fw.Cmd`                              | Port for receiving commands                              |
+| `command reg` | `CmdReg`          | `Fw.CmdReg`                           | Port for registering commands                            |
+| `command resp`| `CmdStatus`       | `Fw.CmdResponse`                      | Port for sending command responses                       |
+| `event`       | `Log`             | `Fw.Log`                              | Port for emitting events                                 |
+| `text event`  | `LogText`         | `Fw.LogText`                          | Port for emitting text events                            |
+| `time get`    | `Time`            | `Fw.Time`                             | Port for getting the time                                |
+| `telemetry`   | `Tlm`             | `Fw.Tlm`                              | Port for emitting telemetry                              |
 
 > [!NOTE]
 > ComQueue also has the port instances for autocoded functionality for events, telemetry and time.
@@ -142,7 +153,52 @@ The `run` port handler does the following:
 2. Clear each queue's high-water mark
 3. Report cumulative per-port ingress and managed queue drop counters; counters are not reset by `run`
 
-### 4.6 Telemetry
+### 4.6 Helper Functions
+
+#### 4.6.1 sendComBuffer
+Stores the com buffer message, sends the com buffer message on the output port, and then sets the send state to waiting.
+
+#### 4.6.2 sendBuffer
+Stores the buffer message, sends the buffer message on the output port, and then sets the send state to waiting.
+
+#### 4.6.3 processQueue
+In a bounded loop that is constrained by the total size of the queue that contains both
+buffer and com buffer data, do:
+
+   1. Check if there are any items on the queue, and continue with the loop if there are none.
+   2. Store the entry point of the queue based on the index of the array that contains the prioritized data.
+   3. Compare the entry index with the value of the size of the queue that contains com buffer data.
+      1. If it is less than the size value, then invoke the sendComBuffer function.
+      2. If it is greater than the size value, then invoke the sendBuffer function.
+   4. Break out of the loop, but enter a new loop that starts at the next entry and linearly swap the remaining items in
+the prioritized list.
+
+#### 4.6.4 enqueue
+
+Attempts to enqueue a buffer into its per-port managed queue. A rejected input, including one sent to a disabled (depth 0) queue, increments the managed drop counter; a `DROP_OLDEST` replacement counts the displaced item as one drop even when the new input is accepted. The overflow warning is throttled per port. If the state is `READY`, processing resumes immediately. A disabled queue never drains, so its overflow warning remains throttled after the first rejection.
+
+#### 4.6.5 drainQueue
+
+Pops all messages out of the queue at queueIndex, `index`. A disabled (depth 0) queue has nothing to drain and is skipped.
+
+#### 4.6.6 getQueueNum
+
+Converts a `queueType` & `portNum` into an index into the `m_queues` array--translates between user facing index system & internal one. `portNum` is validated against the port count of `queueType` (`COM_PORT_COUNT` or `BUFFER_PORT_COUNT`) before folding; an out-of-range `portNum` yields `-1`, which `FLUSH_QUEUE` and `SET_QUEUE_PRIORITY` reject with `VALIDATION_ERROR` so a `COM_QUEUE` index can never address a buffer queue (or vice versa).
+
+#### 4.6.7 getQueueDepth
+
+Looks up the configured depth of the queue at a given `m_queues` index from the prioritized metadata list; a depth of 0 identifies a disabled queue.
+
+### 4.7 Commands
+
+| Name               | Description                                                                                           |
+|--------------------|-------------------------------------------------------------------------------------------------------|
+| FLUSH_QUEUE        | Flushes all queued items from the specified queue type and index, returning ownership of any buffers. |
+| FLUSH_ALL_QUEUES   | Flushes all queued items from all queues, returning ownership of any buffers.                         |
+| SET_QUEUE_PRIORITY | Changes a queue's priority and re-sorts all queues                           |
+
+
+### 4.8 Telemetry
 
 | Name           | Type               | Description                                               |
 |----------------|--------------------|-----------------------------------------------------------|
@@ -177,56 +233,36 @@ successfully dispatched `run`. The async ingress overflow hooks intentionally
 do not emit events or enqueue messages. A returned `Fw::Buffer` signals
 ownership return, not successful transmission.
 
-### 4.7 Events
+### 4.9 Events
 
 | Name                  | Description                                                        |
 |-----------------------|--------------------------------------------------------------------|
 | QueueOverflow         | WARNING_HI event triggered when a queue discards data              |
 | QueuePriorityChanged  | ACTIVITY_HI event triggered when a user changes a queue's priority |
 
-### 4.8 Commands
+## 5. Example Uses
 
-| Name               | Description                                                                                           |
-|--------------------|-------------------------------------------------------------------------------------------------------|
-| FLUSH_QUEUE        | Flushes all queued items from the specified queue type and index, returning ownership of any buffers. |
-| FLUSH_ALL_QUEUES   | Flushes all queued items from all queues, returning ownership of any buffers.                         |
-| SET_QUEUE_PRIORITY | Changes a queue's priority and re-sorts all queues                           |
+The diagram shows one `Fw::Buffer` being queued while `ComQueue` is `WAITING`, sent on the next `Fw::Success::SUCCESS`, and returned to its sender, followed by a telemetry cycle:
 
-
-### 4.9 Helper Functions
-
-#### 4.9.1 sendComBuffer
-Stores the com buffer message, sends the com buffer message on the output port, and then sets the send state to waiting.
-
-#### 4.9.2 sendBuffer
-Stores the buffer message, sends the buffer message on the output port, and then sets the send state to waiting.
-
-#### 4.9.3 processQueue
-In a bounded loop that is constrained by the total size of the queue that contains both
-buffer and com buffer data, do:
-
-   1. Check if there are any items on the queue, and continue with the loop if there are none.
-   2. Store the entry point of the queue based on the index of the array that contains the prioritized data.
-   3. Compare the entry index with the value of the size of the queue that contains com buffer data.
-      1. If it is less than the size value, then invoke the sendComBuffer function.
-      2. If it is greater than the size value, then invoke the sendBuffer function.
-   4. Break out of the loop, but enter a new loop that starts at the next entry and linearly swap the remaining items in
-the prioritized list.
-
-#### 4.9.4 enqueue
-
-Attempts to enqueue a buffer into its per-port managed queue. A rejected input, including one sent to a disabled (depth 0) queue, increments the managed drop counter; a `DROP_OLDEST` replacement counts the displaced item as one drop even when the new input is accepted. The overflow warning is throttled per port. If the state is `READY`, processing resumes immediately. A disabled queue never drains, so its overflow warning remains throttled after the first rejection.
-
-#### 4.9.5 drainQueue
-
-Pops all messages out of the queue at queueIndex, `index`. A disabled (depth 0) queue has nothing to drain and is skipped.
-
-#### 4.9.6 getQueueNum
-
-Converts a `queueType` & `portNum` into an index into the `m_queues` array--translates between user facing index system & internal one. `portNum` is validated against the port count of `queueType` (`COM_PORT_COUNT` or `BUFFER_PORT_COUNT`) before folding; an out-of-range `portNum` yields `-1`, which `FLUSH_QUEUE` and `SET_QUEUE_PRIORITY` reject with `VALIDATION_ERROR` so a `COM_QUEUE` index can never address a buffer queue (or vice versa).
-
-#### 4.9.7 getQueueDepth
-
-Looks up the configured depth of the queue at a given `m_queues` index from the prioritized metadata list; a depth of 0 identifies a disabled queue.
+```mermaid
+sequenceDiagram
+    participant Src as Buffer sender
+    participant CQ as ComQueue
+    participant Com as Communication adapter
+    participant RG as Rate group
+    Src ->> CQ: bufferQueueIn[N] (fwBuffer)
+    Note over CQ: enqueue, state WAITING
+    Com ->> CQ: comStatusIn (SUCCESS)
+    Note over CQ: state READY, processQueue
+    CQ ->> Com: dataOut (buffer, context)
+    Note over CQ: state WAITING
+    Com ->> CQ: dataReturnIn (buffer, context)
+    CQ ->> Src: bufferReturnOut[N] (buffer)
+    Com ->> CQ: comStatusIn (SUCCESS)
+    Note over CQ: no message queued, state READY
+    RG ->> CQ: run
+    CQ ->> CQ: runInternal
+    Note over CQ: telemetry comQueueDepth, buffQueueDepth, comIngressDropped, buffIngressDropped, comManagedDropped, buffManagedDropped
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

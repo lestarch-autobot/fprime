@@ -7,9 +7,35 @@ and producing the callback port call.
 For more information on the supporting TCP implementation see: Drv::TcpClientSocket.
 For more information on the ByteStreamModelDriver see: [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| TCP-CLIENT-COMP-001 | The tcp client component shall implement the ByteStreamDriverModel  | inspection |
+| TCP-CLIENT-COMP-002 | The tcp client component shall provide a read thread | unit test |
+| TCP-CLIENT-COMP-003 | The tcp client component shall provide bidirectional communication with a tcp server | unit test |
+
+
 ## Design
 
 The TcpClient component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
+
+### Component Diagram
+
+![Component Drv.TcpClient](img/TcpClient.svg)
+
+Special ports: none.
+
+### Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `ready` | output | `Drv.ByteStreamReady` | Signal that the socket has connected |
+| `recv` | output | `Drv.ByteStreamData` | Deliver received bytes with receive status |
+| `send` | guarded input | `Drv.ByteStreamSend` | Send bytes to the TCP server |
+| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
+| `allocate` | output | `Fw.BufferGet` | Allocate the buffer for received data |
+| `deallocate` | output | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` |
 
 ## Usage
 
@@ -43,13 +69,31 @@ void exitTasks() {
 }
 ```
 
-## Requirements
+### Example Uses
 
-| Name | Description | Validation |
-|---|---|---|
-| TCP-CLIENT-COMP-001 | The tcp client component shall implement the ByteStreamDriverModel  | inspection |
-| TCP-CLIENT-COMP-002 | The tcp client component shall provide a read thread | unit test |
-| TCP-CLIENT-COMP-003 | The tcp client component shall provide bidirectional communication with a tcp server | unit test |
+The receive thread opens the socket and delivers received data; the client sends data on its own thread.
 
+```mermaid
+sequenceDiagram
+    participant Client as Client component
+    participant TcpClient
+    participant Alloc as Buffer allocator
+    participant Server as TCP server
+    Note over TcpClient: receive thread opens the socket
+    opt ready port connected
+        TcpClient->>Client: ready()
+    end
+    loop while the receive thread runs
+        TcpClient->>Alloc: allocate(size)
+        Alloc-->>TcpClient: buffer
+        Server-->>TcpClient: bytes (socket recv)
+        TcpClient->>Client: recv(buffer, status)
+        Client->>TcpClient: recvReturnIn(buffer)
+        TcpClient->>Alloc: deallocate(buffer)
+    end
+    Client->>TcpClient: send(buffer)
+    TcpClient->>Server: bytes (socket send)
+    TcpClient-->>Client: ByteStreamStatus
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

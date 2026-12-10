@@ -29,6 +29,13 @@ The BufferLogger is an active component. Data arriving on the async `bufferSendI
 | `bufferSendOut` | output | `Fw.BufferSend` | Forwarded buffers (e.g., for return to a buffer manager) |
 | `comIn` | async input | `Fw.Com` | Com buffers to log (not forwarded) |
 | `pingIn` / `pingOut` | async input / output | `Svc.Ping` | Health ping |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive commands |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Send command responses |
+| `eventOut` | event | `Fw.Log` | Emit events |
+| `eventOutText` | text event | `Fw.LogText` | Emit text events |
+| `timeCaller` | time get | `Fw.Time` | Get time for events |
+| `tlmOut` | telemetry | `Fw.Tlm` | Emit telemetry channels |
 
 ### 3.2 Logging State
 
@@ -70,6 +77,12 @@ Logging is controlled by a volatile state (`LogState`): `LOGGING_ON` (default at
 |---|---|---|
 | `BufferLogger_NumLoggedBuffers` | U32 | The number of buffers logged |
 
+### 3.7 Component Diagram
+
+![Component Svc.BufferLogger](img/BufferLogger.svg)
+
+Special ports: `cmdIn` (command recv), `cmdRegOut` (command reg), `cmdResponseOut` (command resp), `eventOut` (event), `eventOutText` (text event), `timeCaller` (time get), `tlmOut` (telemetry).
+
 ## 4. Usage
 
 1. **Instantiate** the component in the topology and start its thread.
@@ -79,6 +92,32 @@ Logging is controlled by a volatile state (`LogState`): `LOGGING_ON` (default at
 5. **Close or rotate** files with `BL_CloseFile`/`BL_OpenFile` as needed.
 
 Note that `bufferSendIn` forwards ownership of each buffer to `bufferSendOut`; the topology must route the forwarded buffers to their owner (e.g., a `Svc::BufferManager`).
+
+### 4.1 Sequence Diagram
+
+The diagram shows a log file being opened, one buffer being logged and forwarded, and the file being closed:
+
+```mermaid
+sequenceDiagram
+    participant Cmd as Command dispatcher
+    participant Src as Buffer source
+    participant BL as BufferLogger
+    participant FS as File system
+    participant Dst as Buffer receiver
+    Cmd ->> BL: BL_OpenFile (file)
+    BL ->> FS: open log file
+    BL ->> Cmd: cmdResponseOut (OK)
+    Src ->> BL: bufferSendIn (fwBuffer)
+    Note over BL: logging state is LOGGING_ON
+    BL ->> FS: write size field
+    BL ->> FS: write buffer data
+    BL ->> Dst: bufferSendOut (fwBuffer)
+    Cmd ->> BL: BL_CloseFile
+    BL ->> FS: close log file
+    BL ->> FS: write hash file
+    Note over BL: event BL_LogFileClosed
+    BL ->> Cmd: cmdResponseOut (OK)
+```
 
 ## 5. Change Log
 

@@ -28,6 +28,8 @@ The `Svc::CmdDispatcher` component has the following component diagram:
 
 ![`Svc::CmdDispatcher` Diagram](img/CommandDispatcherBDD.jpg "Svc::CmdDispatcher")
 
+![Component Svc.CommandDispatcher](img/CommandDispatcher.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::CmdDispatcher` component uses the following port types:
@@ -43,6 +45,15 @@ Port Data Type | Name | Direction | Kind | Usage
 [`Svc::Ping`](../../Ping/docs/sdd.md) | pingOut | Output | n/a | Ping response to health checker
 [`Svc::Sched`](../../Sched/docs/sdd.md) | run | Input | Synchronous | Report telemetry
 n/a | runInternal | Internal | Asynchronous (`hook` overflow behavior) | Performs the `run` work on the component thread; at most one message queued
+[`Fw::Cmd`](../../../Fw/Cmd/docs/sdd.md) | CmdDisp | Input | Command receive | Receive the dispatcher's own commands
+[`Fw::CmdReg`](../../../Fw/Cmd/docs/sdd.md) | CmdReg | Output | Command registration | Register the dispatcher's own commands
+[`Fw::CmdResponse`](../../../Fw/Cmd/docs/sdd.md) | CmdStatus | Output | Command response | Report status of the dispatcher's own commands
+[`Fw::Log`](../../../Fw/Log/docs/sdd.md) | Log | Output | Event | Emit events
+[`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | LogText | Output | Text event | Emit text events
+[`Fw::Time`](../../../Fw/Time/docs/sdd.md) | Time | Output | Time get | Get time tags for events and telemetry
+[`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Tlm | Output | Telemetry | Emit telemetry channels
+
+Array sizes: `compCmdSend` and `compCmdReg` are arrays of `CmdDispatcherComponentCommandPorts` ports; `seqCmdStatus` and `seqCmdBuff` are arrays of `CmdDispatcherSequencePorts` ports.
 
 ### 3.2 Functional Description
 

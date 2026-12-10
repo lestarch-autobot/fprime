@@ -3,60 +3,6 @@
 `Svc::DpCompressProc` is a Data Product Processor component to assist in creating compressed data products. `Svc::DpCompressProc` does not perform any compression itself. Instead it manages the compression process and the creation of a compressed data product format in the place of the original uncompressed component.
 
 
-## Usage Examples
-
-See DataProduct subtopology
-
-### Diagrams
-
-```mermaid
-sequenceDiagram
-    DpProducer->DpManager: DpSend
-    DpManager->>+DpWriter: productSendOut
-
-    DpWriter->>+DpCompressProc: procBufferSendOut
-
-    DpCompressProc->>+DpZLibCompress: compressChunk
-    DpZLibCompress-->>-DpCompressProc: compressed?
-
-    DpCompressProc->>+DpZLibCompress: compressChunk
-    DpZLibCompress-->>-DpCompressProc: compressed?
-
-    DpCompressProc->>+DpZLibCompress: compressChunk
-    DpZLibCompress-->>-DpCompressProc: compressed?
-
-    DpCompressProc-->>-DpWriter:
-
-    DpWriter->>Filesystem: Write File
-    DpWriter->>-DpManager: deallocBufferSendOut
-```
-
-
-### Typical Usage
-
-```
-     procBufferSendOut    compressChunk
- +--------+    +--------------+    +----------------+
- |DpWriter| -> |DpCompressProc| -> |DpZLibCompressor|
- +--------+    +--------------+    +----------------+
-```
-
-## Port Descriptions
-| Name | Description |
-|---|---|
-|procRequest| Synchronous input port receiving `Fw::Buffer` data product containers from `DpWriter` for compression processing|
-|compressChunk| Pass chunks of the original file data to a compressor. See detailed documentation|
-
-## Component States
-
-None. DpCompressProc is stateless between invocations
-
-## Parameters
-| Name | Description |
-|---|---|
-|ENABLE| Enable compression. If disable then DpCompressProc always returns the original data product uncompressed
-|CHUNK\_SIZE | Size, in bytes, to chunk the incoming data product for compression. Larger sizes generally result in better compression ratio at the cost of more memory needed by the compressor |
-
 ## Requirements
 Add requirements in the chart below
 | Name | Description | Validation |
@@ -65,16 +11,30 @@ Add requirements in the chart below
 |SVC-DPCOMPRESSPROC-002 | `Svc::DpCompressProc` shall not allocate additional memory when processing the container. This does not apply to any downstream compressor which is allow to allocate memory | Unit Test
 |SVC-DPCOMPRESSPROC-003 | `Svc::DpCompressProc` shall support a user modifiable chunking size | Unit Test
 
-## Events
+## Port Descriptions
+| Name | Description |
+|---|---|
+|procRequest| Synchronous input port receiving `Fw::Buffer` data product containers from `DpWriter` for compression processing|
+|compressChunk| Pass chunks of the original file data to a compressor. See detailed documentation|
 
-| Name                  | Description                                                        |
-|-----------------------|--------------------------------------------------------------------|
-| CompressionComplete   | DIAGNOSTIC event when DpCompressProc compresses a buffer           |
-| DidNotCompress        | ACTIVITY\_LO event when DpCompressProc can not compress any chunks |
-| InvalidHeader         | WARNING\_HI event when the container header cannot be deserialized |
-| BufferTooSmallForPacket | WARNING\_HI event when the incoming buffer is smaller than `Fw::DpContainer::MIN_PACKET_SIZE` |
-| ContainerTooLarge     | WARNING\_HI event when the container is too large for its size to fit in a record size field |
+| Name | Kind | Port Type | Use case |
+|---|---|---|---|
+| procRequest | sync input | Fw.BufferSend | Receives a data product container to compress |
+| compressChunk | output | Svc.CompressChunk | Sends one chunk to the compressor |
+| timeCaller | time get | Fw.Time | Gets time for event timestamps |
+| logTextOut | text event | Fw.LogText | Emits text events |
+| logOut | event | Fw.Log | Emits events |
+| cmdRegOut | command reg | Fw.CmdReg | Registers commands |
+| cmdIn | command recv | Fw.Cmd | Receives commands |
+| cmdResponseOut | command resp | Fw.CmdResponse | Sends command responses |
+| prmGetOut | param get | Fw.PrmGet | Loads parameter values |
+| prmSetOut | param set | Fw.PrmSet | Saves parameter values |
+| dpGet | product get | Fw.DpGet | Unused: no data products are defined |
+| dpSend | product send | Fw.DpSend | Unused: no data products are defined |
 
+## Component States
+
+None. DpCompressProc is stateless between invocations
 
 ## Detailed Documentation
 
@@ -98,6 +58,22 @@ min\_compression represents the minimum amount of compression necessary for the 
 In some cases it is necessary to place the compressed chunk at an offset within the passed `Fw::Buffer`. The write offset informs the compressor where to place the compressed data within the `Fw::Buffer` to accommodate any necessary headers.
 
 The return value of the compressor is an enumeration with the compression algorithm used to compress the data, or uncompressed. If the compressor was unable to compress the data it must return the orignal buffer unmodified and the UNCOMPRESSED enumerated value. If the buffer was compressed then it should return the enumerated value that corresponds to the compression algorithm used. This value will be included in the compressed record header and used to decompress the product in the ground tools.
+
+### Compression State Machine
+
+The algorithm to place the compressed data at the correct location needs to know whether the current chunk was compressed and whether the previous chunk was compressed. This information is tracked through the use of a state machine.
+
+![DPCompress State Machine](DpCompressProcSM.drawio.png)
+
+The component starts in Init and immediately moves to either the Pre-Commit or Compressed state depending on the first chunk. If the first chunk is incompressible then the state machine moves to the Pre-Commit state. In this state, the algorithm looks for chunks that are sufficiently compressible to store headers for both this first uncompressed chunk, the active compressible chunk and a final potentially uncompressible chunk. The algorithm will remain in this state so long as no sufficiently compressible chunk is found. If the end of buffer is reached in this state then the original buffer is returned unmodified and the data product will not be compressed.
+
+When the first compressible chunk is found, the algorithm will commit to creating a compressed data product, even if this is the only compressible chunk found in the entire product. If the algorithm was previously in Pre-Commit \(Case A\), then uncompressed data in the first part of the buffer is moved so that a compression record can be placed in front of it, then the compressed data along with it's header is appended.
+
+As compressible chunks are found they are appended to the buffer along with individual compression headers. The algorithm ensure that chunks are sufficiently compressed such that there is always room for a final uncompressed chunk, along with the corresponding record header for that uncompressed chunk.
+
+The first incompressible chunk found after Pre-Commit \(Case C\) will generate a uncompressed record header followed by the uncompressed data. As further incompressible chunks are found \(Case D\) then will be appended to the existing uncompressed record, no extra headers are needed. If a compressible chunk is found, or end of the buffer is reached, the true size of the uncompressed record will be written.
+
+This algorithm is non-trivial but allows data products, that can be fairly large, to be compressed in place.
 
 ### Compressed Data Product Format
 
@@ -163,21 +139,62 @@ Is turned into the following compressed data product
 ```
 The compressed product is guaranteed to be no larger than the original data product
 
-### Compression State Machine
+## Parameters
+| Name | Description |
+|---|---|
+|ENABLE| Enable compression. If disable then DpCompressProc always returns the original data product uncompressed
+|CHUNK\_SIZE | Size, in bytes, to chunk the incoming data product for compression. Larger sizes generally result in better compression ratio at the cost of more memory needed by the compressor |
 
-The algorithm to place the compressed data at the correct location needs to know whether the current chunk was compressed and whether the previous chunk was compressed. This information is tracked through the use of a state machine.
+## Events
 
-![DPCompress State Machine](DpCompressProcSM.drawio.png)
+| Name                  | Description                                                        |
+|-----------------------|--------------------------------------------------------------------|
+| CompressionComplete   | DIAGNOSTIC event when DpCompressProc compresses a buffer           |
+| DidNotCompress        | ACTIVITY\_LO event when DpCompressProc can not compress any chunks |
+| InvalidHeader         | WARNING\_HI event when the container header cannot be deserialized |
+| BufferTooSmallForPacket | WARNING\_HI event when the incoming buffer is smaller than `Fw::DpContainer::MIN_PACKET_SIZE` |
+| ContainerTooLarge     | WARNING\_HI event when the container is too large for its size to fit in a record size field |
 
-The component starts in Init and immediately moves to either the Pre-Commit or Compressed state depending on the first chunk. If the first chunk is incompressible then the state machine moves to the Pre-Commit state. In this state, the algorithm looks for chunks that are sufficiently compressible to store headers for both this first uncompressed chunk, the active compressible chunk and a final potentially uncompressible chunk. The algorithm will remain in this state so long as no sufficiently compressible chunk is found. If the end of buffer is reached in this state then the original buffer is returned unmodified and the data product will not be compressed.
 
-When the first compressible chunk is found, the algorithm will commit to creating a compressed data product, even if this is the only compressible chunk found in the entire product. If the algorithm was previously in Pre-Commit \(Case A\), then uncompressed data in the first part of the buffer is moved so that a compression record can be placed in front of it, then the compressed data along with it's header is appended.
+## Usage Examples
 
-As compressible chunks are found they are appended to the buffer along with individual compression headers. The algorithm ensure that chunks are sufficiently compressed such that there is always room for a final uncompressed chunk, along with the corresponding record header for that uncompressed chunk.
+See DataProduct subtopology
 
-The first incompressible chunk found after Pre-Commit \(Case C\) will generate a uncompressed record header followed by the uncompressed data. As further incompressible chunks are found \(Case D\) then will be appended to the existing uncompressed record, no extra headers are needed. If a compressible chunk is found, or end of the buffer is reached, the true size of the uncompressed record will be written.
+### Diagrams
 
-This algorithm is non-trivial but allows data products, that can be fairly large, to be compressed in place.
+![Component Svc.DpCompressProc](img/DpCompressProc.svg)
+
+```mermaid
+sequenceDiagram
+    DpProducer->DpManager: DpSend
+    DpManager->>+DpWriter: productSendOut
+
+    DpWriter->>+DpCompressProc: procBufferSendOut
+
+    DpCompressProc->>+DpZLibCompress: compressChunk
+    DpZLibCompress-->>-DpCompressProc: compressed?
+
+    DpCompressProc->>+DpZLibCompress: compressChunk
+    DpZLibCompress-->>-DpCompressProc: compressed?
+
+    DpCompressProc->>+DpZLibCompress: compressChunk
+    DpZLibCompress-->>-DpCompressProc: compressed?
+
+    DpCompressProc-->>-DpWriter:
+
+    DpWriter->>Filesystem: Write File
+    DpWriter->>-DpManager: deallocBufferSendOut
+```
+
+
+### Typical Usage
+
+```
+     procBufferSendOut    compressChunk
+ +--------+    +--------------+    +----------------+
+ |DpWriter| -> |DpCompressProc| -> |DpZLibCompressor|
+ +--------+    +--------------+    +----------------+
+```
 
 ## Change Log
 | Date | Description |

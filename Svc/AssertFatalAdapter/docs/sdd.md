@@ -22,15 +22,17 @@ The `Svc::AssertFatalAdapter` component has the following component diagram:
 
 ![AssertFatalAdapter Diagram](img/AssertFatalAdapterBDD.jpg "AssertFatalAdapter")
 
+![Component Svc.AssertFatalAdapter](img/AssertFatalAdapter.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::AssertFatalAdapter` component uses only the log infrastructure ports.
 
 Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
-`Fw::Log` | Log | output | Output | Port for emitting events
-`Fw::LogText` | LogText | output | Output | Port for emitting text events
-`Fw::Time` | Time | output | Output | Port for getting the time
+`Fw::Log` | Log | output | event | Port for emitting events
+`Fw::LogText` | LogText | output | text event | Port for emitting text events
+`Fw::Time` | Time | output | time get | Port for getting the time
 
 #### 3.2 Functional Description
 
@@ -46,6 +48,24 @@ the platform's chosen `Fw_AssertHook` implementation; an empty string under `Fw_
 FATAL event (`AF_ASSERT_0` through `AF_ASSERT_6`) matching the number of assert arguments. If the `Log`
 output port is not connected, or more than `FW_ASSERT_COUNT_MAX` asserts are already being processed
 (a cascading-assert guard), the component falls back to the C `assert()` instead of issuing an event.
+
+```mermaid
+sequenceDiagram
+    participant Caller as FW_ASSERT caller
+    participant Hook as AssertFatalAdapter (Fw::AssertHook)
+    participant Comp as AssertFatalAdapterComponentImpl
+    participant Logger as Fw::Logger
+    participant Events as Event log (Time, Log, LogText)
+    Caller->>Hook: reportAssert(file, lineNo, numArgs, arg1..arg6)
+    Hook->>Comp: reportAssert(file, lineNo, numArgs, arg1..arg6)
+    Comp->>Logger: log(assert text)
+    alt Log connected and assert count within FW_ASSERT_COUNT_MAX
+        Comp->>Events: AF_ASSERT_0 .. AF_ASSERT_6 selected by numArgs, else AF_UNEXPECTED_ASSERT
+    else Log not connected or too many cascading asserts
+        Comp->>Comp: assert(false)
+    end
+    Caller->>Hook: doAssert()
+```
 
 
 ### 3.4 State
