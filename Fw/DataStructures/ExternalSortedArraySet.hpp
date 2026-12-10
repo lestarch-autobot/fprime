@@ -18,7 +18,7 @@ namespace Fw {
 //! Entries are kept and iterated in ascending element order.
 //! T must provide operator== and operator<, and operator< must be a
 //! strict total order consistent with operator== (a floating-point element
-//! that can be NaN is not). See docs/ExternalSortedArraySet.md.
+//! that can be NaN is not, nor is Fw::Time across time bases). See docs/ExternalSortedArraySet.md.
 template <typename T>
 class ExternalSortedArraySet final : public SetBase<T> {
     // ----------------------------------------------------------------------
@@ -71,6 +71,9 @@ class ExternalSortedArraySet final : public SetBase<T> {
     //! It is not a snapshot. After either object is modified, do not use the
     //! other one: its entries have been shifted or overwritten.
     //! Use copyDataFrom to copy the entries into separate storage.
+    //! The copy does not own the storage. If the original was given untyped
+    //! (ByteArray) storage, it destroys the entries when it is destroyed or
+    //! given other storage; do not use the copy after that.
     ExternalSortedArraySet(const ExternalSortedArraySet<T>& set) : SetBase<T>() { *this = set; }
 
     //! Destructor
@@ -86,6 +89,9 @@ class ExternalSortedArraySet final : public SetBase<T> {
     //! It is not a snapshot. After either object is modified, do not use the
     //! other one: its entries have been shifted or overwritten.
     //! Use copyDataFrom to copy the entries into separate storage.
+    //! The copy does not own the storage. If the original was given untyped
+    //! (ByteArray) storage, it destroys the entries when it is destroyed or
+    //! given other storage; do not use the copy after that.
     ExternalSortedArraySet<T>& operator=(const ExternalSortedArraySet<T>& set) {
         if (&set != this) {
             this->m_impl = set.m_impl;

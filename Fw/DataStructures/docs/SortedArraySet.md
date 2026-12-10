@@ -15,6 +15,9 @@ a strict total order consistent with `operator==`.
 `T` is a floating-point type and an element is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
 Do not use such elements.
+`Fw::Time` is another such type when times with different time bases
+can be stored: it treats them as incomparable. An insert of an
+existing element can then add a duplicate entry and consume capacity.
 [`ArraySet`](ArraySet.md) does not depend on `operator<`, so there such an element
 cannot make other entries unreachable; an element that is not equal to
 itself (NaN) is still never found or removed there, and each insert of

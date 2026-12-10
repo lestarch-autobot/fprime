@@ -15,7 +15,7 @@ namespace Fw {
 //! Entries are kept and iterated in ascending key order.
 //! K must provide operator== and operator<, and operator< must be a
 //! strict total order consistent with operator== (a floating-point key
-//! that can be NaN is not). See docs/SortedArrayMap.md.
+//! that can be NaN is not, nor is Fw::Time across time bases). See docs/SortedArrayMap.md.
 template <typename K, typename V, FwSizeType C>
 class SortedArrayMap final : public MapBase<K, V> {
     // ----------------------------------------------------------------------

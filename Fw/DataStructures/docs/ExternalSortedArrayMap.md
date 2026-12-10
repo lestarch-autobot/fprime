@@ -17,6 +17,9 @@ a strict total order consistent with `operator==`.
 `K` is a floating-point type and a key is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
 Do not use such keys.
+`Fw::Time` is another such type when times with different time bases
+can be stored: it treats them as incomparable. An insert of an
+existing key can then add a duplicate entry and consume capacity.
 [`ExternalArrayMap`](ExternalArrayMap.md) does not depend on `operator<`, so there such a key
 cannot make other entries unreachable; a key that is not equal to
 itself (NaN) is still never found or removed there, and each insert of
@@ -137,6 +140,9 @@ has its own size. It is not a snapshot. After either object is modified,
 do not use the other one: its entries have been shifted or overwritten, so
 its size is stale, it can hold duplicate or missing entries, `find` and
 `remove` can miss stored entries, and no assertion fails.
+The copy does not own the storage. If the original was given untyped
+(`ByteArray`) storage, it destroys the entries when it is destroyed or
+given other storage; do not use the copy after that.
 Use `copyDataFrom` to copy the entries into separate storage.
 
 _Example:_
@@ -183,6 +189,9 @@ has its own size. It is not a snapshot. After either object is modified,
 do not use the other one: its entries have been shifted or overwritten, so
 its size is stale, it can hold duplicate or missing entries, `find` and
 `remove` can miss stored entries, and no assertion fails.
+The copy does not own the storage. If the original was given untyped
+(`ByteArray`) storage, it destroys the entries when it is destroyed or
+given other storage; do not use the copy after that.
 Use `copyDataFrom` to copy the entries into separate storage.
 
 _Example:_
