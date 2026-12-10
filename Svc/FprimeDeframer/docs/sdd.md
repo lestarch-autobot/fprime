@@ -27,6 +27,23 @@ If any of these conditions are not met, the frame is dropped meaning no payload 
 
 The `Svc::FprimeDeframer` component is used in the uplink stack of many reference F´ application such as [the tutorials source code](https://github.com/fprime-community#tutorials).
 
+```mermaid
+sequenceDiagram
+    participant Acc as Upstream component (e.g. FrameAccumulator)
+    participant Def as FprimeDeframer
+    participant Router as Downstream component (e.g. FprimeRouter)
+    participant Events as Event log (logOut)
+    Acc->>Def: dataIn(data, context)
+    alt valid F Prime frame
+        Def->>Router: dataOut(payload, context with APID)
+        Router->>Def: dataReturnIn(data, context)
+        Def->>Acc: dataReturnOut(data, context)
+    else invalid frame
+        Def->>Events: InvalidBufferReceived, InvalidStartWord, InvalidLengthReceived or InvalidChecksum
+        Def->>Acc: dataReturnOut(data, context)
+    end
+```
+
 ## Diagrams
 
 The below diagram shows a typical configuration in which the `Svc::FprimeDeframer` can be used. This is the configuration used in the [the tutorials source code](https://github.com/fprime-community#tutorials). It is receiving accumulated frames from a [Svc::FrameAccumulator](../../FrameAccumulator/docs/sdd.md) and passes packets to a [Svc::FprimeRouter](../../FprimeRouter/docs/sdd.md) for routing to other components.

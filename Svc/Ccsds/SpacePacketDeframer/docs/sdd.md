@@ -18,6 +18,12 @@ The `Svc::Ccsds::SpacePacketDeframer` extracts the following fields from the CCS
 | Sequence Flags | `sequenceFlags` | Extracted from bits [15:14] of the Packet Sequence Control field (0b00=Continuation, 0b01=First, 0b10=Last, 0b11=Unsegmented) |
 | Packet Sequence Count | `sequenceCount` | Extracted from bits [13:0] of the Packet Sequence Control field |
 
+## Component Diagram
+
+![Component Svc.Ccsds.SpacePacketDeframer](img/SpacePacketDeframer.svg)
+
+Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event), `tlmOut` (telemetry), `prmGetOut` (param get), `prmSetOut` (param set).
+
 ## Port Descriptions
 
 | Kind | Name | Port Type | Description |
@@ -51,5 +57,32 @@ The `Svc::Ccsds::SpacePacketDeframer` extracts the following fields from the CCS
 | SVC-CCSDS-SPD-007 | The SpacePacketDeframer shall delegate sequence count validation to another component through the `validateApidSeqCount` port, when that port is connected. | Unit Test |
 | SVC-CCSDS-SPD-008 | The SpacePacketDeframer shall request sequence count validation via `validateApidSeqCount` for each valid packet when that port is connected. | Unit Test |
 | SVC-CCSDS-SPD-011 | The SpacePacketDeframer shall emit notifications on its `errorNotify` port when deframing errors occur. | Unit Test |
+
+## Example Uses
+
+```mermaid
+sequenceDiagram
+    participant Up as Upstream component (e.g. TcDeframer)
+    participant SPD as SpacePacketDeframer
+    participant Apid as Sequence count validator (e.g. ApidManager)
+    participant Down as Downstream component
+    participant Err as Error handler
+    participant Events as Event log (logOut)
+    Up->>SPD: dataIn(data, context)
+    alt header valid and packet length fits in data
+        opt validateApidSeqCount connected
+            SPD->>Apid: validateApidSeqCount(apid, sequence count)
+        end
+        SPD->>Down: dataOut(packet data field, context with header fields)
+        Down->>SPD: dataReturnIn(data, context)
+        SPD->>Up: dataReturnOut(data, context)
+    else too short, wrong version number or length does not fit
+        SPD->>Events: InvalidPacket or InvalidLength
+        opt errorNotify connected
+            SPD->>Err: errorNotify(SP_INVALID_PACKET or SP_INVALID_LENGTH)
+        end
+        SPD->>Up: dataReturnOut(data, context)
+    end
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

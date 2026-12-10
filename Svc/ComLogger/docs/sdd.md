@@ -20,6 +20,10 @@ The ComLogger component logs `Fw::Com` buffers (e.g., framed telemetry, events, 
 
 The ComLogger is an active component. Com buffers arriving on the async `comIn` port are dispatched on the component's thread and written synchronously to the log file.
 
+![Component Svc.ComLogger](img/ComLogger.svg)
+
+Special ports: `cmdRegOut` (command reg), `cmdIn` (command recv), `cmdResponseOut` (command resp), `logOut` (event), `LogText` (text event), `timeCaller` (time get).
+
 ### 3.1 Port Description
 
 | Port | Kind | Type | Description |
@@ -62,6 +66,33 @@ The component may be constructed either fully initialized — `ComLogger(compNam
 2. **Initialize** with a file prefix (which may include a directory path), maximum file size, and buffer-length storage option — either via the initializing constructor or `init_log_file`.
 3. **Connect** the com stream to be logged (e.g., the downlink stream out of a framer or `Svc::ComQueue`) to `comIn`.
 4. **Close files** on demand with the `CloseFile` command; files also close automatically on rotation and component destruction.
+
+The following diagram shows a Com buffer being logged and the file being closed on command.
+
+```mermaid
+sequenceDiagram
+    participant Source as Com stream source
+    participant Ground as Command dispatcher
+    participant Logger as ComLogger
+    participant File as File system
+    participant Events as Event log (logOut)
+    Source-)Logger: comIn(data, context)
+    opt file open and write would exceed maxFileSize
+        Logger->>File: close file and write hash file
+        Logger->>Events: FileClosed
+    end
+    opt no file open
+        Logger->>File: open file named from prefix and time
+    end
+    opt storeBufferLength enabled
+        Logger->>File: write U16 buffer length
+    end
+    Logger->>File: write buffer
+    Ground-)Logger: CloseFile
+    Logger->>File: close file and write hash file
+    Logger->>Events: FileClosed
+    Logger->>Ground: cmdResponseOut(OK)
+```
 
 ## 5. Change Log
 
