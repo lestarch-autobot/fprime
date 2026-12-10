@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/ChronoTime` at `c919feb4309f`. 🟢 YES 42, 🟠 NO 12, ⚪ N/A 16, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/ChronoTime` at `c919feb4309f`. 🟢 YES 42, 🟠 NO 11, ⚪ N/A 17, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
 _Section fingerprints (inputs each section judges): 1=6d71cee07b2f 2=9aa857392079 3=844b4cd022b6 4=02d7444c4493 5=d913c7c45a4f_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -40,7 +40,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Component holds no state or buffers. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | SVC_CHRONO_TIME_003 sets resolution but no requirement bounds call time; add one or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟠 NO @c919feb4309f | R8: no requirements found |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 

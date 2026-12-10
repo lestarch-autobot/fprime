@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Drv/LinuxGpioDriver` at `c919feb4309f`. 🟢 YES 44, 🟠 NO 15, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Drv/LinuxGpioDriver` at `c919feb4309f`. 🟢 YES 44, 🟠 NO 13, ⚪ N/A 13, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
 _Section fingerprints (inputs each section judges): 1=5bf72e1070c6 2=5a4749f35190 3=4bef3811333f 4=e3b0c44298fc 5=6d7390e7bd4f_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -38,9 +38,9 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @c919feb4309f by review |  |
 | 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement covers memory (interrupt thread stack, event record buffer) and the SDD does not declare it N/A. |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Memory-usage requirements are not required for this core F Prime component (project direction, 2026-12-10); the RAM-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | 🟢 YES @c919feb4309f by review |  |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds interrupt latency or the 500 ms poll timeout (GPIO_POLL_TIMEOUT); add a timing requirement or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟠 NO @c919feb4309f | R8: no requirements found |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 
@@ -117,7 +117,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | ⚪ N/A @c919feb4309f | U3: no unit-test sources found |
 | 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @c919feb4309f by review | No unit tests exist. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟠 NO @c919feb4309f | U4: unit-test executable not found after 'fprime-util build --ut' |
-| 4.5 | Is there sufficient code coverage? | 🟠 NO @c919feb4309f | U5: 'fprime-util check --coverage' failed: ninja: no work to do. ninja: no work to do. [ERROR] NoTargetFoundException: No tests were found in the given context. Did you mean to use `fprime-util check --recursive`, `--project`, or `--all` ?  |
+| 4.5 | Is there sufficient code coverage? | 🟠 NO @c919feb4309f | U5: 'fprime-util check --coverage' failed: ninja: no work to do. ninja: no work to do. [ERROR] NoTargetFoundException: No tests were found in the given context. Did you mean to use `fprime-util check --recursive`, `--project`, or `--all` ? |
 
 ## 5. Close-Out
 

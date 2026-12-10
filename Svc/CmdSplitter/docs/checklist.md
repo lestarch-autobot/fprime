@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/CmdSplitter` at `c919feb4309f`. 🟢 YES 47, 🟠 NO 13, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/CmdSplitter` at `c919feb4309f`. 🟢 YES 47, 🟠 NO 12, ⚪ N/A 12, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=9c8163f03ade 2=47a552c1f82e 3=b4c6ea2fedfd 4=bb3e2dbdcb63 5=34ccd9af753c_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -40,7 +40,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Component holds no buffers; command buffers are forwarded on the caller's stack. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds handler run time and the SDD does not declare performance N/A; add one or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @c919feb4309f | R8 pass (6 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 

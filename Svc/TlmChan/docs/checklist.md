@@ -38,7 +38,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @c919feb4309f by review |  |
 | 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @c919feb4309f by review | TLC-005 caps entries per run but no requirement bounds the channel table size or hash slots. |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @c919feb4309f by review | TLC-005 caps entries per run but no requirement bounds the channel table size or hash slots. Tracked in lestarch-autobot/fprime#511. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model. |
 | 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @c919feb4309f | R8 pass (6 requirement(s) checked) |

@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/GenericHub` at `c919feb4309f`. 🟢 YES 47, 🟠 NO 14, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/GenericHub` at `c919feb4309f`. 🟢 YES 47, 🟠 NO 12, ⚪ N/A 12, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=82ed0cd41dd7 2=23d29d4b81ae 3=e389eabf1ccc 4=4dea73efeb76 5=36a708525a6d_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -38,9 +38,9 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @c919feb4309f by review |  |
 | 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @c919feb4309f by review | GENHUB-002 serializes into an allocated buffer but no requirement bounds its size or the largest port payload. |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Memory-usage requirements are not required for this core F Prime component (project direction, 2026-12-10); the RAM-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Hardware is reached only through the byte/buffer driver ports; the driver owns the device constraints. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds handler run time and the SDD does not declare performance N/A; add one or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟠 NO @c919feb4309f | R8: no requirements found |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 

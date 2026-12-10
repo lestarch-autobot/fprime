@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/Ccsds/CcsdsSdlsDeframer` at `c919feb4309f`. 🟢 YES 47, 🟠 NO 13, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/Ccsds/CcsdsSdlsDeframer` at `c919feb4309f`. 🟢 YES 47, 🟠 NO 12, ⚪ N/A 12, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=9a8d9d6dd124 2=8ccc043bae01 3=d69d454a8b25 4=eb565e897f6a 5=057bb8e4c2e9_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -40,7 +40,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Component holds no buffers; SVC-CCSDS-SDLS-DEFRAMER-005/007/008 route every buffer back to its owner. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds handler run time and the SDD does not declare performance N/A; add one or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟠 NO @c919feb4309f | R8: no requirements found |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 

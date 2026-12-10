@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/FatalHandler` at `c919feb4309f`. 🟢 YES 42, 🟠 NO 16, ⚪ N/A 13, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/FatalHandler` at `c919feb4309f`. 🟢 YES 42, 🟠 NO 15, ⚪ N/A 14, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=c619d38fdd2d 2=01bb6fa43037 3=a0d58689c8c3 4=e3b0c44298fc 5=e10c648ae70b_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -40,7 +40,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | ⚪ N/A @c919feb4309f by review | The component produces no data; its only effect is the process shutdown of FH-002/003. |
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Component holds no state or buffers. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds the delay between the FATAL notification and shutdown; add one or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @c919feb4309f | R8 pass (3 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 
@@ -117,7 +117,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | ⚪ N/A @c919feb4309f | U3: no unit-test sources found |
 | 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @c919feb4309f by review | No unit tests exist. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟠 NO @c919feb4309f | U4: unit-test executable not found after 'fprime-util build --ut' |
-| 4.5 | Is there sufficient code coverage? | 🟠 NO @c919feb4309f | U5: 'fprime-util check --coverage' failed: ninja: no work to do. ninja: no work to do. [ERROR] NoTargetFoundException: No tests were found in the given context. Did you mean to use `fprime-util check --recursive`, `--project`, or `--all` ?  |
+| 4.5 | Is there sufficient code coverage? | 🟠 NO @c919feb4309f | U5: 'fprime-util check --coverage' failed: ninja: no work to do. ninja: no work to do. [ERROR] NoTargetFoundException: No tests were found in the given context. Did you mean to use `fprime-util check --recursive`, `--project`, or `--all` ? |
 
 ## 5. Close-Out
 

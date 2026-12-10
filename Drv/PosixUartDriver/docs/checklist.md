@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Drv/PosixUartDriver` at `c919feb4309f`. 🟢 YES 46, 🟠 NO 18, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Drv/PosixUartDriver` at `c919feb4309f`. 🟢 YES 46, 🟠 NO 17, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=083546bd035e 2=c2dab66c7f07 3=8d226d9b977d 4=e3b0c44298fc 5=6c9a7d4561ac_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -40,7 +40,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | 🟢 YES @c919feb4309f by review |  |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | POSIX-UART-COMP-002 fixes baud rates but no requirement bounds send blocking time or receive latency; add one or state N/A in the SDD. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟠 NO @c919feb4309f | R8: no requirements found |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @c919feb4309f | D9 pass (no failures concern this item) |
 
@@ -117,7 +117,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | ⚪ N/A @c919feb4309f | U3: no unit-test sources found |
 | 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @c919feb4309f by review | No unit tests exist. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟠 NO @c919feb4309f | U4: unit-test executable not found after 'fprime-util build --ut' |
-| 4.5 | Is there sufficient code coverage? | 🟠 NO @c919feb4309f | U5: 'fprime-util check --coverage' failed: ninja: no work to do. ninja: no work to do. [ERROR] NoTargetFoundException: No tests were found in the given context. Did you mean to use `fprime-util check --recursive`, `--project`, or `--all` ?  |
+| 4.5 | Is there sufficient code coverage? | 🟠 NO @c919feb4309f | U5: 'fprime-util check --coverage' failed: ninja: no work to do. ninja: no work to do. [ERROR] NoTargetFoundException: No tests were found in the given context. Did you mean to use `fprime-util check --recursive`, `--project`, or `--all` ? |
 
 ## 5. Close-Out
 

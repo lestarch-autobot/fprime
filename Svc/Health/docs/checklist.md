@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-10  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/Health` at `c919feb4309f`. 🟢 YES 54, 🟠 NO 11, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.2 for `Svc/Health` at `c919feb4309f`. 🟢 YES 54, 🟠 NO 10, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=c47cfa400fb6 2=a2ed1e88ca45 3=0fb5dda7a7a9 4=6cff77f88b69 5=2e01b211e5e5_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -38,7 +38,7 @@ _clang-tidy: 44 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @c919feb4309f by review |  |
 | 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review |  |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @c919feb4309f by review | HTH-001 names a ping table but no requirement bounds its entries or the queue depth. |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Memory-usage requirements are not required for this core F Prime component (project direction, 2026-12-10); the RAM-heavy components are tracked in lestarch-autobot/fprime#511. |
 | 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | The watchdog is stroked through the WdogStroke port (HTH-007); the watchdog driver owns the hardware constraints. |
 | 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟢 YES @c919feb4309f by review |  |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @c919feb4309f | R8 pass (7 requirement(s) checked) |
