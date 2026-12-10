@@ -15,6 +15,7 @@ PRMDB-002 | The `Svc::PrmDb` component shall provide an interface to read parame
 PRMDB-003 | The `Svc::PrmDb` component shall provide an interface to update parameter values | Inspection, Unit Test
 PRMDB-004 | The `Svc::PrmDb` component shall provide a command to save the current parameter values | Inspection, Unit Test
 PRMDB-005 | The `Svc::PrmDb` component shall reject a `PRM_LOAD_FILE` command with an empty file name with a `VALIDATION_ERROR` response and a `PrmDbFileLoadFailed` event, without asserting or altering the staging database | Unit Test, Integration Test
+PRMDB-006 | The `Svc::PrmDb` component shall report the outcome of the most recent parameter file load, and the number of records it read, as telemetry | Unit Test
 
 ### 2.1. External References
 
@@ -48,6 +49,7 @@ The `Svc::PrmDb` component uses the following port types:
 | `Log` | `event` | [`Fw.Log`](../../../Fw/Log/docs/sdd.md) | Emit events | PRMDB-005 |
 | `LogText` | `text event` | [`Fw.LogText`](../../../Fw/Log/docs/sdd.md) | Emit text events | - |
 | `Time` | `time get` | [`Fw.Time`](../../../Fw/Time/docs/sdd.md) | Get time tags for events | - |
+| `Tlm` | `telemetry` | [`Fw.Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry port | PRMDB-006 |
 
 ### 3.3. State
 
@@ -119,7 +121,14 @@ This component has no parameters.
 
 ### 4.3. Telemetry
 
-This component has no telemetry.
+Each parameter file load, at startup (`readParamFile()`) or by the `PRM_LOAD_FILE` command, writes two telemetry channels:
+
+| Channel | Type | Description | Requirements |
+|---|---|---|---|
+| `PrmFileLoadStatus` | `PrmFileLoadStatus` | Outcome of the most recent load: `LOADED` (every record loaded), `FAILED` (no record from the file kept), or `PARTIAL` (the startup load failed after records were loaded into the active database; those records stay in use). | PRMDB-006 |
+| `PrmFileLoadRecords` | U32 | Number of records read from the file by the most recent load, including records read before a failure. | PRMDB-006 |
+
+A failed `PRM_LOAD_FILE` clears the staging database, so it reports `FAILED`, never `PARTIAL`.
 
 ### 4.4. Events
 
@@ -203,5 +212,6 @@ Date | Description
 ---- | -----------
 7/15/2015 | Design review edits
 10/6/2015 | Unit test review edits 
+11/23/2026 | Added the `PrmFileLoadStatus` and `PrmFileLoadRecords` telemetry channels
 
 Component Development Checklist: [checklist.md](checklist.md)
