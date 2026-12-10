@@ -30,6 +30,12 @@ Special ports: `cmdRegOut` (command reg), `cmdIn` (command recv), `cmdResponseOu
 |---|---|---|---|
 | `comIn` | async input | `Fw.Com` | Com buffers to log |
 | `pingIn` / `pingOut` | async input / output | `Svc.Ping` | Health ping |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Registers the `CloseFile` command |
+| `cmdIn` | command recv | `Fw.Cmd` | Receives the `CloseFile` command |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Reports command completion status |
+| `logOut` | event | `Fw.Log` | Emits events |
+| `LogText` | text event | `Fw.LogText` | Emits events as text |
+| `timeCaller` | time get | `Fw.Time` | Gets time for file names and events |
 
 ### 3.2 File Management
 
@@ -82,15 +88,29 @@ sequenceDiagram
         Logger->>Events: FileClosed
     end
     opt no file open
-        Logger->>File: open file named from prefix and time
+        alt initialized
+            Logger->>File: open file named from prefix and time
+            opt open failed
+                Logger->>Events: FileOpenError
+            end
+        else not initialized
+            Logger->>Events: FileNotInitialized
+        end
     end
-    opt storeBufferLength enabled
-        Logger->>File: write U16 buffer length
+    opt file open
+        opt storeBufferLength enabled
+            Logger->>File: write U16 buffer length
+        end
+        Logger->>File: write buffer
+        opt a write failed
+            Logger->>Events: FileWriteError
+        end
     end
-    Logger->>File: write buffer
     Ground-)Logger: CloseFile
-    Logger->>File: close file and write hash file
-    Logger->>Events: FileClosed
+    opt file open
+        Logger->>File: close file and write hash file
+        Logger->>Events: FileClosed
+    end
     Logger->>Ground: cmdResponseOut(OK)
 ```
 

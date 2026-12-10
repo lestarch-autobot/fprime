@@ -35,7 +35,10 @@ sequenceDiagram
     participant Events as Event log (logOut)
     Acc->>Def: dataIn(data, context)
     alt valid F Prime frame
-        Def->>Router: dataOut(payload, context with APID)
+        opt payload too short to hold a packet descriptor
+            Def->>Events: PayloadTooShort
+        end
+        Def->>Router: dataOut(payload, context with APID when extracted)
         Router->>Def: dataReturnIn(data, context)
         Def->>Acc: dataReturnOut(data, context)
     else invalid frame
@@ -67,6 +70,9 @@ SVC-DEFRAMER-002 | `Svc::FprimeDeframer` shall return ownership of input buffers
 | `output` | `dataOut` | `Svc.ComDataWithContext` | Emits deframed data (F´ packets) |
 | `sync input` | `dataReturnIn` | `Svc.ComDataWithContext` | Receives ownership of the emitted data back |
 | `output` | `dataReturnOut` | `Svc.ComDataWithContext` | Returns ownership of the input buffer back to the sender |
+| `time get` | `timeCaller` | `Fw.Time` | Gets the time for event time stamps |
+| `text event` | `logTextOut` | `Fw.LogText` | Emits events as text |
+| `event` | `logOut` | `Fw.Log` | Emits events |
 
 
 Component Development Checklist: [checklist.md](checklist.md)
