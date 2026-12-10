@@ -41,7 +41,7 @@ TEST(ExternalSortedArrayMap, TypedStorageConstructor) {
     MapTester mapTester(map);
     ImplTester implTester(mapTester.getImpl());
     ASSERT_EQ(implTester.getEntries().getElements(), entries);
-    ASSERT_EQ(map.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(map.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(map.getSize(), 0);
 }
 
@@ -52,8 +52,8 @@ TEST(ExternalSortedArrayMap, UntypedStorageConstructor) {
     Map map(ByteArray(&bytes[0], sizeof bytes), State::capacity);
     MapTester mapTester(map);
     ImplTester implTester(mapTester.getImpl());
-    ASSERT_EQ(implTester.getEntries().getElements(), reinterpret_cast<Entry*>(bytes));
-    ASSERT_EQ(map.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(static_cast<const void*>(implTester.getEntries().getElements()), static_cast<const void*>(bytes));
+    ASSERT_EQ(map.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(map.getSize(), 0);
 }
 
@@ -72,8 +72,10 @@ TEST(ExternalSortedArrayMap, CopyConstructor) {
     ImplTester implTester1(mapTester1.getImpl());
     MapTester mapTester2(map2);
     ImplTester implTester2(mapTester2.getImpl());
+    // The copy shares the storage of the original
+    ASSERT_EQ(implTester1.getEntries().getElements(), entries);
     ASSERT_EQ(implTester2.getEntries().getElements(), entries);
-    ASSERT_EQ(implTester2.getEntries().getSize(), FwSizeType(State::capacity));
+    ASSERT_EQ(implTester2.getEntries().getSize(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(map2.getSize(), 1);
     State::ValueType copiedValue = 0;
     ASSERT_EQ(map2.find(key, copiedValue), Success::SUCCESS);

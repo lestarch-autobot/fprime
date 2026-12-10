@@ -353,7 +353,8 @@ index in `[i, m_size)` has a key or element less than `keyOrElement`.
 
 Each iteration at least halves `high - low`, so the loop exits with
 `low == high` after at most _floor_(log<sub>2</sub> `m_size`) + 1
-iterations. The bound of `m_size` iterations makes the loop a counted loop.
+iterations when `m_size > 0`, and after zero iterations when
+`m_size == 0`. The bound of `m_size` iterations makes the loop a counted loop.
 
 ### 7.2. matchesAt
 

@@ -42,7 +42,7 @@ TEST(ExternalSortedArraySet, TypedStorageConstructor) {
     SetTester setTester(set);
     ImplTester implTester(setTester.getImpl());
     ASSERT_EQ(implTester.getEntries().getElements(), entries);
-    ASSERT_EQ(set.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(set.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(set.getSize(), 0);
 }
 
@@ -53,8 +53,8 @@ TEST(ExternalSortedArraySet, UntypedStorageConstructor) {
     Set set(ByteArray(&bytes[0], sizeof bytes), State::capacity);
     SetTester setTester(set);
     ImplTester implTester(setTester.getImpl());
-    ASSERT_EQ(implTester.getEntries().getElements(), reinterpret_cast<Entry*>(bytes));
-    ASSERT_EQ(set.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(static_cast<const void*>(implTester.getEntries().getElements()), static_cast<const void*>(bytes));
+    ASSERT_EQ(set.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(set.getSize(), 0);
 }
 
@@ -72,8 +72,10 @@ TEST(ExternalSortedArraySet, CopyConstructor) {
     ImplTester implTester1(setTester1.getImpl());
     SetTester setTester2(set2);
     ImplTester implTester2(setTester2.getImpl());
+    // The copy shares the storage of the original
+    ASSERT_EQ(implTester1.getEntries().getElements(), entries);
     ASSERT_EQ(implTester2.getEntries().getElements(), entries);
-    ASSERT_EQ(implTester2.getEntries().getSize(), FwSizeType(State::capacity));
+    ASSERT_EQ(implTester2.getEntries().getSize(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(set2.getSize(), 1);
     ASSERT_EQ(set2.find(e), Success::SUCCESS);
 }
@@ -109,12 +111,12 @@ TEST(ExternalSortedArraySet, CopyDataFrom) {
         Set s2(entries2, maxSize);
         State::testCopyDataFrom(s1, smallSize, s2);
     }
-    // size1 == size2
+    // size1 == capacity2
     {
         Set s2(entries2, maxSize);
         State::testCopyDataFrom(s1, maxSize, s2);
     }
-    // size1 > size2
+    // size1 > capacity2
     {
         Set s2(entries2, smallSize);
         State::testCopyDataFrom(s1, maxSize, s2);

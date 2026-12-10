@@ -31,14 +31,14 @@ using MapTester = SortedArrayMapTester<State::KeyType, State::ValueType, State::
 
 TEST(SortedArrayMap, ZeroArgConstructor) {
     Map map;
-    ASSERT_EQ(map.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(map.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(map.getSize(), 0);
 }
 
 TEST(SortedArrayMap, InternalStorage) {
     Map map;
     MapTester tester(map);
-    ASSERT_EQ(tester.getExtMap().getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(tester.getExtMap().getCapacity(), static_cast<FwSizeType>(State::capacity));
     // An inserted entry is stored in the internal entries
     const State::KeyType key = 7;
     const State::ValueType value = 42;
