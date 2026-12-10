@@ -72,6 +72,13 @@ TEST(TmFramer, testVirtualChannelIdFromContext) {
     tester.testVirtualChannelIdFromContext();
 }
 
+TEST(TmFramer, testSingleVirtualChannel) {
+    REQUIREMENT("SVC-Ccsds-TM-FRAMER-008");
+    REQUIREMENT("SVC-Ccsds-TM-FRAMER-012");
+    Svc::Ccsds::TmFramerTester tester;
+    tester.testSingleVirtualChannel();
+}
+
 TEST(TmFramer, testVirtualChannelIdMaskedWithoutAssert) {
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-011");
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-016");
