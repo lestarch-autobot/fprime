@@ -12,25 +12,6 @@ expense of extra allocations.
 
 **See:** Svc::BufferManager for usage examples.
 
-## Configuration
-
-StaticMemory number of allocations and ports are configured using `AcConstants.fpp` as shown below. This sets the number
-of allocate and deallocate port indices as well as the memory segments.
-
-```
-@ Number of static memory allocations
-constant StaticMemoryAllocations = 4
-```
-
-The size of each memory segment is set in `StaticMemoryConfig.hpp` as shown below.
-
-```c++
-STATIC_MEMORY_ALLOCATION_SIZE = 2048
-```
-
-This means the total memory used is `StaticMemoryAllocations` * `STATIC_MEMORY_ALLOCATION_SIZE` bytes. 
-
-
 ## Requirements
 
 | Name | Description | Validation |
@@ -51,6 +32,25 @@ This means the total memory used is `StaticMemoryAllocations` * `STATIC_MEMORY_A
 |---|---|---|---|
 | `bufferAllocate` | guarded input, `[StaticMemoryAllocations]` | `Fw.BufferGet` | Allocates the fixed block of its index |
 | `bufferDeallocate` | guarded input, `[StaticMemoryAllocations]` | `Fw.BufferSend` | Releases the fixed block of its index |
+
+## Configuration
+
+StaticMemory number of allocations and ports are configured using `AcConstants.fpp` as shown below. This sets the number
+of allocate and deallocate port indices as well as the memory segments.
+
+```
+@ Number of static memory allocations
+constant StaticMemoryAllocations = 4
+```
+
+The size of each memory segment is set in `StaticMemoryConfig.hpp` as shown below.
+
+```c++
+STATIC_MEMORY_ALLOCATION_SIZE = 2048
+```
+
+This means the total memory used is `StaticMemoryAllocations` * `STATIC_MEMORY_ALLOCATION_SIZE` bytes. 
+
 
 ## Example Uses
 

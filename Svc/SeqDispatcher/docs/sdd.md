@@ -2,13 +2,24 @@
 
 Dispatches command sequences to available command sequencers, allowing the spacecraft controllers to run multiple sequences at once without having to manually manage which `CmdSequencer`s those sequences run on.
 
-### Usage
-* Call the `RUN` command just like you would call it on a `CmdSequencer`
-* If any connected `CmdSequencer` is available, it will route the sequence to the first one it finds
-* `RUN` can be made blocking or non-blocking, just like `CmdSequencer`'s `RUN`
-
-## State diagram
-![State diagram of the SeqDispatcher](seq_dispatcher_model.png "SeqDispatcher model")
+## Requirements
+Add requirements in the chart below
+| Name | Description | Validation |
+|---|---|---|
+| SVC-SEQ-DISPATCHER-001 | On a `RUN` or `RUN_ARGS` command, `Svc::SeqDispatcher` shall send the sequence file name and arguments on `seqRunOut` to the lowest-indexed connected sequencer that is available. | Unit Test |
+| SVC-SEQ-DISPATCHER-002 | On a `seqRunIn` call, `Svc::SeqDispatcher` shall dispatch the sequence in the same way, without blocking and without a command response. | Unit Test |
+| SVC-SEQ-DISPATCHER-003 | When no connected sequencer is available, `Svc::SeqDispatcher` shall emit `NoAvailableSequencers`, dispatch nothing, and respond `EXECUTION_ERROR` to a `RUN` or `RUN_ARGS` command. | Unit Test |
+| SVC-SEQ-DISPATCHER-004 | For a `NO_BLOCK` dispatch, `Svc::SeqDispatcher` shall respond `OK` to the command as soon as the sequence is dispatched. | Unit Test |
+| SVC-SEQ-DISPATCHER-005 | For a `BLOCK` dispatch, `Svc::SeqDispatcher` shall withhold the command response until `seqDoneIn` is called for that sequencer, then respond with the response received on `seqDoneIn`. | Unit Test |
+| SVC-SEQ-DISPATCHER-006 | `Svc::SeqDispatcher` shall increment `errorCount` when a `BLOCK` dispatch completes with `EXECUTION_ERROR`. | Unit Test |
+| SVC-SEQ-DISPATCHER-007 | On `seqDoneIn`, `Svc::SeqDispatcher` shall mark that sequencer available. | Unit Test |
+| SVC-SEQ-DISPATCHER-008 | On `seqStartIn` from a sequencer it holds as available, `Svc::SeqDispatcher` shall mark that sequencer running and emit `UnexpectedSequenceStarted`. | Unit Test |
+| SVC-SEQ-DISPATCHER-009 | On `seqStartIn` from a running sequencer with a different file name, `Svc::SeqDispatcher` shall emit `ConflictingSequenceStarted` and record the new file name. | Unit Test |
+| SVC-SEQ-DISPATCHER-010 | On `seqDoneIn` from a sequencer it holds as available, `Svc::SeqDispatcher` shall emit `UnknownSequenceFinished`. | Unit Test |
+| SVC-SEQ-DISPATCHER-011 | On a `LOG_STATUS` command, `Svc::SeqDispatcher` shall emit one `LogSequencerStatus` event per sequencer port with its state and file name. | Unit Test |
+| SVC-SEQ-DISPATCHER-012 | On a `CANCEL_NAME` command, for every running sequencer whose file name matches and whose `seqCancelOut` port is connected, `Svc::SeqDispatcher` shall call `seqCancelOut`, emit `SequenceCanceled` and increment `canceledCount`. It shall respond `OK` if at least one sequencer was canceled, and otherwise emit `CancelSequenceNotFound` and respond `EXECUTION_ERROR`. | Unit Test |
+| SVC-SEQ-DISPATCHER-013 | On a `CANCEL_ALL` command, for every running sequencer whose `seqCancelOut` port is connected, `Svc::SeqDispatcher` shall call `seqCancelOut`, emit `SequenceCanceled` and increment `canceledCount`, and shall respond `OK` whether or not any sequencer was canceled. | Unit Test |
+| SVC-SEQ-DISPATCHER-014 | `Svc::SeqDispatcher` shall report the `dispatchedCount`, `sequencersAvailable` and `canceledCount` channels. | Unit Test |
 
 ## Component Diagram
 
@@ -36,6 +47,9 @@ Dispatches command sequences to available command sequencers, allowing the space
 | logOut | event | Fw.Log | Emits events |
 | tlmOut | telemetry | Fw.Tlm | Emits telemetry channels |
 
+## State diagram
+![State diagram of the SeqDispatcher](seq_dispatcher_model.png "SeqDispatcher model")
+
 ## Commands
 | Name | Description |
 |RUN|Dispatches a sequence to the first available sequencer|
@@ -43,6 +57,13 @@ Dispatches command sequences to available command sequencers, allowing the space
 |LOG_STATUS|Logs via Events the state of each connected command sequencer|
 |CANCEL_NAME|Cancels any running sequence matching the given file name.|
 |CANCEL_ALL|Cancels every currently running sequence on all connected sequencers. This is a broadcast and does not exclude the caller: a sequence that issues CANCEL_ALL is itself canceled.|
+
+## Telemetry
+| Name | Description |
+|dispatchedCount|Number of sequences dispatched|
+|errorCount|Number of sequences dispatched that returned an error. Note: if a sequence was run in non-blocking mode, even if the sequence errors out, this error count will never increase|
+|sequencersAvailable|Number of sequencers ready to run a sequence|
+|canceledCount|Number of sequences canceled by the CANCEL_NAME and CANCEL_ALL commands|
 
 ## Events
 | Name | Description |
@@ -56,13 +77,6 @@ Dispatches command sequences to available command sequencers, allowing the space
 |CancelSequenceNotFound|No running sequence matched the CANCEL_NAME file name|
 
 
-
-## Telemetry
-| Name | Description |
-|dispatchedCount|Number of sequences dispatched|
-|errorCount|Number of sequences dispatched that returned an error. Note: if a sequence was run in non-blocking mode, even if the sequence errors out, this error count will never increase|
-|sequencersAvailable|Number of sequencers ready to run a sequence|
-|canceledCount|Number of sequences canceled by the CANCEL_NAME and CANCEL_ALL commands|
 
 ## Example Uses
 
@@ -86,6 +100,11 @@ sequenceDiagram
     Note over SD: telemetry sequencersAvailable
 ```
 
+### Usage
+* Call the `RUN` command just like you would call it on a `CmdSequencer`
+* If any connected `CmdSequencer` is available, it will route the sequence to the first one it finds
+* `RUN` can be made blocking or non-blocking, just like `CmdSequencer`'s `RUN`
+
 ## Unit Tests
 Add unit test descriptions in the chart below
 | Name | Description |
@@ -95,24 +114,5 @@ Add unit test descriptions in the chart below
 |testCancelNameNotFound|Tests that CANCEL_NAME with an unmatched file name errors and cancels nothing|
 |testCancelAll|Tests that CANCEL_ALL cancels every running sequencer and clears state on seqDoneIn|
 |testCancelAllNoneRunning|Tests that CANCEL_ALL with no running sequences succeeds and cancels nothing|
-
-## Requirements
-Add requirements in the chart below
-| Name | Description | Validation |
-|---|---|---|
-| SVC-SEQ-DISPATCHER-001 | On a `RUN` or `RUN_ARGS` command, `Svc::SeqDispatcher` shall send the sequence file name and arguments on `seqRunOut` to the lowest-indexed connected sequencer that is available. | Unit Test |
-| SVC-SEQ-DISPATCHER-002 | On a `seqRunIn` call, `Svc::SeqDispatcher` shall dispatch the sequence in the same way, without blocking and without a command response. | Unit Test |
-| SVC-SEQ-DISPATCHER-003 | When no connected sequencer is available, `Svc::SeqDispatcher` shall emit `NoAvailableSequencers`, dispatch nothing, and respond `EXECUTION_ERROR` to a `RUN` or `RUN_ARGS` command. | Unit Test |
-| SVC-SEQ-DISPATCHER-004 | For a `NO_BLOCK` dispatch, `Svc::SeqDispatcher` shall respond `OK` to the command as soon as the sequence is dispatched. | Unit Test |
-| SVC-SEQ-DISPATCHER-005 | For a `BLOCK` dispatch, `Svc::SeqDispatcher` shall withhold the command response until `seqDoneIn` is called for that sequencer, then respond with the response received on `seqDoneIn`. | Unit Test |
-| SVC-SEQ-DISPATCHER-006 | `Svc::SeqDispatcher` shall increment `errorCount` when a `BLOCK` dispatch completes with `EXECUTION_ERROR`. | Unit Test |
-| SVC-SEQ-DISPATCHER-007 | On `seqDoneIn`, `Svc::SeqDispatcher` shall mark that sequencer available. | Unit Test |
-| SVC-SEQ-DISPATCHER-008 | On `seqStartIn` from a sequencer it holds as available, `Svc::SeqDispatcher` shall mark that sequencer running and emit `UnexpectedSequenceStarted`. | Unit Test |
-| SVC-SEQ-DISPATCHER-009 | On `seqStartIn` from a running sequencer with a different file name, `Svc::SeqDispatcher` shall emit `ConflictingSequenceStarted` and record the new file name. | Unit Test |
-| SVC-SEQ-DISPATCHER-010 | On `seqDoneIn` from a sequencer it holds as available, `Svc::SeqDispatcher` shall emit `UnknownSequenceFinished`. | Unit Test |
-| SVC-SEQ-DISPATCHER-011 | On a `LOG_STATUS` command, `Svc::SeqDispatcher` shall emit one `LogSequencerStatus` event per sequencer port with its state and file name. | Unit Test |
-| SVC-SEQ-DISPATCHER-012 | On a `CANCEL_NAME` command, for every running sequencer whose file name matches and whose `seqCancelOut` port is connected, `Svc::SeqDispatcher` shall call `seqCancelOut`, emit `SequenceCanceled` and increment `canceledCount`. It shall respond `OK` if at least one sequencer was canceled, and otherwise emit `CancelSequenceNotFound` and respond `EXECUTION_ERROR`. | Unit Test |
-| SVC-SEQ-DISPATCHER-013 | On a `CANCEL_ALL` command, for every running sequencer whose `seqCancelOut` port is connected, `Svc::SeqDispatcher` shall call `seqCancelOut`, emit `SequenceCanceled` and increment `canceledCount`, and shall respond `OK` whether or not any sequencer was canceled. | Unit Test |
-| SVC-SEQ-DISPATCHER-014 | `Svc::SeqDispatcher` shall report the `dispatchedCount`, `sequencersAvailable` and `canceledCount` channels. | Unit Test |
 
 Component Development Checklist: [checklist.md](checklist.md)

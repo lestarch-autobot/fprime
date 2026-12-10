@@ -125,61 +125,48 @@ SpaceWasm uses Rust `1.87` therefore `Svc::WasmSequencer` depends on Rust `>= 1.
 
 The design of this component is tightly coupled with the [spacewasm](https://github.com/nasa/spacewasm) WebAssembly engine, which performs module loading, validation, and instruction execution. `Svc::WasmSequencer` is an active component built around two FPP state machines: a **controller** that manages the module lifecycle (load, validate, initialize, run) and an **interpreter** that executes Wasm instructions and services the host functions a running sequence calls.
 
-### WebAssembly Engine
+### Ports
 
-The engine, [spacewasm](https://github.com/nasa/spacewasm), implements the official WebAssembly [specification](https://www.w3.org/TR/2019/REC-wasm-core-1-20191205/) with the following features:
+| Port Type          | Name             | Direction | Kind         | Usage                                                                  |
+| ------------------ | ---------------- | --------- | ------------ | ---------------------------------------------------------------------- |
+| `Fw.Com`           | `cmdOut`         | Output    | —            | Dispatches commands to the command dispatcher (backs the guest `cmd`). |
+| `Fw.CmdResponse`   | `cmdResponseIn`  | Input     | async        | Receives responses to dispatched commands.                             |
+| `Fw.TlmGet`        | `getTlmChan`     | Output    | —            | Reads telemetry channel values (backs the guest `tlm`).                |
+| `Fw.PrmGet`        | `getParam`       | Output    | —            | Reads parameter values (backs the guest `prm`).                        |
+| `Svc.Sched`        | `checkTimers`    | Input     | async        | Periodically drives sleep-wake and host-function-timeout checks.       |
+| `Svc.Sched`        | `writeTelemetry` | Input     | sync         | Optional periodic telemetry write.                                     |
+| `serial`           | `serialOut[]`    | Output    | —            | Serial output triggered by the guest `serial_send`.                    |
+| `serial`           | `serialIn[]`     | Input     | guarded      | Inbound serial messages, queued per port.                              |
+| `Svc.CmdSeqIn`     | `seqRunIn`       | Input     | async        | Request to run a sequence (as the `RUN` command).                      |
+| `Svc.CmdSeqCancel` | `seqCancelIn`    | Input     | sync         | Request to cancel the running sequence (as `CANCEL`).                  |
+| `Svc.CmdSeqIn`     | `seqStartOut`    | Output    | —            | Signalled when a sequence begins running.                              |
+| `Fw.CmdResponse`   | `seqDoneOut`     | Output    | —            | Signalled when a sequence run ends. See the run-reporting contract.    |
+| —                  | `writeTelemetryInternal` | Internal  | async (hook) | Performs the `writeTelemetry` work on the component thread.            |
+| `Fw.Cmd`           | `cmdIn`          | Input     | command recv | Receives the sequencer commands.                                       |
+| `Fw.CmdReg`        | `cmdRegOut`      | Output    | command reg  | Registers the sequencer commands.                                      |
+| `Fw.CmdResponse`   | `cmdResponseOut` | Output    | command resp | Reports status of the sequencer commands.                              |
+| `Fw.Log`           | `logOut`         | Output    | event        | Emits events.                                                          |
+| `Fw.LogText`       | `logTextOut`     | Output    | text event   | Emits text events.                                                     |
+| `Fw.Tlm`           | `tlmOut`         | Output    | telemetry    | Emits telemetry channels.                                              |
+| `Fw.Time`          | `timeCaller`     | Output    | time get     | Gets the current time.                                                 |
+| `Fw.PrmGet`        | `prmGet`         | Output    | param get    | Loads the sequencer's own parameters.                                  |
+| `Fw.PrmSet`        | `prmSet`         | Output    | param set    | Saves the sequencer's own parameters.                                  |
 
-| Feature                                                                                                      | Description                                                                            |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| [MVP](https://github.com/WebAssembly/design/blob/main/MVP.md)                                                | The Wasm MVP                                                                           |
-| [Import/Export of mutable globals](https://github.com/WebAssembly/mutable-global)                            | Mutable globals (part of Wasm 1.0)                                                     |
-| [Custom Page Sizes](https://github.com/WebAssembly/custom-page-sizes)                                        | Linear memory page sizes < 64 KiB                                                      |
-| [Sign-extension operators](https://github.com/WebAssembly/sign-extension-ops)                                | `i32.extend8_s`, `i32.extend16_s`, `i64.extend8_s`, `i64.extend16_s`, `i64.extend32_s` |
-| [Non-trapping float-to-int conversions](https://github.com/WebAssembly/nontrapping-float-to-int-conversions) | `*.trunc_sat_*`: saturate on NaN, infinity, or out-of-range input instead of trapping  |
+**Run-reporting.**
 
-Unlike most production-grade Wasm engines, spacewasm is an _interpreter_ — more precisely an _IR interpreter_: during load it translates Wasm byte-code into a resolved intermediate representation (IR) that it then decodes and executes in a loop. This is slower than a typical production just-in-time (JIT) compiler but provides determinism and safety guarantees as well as an extremely low memory footprint. This document does not cover the engine's internals, see the [spacewasm repository](https://github.com/nasa/spacewasm) for more details. A few of its design choices drive this component:
+`seqStartOut` is emitted once a run has actually entered its `main` function, for a run requested either by the `RUN` command or over `seqRunIn`. `seqDoneOut` then reports how that run ended.
 
-- **Fuel**: The interpreter loop runs at most a bounded number of IR instructions per call and then yields. A long-running or malicious guest cannot starve the component thread and `PAUSE`/`CANCEL` stay responsive. The bound is the `INSTRUCTION_FUEL` parameter. This bounds per-cycle work, not total CPU; see [Scheduling and CPU Budget](#scheduling-and-cpu-budget). This parameter is clamped to be greater than zero so that each execution slice progresses the program counter.
-- **Dynamic memory**: spacewasm allocates its module data structures and compiled IR from a "global allocator" the embedder (WasmSequencer) provides. This component backs it with a per-instance pool of up to `SPACEWASM_MAX_PAGES` fixed-size (`SPACEWASM_PAGE_SIZE`) pages, allocated up front in `configure()`, keeping peak memory deterministic and free of heap fragmentation. Guest linear memory is served from a second per-instance pool, also sized in `configure()`. See [Heap Memory](#heap-memory) and [Guest Memory](#guest-memory).
-- **Panics**:
-  - **Guest Panics**: The Wasm guest can panic due to some invariant which fails the sequence execution and emits an event with the reason. The store is reset.
-  - **Rust Panics**: spacewasm is written in Rust and compiled with `panic = "abort"`. A panic is routed through a `spacewasm_panic` callback that logs the location to `Os::Console` and then `FW_ASSERT(false)`. This path is reserved for an engine invariant violation: untrusted or malformed module bytes are contractually handled by graceful `SPACEWASM_ERR_*` load-failure codes (surfaced as load-failure events), not panics. To keep the panic path from firing on arbitrary input, the upstream engine is [fuzzed](https://github.com/nasa/spacewasm/tree/main/fuzz/fuzz_targets) against valid and invalid Wasm modules using industry standard practices.
+A run can also end *before* it starts:
 
-**Specification divergences.** spacewasm diverges from the spec in a few documented ways for determinism and adherence to flight-software standards:
+- Rejected as `BUSY` because the sequencer was already loading or running
+- Unable to open or decode its file, missing a usable `main`
+- Failing at call setup, trapping in its `start` function, or cancelled while loading.
 
-1. A failed module load invalidates the whole store, so the controller rebuilds the store from scratch on any load failure — the behavior required by WASM-SEQ-003.
-2. A module's optional `start` function must resolve to a Wasm function (not a host function), so it can be driven through the same fuel-bounded run loop as `main`.
-   - This divergence is a minor detail/technicality and cannot surface to users as start function must be of signature `[] -> []` and WasmSequencer does not expose any `[] -> []` host functions.
-3. `memory.grow` has some restrictions when using multiple modules. This is not imposed by SpaceWasm but by how WasmSequencer implements the memory allocator to adhere to FSW restrictions. See [guest memory](#guest-memory).
+In that case no `seqStartOut` was emitted. `seqDoneOut` is emitted only if the originating request was from a `seqRunIn` port call.
 
-### Modules, Names, and Linking
+`LOAD` and `INVOKE` are outside this contract and report neither port.
 
-Each WasmSequencer holds a single store with a fixed-capacity table of up to `Config::maxGuestModules` guest modules (chosen per instance in `configure()`) plus the reserved host module. Each guest module is loaded under a **name**, which is how other modules (and later commands) refer to it. Loading is additive: each `LOAD` adds another module to the current store.
-
-- **`LOAD`** loads a module under a caller-chosen name (which must not already be in use). Naming a module is what lets _another_ module import its exports, and lets `INVOKE`, `GLOBAL_GET`, and `GLOBAL_SET` address it afterward. An empty name is the single-module shorthand.
-- **`INVOKE`** runs the `main` entry point of an already-loaded module named by the caller (the empty name for a module loaded without one). See [guest module entry point](#Guest-Module-Entry-Points).
-- **`RUN`** is the one-shot convenience for a self-contained module: it _resets the store_, loads the file under the empty name, and invokes its `main`. Because it resets the store first, `RUN` discards any modules previously staged with `LOAD`.
-
-**Linking.** A guest module's Wasm imports are `(module, field)` pairs resolved at load time against what is already in the store: the reserved host module `fprime_v1` (with functions listed in [Host Functions](#host-functions)) and any guest module already loaded under the referenced name. `fprime_v1` is always available in the store (restored when the store is reset). Since resolution happens at load time, **a library module must be loaded before the module that imports it**. A multi-module sequence therefore stages its libraries first:
-
-```
-LOAD    mathlib.wasm  "math"    ; exports add, mul
-LOAD    app.wasm      "app"     ; imports ("math", "add"), ...
-INVOKE  "app"
-```
-
-A module's exported globals can be printed in an event using `GLOBAL_GET` and written to (if mutable) using `GLOBAL_SET`.
-
-### Guest Module Entry Points
-
-`LOAD` only decodes, validates, and links a module into the store. It has no entry-point requirements. A module intended purely as a library (imported by another module, or only read/written via `GLOBAL_GET`/`GLOBAL_SET`) needs neither a `main` nor a `start` function.
-
-`RUN` and `INVOKE` require an exported `main` function with the one following signatures:
-
-- `[] -> []`. In C: `void main()`. A sequence that returns from this function is counted as a successful run. Sequences with void returns can exit with failure by using the `exit` with a non-zero code or `panic` host functions.
-- `[] -> [i32]` In C: `int main()`. Supports `exit`/`panic` like the void return version. Returning from this function has the same behavior as `exit` (zero for success, non-zero for failure).
-
-`start` is optional and, if present, runs once before `main`. It is indended for host-side setup. It is the Wasm-spec `start` section (not a named export), so it can only be a guest-defined function, never a host import (checked at load time), and the spec fixes its signature to `[] -> []`. `LOAD` will execute the optional `start` function before completing.
+The serial-port array bounds come from the `Wasm.MAX_SERIAL_OUT_PORTS` / `Wasm.MAX_SERIAL_IN_PORTS` constants in `config/WasmSequencerCfg.fpp`. The component also uses the standard command, event, telemetry, parameter, and time special ports.
 
 ### State Machines
 
@@ -260,6 +247,197 @@ The interpreter executes the loaded program and services the host functions it c
 - **Sleeps run on their own timer.** `rsleep`/`asleep` wait on a guest-requested wake time rather than the host-function timeout, but are likewise checked each `checkTimers` tick.
 - **Completion hands back execution to the controller.** When the program ends, the interpreter records why — a normal finish (with its return code), a guest `exit`/`panic` (with its code), or a byte-code trap (with its reason) — and signals the controller, which emits the matching completion event.
 
+### Configuration
+
+WasmSequencer configuration has two layers: **per-instance runtime setup** through the required `configure()` call (memory-pool sizes and per-port serialIn policy, chosen when the instance is created in the topology), and **compile-time constants** split across three files with different audiences.
+
+#### Per-instance setup: `configure()`
+
+Each instance **must** be configured exactly once at setup — in the topology's `configComponents` phase, after `init()` and before the instance runs anything (see the [Serial Ports](#serial-ports) example). `configure()` takes a single `Config` struct plus the allocator; it allocates the instance's backing pools from the supplied `Fw::MemAllocator` (retained so the destructor can free them) and creates the initial interpreter store:
+
+```cpp
+void configure(const Config& cfg, Fw::MemAllocator& mallocator);
+```
+
+`Config` is default-constructed and then populated field by field. All fields have sensible defaults, so a minimal setup only overrides what it needs:
+
+```cpp
+struct SerialInQueueConfig {
+    FwSizeType                size         = 0;  // queue size in bytes; 0 = no queue
+    SerialInQueueFullBehavior fullBehavior = SerialInQueueFullBehavior::DROP_NEWEST;  // overflow policy
+};
+
+struct Config {
+    FwSizeType heapPages       = 8;      // interpreter-heap pages to allocate (<= SPACEWASM_MAX_PAGES)
+    FwSizeType guestMemorySize = 8192;   // bytes for the shared guest linear-memory pool
+    FwSizeType stackSize       = 1024;   // Wasm operand-stack size in 32-bit words (carved from the heap pool)
+    FwSizeType maxCodePages    = 256;    // capacity of the code-page pointer table (see below)
+    U8         maxGuestModules = 8;      // max modules loadable into the store (<= 255)
+    FwSizeType maxDecoderControlFrames = 64;  // validator control frames (max block nesting per function)
+    FwSizeType maxDecoderOperands      = 256; // validator operand slots (max operand-stack depth per function)
+    FwSizeType serialOutMax    = 0;      // max serial_send payload; 0 leaves serialOut unconfigured
+    SerialInQueueConfig serialIn[NUM_SERIALIN_INPUT_PORTS];  // per-index queue size + overflow policy
+};
+```
+
+For example, in an `instances.fpp`:
+
+```fpp
+instance wasmSeq: Svc.WasmSequencer base id 0x10007000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 20 {
+      phase Fpp.ToCpp.Phases.configObjects """
+        Svc::WasmSequencer::Config wasmConfig;
+        """
+      phase Fpp.ToCpp.Phases.configComponents """
+        {
+            Svc::WasmSequencer::Config& wasmConfig = ConfigObjects::MyTopology_wasmSeq::wasmConfig;
+            wasmConfig.heapPages       = 4;
+            wasmConfig.guestMemorySize = 1024 * 8;
+            wasmConfig.stackSize       = 1024 * 2;   // 32-bit words
+            wasmConfig.serialOutMax    = 0;
+            // serialIn queues left at their defaults (all sizes 0)
+            wasmSeq.configure(wasmConfig, memAllocator);
+        }
+        """
+    }
+```
+
+To use the default settings (serial ports disabled)
+
+```fpp
+instance wasmSeq: Svc.WasmSequencer base id 0x10007000 \
+  queue size Default.QUEUE_SIZE \
+  stack size Default.STACK_SIZE \
+  priority 20 {
+    phase Fpp.ToCpp.Phases.configComponents """
+      wasmSeq.configure(Svc::WasmSequencer::Config(), memAllocator);
+      """
+  }
+```
+
+
+| Field                     | Purpose                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `heapPages`               | Number of `SPACEWASM_PAGE_SIZE` pages for the interpreter heap (store + compiled IR). Must be `> 0` and `<= SPACEWASM_MAX_PAGES`.                                                                                                                                                                                                                                                            |
+| `guestMemorySize`         | Size in bytes of the guest linear-memory pool, shared by every loaded module (see [Guest Memory](#guest-memory)).                                                                                                                                                                                                                                                                            |
+| `stackSize`               | Wasm operand-stack size in 32-bit words, carved from the heap pool when the store is created.                                                                                                                                                                                                                                                                                                |
+| `maxCodePages`            | Capacity of the compiled-code-page pointer table across all loaded modules. Costs `maxCodePages * sizeof(void*)` in the heap pool up front; the code pages themselves (512 bytes each) are allocated lazily.                                                                                                                                                                                 |
+| `maxGuestModules`         | Maximum number of modules loadable into the store. The store's per-module bookkeeping is allocated from the heap pool when the store is created, so a larger value needs a larger heap pool. Capped at `255` by its `U8` type (SpaceWasm addresses modules with a single byte).                                                                                                              |
+| `maxDecoderControlFrames` | Validator control-frame capacity lent to spacewasm for each module load; bounds the `block`/`loop`/`if` nesting depth of any one function (the function body counts as one frame). A deeper function fails to load with `ERR_OUT_OF_MEMORY`. Must be `> 0` (asserted in `configure()`). Allocated once in `configure()` (`12` bytes per frame).                                              |
+| `maxDecoderOperands`      | Validator operand-stack capacity lent to spacewasm for each module load; bounds the operand-stack depth of any one function. A deeper function fails to load with `ERR_OUT_OF_MEMORY`. SpaceWasm uses at most `32767` slots; storage configured beyond that is allocated but never used. Must be `> 0` (asserted in `configure()`). Allocated once in `configure()` (`2` bytes per operand). |
+| `serialOutMax`            | Largest `serial_send` payload copied out of guest memory; a larger request traps the guest. `0` leaves `serialOut` unconfigured (any send traps).                                                                                                                                                                                                                                            |
+| `serialIn`                | Per-`serialIn`-index queue config (`.size` in bytes, `.fullBehavior` policy). A `.size` of `0` leaves that index without a queue (all inbound frames on it are dropped). See below.                                                                                                                                                                                                          |
+| `mallocator`              | `Fw::MemAllocator` used for every allocation above; the same instance is retained and used to free the pools at destruction.                                                                                                                                                                                                                                                                 |
+
+Each `serialIn[]` element defaults to size `0` (unconfigured indices drop all inbound frames) and `DROP_NEWEST`, then is populated per port index:
+
+```cpp
+Svc::WasmSequencer::Config cfg;
+cfg.serialIn[PORT] = {
+    /* size         */ /* bytes */,   // 0 leaves that index without a queue
+    /* fullBehavior */ Svc::WasmSequencer::SerialInQueueFullBehavior::DROP_OLDEST  // or DROP_NEWEST / ASSERT
+};
+```
+
+Each `serialIn` frame is stored framed as `[U32 length][payload]`, so size a queue as `N * (sizeof(U32) + maxPayload)` to hold `N` messages. The overflow policy applies when a new frame does not fit: `DROP_OLDEST` evicts oldest frames until it fits, `DROP_NEWEST` drops the incoming frame, and `ASSERT` faults the component (reserve this for ports where losing a message is a mission failure).
+
+#### `config/WasmSequencerConfig.hpp`
+
+C++ compile-time constants consumed directly by the component. Per-instance memory sizing — heap page count, guest pool size, Wasm stack size, code-page table capacity, max guest modules, decoder limits, serialOut buffer size, and each serialIn queue's size and overflow policy — is **not** compile-time; it is passed to `configure()` when the instance is set up (see the [Serial Ports](#serial-ports) example).
+
+| Constant                       | Value   | Purpose                                                                                     |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
+| `SPACEWASM_PAGE_SIZE`          | -       | Must map to `WASM_SEQ_SPACEWASM_PAGE_SIZE` in `WasmSequencerSpacewasmConfig.h` (see below). |
+| `SPACEWASM_MAX_PAGES`          | -       | Must map to `WASM_SEQ_SPACEWASM_MAX_PAGES` in `WasmSequencerSpacewasmConfig.h` (see below). |
+| `MAX_BACKPATCH_ITERATIONS`     | `32768` | Upper bound on the control-flow backpatch-resolution loop during module load.               |
+| `LOAD_READ_CHUNK_SIZE`         | `512`   | Buffer size for streaming a module file into the decoder.                                   |
+| `MAX_CONCURRENT_WAIT_COMMANDS` | `8`     | Maximum number of concurrent `WAIT` commands each WasmSequencer can service.                |
+
+#### `config/WasmSequencerSpacewasmConfig.h`
+
+Shared preprocessor constants that must agree between the C++ component and the Rust `spacewasm` crate; single-sourced here and read on the Rust side by `build.rs` so the two languages cannot drift:
+
+| Constant                       | Value  | Purpose                                                                                                                                                                                                                         |
+| ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WASM_SEQ_SPACEWASM_PAGE_SIZE` | `8192` | Size in bytes of each page served to the spacewasm interpreter heap.                                                                                                                                                            |
+| `WASM_SEQ_SPACEWASM_MAX_PAGES` | `32`   | Maximum interpreter-heap pages a single instance may allocate; caps `configure()`'s `Config::heapPages`                                                                                                                         |
+| `WASM_SEQ_MAX_SEQUENCERS`      | `8`    | Maximum number of WasmSequencer instances that may register a global allocator slot process-wide (Rust `ALLOCATORS` array length). A component instantiated beyond this count fails allocator registration with `ERR_CAPACITY`. |
+
+#### `config/WasmSequencerCfg.fpp`
+
+FPP dictionary constants and the serial-port index enums:
+
+| Constant / Enum            | Value  | Purpose                                                                                                                                  |
+| -------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEFAULT_SEQ_BASE_DIR`     | `""`   | Default value of the `SEQ_BASE_DIR` parameter: a literal prefix prepended to each requested sequence file path.                          |
+| `MODULE_NAME_STRING_SIZE`  | `16`   | Buffer size (bytes) for a WebAssembly module name (LOAD/INVOKE and the commands/events that reference a loaded module by name).          |
+| `GLOBAL_NAME_STRING_SIZE`  | `16`   | Buffer size (bytes) for a WebAssembly global export name (`GLOBAL_SET_*`/`GLOBAL_GET` and their events).                                 |
+| `GUEST_EVENT_MESSAGE_SIZE` | `128`  | Maximum length (bytes) of a guest-emitted event message (`event` host function).                                                         |
+| `DEFAULT_INSTRUCTION_FUEL` | `1000` | Default value of the `INSTRUCTION_FUEL` parameter: number of Wasm instructions to execute per interpreter cycle.                         |
+| `BACKTRACE_DEPTH`          | `4`    | Maximum call-stack frames (interpreter PCs, innermost first) carried by `CommandComplete`, `CommandError`, `SequenceBacktrace`, `SequenceTrapped`, `SequencePanic` and `SequenceHostFailure`; deeper stacks are truncated. |
+| `MAX_SERIAL_OUT_PORTS`     | `5`    | Number of `serialOut` port indices per instance. Each port index can map to other input ports in a project's topology.                   |
+| `MAX_SERIAL_IN_PORTS`      | `5`    | Number of `serialIn` port indices per instance. Each port index includes it's own serial queue which can be polled/read by the sequence. |
+
+Runtime behavior is controlled through the `WasmSequencerConfig.hpp` parameters above.
+
+### WebAssembly Engine
+
+The engine, [spacewasm](https://github.com/nasa/spacewasm), implements the official WebAssembly [specification](https://www.w3.org/TR/2019/REC-wasm-core-1-20191205/) with the following features:
+
+| Feature                                                                                                      | Description                                                                            |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [MVP](https://github.com/WebAssembly/design/blob/main/MVP.md)                                                | The Wasm MVP                                                                           |
+| [Import/Export of mutable globals](https://github.com/WebAssembly/mutable-global)                            | Mutable globals (part of Wasm 1.0)                                                     |
+| [Custom Page Sizes](https://github.com/WebAssembly/custom-page-sizes)                                        | Linear memory page sizes < 64 KiB                                                      |
+| [Sign-extension operators](https://github.com/WebAssembly/sign-extension-ops)                                | `i32.extend8_s`, `i32.extend16_s`, `i64.extend8_s`, `i64.extend16_s`, `i64.extend32_s` |
+| [Non-trapping float-to-int conversions](https://github.com/WebAssembly/nontrapping-float-to-int-conversions) | `*.trunc_sat_*`: saturate on NaN, infinity, or out-of-range input instead of trapping  |
+
+Unlike most production-grade Wasm engines, spacewasm is an _interpreter_ — more precisely an _IR interpreter_: during load it translates Wasm byte-code into a resolved intermediate representation (IR) that it then decodes and executes in a loop. This is slower than a typical production just-in-time (JIT) compiler but provides determinism and safety guarantees as well as an extremely low memory footprint. This document does not cover the engine's internals, see the [spacewasm repository](https://github.com/nasa/spacewasm) for more details. A few of its design choices drive this component:
+
+- **Fuel**: The interpreter loop runs at most a bounded number of IR instructions per call and then yields. A long-running or malicious guest cannot starve the component thread and `PAUSE`/`CANCEL` stay responsive. The bound is the `INSTRUCTION_FUEL` parameter. This bounds per-cycle work, not total CPU; see [Scheduling and CPU Budget](#scheduling-and-cpu-budget). This parameter is clamped to be greater than zero so that each execution slice progresses the program counter.
+- **Dynamic memory**: spacewasm allocates its module data structures and compiled IR from a "global allocator" the embedder (WasmSequencer) provides. This component backs it with a per-instance pool of up to `SPACEWASM_MAX_PAGES` fixed-size (`SPACEWASM_PAGE_SIZE`) pages, allocated up front in `configure()`, keeping peak memory deterministic and free of heap fragmentation. Guest linear memory is served from a second per-instance pool, also sized in `configure()`. See [Heap Memory](#heap-memory) and [Guest Memory](#guest-memory).
+- **Panics**:
+  - **Guest Panics**: The Wasm guest can panic due to some invariant which fails the sequence execution and emits an event with the reason. The store is reset.
+  - **Rust Panics**: spacewasm is written in Rust and compiled with `panic = "abort"`. A panic is routed through a `spacewasm_panic` callback that logs the location to `Os::Console` and then `FW_ASSERT(false)`. This path is reserved for an engine invariant violation: untrusted or malformed module bytes are contractually handled by graceful `SPACEWASM_ERR_*` load-failure codes (surfaced as load-failure events), not panics. To keep the panic path from firing on arbitrary input, the upstream engine is [fuzzed](https://github.com/nasa/spacewasm/tree/main/fuzz/fuzz_targets) against valid and invalid Wasm modules using industry standard practices.
+
+**Specification divergences.** spacewasm diverges from the spec in a few documented ways for determinism and adherence to flight-software standards:
+
+1. A failed module load invalidates the whole store, so the controller rebuilds the store from scratch on any load failure — the behavior required by WASM-SEQ-003.
+2. A module's optional `start` function must resolve to a Wasm function (not a host function), so it can be driven through the same fuel-bounded run loop as `main`.
+   - This divergence is a minor detail/technicality and cannot surface to users as start function must be of signature `[] -> []` and WasmSequencer does not expose any `[] -> []` host functions.
+3. `memory.grow` has some restrictions when using multiple modules. This is not imposed by SpaceWasm but by how WasmSequencer implements the memory allocator to adhere to FSW restrictions. See [guest memory](#guest-memory).
+
+### Modules, Names, and Linking
+
+Each WasmSequencer holds a single store with a fixed-capacity table of up to `Config::maxGuestModules` guest modules (chosen per instance in `configure()`) plus the reserved host module. Each guest module is loaded under a **name**, which is how other modules (and later commands) refer to it. Loading is additive: each `LOAD` adds another module to the current store.
+
+- **`LOAD`** loads a module under a caller-chosen name (which must not already be in use). Naming a module is what lets _another_ module import its exports, and lets `INVOKE`, `GLOBAL_GET`, and `GLOBAL_SET` address it afterward. An empty name is the single-module shorthand.
+- **`INVOKE`** runs the `main` entry point of an already-loaded module named by the caller (the empty name for a module loaded without one). See [guest module entry point](#Guest-Module-Entry-Points).
+- **`RUN`** is the one-shot convenience for a self-contained module: it _resets the store_, loads the file under the empty name, and invokes its `main`. Because it resets the store first, `RUN` discards any modules previously staged with `LOAD`.
+
+**Linking.** A guest module's Wasm imports are `(module, field)` pairs resolved at load time against what is already in the store: the reserved host module `fprime_v1` (with functions listed in [Host Functions](#host-functions)) and any guest module already loaded under the referenced name. `fprime_v1` is always available in the store (restored when the store is reset). Since resolution happens at load time, **a library module must be loaded before the module that imports it**. A multi-module sequence therefore stages its libraries first:
+
+```
+LOAD    mathlib.wasm  "math"    ; exports add, mul
+LOAD    app.wasm      "app"     ; imports ("math", "add"), ...
+INVOKE  "app"
+```
+
+A module's exported globals can be printed in an event using `GLOBAL_GET` and written to (if mutable) using `GLOBAL_SET`.
+
+### Guest Module Entry Points
+
+`LOAD` only decodes, validates, and links a module into the store. It has no entry-point requirements. A module intended purely as a library (imported by another module, or only read/written via `GLOBAL_GET`/`GLOBAL_SET`) needs neither a `main` nor a `start` function.
+
+`RUN` and `INVOKE` require an exported `main` function with the one following signatures:
+
+- `[] -> []`. In C: `void main()`. A sequence that returns from this function is counted as a successful run. Sequences with void returns can exit with failure by using the `exit` with a non-zero code or `panic` host functions.
+- `[] -> [i32]` In C: `int main()`. Supports `exit`/`panic` like the void return version. Returning from this function has the same behavior as `exit` (zero for success, non-zero for failure).
+
+`start` is optional and, if present, runs once before `main`. It is indended for host-side setup. It is the Wasm-spec `start` section (not a named export), so it can only be a guest-defined function, never a host import (checked at load time), and the spec fixes its signature to `[] -> []`. `LOAD` will execute the optional `start` function before completing.
+
 ### Guest Memory
 
 This section describes the restrictions that WasmSequencer places on guest (linear) memory and it's growth (`memory.grow` instruction). First it is important to give a bit of context on how linear memory works in Wasm. Wasm defines every guest memory (linear memory) in units of _pages_. Wasm 1.0 defines each page as 64KiB however SpaceWasm implements the [custom page sizes](https://github.com/WebAssembly/custom-page-sizes) proposal which also allows pages to be 1 byte, effectively allowing arbitrarily sized linear memory allocations. Wasm memories are defined as a single minimum size and an optional maximum in page units (1 or 64k bytes). When a module is first instantiated, the linear memory (if defined) is sized to the minimum size. Finally, Wasm 1.0 defines a single instruction `memory.grow` that allows the guest to request a linear memory to grow by given number of pages. The total pages a module can request is bounded by the memory maximum (if it exists) _and_ 4GiB as Wasm 1.0 uses a 32-bit address space.
@@ -299,64 +477,6 @@ The interpreter runs a loaded program in fuel-bounded slices: each slice execute
 **Fuel yields to the component queue, not the OS scheduler.** Yielding between slices does not sleep the thread: a compute-only guest that never blocks on a host function or sleep stays in the run loop and can consume a full core. `INSTRUCTION_FUEL` trades responsiveness for throughput; it does not cap total CPU. Fairness between threads is the OS scheduler's job, set by task priority.
 
 **Operator guidance.** Give the `WasmSequencer` instance a task priority below the deployment's mission-critical threads (rate groups, the command dispatcher, control loops) so a runaway guest cannot starve them, and keep the scheduler preemptive. Priority is set where the instance is defined in the topology.
-
-### Ports
-
-| Port Type          | Name             | Direction | Kind         | Usage                                                                  |
-| ------------------ | ---------------- | --------- | ------------ | ---------------------------------------------------------------------- |
-| `Fw.Com`           | `cmdOut`         | Output    | —            | Dispatches commands to the command dispatcher (backs the guest `cmd`). |
-| `Fw.CmdResponse`   | `cmdResponseIn`  | Input     | async        | Receives responses to dispatched commands.                             |
-| `Fw.TlmGet`        | `getTlmChan`     | Output    | —            | Reads telemetry channel values (backs the guest `tlm`).                |
-| `Fw.PrmGet`        | `getParam`       | Output    | —            | Reads parameter values (backs the guest `prm`).                        |
-| `Svc.Sched`        | `checkTimers`    | Input     | async        | Periodically drives sleep-wake and host-function-timeout checks.       |
-| `Svc.Sched`        | `writeTelemetry` | Input     | sync         | Optional periodic telemetry write.                                     |
-| `serial`           | `serialOut[]`    | Output    | —            | Serial output triggered by the guest `serial_send`.                    |
-| `serial`           | `serialIn[]`     | Input     | guarded      | Inbound serial messages, queued per port.                              |
-| `Svc.CmdSeqIn`     | `seqRunIn`       | Input     | async        | Request to run a sequence (as the `RUN` command).                      |
-| `Svc.CmdSeqCancel` | `seqCancelIn`    | Input     | sync         | Request to cancel the running sequence (as `CANCEL`).                  |
-| `Svc.CmdSeqIn`     | `seqStartOut`    | Output    | —            | Signalled when a sequence begins running.                              |
-| `Fw.CmdResponse`   | `seqDoneOut`     | Output    | —            | Signalled when a sequence run ends. See the run-reporting contract.    |
-| —                  | `writeTelemetryInternal` | Internal  | async (hook) | Performs the `writeTelemetry` work on the component thread.            |
-| `Fw.Cmd`           | `cmdIn`          | Input     | command recv | Receives the sequencer commands.                                       |
-| `Fw.CmdReg`        | `cmdRegOut`      | Output    | command reg  | Registers the sequencer commands.                                      |
-| `Fw.CmdResponse`   | `cmdResponseOut` | Output    | command resp | Reports status of the sequencer commands.                              |
-| `Fw.Log`           | `logOut`         | Output    | event        | Emits events.                                                          |
-| `Fw.LogText`       | `logTextOut`     | Output    | text event   | Emits text events.                                                     |
-| `Fw.Tlm`           | `tlmOut`         | Output    | telemetry    | Emits telemetry channels.                                              |
-| `Fw.Time`          | `timeCaller`     | Output    | time get     | Gets the current time.                                                 |
-| `Fw.PrmGet`        | `prmGet`         | Output    | param get    | Loads the sequencer's own parameters.                                  |
-| `Fw.PrmSet`        | `prmSet`         | Output    | param set    | Saves the sequencer's own parameters.                                  |
-
-**Run-reporting.**
-
-`seqStartOut` is emitted once a run has actually entered its `main` function, for a run requested either by the `RUN` command or over `seqRunIn`. `seqDoneOut` then reports how that run ended.
-
-A run can also end *before* it starts:
-
-- Rejected as `BUSY` because the sequencer was already loading or running
-- Unable to open or decode its file, missing a usable `main`
-- Failing at call setup, trapping in its `start` function, or cancelled while loading.
-
-In that case no `seqStartOut` was emitted. `seqDoneOut` is emitted only if the originating request was from a `seqRunIn` port call.
-
-`LOAD` and `INVOKE` are outside this contract and report neither port.
-
-The serial-port array bounds come from the `Wasm.MAX_SERIAL_OUT_PORTS` / `Wasm.MAX_SERIAL_IN_PORTS` constants in `config/WasmSequencerCfg.fpp`. The component also uses the standard command, event, telemetry, parameter, and time special ports.
-
-## Commands
-
-All commands are asynchronous except `CANCEL`, which is synchronous.
-
-| Command                                     | Description                                                                                                                                                         |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RUN`                                       | Reset the store, then load, invoke `main`, and run a module in one step; waits for completion when `$block == BLOCK`.                                               |
-| `LOAD`                                      | Load and validate a module into the store under the given name (an empty name for a single standalone module); its exports can then be referenced by other modules. |
-| `INVOKE`                                    | Invoke `main` on an already-loaded module.                                                                                                                          |
-| `WAIT`                                      | Wait for the running sequence to finish and return its result.                                                                                                      |
-| `CANCEL`                                    | Cancel a loading/running sequence and return to idle.                                                                                                               |
-| `PAUSE` / `CONTINUE`                        | Pause the running sequence at the next boundary / resume it.                                                                                                        |
-| `GLOBAL_SET_I32` / `_I64` / `_F32` / `_F64` | Set an exported, mutable global of the given type.                                                                                                                  |
-| `GLOBAL_GET`                                | Read an exported global's value and report it in an event.                                                                                                          |
 
 ## Host Functions
 
@@ -555,6 +675,21 @@ When using serial ports on WasmSequencer, size each `serialIn` queue and pick it
 
 The Wasm guest and host do not share address spaces. This means that pointers in Wasm (`i32`) are simply offsets in the respective linear memory not true pointers. Pointers from the host cannot be accessed by the guest. When passing data across the guest/host boundary, the data must be serialized by _value_ rather than by reference (no serializing addresses) otherwise the data will not be accessible from the other end.
 
+## Commands
+
+All commands are asynchronous except `CANCEL`, which is synchronous.
+
+| Command                                     | Description                                                                                                                                                         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUN`                                       | Reset the store, then load, invoke `main`, and run a module in one step; waits for completion when `$block == BLOCK`.                                               |
+| `LOAD`                                      | Load and validate a module into the store under the given name (an empty name for a single standalone module); its exports can then be referenced by other modules. |
+| `INVOKE`                                    | Invoke `main` on an already-loaded module.                                                                                                                          |
+| `WAIT`                                      | Wait for the running sequence to finish and return its result.                                                                                                      |
+| `CANCEL`                                    | Cancel a loading/running sequence and return to idle.                                                                                                               |
+| `PAUSE` / `CONTINUE`                        | Pause the running sequence at the next boundary / resume it.                                                                                                        |
+| `GLOBAL_SET_I32` / `_I64` / `_F32` / `_F64` | Set an exported, mutable global of the given type.                                                                                                                  |
+| `GLOBAL_GET`                                | Read an exported global's value and report it in an event.                                                                                                          |
+
 ## Parameters
 
 | Parameter                    | Type         | Default | Description                                                                                                                |
@@ -583,141 +718,6 @@ Events cover:
 - The guest call stack at telemetry and parameter reads (`SequenceBacktrace`, WASM-SEQ-026), when the `READ_BACKTRACE_ENABLED` parameter is set. The failure events carry the call stack where the sequence failed
 - Guest-argument-validation failures
 - Guest-emitted log events produced by the `event` host function
-
-## Configuration
-
-WasmSequencer configuration has two layers: **per-instance runtime setup** through the required `configure()` call (memory-pool sizes and per-port serialIn policy, chosen when the instance is created in the topology), and **compile-time constants** split across three files with different audiences.
-
-### Per-instance setup: `configure()`
-
-Each instance **must** be configured exactly once at setup — in the topology's `configComponents` phase, after `init()` and before the instance runs anything (see the [Serial Ports](#serial-ports) example). `configure()` takes a single `Config` struct plus the allocator; it allocates the instance's backing pools from the supplied `Fw::MemAllocator` (retained so the destructor can free them) and creates the initial interpreter store:
-
-```cpp
-void configure(const Config& cfg, Fw::MemAllocator& mallocator);
-```
-
-`Config` is default-constructed and then populated field by field. All fields have sensible defaults, so a minimal setup only overrides what it needs:
-
-```cpp
-struct SerialInQueueConfig {
-    FwSizeType                size         = 0;  // queue size in bytes; 0 = no queue
-    SerialInQueueFullBehavior fullBehavior = SerialInQueueFullBehavior::DROP_NEWEST;  // overflow policy
-};
-
-struct Config {
-    FwSizeType heapPages       = 8;      // interpreter-heap pages to allocate (<= SPACEWASM_MAX_PAGES)
-    FwSizeType guestMemorySize = 8192;   // bytes for the shared guest linear-memory pool
-    FwSizeType stackSize       = 1024;   // Wasm operand-stack size in 32-bit words (carved from the heap pool)
-    FwSizeType maxCodePages    = 256;    // capacity of the code-page pointer table (see below)
-    U8         maxGuestModules = 8;      // max modules loadable into the store (<= 255)
-    FwSizeType maxDecoderControlFrames = 64;  // validator control frames (max block nesting per function)
-    FwSizeType maxDecoderOperands      = 256; // validator operand slots (max operand-stack depth per function)
-    FwSizeType serialOutMax    = 0;      // max serial_send payload; 0 leaves serialOut unconfigured
-    SerialInQueueConfig serialIn[NUM_SERIALIN_INPUT_PORTS];  // per-index queue size + overflow policy
-};
-```
-
-For example, in an `instances.fpp`:
-
-```fpp
-instance wasmSeq: Svc.WasmSequencer base id 0x10007000 \
-    queue size Default.QUEUE_SIZE \
-    stack size Default.STACK_SIZE \
-    priority 20 {
-      phase Fpp.ToCpp.Phases.configObjects """
-        Svc::WasmSequencer::Config wasmConfig;
-        """
-      phase Fpp.ToCpp.Phases.configComponents """
-        {
-            Svc::WasmSequencer::Config& wasmConfig = ConfigObjects::MyTopology_wasmSeq::wasmConfig;
-            wasmConfig.heapPages       = 4;
-            wasmConfig.guestMemorySize = 1024 * 8;
-            wasmConfig.stackSize       = 1024 * 2;   // 32-bit words
-            wasmConfig.serialOutMax    = 0;
-            // serialIn queues left at their defaults (all sizes 0)
-            wasmSeq.configure(wasmConfig, memAllocator);
-        }
-        """
-    }
-```
-
-To use the default settings (serial ports disabled)
-
-```fpp
-instance wasmSeq: Svc.WasmSequencer base id 0x10007000 \
-  queue size Default.QUEUE_SIZE \
-  stack size Default.STACK_SIZE \
-  priority 20 {
-    phase Fpp.ToCpp.Phases.configComponents """
-      wasmSeq.configure(Svc::WasmSequencer::Config(), memAllocator);
-      """
-  }
-```
-
-
-| Field                     | Purpose                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `heapPages`               | Number of `SPACEWASM_PAGE_SIZE` pages for the interpreter heap (store + compiled IR). Must be `> 0` and `<= SPACEWASM_MAX_PAGES`.                                                                                                                                                                                                                                                            |
-| `guestMemorySize`         | Size in bytes of the guest linear-memory pool, shared by every loaded module (see [Guest Memory](#guest-memory)).                                                                                                                                                                                                                                                                            |
-| `stackSize`               | Wasm operand-stack size in 32-bit words, carved from the heap pool when the store is created.                                                                                                                                                                                                                                                                                                |
-| `maxCodePages`            | Capacity of the compiled-code-page pointer table across all loaded modules. Costs `maxCodePages * sizeof(void*)` in the heap pool up front; the code pages themselves (512 bytes each) are allocated lazily.                                                                                                                                                                                 |
-| `maxGuestModules`         | Maximum number of modules loadable into the store. The store's per-module bookkeeping is allocated from the heap pool when the store is created, so a larger value needs a larger heap pool. Capped at `255` by its `U8` type (SpaceWasm addresses modules with a single byte).                                                                                                              |
-| `maxDecoderControlFrames` | Validator control-frame capacity lent to spacewasm for each module load; bounds the `block`/`loop`/`if` nesting depth of any one function (the function body counts as one frame). A deeper function fails to load with `ERR_OUT_OF_MEMORY`. Must be `> 0` (asserted in `configure()`). Allocated once in `configure()` (`12` bytes per frame).                                              |
-| `maxDecoderOperands`      | Validator operand-stack capacity lent to spacewasm for each module load; bounds the operand-stack depth of any one function. A deeper function fails to load with `ERR_OUT_OF_MEMORY`. SpaceWasm uses at most `32767` slots; storage configured beyond that is allocated but never used. Must be `> 0` (asserted in `configure()`). Allocated once in `configure()` (`2` bytes per operand). |
-| `serialOutMax`            | Largest `serial_send` payload copied out of guest memory; a larger request traps the guest. `0` leaves `serialOut` unconfigured (any send traps).                                                                                                                                                                                                                                            |
-| `serialIn`                | Per-`serialIn`-index queue config (`.size` in bytes, `.fullBehavior` policy). A `.size` of `0` leaves that index without a queue (all inbound frames on it are dropped). See below.                                                                                                                                                                                                          |
-| `mallocator`              | `Fw::MemAllocator` used for every allocation above; the same instance is retained and used to free the pools at destruction.                                                                                                                                                                                                                                                                 |
-
-Each `serialIn[]` element defaults to size `0` (unconfigured indices drop all inbound frames) and `DROP_NEWEST`, then is populated per port index:
-
-```cpp
-Svc::WasmSequencer::Config cfg;
-cfg.serialIn[PORT] = {
-    /* size         */ /* bytes */,   // 0 leaves that index without a queue
-    /* fullBehavior */ Svc::WasmSequencer::SerialInQueueFullBehavior::DROP_OLDEST  // or DROP_NEWEST / ASSERT
-};
-```
-
-Each `serialIn` frame is stored framed as `[U32 length][payload]`, so size a queue as `N * (sizeof(U32) + maxPayload)` to hold `N` messages. The overflow policy applies when a new frame does not fit: `DROP_OLDEST` evicts oldest frames until it fits, `DROP_NEWEST` drops the incoming frame, and `ASSERT` faults the component (reserve this for ports where losing a message is a mission failure).
-
-### `config/WasmSequencerConfig.hpp`
-
-C++ compile-time constants consumed directly by the component. Per-instance memory sizing — heap page count, guest pool size, Wasm stack size, code-page table capacity, max guest modules, decoder limits, serialOut buffer size, and each serialIn queue's size and overflow policy — is **not** compile-time; it is passed to `configure()` when the instance is set up (see the [Serial Ports](#serial-ports) example).
-
-| Constant                       | Value   | Purpose                                                                                     |
-| ------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
-| `SPACEWASM_PAGE_SIZE`          | -       | Must map to `WASM_SEQ_SPACEWASM_PAGE_SIZE` in `WasmSequencerSpacewasmConfig.h` (see below). |
-| `SPACEWASM_MAX_PAGES`          | -       | Must map to `WASM_SEQ_SPACEWASM_MAX_PAGES` in `WasmSequencerSpacewasmConfig.h` (see below). |
-| `MAX_BACKPATCH_ITERATIONS`     | `32768` | Upper bound on the control-flow backpatch-resolution loop during module load.               |
-| `LOAD_READ_CHUNK_SIZE`         | `512`   | Buffer size for streaming a module file into the decoder.                                   |
-| `MAX_CONCURRENT_WAIT_COMMANDS` | `8`     | Maximum number of concurrent `WAIT` commands each WasmSequencer can service.                |
-
-### `config/WasmSequencerSpacewasmConfig.h`
-
-Shared preprocessor constants that must agree between the C++ component and the Rust `spacewasm` crate; single-sourced here and read on the Rust side by `build.rs` so the two languages cannot drift:
-
-| Constant                       | Value  | Purpose                                                                                                                                                                                                                         |
-| ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WASM_SEQ_SPACEWASM_PAGE_SIZE` | `8192` | Size in bytes of each page served to the spacewasm interpreter heap.                                                                                                                                                            |
-| `WASM_SEQ_SPACEWASM_MAX_PAGES` | `32`   | Maximum interpreter-heap pages a single instance may allocate; caps `configure()`'s `Config::heapPages`                                                                                                                         |
-| `WASM_SEQ_MAX_SEQUENCERS`      | `8`    | Maximum number of WasmSequencer instances that may register a global allocator slot process-wide (Rust `ALLOCATORS` array length). A component instantiated beyond this count fails allocator registration with `ERR_CAPACITY`. |
-
-### `config/WasmSequencerCfg.fpp`
-
-FPP dictionary constants and the serial-port index enums:
-
-| Constant / Enum            | Value  | Purpose                                                                                                                                  |
-| -------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `DEFAULT_SEQ_BASE_DIR`     | `""`   | Default value of the `SEQ_BASE_DIR` parameter: a literal prefix prepended to each requested sequence file path.                          |
-| `MODULE_NAME_STRING_SIZE`  | `16`   | Buffer size (bytes) for a WebAssembly module name (LOAD/INVOKE and the commands/events that reference a loaded module by name).          |
-| `GLOBAL_NAME_STRING_SIZE`  | `16`   | Buffer size (bytes) for a WebAssembly global export name (`GLOBAL_SET_*`/`GLOBAL_GET` and their events).                                 |
-| `GUEST_EVENT_MESSAGE_SIZE` | `128`  | Maximum length (bytes) of a guest-emitted event message (`event` host function).                                                         |
-| `DEFAULT_INSTRUCTION_FUEL` | `1000` | Default value of the `INSTRUCTION_FUEL` parameter: number of Wasm instructions to execute per interpreter cycle.                         |
-| `BACKTRACE_DEPTH`          | `4`    | Maximum call-stack frames (interpreter PCs, innermost first) carried by `CommandComplete`, `CommandError`, `SequenceBacktrace`, `SequenceTrapped`, `SequencePanic` and `SequenceHostFailure`; deeper stacks are truncated. |
-| `MAX_SERIAL_OUT_PORTS`     | `5`    | Number of `serialOut` port indices per instance. Each port index can map to other input ports in a project's topology.                   |
-| `MAX_SERIAL_IN_PORTS`      | `5`    | Number of `serialIn` port indices per instance. Each port index includes it's own serial queue which can be polled/read by the sequence. |
-
-Runtime behavior is controlled through the `WasmSequencerConfig.hpp` parameters above.
 
 ## Unit Testing
 

@@ -4,6 +4,43 @@ The `Svc::FrameAccumulator` component accumulates a stream of data (sequence of 
 
 The `Svc::FrameAccumulator` accepts as input a sequence of byte buffers, which typically come from a ground data system via a [ByteStreamDriver](../../../Drv/ByteStreamDriverModel/docs/sdd.md). It extracts the frames from the sequence of buffers and emits them on the `dataOut` output port.
 
+## Requirements
+
+Requirement | Description | Rationale | Verification Method
+----------- | ----------- | ----------| -------------------
+SVC-FRAME-ACCUMULATOR-001 | `Svc::FrameAccumulator` shall accumulate a sequence of byte buffers until a full frame is received | FrameAccumulator is designed to re-assemble frames from sequence of bytes | Unit test |
+SVC-FRAME-ACCUMULATOR-002 | `Svc::FrameAccumulator` shall detect once the accumulated buffers form a full frame and emit said frame | Pass frames to other parts of the system | Unit test |
+SVC-FRAME-ACCUMULATOR-003 | `Svc::FrameAccumulator` shall accept byte buffers containing frames that are not aligned on a buffer boundary. | For flexibility, we do not require that the frames be aligned on a buffer boundary. | Unit test |
+SVC-FRAME-ACCUMULATOR-004 | `Svc::FrameAccumulator` shall accept byte buffers containing frames that span one or more buffers. | For flexibility, we do not require each frame to fit in a single buffer. | Unit test |
+
+## Class Diagram
+
+![Component Svc.FrameAccumulator](img/FrameAccumulator.svg)
+
+```mermaid
+classDiagram
+    class FrameAccumulator~PassiveComponent~ {
+        + void configure(FrameDetector& detector, FwEnumStoreType allocationId, Fw::MemAllocator& allocator, FwSizeType store_size)
+        + void dataIn_handler(FwIndexType portNum, Fw::Buffer& recvBuffer, const Drv::ByteStreamStatus& recvStatus)
+        + void processBuffer(Fw::Buffer& buffer, const ComCfg::FrameContext& context)
+        + void processRing(const ComCfg::FrameContext& context)
+    }
+```
+
+## Port Descriptions
+
+| Kind | Name | Type | Description |
+|---|---|---|---|
+| `guarded input` | dataIn | `Svc.ComDataWithContext` | Receives a stream of byte buffers from a [Communication Adapter](../../Interfaces/docs/sdd.md) |
+| `output` | dataOut | `Svc.ComDataWithContext` | Port for sending an extracted frame out |
+| `output` | bufferAllocate | `Fw.BufferGet` | Port for allocating buffer to hold extracted frame |
+| `output`| bufferDeallocate | `Fw.BufferSend` | Port for deallocating buffers received on dataIn. |
+| `output` | dataReturnOut | `Svc.ComDataWithContext` | Port for returning ownership of buffers received on dataIn |
+| `sync input` | dataReturnIn | `Svc.ComDataWithContext` | Receiving back ownership of buffers sent on dataOut |
+| `time get` | timeCaller | `Fw.Time` | Time-tag events |
+| `event` | logOut | `Fw.Log` | Send events |
+| `text event` | logTextOut | `Fw.LogText` | Send events as text |
+
 ## Internals
 
 ### Overview and configuration
@@ -62,42 +99,5 @@ The `cleanup()` method must be called to deallocate the memory used by the `Svc:
 The `Svc::FrameAccumulator` component is used in the uplink stack of many reference F´ application such as [the tutorials source code](https://github.com/fprime-community#tutorials). The below diagram shows the canonical configuration in which it is used.
 
 ![./img/deframer_uplink_stack.png](../../FprimeDeframer/docs/img/deframer_uplink_stack.png)
-
-## Class Diagram
-
-![Component Svc.FrameAccumulator](img/FrameAccumulator.svg)
-
-```mermaid
-classDiagram
-    class FrameAccumulator~PassiveComponent~ {
-        + void configure(FrameDetector& detector, FwEnumStoreType allocationId, Fw::MemAllocator& allocator, FwSizeType store_size)
-        + void dataIn_handler(FwIndexType portNum, Fw::Buffer& recvBuffer, const Drv::ByteStreamStatus& recvStatus)
-        + void processBuffer(Fw::Buffer& buffer, const ComCfg::FrameContext& context)
-        + void processRing(const ComCfg::FrameContext& context)
-    }
-```
-
-## Requirements
-
-Requirement | Description | Rationale | Verification Method
------------ | ----------- | ----------| -------------------
-SVC-FRAME-ACCUMULATOR-001 | `Svc::FrameAccumulator` shall accumulate a sequence of byte buffers until a full frame is received | FrameAccumulator is designed to re-assemble frames from sequence of bytes | Unit test |
-SVC-FRAME-ACCUMULATOR-002 | `Svc::FrameAccumulator` shall detect once the accumulated buffers form a full frame and emit said frame | Pass frames to other parts of the system | Unit test |
-SVC-FRAME-ACCUMULATOR-003 | `Svc::FrameAccumulator` shall accept byte buffers containing frames that are not aligned on a buffer boundary. | For flexibility, we do not require that the frames be aligned on a buffer boundary. | Unit test |
-SVC-FRAME-ACCUMULATOR-004 | `Svc::FrameAccumulator` shall accept byte buffers containing frames that span one or more buffers. | For flexibility, we do not require each frame to fit in a single buffer. | Unit test |
-
-## Port Descriptions
-
-| Kind | Name | Type | Description |
-|---|---|---|---|
-| `guarded input` | dataIn | `Svc.ComDataWithContext` | Receives a stream of byte buffers from a [Communication Adapter](../../Interfaces/docs/sdd.md) |
-| `output` | dataOut | `Svc.ComDataWithContext` | Port for sending an extracted frame out |
-| `output` | bufferAllocate | `Fw.BufferGet` | Port for allocating buffer to hold extracted frame |
-| `output`| bufferDeallocate | `Fw.BufferSend` | Port for deallocating buffers received on dataIn. |
-| `output` | dataReturnOut | `Svc.ComDataWithContext` | Port for returning ownership of buffers received on dataIn |
-| `sync input` | dataReturnIn | `Svc.ComDataWithContext` | Receiving back ownership of buffers sent on dataOut |
-| `time get` | timeCaller | `Fw.Time` | Time-tag events |
-| `event` | logOut | `Fw.Log` | Send events |
-| `text event` | logTextOut | `Fw.LogText` | Send events as text |
 
 Component Development Checklist: [checklist.md](checklist.md)
