@@ -61,6 +61,10 @@ TEST(SortedArrayMap, CopyConstructor) {
     State::ValueType copiedValue = 0;
     ASSERT_EQ(m2.find(key, copiedValue), Success::SUCCESS);
     ASSERT_EQ(copiedValue, value);
+    // The copy has its own storage
+    ASSERT_EQ(m1.insert(key, 43), Success::SUCCESS);
+    ASSERT_EQ(m2.find(key, copiedValue), Success::SUCCESS);
+    ASSERT_EQ(copiedValue, value);
 }
 
 TEST(SortedArrayMap, CopyAssignmentOperator) {
@@ -79,6 +83,10 @@ TEST(SortedArrayMap, CopyAssignmentOperator) {
     value = 0;
     status = m2.find(key, value);
     ASSERT_EQ(status, Success::SUCCESS);
+    ASSERT_EQ(value, 42);
+    // The copy has its own storage
+    ASSERT_EQ(m1.insert(key, 43), Success::SUCCESS);
+    ASSERT_EQ(m2.find(key, value), Success::SUCCESS);
     ASSERT_EQ(value, 42);
 }
 
