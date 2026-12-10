@@ -44,7 +44,7 @@ class SortedArraySetOrMapImpl final {
 
       public:
         //! Default constructor
-        ConstIterator() {}
+        ConstIterator() : SetOrMapImplConstIterator<KE, VN>() {}
 
         //! Constructor providing the implementation
         explicit ConstIterator(const SortedArraySetOrMapImpl<KE, VN>& impl)

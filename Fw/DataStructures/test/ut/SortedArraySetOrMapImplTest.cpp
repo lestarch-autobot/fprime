@@ -560,7 +560,6 @@ TEST(SortedArraySetOrMapImplScenarios, RandomDense) {
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);
     State state(impl);
-    state.useSmallKeys = true;
     // Start from a full container holding the even keys, so that the rules
     // act on a large container and picked keys are stored about half the time
     for (FwSizeType i = 0; i < State::capacity; i++) {

@@ -26,9 +26,11 @@ void random(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
 }
 
 void randomDense(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
-    // Omit the clear and remove-existing rules so that the container stays large.
-    // The remove rule still removes stored keys, because the keys are picked
-    // from a small range.
+    // Pick keys from a small range, so that a picked key is often stored
+    state.useSmallKeys = true;
+    // Omit the clear and remove-existing rules, so that the container does
+    // not shrink quickly. The remove rule still removes the stored keys that
+    // it picks.
     Rule* rules[] = {&Rules::find,       &Rules::findExisting,  &Rules::insertExisting,
                      &Rules::insertFull, &Rules::insertNotFull, &Rules::remove};
     STest::RandomScenario<State> scenario("RandomDenseScenario", rules,
