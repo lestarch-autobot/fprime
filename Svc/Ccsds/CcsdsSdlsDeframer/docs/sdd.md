@@ -26,6 +26,13 @@ Buffer ownership follows the standard F Prime data-with-context return pattern: 
 | SVC-CCSDS-SDLS-DEFRAMER-006 | The CcsdsSdlsDeframer shall pass successfully decrypted data received on `decryptIn` downstream via `dataOut`. | Continues the deframing pipeline with plaintext data. | Unit test |
 | SVC-CCSDS-SDLS-DEFRAMER-007 | The CcsdsSdlsDeframer shall route ownership returns of downstream data (`dataReturnIn`) to the decryption helper via `decryptReturnOut`. | Decrypted buffers are owned by the decryption subsystem. | Unit test |
 | SVC-CCSDS-SDLS-DEFRAMER-008 | The CcsdsSdlsDeframer shall return iv/data buffers received back from the decryption helper (`bufferReturnIn`) upstream via `dataReturnOut`. | Original frame buffers must return to their upstream allocator. | Unit test |
+| SVC-CCSDS-SDLS-DEFRAMER-009 | The CcsdsSdlsDeframer shall read the Security Parameter Index of the Security Header as specified by the Space Data Link Security Protocol, CCSDS 355.0-B-2, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Position and width of the Security Parameter Index in the Security Header |
 
 ## Design
 
@@ -78,6 +85,16 @@ sequenceDiagram
     Help ->> Def: bufferReturnIn (iv/data, context)
     Def ->> Up: dataReturnOut (frame buffer, context)
 ```
+
+## Idiosyncrasies
+
+Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
+
+| Kind | CCSDS 355.0-B-2 | Observed | Code |
+|---|---|---|---|
+| Simplification | §4.1.1.1.3: the Security Header is the SPI followed by optional Initialization Vector, Sequence Number and Pad Length fields. | Only the 16-bit SPI is parsed; everything after it is passed to the decryption helper unparsed. | `Svc/Ccsds/CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:39-49` |
+| Violation | §4.2.4.3 a): the receiver shall verify that the SA referenced by the SPI is associated with the frame's Global Virtual Channel. | The SPI is forwarded without comparison against the context VCID. | `Svc/Ccsds/CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:39-49` |
+| Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | A reserved SPI is not rejected here; it is forwarded for routing like any other. | `Svc/Ccsds/CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:39-49` |
 
 ## Unit Testing
 

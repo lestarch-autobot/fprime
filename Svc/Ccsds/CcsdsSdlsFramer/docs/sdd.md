@@ -27,6 +27,13 @@ Buffer ownership follows the standard F Prime data-with-context return pattern: 
 | SVC-CCSDS-SDLS-FRAMER-007 | The CcsdsSdlsFramer shall pass com status received on `comStatusIn` through to `comStatusOut` unmodified. | Ready signals must traverse the framing pipeline. | Unit test |
 | SVC-CCSDS-SDLS-FRAMER-008 | Upon an invalid or undersized buffer allocation, the CcsdsSdlsFramer shall emit the `BufferAllocationFailed` WARNING_HI event subject to its throttle, deallocate the undersized buffer when valid, return the encrypted buffer via `encryptReturnOut`, and emit a ready-for-more com status on `comStatusOut`. | Allocation failures must be reported, no buffer may leak, and a ComQueue-driven downlink must not stall; invalid buffers need not be deallocated. | Unit test |
 | SVC-CCSDS-SDLS-FRAMER-009 | Each failure event shall be limited to five emissions per 60-second throttle period per component instance; the period starts at the first emission and the quota is re-armed by the first emission request at or after the period elapses. Buffer returns and ready-for-more status shall continue while an event is suppressed. | Persistent failures must not flood the event stream or stall ownership returns, yet must remain observable while they persist. | Unit test |
+| SVC-CCSDS-SDLS-FRAMER-010 | The CcsdsSdlsFramer shall place the Security Parameter Index at the start of the Security Header as specified by the Space Data Link Security Protocol, CCSDS 355.0-B-2, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Position and width of the Security Parameter Index in the Security Header |
 
 ## Design
 
@@ -94,6 +101,16 @@ sequenceDiagram
     Down->>Framer: comStatusIn(condition)
     Framer->>Up: comStatusOut(condition)
 ```
+
+## Idiosyncrasies
+
+Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
+
+| Kind | CCSDS 355.0-B-2 | Observed | Code |
+|---|---|---|---|
+| Simplification | §4.2.3.2.1: the sender shall use the GVCID to determine the SA that applies to the frame. | The SA is taken from the frame context, else from the `SA_INDEX` parameter; the VCID is not consulted. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-52` |
+| Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | `SA_INDEX` and the context SA index are not range-checked, so 0 can be sent; 65535 in the context means "unset". | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-58`, `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.fpp:13` |
+| Simplification | §4.1.1.1.3: the Security Header is the SPI followed by optional Initialization Vector, Sequence Number and Pad Length fields. | Only the 16-bit SPI is written; the rest of the header and the trailer are whatever the encryption helper returned. | `Svc/Ccsds/CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:98-100` |
 
 ## Unit Testing
 
