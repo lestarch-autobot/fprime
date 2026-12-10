@@ -27,6 +27,25 @@ register_fprime_deployment(
     DEPENDS
         ${PROJECT_NAME}_Top
 )
+
+# Opt-in, never default: gcov instrumentation of the hand-written sources of the APID sequence components and
+# of their tester, for the development coverage run of the system test plans (test/int/apid_sequence_bench).
+# An instrumented Ref is not the image a test campaign qualifies.
+option(REF_APID_SEQUENCE_COVERAGE "Instrument the APID sequence components of Ref for gcov" OFF)
+if (REF_APID_SEQUENCE_COVERAGE)
+    set(REF_APID_SEQUENCE_COVERAGE_SOURCES
+        "${FPRIME_FRAMEWORK_PATH}/Svc/Ccsds/ApidSequenceValidator/ApidSequenceValidator.cpp"
+        "${FPRIME_FRAMEWORK_PATH}/Svc/Ccsds/ApidSequenceGenerator/ApidSequenceGenerator.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceTester/ApidSequenceTester.cpp"
+    )
+    # The filter leaves out header code compiled into these three files
+    set_source_files_properties(${REF_APID_SEQUENCE_COVERAGE_SOURCES}
+        TARGET_DIRECTORY Svc_Ccsds_ApidSequenceValidator Svc_Ccsds_ApidSequenceGenerator Ref_ApidSequenceTester
+        PROPERTIES COMPILE_OPTIONS
+            "--coverage;-fprofile-update=atomic;-fprofile-filter-files=ApidSequence(Validator|Generator|Tester)\\.cpp$"
+    )
+    target_link_options("${PROJECT_NAME}" PRIVATE --coverage)
+endif()
 # The following compile options will only apply to the deployment executable.
 # The extra warnings trigger in core F Prime so we don't apply them there.
 target_compile_options("${PROJECT_NAME}" PUBLIC -Wall)
