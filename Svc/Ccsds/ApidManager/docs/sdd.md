@@ -22,6 +22,9 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 |-----------------|-----------------------|--------------------------|-----------------------------------------------------------------------------|
 | guarded input   | validateApidSeqCountIn| Ccsds.ApidSequenceCount  | Validates a received sequence count for a given APID.                       |
 | guarded input   | getApidSeqCountIn     | Ccsds.ApidSequenceCount  | Returns and increments the sequence count for a given APID.                 |
+| time get        | timeCaller            | Fw.Time                  | Gets the time for event time stamps.                                        |
+| text event      | logTextOut            | Fw.LogText               | Emits events as text.                                                       |
+| event           | logOut                | Fw.Log                   | Emits events.                                                               |
 
 ## Events
 
@@ -33,6 +36,8 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 
 - The `getApidSeqCountIn` port is called by a component (e.g., `SpacePacketFramer`) to obtain and increment the sequence count for a given APID when constructing a new Space Packet.
 - The `validateApidSeqCountIn` port is called by a component (e.g., `SpacePacketDeframer`) to check the sequence count of a received Space Packet. If the count does not match the expected value, an event is logged and the onboard count is synchronized.
+
+### Sequence Diagram
 
 ```mermaid
 sequenceDiagram

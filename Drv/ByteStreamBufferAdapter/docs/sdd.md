@@ -43,6 +43,9 @@ The design of `ByteStreamBufferAdapter` assumes the following:
 | sync input | fromByteStreamDriver | Drv.ByteStreamData | Receives data from the byte stream driver |
 | output | fromByteStreamDriverReturn | Fw.BufferSend | Returns ownership of buffers received on `fromByteStreamDriver` |
 | output | toByteStreamDriver | Drv.ByteStreamSend | Sends data to the byte stream driver |
+| event | Log | Fw.Log | Emits events |
+| text event | LogText | Fw.LogText | Emits text events |
+| time get | Time | Fw.Time | Gets time for event timestamps |
 
 ### 3.3 Events
 

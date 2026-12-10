@@ -39,6 +39,9 @@ sequenceDiagram
     Caller->>PosixTime: timeGetPort (time)
     PosixTime->>Clock: clock_gettime(CLOCK_REALTIME)
     Clock-->>PosixTime: seconds, nanoseconds
+    opt clock_gettime fails
+        Note over PosixTime: seconds and nanoseconds set to 0
+    end
     Note over PosixTime: time.set(TB_WORKSTATION_TIME, time context, seconds, microseconds)
     PosixTime-->>Caller: Fw::Time
 ```

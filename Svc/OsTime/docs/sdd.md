@@ -19,6 +19,7 @@ The `Svc::OsTime` is a component that provides system time on any system that im
 If at any point an error status is returned from the RawTime implementation then a ZERO_TIME value is returned from the port call
 
 ![Component Svc.OsTime](img/OsTime.svg)
+
 ## 3.1 Setup
 
 The epoch timestamp pair should be set prior to using the component. Prior to passing in the epoch timestamp, OsTime will return ZERO_TIME to all port requests.
@@ -33,6 +34,12 @@ The epoch timestamp pair may be changed after initial operation to update the ep
 |---------------|------------|-------------------|--------------------------------------|
 | `timeGetPort` | sync input | `Fw.Time`         | Port returning current system design |
 | `setEpoch`    | sync input | `Svc.OsTimeEpoch` | Port to set an epoch timestamp pair  |
+| `CmdDisp`     | command recv | `Fw.Cmd`       | Receives the `SetCurrentTime` command |
+| `CmdReg`      | command reg  | `Fw.CmdReg`    | Registers commands with the dispatcher |
+| `CmdStatus`   | command resp | `Fw.CmdResponse` | Sends command responses          |
+| `EventOut`    | event      | `Fw.Log`          | Sends the `SetCurrentTimeError` event |
+| `LogText`     | text event | `Fw.LogText`      | Sends events as text                 |
+| `timeCaller`  | time get   | `Fw.Time`         | Gets the time tag for events         |
 
 ## 4. Example Uses
 
@@ -50,6 +57,7 @@ sequenceDiagram
     ostime->>ostime: compute interval since epoch os_time
     ostime-->>client: time set to fw_time plus interval
 ```
+
 ## 7. Change Log
 
 Date | Description

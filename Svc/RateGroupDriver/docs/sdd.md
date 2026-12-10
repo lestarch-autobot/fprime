@@ -35,6 +35,7 @@ Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Synchronous | Receive the system tick
 [`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleOut| Output | n/a | Used to drive rate groups
+`CycleOut` is an array of `RateGroupDriverRateGroupPorts` ports.
 
 #### 3.2 Functional Description
 

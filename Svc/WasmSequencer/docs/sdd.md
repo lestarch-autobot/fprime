@@ -309,13 +309,23 @@ The interpreter runs a loaded program in fuel-bounded slices: each slice execute
 | `Fw.TlmGet`        | `getTlmChan`     | Output    | —            | Reads telemetry channel values (backs the guest `tlm`).                |
 | `Fw.PrmGet`        | `getParam`       | Output    | —            | Reads parameter values (backs the guest `prm`).                        |
 | `Svc.Sched`        | `checkTimers`    | Input     | async        | Periodically drives sleep-wake and host-function-timeout checks.       |
-| `Svc.Sched`        | `writeTelemetry` | Input     | async (drop) | Optional periodic telemetry write.                                     |
+| `Svc.Sched`        | `writeTelemetry` | Input     | sync         | Optional periodic telemetry write.                                     |
 | `serial`           | `serialOut[]`    | Output    | —            | Serial output triggered by the guest `serial_send`.                    |
 | `serial`           | `serialIn[]`     | Input     | guarded      | Inbound serial messages, queued per port.                              |
 | `Svc.CmdSeqIn`     | `seqRunIn`       | Input     | async        | Request to run a sequence (as the `RUN` command).                      |
 | `Svc.CmdSeqCancel` | `seqCancelIn`    | Input     | sync         | Request to cancel the running sequence (as `CANCEL`).                  |
 | `Svc.CmdSeqIn`     | `seqStartOut`    | Output    | —            | Signalled when a sequence begins running.                              |
 | `Fw.CmdResponse`   | `seqDoneOut`     | Output    | —            | Signalled when a sequence run ends. See the run-reporting contract.    |
+| —                  | `writeTelemetryInternal` | Internal  | async (hook) | Performs the `writeTelemetry` work on the component thread.            |
+| `Fw.Cmd`           | `cmdIn`          | Input     | command recv | Receives the sequencer commands.                                       |
+| `Fw.CmdReg`        | `cmdRegOut`      | Output    | command reg  | Registers the sequencer commands.                                      |
+| `Fw.CmdResponse`   | `cmdResponseOut` | Output    | command resp | Reports status of the sequencer commands.                              |
+| `Fw.Log`           | `logOut`         | Output    | event        | Emits events.                                                          |
+| `Fw.LogText`       | `logTextOut`     | Output    | text event   | Emits text events.                                                     |
+| `Fw.Tlm`           | `tlmOut`         | Output    | telemetry    | Emits telemetry channels.                                              |
+| `Fw.Time`          | `timeCaller`     | Output    | time get     | Gets the current time.                                                 |
+| `Fw.PrmGet`        | `prmGet`         | Output    | param get    | Loads the sequencer's own parameters.                                  |
+| `Fw.PrmSet`        | `prmSet`         | Output    | param set    | Saves the sequencer's own parameters.                                  |
 
 **Run-reporting.**
 

@@ -23,9 +23,12 @@ The `Svc::Ccsds::AosDeframer` is designed to work in the common F Prime uplink s
 | SVC-CCSDS-AOS-DEFRAMER-011 | The AosDeframer shall emit `IdleFrame` and extract no packet from a frame whose First Header Pointer marks idle data only. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-012 | The AosDeframer shall emit `DisabledPvn` and stop extracting from the frame on a packet whose version number is not enabled. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-013 | The AosDeframer shall emit `SpanningPacketAllocFailed` and drop the packet when `allocate` returns no buffer or a buffer smaller than the packet. | Unit Test |
-| SVC-CCSDS-AOS-DEFRAMER-014 | The AosDeframer shall emit `InvalidFhp` and extract no packet from a frame whose First Header Pointer is not inside the data zone. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-014 | The AosDeframer shall emit `InvalidFhp`, notify `AOS_INVALID_LENGTH` on `errorNotify`, abandon any partially received packet and extract no packet from a frame whose First Header Pointer is not inside the data zone. | Unit Test (event), Inspection (notification) |
 | SVC-CCSDS-AOS-DEFRAMER-015 | The AosDeframer shall pass every buffer received on `dataReturnIn` to `deallocate`. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-016 | The AosDeframer shall report the `LatestVcFrameCount`, `FramesProcessed` and `PacketsExtracted` channels. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-017 | The AosDeframer shall not emit an idle packet (Space Packet with the idle APID, or Encapsulation Packet with the idle protocol ID) and shall stop extracting from the frame when it meets one. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-018 | When a packet whose buffer is already allocated is abandoned before completion (frame count gap, a First Header Pointer that starts a new packet first, or an invalid First Header Pointer), the AosDeframer shall emit `SpanningPacketAbandoned` and pass the buffer to `deallocate`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-019 | When the FECF is disabled by `configure()`, the AosDeframer shall not check a CRC and shall treat the data zone as extending to the end of the frame. | Unit Test |
 
 ## AOS Deframing Support
 
@@ -67,6 +70,7 @@ deframer.configure(
 ## Component Diagram
 
 ![Component Svc.Ccsds.AosDeframer](img/AosDeframer.svg)
+
 ## Port Descriptions
 
 | Kind | Name | Port Type | Description |
@@ -78,6 +82,12 @@ deframer.configure(
 | output | errorNotify | Ccsds.ErrorNotify | Notifies a connected component of deframing errors |
 | output | allocate | Fw.BufferGet | Allocates buffers for packets spanning multiple frames |
 | output | deallocate | Fw.BufferSend | Deallocates spanning-packet buffers |
+| time get | timeCaller | Fw.Time | Gets time for event and telemetry timestamps |
+| text event | logTextOut | Fw.LogText | Emits text events |
+| event | logOut | Fw.Log | Emits events |
+| telemetry | tlmOut | Fw.Tlm | Emits telemetry channels |
+| param get | prmGetOut | Fw.PrmGet | Unused: no parameters are defined |
+| param set | prmSetOut | Fw.PrmSet | Unused: no parameters are defined |
 
 ## Events
 

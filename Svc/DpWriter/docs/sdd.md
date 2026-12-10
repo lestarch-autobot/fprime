@@ -64,6 +64,9 @@ The diagram below shows the `DpWriter` component.
 | `telemetry` | `tlmOut` | `Fw.Tlm` | Telemetry port |
 | `event` | `eventOut` | `Fw.Log` | Event port |
 | `text event` | `textEventOut` | `Fw.LogText` | Text event port |
+| `command recv` | `cmdIn` | `Fw.Cmd` | Command receive port |
+| `command reg` | `cmdRegIn` | `Fw.CmdReg` | Command registration port |
+| `command resp` | `cmdResponseOut` | `Fw.CmdResponse` | Command response port |
 
 The `bufferSendIn`, `dpWrittenOut`, and `deallocBufferSendOut` arrays form matching routing paths. A buffer received at index _N_ is notified and returned through index _N_. Topologies must connect `deallocBufferSendOut[N]` for every connected `bufferSendIn[N]`; the buffer return is unconditional and invoking an unconnected return port asserts. `dpWrittenOut[N]` may be left unconnected.
 

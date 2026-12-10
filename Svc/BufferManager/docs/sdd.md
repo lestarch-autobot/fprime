@@ -47,6 +47,7 @@ Name | Type | Role
 `timeCaller` | `Fw::Time` | TimeGet
 `tlmOut` | [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry
 `eventOut` | [`Fw::LogEvent`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`textEventOut` | `Fw::LogText` | TextEvent
 
 #### 3.3.2 Component-Specific Ports
 

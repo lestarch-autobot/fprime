@@ -15,9 +15,7 @@ The `Svc::Ccsds::ClearTextEncryptor` component is a pass-through implementation 
 - Forwards the buffer and context unmodified out `encryptOut` alongside an `SdlsStatus.SUCCESS` status.
 - Passes ownership returns received on `encryptReturnIn` upstream via `bufferReturnOut` (the forwarded buffer is the incoming buffer, as no allocation occurs).
 
-## Design
-
-### Component Diagram
+## Component Diagram
 
 ![Component Svc.Ccsds.ClearTextEncryptor](img/ClearTextEncryptor.svg)
 
@@ -27,8 +25,11 @@ The `Svc::Ccsds::ClearTextEncryptor` component is a pass-through implementation 
 |---------------|-----------------|-------------------------------|-------------|
 | guarded input | encryptIn       | Svc.Ccsds.CcsdsSdlsEncryption | Receives the SA index and iv/data buffer (from `CcsdsSdlsEncrypt` interface). |
 | output        | encryptOut      | Svc.Ccsds.CcsdsSdlsData       | Sends the operation status and (unmodified) data downstream. |
-| guarded input | encryptReturnIn | Svc.ComDataWithContext        | Receives back ownership of buffers sent on `encryptOut`. |
+| sync input    | encryptReturnIn | Svc.ComDataWithContext        | Receives back ownership of buffers sent on `encryptOut`. |
 | output        | bufferReturnOut | Svc.ComDataWithContext        | Returns the incoming iv/data buffer for deallocation. |
+| event         | logOut          | Fw.Log                        | Emits events. |
+| text event    | logTextOut      | Fw.LogText                    | Emits text events. |
+| time get      | timeCaller      | Fw.Time                       | Gets time for event time tags. |
 
 ## Events
 

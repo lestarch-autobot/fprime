@@ -30,9 +30,9 @@ The `Svc::AssertFatalAdapter` component uses only the log infrastructure ports.
 
 Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
-`Fw::Log` | Log | output | Output | Port for emitting events
-`Fw::LogText` | LogText | output | Output | Port for emitting text events
-`Fw::Time` | Time | output | Output | Port for getting the time
+`Fw::Log` | Log | output | event | Port for emitting events
+`Fw::LogText` | LogText | output | text event | Port for emitting text events
+`Fw::Time` | Time | output | time get | Port for getting the time
 
 #### 3.2 Functional Description
 
@@ -60,7 +60,7 @@ sequenceDiagram
     Hook->>Comp: reportAssert(file, lineNo, numArgs, arg1..arg6)
     Comp->>Logger: log(assert text)
     alt Log connected and assert count within FW_ASSERT_COUNT_MAX
-        Comp->>Events: AF_ASSERT_0 .. AF_ASSERT_6 selected by numArgs
+        Comp->>Events: AF_ASSERT_0 .. AF_ASSERT_6 selected by numArgs, else AF_UNEXPECTED_ASSERT
     else Log not connected or too many cascading asserts
         Comp->>Comp: assert(false)
     end

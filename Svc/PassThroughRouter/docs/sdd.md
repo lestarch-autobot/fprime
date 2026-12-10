@@ -20,6 +20,9 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 | `output` | `dataReturnOut` | `Svc.ComDataWithContext` | Returning ownership of buffer received on `dataIn` |
 | `output` | `allPacketsOut` | `Fw.BufferSend` | Pass-through port for sending all packets received on `dataIn` |
 | `sync input` | `allPacketsReturnIn` | `Fw.BufferSend` | Receiving back ownership of buffer sent on `allPacketsOut` |
+| `time get` | `timeCaller` | `Fw.Time` | Gets the time for event time stamps |
+| `text event` | `logTextOut` | `Fw.LogText` | Emits events as text (no events defined) |
+| `event` | `logOut` | `Fw.Log` | Emits events (no events defined) |
 
 ## Requirements
 Add requirements in the chart below

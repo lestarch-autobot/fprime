@@ -18,6 +18,7 @@
 | SVC-BUFFERACCUMULATOR-011 | The BufferAccumulator component shall, on `BA_SetMode` while a commanded drain is pending, cancel the drain and complete the pending `BA_DrainBuffers` command with `OK` | Inspection |
 | SVC-BUFFERACCUMULATOR-012 | The BufferAccumulator component shall report the number of queued buffers in `BA_NumQueuedBuffers` after each buffer received on `bufferSendInFill` and after each drain attempt | Unit Test |
 | SVC-BUFFERACCUMULATOR-013 | The BufferAccumulator component shall return the key received on `pingIn` on `pingOut` | Unit Test |
+| SVC-BUFFERACCUMULATOR-014 | The BufferAccumulator component shall, on `BA_DrainBuffers` in `ACCUMULATE` mode with no commanded drain pending and either a count of 0 or `NOBLOCK` with an empty queue, send no buffer, emit `BA_PartialDrainDone` with a count of 0 and complete the command with `OK` | Inspection (count of 0), Unit Test (`NOBLOCK` with an empty queue) |
 
 ## Design
 

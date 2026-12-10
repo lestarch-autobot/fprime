@@ -20,9 +20,13 @@ SVC-FILEMANAGER-006 | `Svc::FileManager` shall provide the `GenerateDp` command 
 SVC-FILEMANAGER-007 | In `PACED` mode `Svc::FileManager` shall write at most `FileManagerConfig::CHUNKS_PER_RATE_TICK` chunks per `schedIn` call and send the command response after the last chunk; in `IMMEDIATE` mode it shall write the whole range in the command handler. | Projects choose between spreading the work over time and finishing quickly. | Unit Test
 SVC-FILEMANAGER-008 | `Svc::FileManager` shall use `FileManagerConfig::GENERATE_DP_MAX_CHUNK_SIZE` as the chunk size when the commanded chunk size is zero or larger than that value. | The read buffer held by the component is bounded. | Unit Test
 SVC-FILEMANAGER-009 | `Svc::FileManager` shall report a `GenerateDp` failure with a warning event (`GenerateDpFailed`, `GenerateDpBufferFailed` or `GenerateDpInvalidRange`) and an `OK` command response. | A failed data product request does not stop a command sequence. | Unit Test
-SVC-FILEMANAGER-010 | `Svc::FileManager` shall reject a command whose path argument does not resolve inside the directory set by `configure`, and every path argument before `configure` is called, with the `PathOutsideSandbox` event, an increment of the `Errors` channel and a `VALIDATION_ERROR` command response, performing no file system operation. | Ground-supplied paths are confined to a sandbox directory. | Unit Test
-SVC-FILEMANAGER-011 | For the `CreateDirectory`, `RemoveDirectory`, `MoveFile`, `RemoveFile`, `AppendFile`, `FileSize` and `ListDirectory` commands, `Svc::FileManager` shall increment the `CommandsExecuted` channel and respond `OK` on success, and increment the `Errors` channel on failure. | Operators see the outcome of each operation in telemetry. | Unit Test
+SVC-FILEMANAGER-010 | `Svc::FileManager` shall reject a command whose path argument does not resolve inside the directory set by `configure`, and every path argument before `configure` is called, with the `PathOutsideSandbox` event, an increment of the `Errors` channel and a `VALIDATION_ERROR` command response, performing no file system operation. `ListDirectory` checks that no listing is in progress, and `GenerateDp` that no generation is in progress and that the data product ports are connected, before the path. | Ground-supplied paths are confined to a sandbox directory. | Unit Test
+SVC-FILEMANAGER-011 | For the `CreateDirectory`, `RemoveDirectory`, `MoveFile`, `RemoveFile`, `AppendFile`, `FileSize` and `ListDirectory` commands, `Svc::FileManager` shall increment the `CommandsExecuted` channel and respond `OK` on success, and increment the `Errors` channel and respond `EXECUTION_ERROR` on failure, except that a failed `RemoveFile` with `ignoreErrors` set increments `Errors` and responds `OK`. | Operators see the outcome of each operation in telemetry; `ignoreErrors` lets a sequence continue past a missing file. | Unit Test, Inspection (`ignoreErrors`)
 SVC-FILEMANAGER-012 | `Svc::FileManager` shall send the key received on `pingIn` out on `pingOut`. | `Svc::Health` monitors the component thread. | Inspection
+SVC-FILEMANAGER-013 | `Svc::FileManager` shall reject a `ListDirectory` command received while a listing is in progress with the `ListDirectoryError` event, an increment of the `Errors` channel and an `EXECUTION_ERROR` command response. | The component holds one open directory. | Inspection
+SVC-FILEMANAGER-014 | `Svc::FileManager` shall treat a `GenerateDp` end offset of zero, or one beyond the file size, as the end of the file, and shall report a begin offset beyond the file size, or not below the end offset of a non-empty file, with the `GenerateDpInvalidRange` event. | An end offset of zero packages the file to its end. | Unit Test
+SVC-FILEMANAGER-015 | `Svc::FileManager` shall set the priority of each `FileDpContainer` to the commanded `GenerateDp` priority, or to `FileManagerCfg.DEFAULT_DP_PRIORITY` when the commanded priority is zero. | Projects set a default and operators override it per request. | Unit Test
+SVC-FILEMANAGER-016 | `Svc::FileManager` shall respond `EXECUTION_ERROR` with the `CalculateCrcFailed` event when the file cannot be opened or read, and shall update neither `CommandsExecuted` nor `Errors` for the `CalculateCrc` and `GenerateDp` commands, except for the `Errors` increment of a sandbox rejection. | States the telemetry behavior of the two commands as implemented. | Inspection
 
 ## Security Considerations
 
@@ -44,6 +48,10 @@ directory set by `configure(sandboxDir)`:
   `FileHandling` and `FileHandlingCfdp` subtopologies configure `"/"` by default for
   backwards compatibility; deployments wishing restricted file management must call
   `configure` again from topology setup code with a restricted directory.
+
+## Component Diagram
+
+![Component Svc.FileManager](img/FileManager.svg)
 
 ## Functionality
 
@@ -86,10 +94,6 @@ Compile-time configuration lives in `config/FileManagerConfig.hpp`
 (`FILES_PER_RATE_TICK`, `CHUNKS_PER_RATE_TICK`, `GENERATE_DP_MAX_CHUNK_SIZE`,
 `DEFAULT_DP_PRIORITY`).
 
-### Component Diagram
-
-![Component Svc.FileManager](img/FileManager.svg)
-
 ### Ports
 
 Name | Type | Kind | Purpose
@@ -98,6 +102,15 @@ Name | Type | Kind | Purpose
 `pingIn` | `Svc.Ping` | async input | Ping input from health checker
 `pingOut` | `Svc.Ping` | output | Ping response to health checker
 `schedInInternal` | n/a | internal (hook) | Internal port for delegating `schedIn` calls in a controlled fashion
+`cmdIn` | `Fw.Cmd` | command recv | Receives commands
+`cmdRegOut` | `Fw.CmdReg` | command reg | Registers commands
+`cmdResponseOut` | `Fw.CmdResponse` | command resp | Sends command responses
+`eventOut` | `Fw.Log` | event | Emits events
+`LogText` | `Fw.LogText` | text event | Emits text events
+`timeCaller` | `Fw.Time` | time get | Gets time for time tags
+`tlmOut` | `Fw.Tlm` | telemetry | Writes telemetry channels
+`productGetOut` | `Fw.DpGet` | product get | Gets a `FileDpContainer` buffer
+`productSendOut` | `Fw.DpSend` | product send | Sends the filled `FileDpContainer`
 
 The component also has the standard command, event, telemetry, time, and data
 product ports.
@@ -172,7 +185,7 @@ sequenceDiagram
     loop each rate group tick until the range is written
         R->>M: schedIn
         M->>M: schedInInternal (internal port, queued)
-        Note over M: Read one chunk from the file
+        Note over M: Read a chunk, at most CHUNKS_PER_RATE_TICK per tick
         M->>P: productGetOut
         P-->>M: FileDpContainer buffer
         Note over M: Serialize FileChunkHeaderRecord and FileChunkDataRecord

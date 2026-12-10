@@ -69,6 +69,10 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 | `output` | `fileOut` | `Fw.BufferSend` | Port for sending file packets as Fw::Buffer (ownership passed to receiver) |
 | `guarded input` | `fileBufferReturnIn` | `Fw.BufferSend` | Receiving back ownership of buffer sent on `fileOut` and `unknownDataOut` | 
 | `output` | `unknownDataOut` | `Svc.ComDataWithContext` | Port forwarding unknown data (useful for adding custom routing rules with a  project-defined router) |
+| `sync input` | `cmdResponseIn` | `Fw.CmdResponse` | Port receiving command responses (the handler does nothing) |
+| `time get` | `timeCaller` | `Fw.Time` | Port for getting the time for events |
+| `text event` | `logTextOut` | `Fw.LogText` | Port for emitting text events |
+| `event` | `logOut` | `Fw.Log` | Port for emitting events |
 
 ## Requirements
 

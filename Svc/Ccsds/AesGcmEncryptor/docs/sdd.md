@@ -45,6 +45,9 @@ The component is passive with no commands, telemetry, or parameters, and allocat
 | sync input | encryptReturnIn | Svc.ComDataWithContext | Receives back ownership of buffers sent on `encryptOut`. |
 | output | bufferReturnOut | Svc.ComDataWithContext | Returns the incoming plaintext buffer for deallocation. |
 | output | keyGet | Svc.Ccsds.SdlsKey | Requests the AES-256 key for the frame's security association, passing the SA index with the request. |
+| event | logOut | Fw.Log | Emits events. |
+| text event | logTextOut | Fw.LogText | Emits text events. |
+| time get | timeCaller | Fw.Time | Gets time for event time tags. |
 
 Events: `OutputBufferBusy` (WARNING_HI).
 

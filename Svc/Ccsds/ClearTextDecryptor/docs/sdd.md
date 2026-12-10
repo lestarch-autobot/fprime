@@ -15,18 +15,19 @@ The `Svc::Ccsds::ClearTextDecryptor` component is a pass-through implementation 
 - Forwards the buffer and context unmodified out `decryptOut` alongside an `SdlsStatus.SUCCESS` status.
 - Passes ownership returns received on `decryptReturnIn` upstream via `bufferReturnOut` (the forwarded buffer is the incoming buffer, as no allocation occurs).
 
-## Design
+## Port Descriptions
 
 ![Component Svc.Ccsds.ClearTextDecryptor](img/ClearTextDecryptor.svg)
-
-## Port Descriptions
 
 | Kind          | Name            | Port Type                     | Description |
 |---------------|-----------------|-------------------------------|-------------|
 | guarded input | decryptIn       | Svc.Ccsds.CcsdsSdlsEncryption | Receives the SA index and iv/data buffer (from `CcsdsSdlsDecrypt` interface). |
 | output        | decryptOut      | Svc.Ccsds.CcsdsSdlsData       | Sends the operation status and (unmodified) data downstream. |
-| guarded input | decryptReturnIn | Svc.ComDataWithContext        | Receives back ownership of buffers sent on `decryptOut`. |
+| sync input    | decryptReturnIn | Svc.ComDataWithContext        | Receives back ownership of buffers sent on `decryptOut`. |
 | output        | bufferReturnOut | Svc.ComDataWithContext        | Returns the incoming iv/data buffer for deallocation. |
+| event         | logOut          | Fw.Log                        | Emits the `NullCipherInUse` event. |
+| text event    | logTextOut      | Fw.LogText                    | Emits the text form of the `NullCipherInUse` event. |
+| time get      | timeCaller      | Fw.Time                       | Gets the time tag for the `NullCipherInUse` event. |
 
 ## Events
 

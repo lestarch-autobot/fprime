@@ -59,7 +59,8 @@ Name | Type | Role
 -----| ---- | ----
 `timeCaller` | `Fw::Time` | TimeGet
 `tlmOut` | [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry
-`eventOut` | [`Fw::LogEvent`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`eventOut` | [`Fw::Log`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`LogText` | [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | TextEvent
 
 #### 3.3.2 Component-Specific Ports
 
@@ -223,7 +224,9 @@ sequenceDiagram
     Note over FU: checksum matches
     Note over FU: telemetry FilesReceived
     Note over FU: event FileReceived
-    FU->>Dst: fileAnnounce
+    opt fileAnnounce is connected
+        FU->>Dst: fileAnnounce
+    end
     FU->>FS: close file
     FU->>Src: bufferSendOut
 ```

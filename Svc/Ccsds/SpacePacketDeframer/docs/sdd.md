@@ -34,6 +34,12 @@ Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (eve
 | Input (sync) | dataReturnIn | Svc.ComDataWithContext | Port receiving back ownership of sent buffers |
 | Output | validateApidSeqCount | Ccsds.ApidSequenceCount | Port to request validation of a sequence count for a given APID. Optional: if left unconnected, sequence counts are not validated |
 | Output | errorNotify | Ccsds.ErrorNotify | Port to send notification of deframing errors |
+| time get | timeCaller | Fw.Time | Port to get the time for event time stamps |
+| text event | logTextOut | Fw.LogText | Port to emit events as text |
+| event | logOut | Fw.Log | Port to emit events |
+| telemetry | tlmOut | Fw.Tlm | Port to emit telemetry (no channels defined) |
+| param get | prmGetOut | Fw.PrmGet | Port to get parameters (no parameters defined) |
+| param set | prmSetOut | Fw.PrmSet | Port to set parameters (no parameters defined) |
 
 ## Events
 

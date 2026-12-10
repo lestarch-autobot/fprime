@@ -148,6 +148,33 @@ genericHub.cmdDispOut[0]           -> commandDispatcher.seqCmdBuff[0]
 commandDispatcher.seqCmdStatus[0] -> genericHub.cmdRespIn[0]
 ```
 
+### 5. Ports
+
+The table below lists every port in the FPP model with its kind and array size. `allocate` and `deallocate` come from the imported `Svc.BufferAllocation` interface, `toBufferDriver` and `toBufferDriverReturn` from `Drv.PassiveBufferDriverClientSend`, and `fromBufferDriver` and `fromBufferDriverReturn` from `Drv.PassiveBufferDriverClientRecv`. The component has no special ports.
+
+| Name | Kind | Array Size | Port Type | Use Case |
+|---|---|---|---|---|
+| `eventIn` | sync input | — | `Fw.Log` | Send an event to the remote hub |
+| `tlmIn` | sync input | — | `Fw.Tlm` | Send a telemetry value to the remote hub |
+| `serialIn` | sync input | `GenericHubCfg.NumSerialInputPorts` | `serial` | Send a serialized port call to remote hub |
+| `bufferIn` | sync input | `GenericHubCfg.NumBufferInputPorts` | `Fw.BufferSend` | Send buffer data to the remote hub |
+| `bufferInReturn` | output | `GenericHubCfg.NumBufferInputPorts` | `Fw.BufferSend` | Return `bufferIn` buffers to their senders |
+| `cmdDispIn` | sync input | `CmdDispatcherSequencePorts` | `Fw.Com` | Send a command to the remote hub |
+| `cmdRespOut` | output | `CmdDispatcherSequencePorts` | `Fw.CmdResponse` | Emit a command response from remote hub |
+| `allocate` | output | — | `Fw.BufferGet` | Allocate a transport buffer per outgoing message |
+| `deallocate` | output | — | `Fw.BufferSend` | Deallocate transport buffers returned by the driver |
+| `toBufferDriver` | output | — | `Fw.BufferSend` | Send a serialized message to the driver |
+| `toBufferDriverReturn` | sync input | — | `Fw.BufferSend` | Take back buffers sent on `toBufferDriver` |
+| `fromBufferDriver` | sync input | — | `Fw.BufferSend` | Receive a serialized message from the driver |
+| `fromBufferDriverReturn` | output | — | `Fw.BufferSend` | Return received buffers to the driver |
+| `eventOut` | output | — | `Fw.Log` | Emit an event received from remote hub |
+| `tlmOut` | output | — | `Fw.Tlm` | Emit telemetry received from the remote hub |
+| `serialOut` | output | `GenericHubCfg.NumSerialOutputPorts` | `serial` | Emit a port call received from remote hub |
+| `bufferOut` | output | `GenericHubCfg.NumBufferOutputPorts` | `Fw.BufferSend` | Emit a buffer received from remote hub |
+| `bufferOutReturn` | sync input | `GenericHubCfg.NumBufferOutputPorts` | `Fw.BufferSend` | Take back buffers sent on `bufferOut` |
+| `cmdDispOut` | output | `CmdDispatcherSequencePorts` | `Fw.Com` | Forward a received command to local dispatcher |
+| `cmdRespIn` | sync input | `CmdDispatcherSequencePorts` | `Fw.CmdResponse` | Send a command response to remote hub |
+
 ## Message framing and behavior
 
 Every message sent to the buffer driver has this outer framing:

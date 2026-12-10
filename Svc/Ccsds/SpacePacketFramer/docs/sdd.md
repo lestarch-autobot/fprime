@@ -50,6 +50,16 @@ For each Space Packet generated, the `Svc::Ccsds::SpacePacketFramer` will popula
 | Output | bufferAllocate | Fw.BufferGet | Port to allocate buffers for the outgoing Space Packet |
 | Output | bufferDeallocate | Fw.BufferSend | Port to deallocate buffers after the Space Packet is sent |
 | Output | getApidSeqCount | Ccsds.ApidSequenceCount | Port to retrieve the current sequence count for a given APID |
+| Output | dataReturnOut | Svc.ComDataWithContext | Return ownership of the `dataIn` buffer |
+| Input (sync) | dataReturnIn | Svc.ComDataWithContext | Receive back the `dataOut` buffer |
+| Input (sync) | comStatusIn | Fw.SuccessCondition | Receive status from downstream |
+| Output | comStatusOut | Fw.SuccessCondition | Pass status upstream |
+| time get | timeCaller | Fw.Time | Get time for events |
+| text event | logTextOut | Fw.LogText | Send text events |
+| event | logOut | Fw.Log | Send events |
+| telemetry | tlmOut | Fw.Tlm | Send telemetry (no channel is defined) |
+| param get | prmGetOut | Fw.PrmGet | Get parameters (no parameter is defined) |
+| param set | prmSetOut | Fw.PrmSet | Set parameters (no parameter is defined) |
 
 ## Requirements
 

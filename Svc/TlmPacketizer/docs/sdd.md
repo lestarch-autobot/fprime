@@ -62,6 +62,15 @@ Port Data Type | Name | Direction | Kind | Usage
 [`Fw::BufferSend`](../../../Fw/Buffer/docs/sdd.md) | packetOverrideReturnIn | Input | Synchronous | Return a packetOverrideOut mirror buffer from the persistence component once it has been consumed
 [`Fw::BufferSend`](../../../Fw/Buffer/docs/sdd.md) | deallocate | Output | n/a | Free a returned packetOverrideOut mirror buffer (`Svc.BufferAllocation` interface)
 [`Svc::Ping`](../../Ping/docs/sdd.md) | pingIn / pingOut | Input / Output | Asynchronous / n/a | Health ping request and response
+`Fw::Cmd` | cmdIn | Input | Command receive | Receive the component commands
+`Fw::CmdReg` | cmdRegOut | Output | Command registration | Register the component commands
+`Fw::CmdResponse` | cmdResponseOut | Output | Command response | Respond to the component commands
+`Fw::Log` | eventOut | Output | Event | Send the component events
+`Fw::LogText` | textEventOut | Output | Text event | Send events as text
+`Fw::Tlm` | tlmOut | Output | Telemetry | Write the `GroupConfigs` and `SectionEnabled` channels
+`Fw::Time` | timeGetOut | Output | Time get | Get time for events and telemetry
+`Fw::PrmGet` | paramGetOut | Output | Parameter get | Load `SECTION_ENABLED` and `SECTION_CONFIGS`
+`Fw::PrmSet` | paramSetOut | Output | Parameter set | Save `SECTION_ENABLED` and `SECTION_CONFIGS`
 
 #### 3.1.3 Terminology
 
@@ -165,7 +174,7 @@ sequenceDiagram
         Note over TlmPacketizer: evaluate send state and rate logic per section
         opt a section needs to send
             Note over TlmPacketizer: copy packet, write its time tag
-            TlmPacketizer->>Com: PktSend[port](packet, context)
+            TlmPacketizer->>Com: PktSend[port](packet, ticks since last send)
         end
     end
 ```

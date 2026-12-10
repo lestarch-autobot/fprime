@@ -84,7 +84,7 @@ sequenceDiagram
         Version->>Ground: telemetry CustomVersion01 to CustomVersion32, by slot
     end
     Ground->>Version: VERSION (ALL) command
-    Version->>Ground: project, framework, library, then custom version events and telemetry
+    Version->>Ground: project, framework, library, then set custom version events and telemetry
     Version->>Ground: cmdResponseOut (OK)
 ```
 

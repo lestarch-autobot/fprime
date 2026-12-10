@@ -17,13 +17,20 @@ The `Svc::Ccsds::AosFramer` is designed to work in the common F Prime telemetry 
 | SVC-CCSDS-AOS-FRAMER-005 | The AosFramer shall set the M_PDU First Header Pointer to the offset of the first packet that starts in the frame, or to `0xFFFF` when no packet starts in the frame. | Unit Test |
 | SVC-CCSDS-AOS-FRAMER-006 | The AosFramer shall pack successive packets received on `dataIn` into the same frame while space remains in the M_PDU Packet Zone. | Unit Test |
 | SVC-CCSDS-AOS-FRAMER-007 | The AosFramer shall split a packet that does not fit in the remaining M_PDU Packet Zone and continue it in the following frames once each emitted frame is returned on `dataReturnIn`. | Unit Test |
-| SVC-CCSDS-AOS-FRAMER-008 | When the `sendNow` flag of the `dataIn` context is set and the frame is not full, the AosFramer shall fill the remaining M_PDU Packet Zone with a Space Packet Protocol idle packet. | Unit Test |
+| SVC-CCSDS-AOS-FRAMER-008 | When the `sendNow` flag of the `dataIn` context is set, at least 7 bytes of the M_PDU Packet Zone remain after packing, and the idle Packet Version Number bitfield passed to `configure` does not select the Encapsulation Packet Protocol, the AosFramer shall fill the remaining M_PDU Packet Zone with one Space Packet Protocol idle packet and emit the frame. | Unit Test |
 | SVC-CCSDS-AOS-FRAMER-009 | When the Frame Error Control Field is enabled by `configure`, the AosFramer shall write a CRC-16 computed over the rest of the frame into the last two bytes of the frame. | Inspection |
 | SVC-CCSDS-AOS-FRAMER-010 | The AosFramer shall return ownership of each buffer received on `dataIn` through `dataReturnOut` once all of its bytes have been packed into a frame. | Inspection |
 | SVC-CCSDS-AOS-FRAMER-011 | The AosFramer shall assert when data arrives on `dataIn` while its frame buffer is outstanding, and shall assert when a buffer returned on `dataReturnIn` is not its frame buffer. | Unit Test |
-| SVC-CCSDS-AOS-FRAMER-012 | The AosFramer shall pass each status received on `comStatusIn` to `comStatusOut` unchanged. | Unit Test |
-| SVC-CCSDS-AOS-FRAMER-013 | The AosFramer shall emit `Fw::Success::SUCCESS` on `comStatusOut` after packing a packet that leaves the frame not full. | Inspection |
+| SVC-CCSDS-AOS-FRAMER-012 | The AosFramer shall pass each status received on `comStatusIn` to `comStatusOut` unchanged when `comStatusOut` is connected. | Unit Test |
+| SVC-CCSDS-AOS-FRAMER-013 | The AosFramer shall emit `Fw::Success::SUCCESS` on `comStatusOut`, when it is connected, after packing a packet or the outstanding bytes of a packet that leaves the frame not full. | Inspection |
 | SVC-CCSDS-AOS-FRAMER-014 | The AosFramer shall assert in `configure` when the frame size exceeds `ComCfg::AosMaxFrameFixedSize` or cannot hold the headers and trailer, when the Spacecraft Identifier exceeds 10 bits, when the Virtual Channel Identifier exceeds 6 bits, or when Space Packet Protocol idle packets are not selected. | Inspection |
+| SVC-CCSDS-AOS-FRAMER-015 | When the `sendNow` flag of the `dataIn` context is set, 1 to 6 bytes of the M_PDU Packet Zone remain after packing, and the idle Packet Version Number bitfield does not select the Encapsulation Packet Protocol, the AosFramer shall fill the remaining M_PDU Packet Zone with the leading bytes of a 7-byte Space Packet Protocol idle packet and emit the frame. | Unit Test |
+| SVC-CCSDS-AOS-FRAMER-016 | The AosFramer shall place the remaining bytes of the 7-byte idle packet of SVC-CCSDS-AOS-FRAMER-015 at the start of the M_PDU Packet Zone of the next frame once the emitted frame is returned on `dataReturnIn`, and shall not emit that next frame for these bytes alone. | Inspection |
+| SVC-CCSDS-AOS-FRAMER-017 | When the `sendNow` flag of the `dataIn` context is set, the frame is not full after packing, and the idle Packet Version Number bitfield passed to `configure` selects the Encapsulation Packet Protocol together with the Space Packet Protocol, the AosFramer shall write no idle packet and shall not emit the frame. | Inspection |
+| SVC-CCSDS-AOS-FRAMER-018 | The AosFramer shall idle-fill, per SVC-CCSDS-AOS-FRAMER-008 and SVC-CCSDS-AOS-FRAMER-015, the frame that receives the last bytes of a split packet whose `dataIn` context had the `sendNow` flag set. | Unit Test |
+| SVC-CCSDS-AOS-FRAMER-019 | The AosFramer shall assert when the Virtual Channel Identifier in the `context` of `dataIn` or `dataReturnIn` differs from the Virtual Channel Identifier passed to `configure`. | Inspection |
+| SVC-CCSDS-AOS-FRAMER-020 | The AosFramer shall not return its internal idle packet buffer on `dataReturnOut`. | Inspection |
+
 ## AOS Framing Support
 
 The AOS Framer and Deframer support the following subset of CCSDS AOS SDL:
@@ -47,6 +54,7 @@ The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed s
 ## Component Diagram
 
 ![Component Svc.Ccsds.AosFramer](img/AosFramer.svg)
+
 ## Port Descriptions
 
 | Kind | Name | Port Type | Description |
@@ -57,6 +65,12 @@ The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed s
 | sync input | dataReturnIn | Svc.ComDataWithContext | Receives buffer from a deallocate call in a ComDriver component |
 | sync input | comStatusIn | Fw.SuccessCondition | Receives status from downstream communication adapter per the [Communication Adapter Protocol](../../../../docs/reference/communication-adapter-interface.md#communication-adapter-protocol) |
 | output | comStatusOut | Fw.SuccessCondition | Passes status through to upstream `Svc::ComQueue` per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) |
+| time get | timeCaller | Fw.Time | Gets the time tag for events and telemetry |
+| text event | logTextOut | Fw.LogText | Sends events as text |
+| event | logOut | Fw.Log | Sends events |
+| telemetry | tlmOut | Fw.Tlm | Sends telemetry channels |
+| param get | prmGetOut | Fw.PrmGet | Gets parameter values |
+| param set | prmSetOut | Fw.PrmSet | Saves parameter values |
 
 ## Example Uses
 
@@ -68,7 +82,9 @@ sequenceDiagram
     participant aos as AosFramer
     participant down as Downstream component
     up->>aos: dataIn(data, context)
-    aos->>aos: write AOS and M_PDU headers for the first packet of a frame
+    opt no packet has started in this frame yet
+        aos->>aos: write AOS and M_PDU headers
+    end
     aos->>aos: pack packet bytes into the frame
     opt all bytes of the packet packed
         aos->>up: dataReturnOut(data, context)
@@ -87,4 +103,5 @@ sequenceDiagram
         aos->>up: comStatusOut(SUCCESS)
     end
 ```
+
 Component Development Checklist: [checklist.md](checklist.md)

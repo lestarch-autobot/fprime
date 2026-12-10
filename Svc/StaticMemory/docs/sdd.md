@@ -68,6 +68,7 @@ sequenceDiagram
     mem->>mem: assert block i is allocated and fwBuffer lies within it
     mem->>mem: mark block i free
 ```
+
 ## Change Log
 
 | Date | Description |

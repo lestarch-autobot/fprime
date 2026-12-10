@@ -19,6 +19,24 @@ See DpCompressProc
 |bufferZLibGet| Get an `Fw::Buffer`. This zlib buffer is used as a memory pool to implement malloc/free for zlib through an internal bump allocator|
 |bufferZLibReturn| Return the zlib buffer |
 
+### Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `compressChunk` | `sync input` | `Svc.CompressChunk` | Receive a chunk to compress |
+| `bufferCompressionGet` | `output` | `Fw.BufferGet` | Get the compression output buffer |
+| `bufferCompressionReturn` | `output` | `Fw.BufferSend` | Return the compression output buffer |
+| `bufferZLibGet` | `output` | `Fw.BufferGet` | Get the zlib memory pool buffer |
+| `bufferZLibReturn` | `output` | `Fw.BufferSend` | Return the zlib memory pool buffer |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for events |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register parameter commands |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receive parameter commands |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Send command responses |
+| `logTextOut` | `text event` | `Fw.LogText` | Send text events |
+| `logOut` | `event` | `Fw.Log` | Send events |
+| `prmGetOut` | `param get` | `Fw.PrmGet` | Get parameter values |
+| `prmSetOut` | `param set` | `Fw.PrmSet` | Save parameter values |
+
 ## Component States
 
 None. DpZLibCompressor is stateless between invocations
@@ -38,14 +56,19 @@ sequenceDiagram
     proc->>z: Chunk C, min_compression, write_offset [compressChunk]
     z->>cbm: Get min_compression bytes [bufferCompressionGet]
     cbm-->>z: Compression buffer
+    Note over z,cbm: Size 0 ends with event ZLibCompressionBadBuffer and UNCOMPRESSED
     z->>zbm: Get ZLibBufferSize bytes [bufferZLibGet]
     zbm-->>z: ZLib buffer
+    Note over z,zbm: Size 0 ends with event ZLibAllocBadBuffer, return of the compression buffer and UNCOMPRESSED
     z->>z: deflate C into compression buffer
     alt deflate output fits the compression buffer
         z->>z: event ZLibCompression [logOut]
         z->>z: event ZLibMemoryUsage [logOut]
         z->>z: Copy compression buffer into C at write_offset
     else not compressed
+        opt deflate returned an error
+            z->>z: event ZLibDeflateError [logOut]
+        end
         z->>z: event ZLibNoCompression [logOut]
     end
     z->>cbm: Return compression buffer [bufferCompressionReturn]

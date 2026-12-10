@@ -29,6 +29,7 @@ ISF-ATL-008 | The `Svc::ActiveTextLogger` component shall never filter FATAL eve
 The `Svc::ActiveTextLogger` component has the following component diagram:
 
 > TODO
+
 ![Component Svc.ActiveTextLogger](img/ActiveTextLogger.svg)
 
 #### 3.1.2 Ports
@@ -38,6 +39,7 @@ The `Svc::ActiveTextLogger` component uses the following port types:
 Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | TextLogger | Input | Synchronous | Logging port
+n/a | TextQueue | Internal | Internal, drop on overflow | Queues formatted text for the component thread
 
 ### 3.2 Functional Description
 
