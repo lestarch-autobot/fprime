@@ -62,3 +62,5 @@ For each Space Packet generated, the `Svc::Ccsds::SpacePacketFramer` will popula
 | SPF-009 | The SpacePacketFramer shall be configurable with an Application Process Identifier (APID) to be used in the Space Packet Header. | Inspection, Unit Test |
 | SPF-010 | The SpacePacketFramer shall accurately calculate and set the Packet Data Length field in the Space Packet header based on the length of the user data. | Unit Test |
 | SPF-011 | The SpacePacketFramer shall emit exactly one `Fw::Success::SUCCESS` on `comStatusOut` when a packet received on `dataIn` produces no Space Packet because a buffer could not be allocated, per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol). | Unit Test |
+
+Component Development Checklist: [checklist.md](checklist.md)

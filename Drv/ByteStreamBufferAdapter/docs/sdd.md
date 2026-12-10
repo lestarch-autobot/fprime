@@ -55,3 +55,5 @@ The design of `ByteStreamBufferAdapter` assumes the following:
 The component maintains a single state variable:
 
 - `m_driverIsReady`: An atomic boolean that tracks whether the `ByteStreamDriver` is ready to receive data. Initialized to `false` and set to `true` when a ready signal is received from the driver.
+
+Component Development Checklist: [checklist.md](checklist.md)

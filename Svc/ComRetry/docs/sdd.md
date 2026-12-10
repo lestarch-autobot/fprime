@@ -22,3 +22,5 @@ The `Svc::ComRetry` component forwards messages from upstream to downstream comp
 ## 3. Design
 
 `Svc::ComRetry` implements `Svc.Framer`.
+
+Component Development Checklist: [checklist.md](checklist.md)

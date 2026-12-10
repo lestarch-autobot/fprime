@@ -59,3 +59,5 @@ Note that the caller owns the buffers passed to each port; the driver does not r
 | Date | Description |
 |---|---|
 | 2026-08-10 | Initial SDD |
+
+Component Development Checklist: [checklist.md](checklist.md)

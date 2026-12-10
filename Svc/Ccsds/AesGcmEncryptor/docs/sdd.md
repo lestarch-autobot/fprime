@@ -76,3 +76,5 @@ Direct tests covering the frame layout and AAD, IV freshness, both key-error pat
 - [`Svc/Ccsds/AesGcmDecryptor`](../../AesGcmDecryptor/docs/sdd.md)
 - [`Svc/Ccsds/CcsdsSdlsFramer`](../../CcsdsSdlsFramer/docs/sdd.md)
 - [`Svc/Ccsds/SdlsSaRouter`](../../SdlsSaRouter/docs/sdd.md)
+
+Component Development Checklist: [checklist.md](checklist.md)

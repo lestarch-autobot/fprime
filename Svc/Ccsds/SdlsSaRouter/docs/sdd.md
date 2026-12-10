@@ -72,3 +72,5 @@ A deployment overriding the configuration module changes the table for every ins
 
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsDecrypt.fpp`](../../Interfaces/CcsdsSdlsDecrypt.fpp)
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsEncrypt.fpp`](../../Interfaces/CcsdsSdlsEncrypt.fpp)
+
+Component Development Checklist: [checklist.md](checklist.md)

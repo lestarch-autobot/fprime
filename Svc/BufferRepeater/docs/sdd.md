@@ -73,3 +73,5 @@ initialization. Possible values include:
 bufferRepeater.configure(Svc::BufferRepeater::FATAL_ON_OUT_OF_MEMORY);
 ```
 
+
+Component Development Checklist: [checklist.md](checklist.md)

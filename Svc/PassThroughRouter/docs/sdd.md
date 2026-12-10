@@ -21,3 +21,5 @@ Add requirements in the chart below
 |---|---|---|
 | SVC-PASS_THROUGH_ROUTER-001 | `Svc::PassThroughRouter` shall route packets received on `dataIn` to the `allPacketsOut` output port. | Unit test |
 | SVC-PASS_THROUGH_ROUTER-002 | `Svc::PassThroughRouter` shall return ownership of all buffers received on `dataIn` through `dataReturnOut` | Unit test |
+
+Component Development Checklist: [checklist.md](checklist.md)

@@ -216,3 +216,5 @@ Unit tests are located in `Svc/FileUplink/test/ut`. To run them:
 fprime-util check
 ```
 
+
+Component Development Checklist: [checklist.md](checklist.md)

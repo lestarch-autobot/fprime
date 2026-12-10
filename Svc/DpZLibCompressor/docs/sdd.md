@@ -54,3 +54,5 @@ Add requirements in the chart below
 | Date | Description |
 |---|---|
 |04/14/2026| Initial Draft |
+
+Component Development Checklist: [checklist.md](checklist.md)

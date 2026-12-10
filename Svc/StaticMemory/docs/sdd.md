@@ -44,3 +44,5 @@ This means the total memory used is `StaticMemoryAllocations` * `STATIC_MEMORY_A
 | Date | Description |
 |---|---|
 | 2020-12-21 | Initial Draft |
+
+Component Development Checklist: [checklist.md](checklist.md)

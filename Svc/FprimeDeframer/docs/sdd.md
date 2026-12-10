@@ -49,3 +49,5 @@ SVC-DEFRAMER-002 | `Svc::FprimeDeframer` shall return ownership of input buffers
 | `sync input` | `dataReturnIn` | `Svc.ComDataWithContext` | Receives ownership of the emitted data back |
 | `output` | `dataReturnOut` | `Svc.ComDataWithContext` | Returns ownership of the input buffer back to the sender |
 
+
+Component Development Checklist: [checklist.md](checklist.md)

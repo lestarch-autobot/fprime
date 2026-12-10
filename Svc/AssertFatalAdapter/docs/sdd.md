@@ -62,3 +62,5 @@ Date | Description
 ---- | -----------
 10/16/2016 | Implementation and unit tests
 
+
+Component Development Checklist: [checklist.md](checklist.md)

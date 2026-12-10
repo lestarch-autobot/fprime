@@ -44,3 +44,5 @@ The `Svc::Ccsds::ClearTextEncryptor` component is a pass-through implementation 
 
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsEncrypt.fpp`](../../Interfaces/CcsdsSdlsEncrypt.fpp)
 - [`Svc/Ccsds/ClearTextDecryptor`](../../ClearTextDecryptor/docs/sdd.md)
+
+Component Development Checklist: [checklist.md](checklist.md)
