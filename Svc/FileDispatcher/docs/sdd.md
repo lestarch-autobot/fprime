@@ -10,6 +10,60 @@ Component to dispatch delivered files to various services. The user passes in a 
 |FPRIME-FDISP-002|File dispatcher will provide user configuration to map file types to output ports|Projects will want to customize the dispatching types|Unit Test/System Test|
 |FPRIME-FDISP-003|File dispatcher will dispatch to specified output ports based on the supplied table|Projects will want to connect the dispatch types to components for processing new files|Unit Test/System Test|
 
+## Diagrams
+
+### Class Diagram
+
+![`FileDispatcher` Diagram](img/FileDispatcher.drawio.png "FileDispatcher")
+
+![Component Svc.FileDispatcher](img/FileDispatcher.svg)
+
+## Port Descriptions
+
+| Name | Description |
+|---|---|
+|`fileAnnounceRecv`|Input port that receives file name of new file|
+|`fileDispatch`|Array of output ports that dispatch a new files based on a user supplied table|
+|`pingIn`|Input port for Health pinging
+|`pingOut`|Output port for returning Health pings
+
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `fileAnnounceRecv` | async input | `Svc.FileAnnounce` | Receive the name of a new file |
+| `fileDispatch` | output, array of `MAX_FILE_DISPATCH_PORTS` (3) | `Svc.FileDispatch` | Send the file name to its handler |
+| `pingIn` | async input | `Svc.Ping` | Receive health pings |
+| `pingOut` | output | `Svc.Ping` | Return health pings |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive the `ENABLE_DISPATCH` command |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Report command completion status |
+| `logOut` | event | `Fw.Log` | Send dispatch events |
+| `logTextOut` | text event | `Fw.LogText` | Send dispatch events as text |
+| `timeCaller` | time get | `Fw.Time` | Time-tag events |
+
+## Component States
+No state machines
+
+## Commands
+| Name | Description |
+|---|---|
+|`ENABLE_DISPATCH`|Enables or disables a particular dispatch type|
+
+## Parameters
+No parameters
+
+## Telemetry
+
+No telemetry
+
+## Events
+| Name | Description |
+|---|---|
+|`FileDispatchState`|Sent when a dispatch type is enabled or disabled|
+|`FileDispatched`|Sent when a dispatch type is matched and dispatched|
+|`FileDispatchPortNotConnected`|Sent (throttled) when a file matches a dispatch entry whose output port is not connected|
+
 ## Usage Examples
 
 ### Typical Usage
@@ -56,60 +110,6 @@ sequenceDiagram
         end
     end
 ```
-
-## Diagrams
-
-### Class Diagram
-
-![`FileDispatcher` Diagram](img/FileDispatcher.drawio.png "FileDispatcher")
-
-![Component Svc.FileDispatcher](img/FileDispatcher.svg)
-
-## Port Descriptions
-
-| Name | Description |
-|---|---|
-|`fileAnnounceRecv`|Input port that receives file name of new file|
-|`fileDispatch`|Array of output ports that dispatch a new files based on a user supplied table|
-|`pingIn`|Input port for Health pinging
-|`pingOut`|Output port for returning Health pings
-
-### Ports
-
-| Name | Kind | Port Type | Use Case |
-|---|---|---|---|
-| `fileAnnounceRecv` | async input | `Svc.FileAnnounce` | Receive the name of a new file |
-| `fileDispatch` | output, array of `MAX_FILE_DISPATCH_PORTS` (3) | `Svc.FileDispatch` | Send the file name to its handler |
-| `pingIn` | async input | `Svc.Ping` | Receive health pings |
-| `pingOut` | output | `Svc.Ping` | Return health pings |
-| `cmdIn` | command recv | `Fw.Cmd` | Receive the `ENABLE_DISPATCH` command |
-| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
-| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Report command completion status |
-| `logOut` | event | `Fw.Log` | Send dispatch events |
-| `logTextOut` | text event | `Fw.LogText` | Send dispatch events as text |
-| `timeCaller` | time get | `Fw.Time` | Time-tag events |
-
-## Component States
-No state machines
-
-## Parameters
-No parameters
-
-## Commands
-| Name | Description |
-|---|---|
-|`ENABLE_DISPATCH`|Enables or disables a particular dispatch type|
-
-## Events
-| Name | Description |
-|---|---|
-|`FileDispatchState`|Sent when a dispatch type is enabled or disabled|
-|`FileDispatched`|Sent when a dispatch type is matched and dispatched|
-|`FileDispatchPortNotConnected`|Sent (throttled) when a file matches a dispatch entry whose output port is not connected|
-
-## Telemetry
-
-No telemetry
 
 ## Unit Tests
 

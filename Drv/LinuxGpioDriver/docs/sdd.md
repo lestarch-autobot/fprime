@@ -109,11 +109,59 @@ The running flag is guarded by a mutex. The poll timeout bounds how long the loo
 
 Outside of the stubbed build, this component is restricted to Linux targets. When the `FPRIME_USE_STUBBED_DRIVERS` CMake option is set, a stub implementation is built instead, allowing topologies that instantiate this component to build on platforms without GPIO character device support. The stub returns `Os::File::Status::NOT_SUPPORTED` from `open()` and `Drv::GpioStatus::UNKNOWN_ERROR` from the port handlers, and its polling loop delays instead of accessing hardware.
 
-## 4. Usage
+## 4. Configuration
+
+### 4.1 Open Parameters
+
+| Parameter | Type | Description | Valid Values |
+|---|---|---|---|
+| device | const char* | Path to the GPIO chip device | Linux device path (e.g. "/dev/gpiochip0") |
+| gpio | U32 | Line number on the given chip | Less than the line count reported by the chip |
+| configuration | Drv::LinuxGpioDriver::GpioConfiguration | Pin mode | See pin configuration table |
+| default_state | Fw::Logic | Initial state for output pins | Fw::Logic::LOW (default), Fw::Logic::HIGH |
+
+### 4.2 Thread Configuration
+
+The interrupt thread can be configured with:
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| priority | FwTaskPriorityType | TASK_PRIORITY_DEFAULT | Thread priority |
+| stackSize | FwSizeType | TASK_DEFAULT | Thread stack size |
+| cpuAffinity | FwSizeType | TASK_DEFAULT | CPU affinity mask |
+| identifier | FwTaskIdType | TASK_DEFAULT | Task identifier |
+
+### 4.3 Status Codes
+
+Port handlers return `Drv::GpioStatus`:
+
+| Status | Meaning |
+|---|---|
+| OP_OK | Operation succeeded |
+| NOT_OPENED | Pin was never opened |
+| INVALID_MODE | Operation not permitted with the current configuration |
+| UNKNOWN_ERROR | An unknown error occurred |
+
+`open()` returns `Os::File::Status`, translated from the `errno` reported by the underlying system call. Note: in the current implementation, a request for a line number beyond the chip's line count logs `OpenPinError` but returns the preceding status (`OP_OK`); callers should not rely on `open()` returning an error in that case.
+
+### 4.4 Events
+
+The component generates the following events:
+
+| Event | Severity | Description |
+|---|---|---|
+| OpenChip | diagnostic | Chip and line configured successfully |
+| OpenChipError | warning high | GPIO chip device could not be opened or queried |
+| OpenPinError | warning high | GPIO line could not be configured |
+| InterruptReadError | warning high | Interrupt event record read returned an unexpected size |
+| PollingError | warning high | Interrupt polling returned an error |
+| InterruptTimeError | warning high | Interrupt timestamp could not be read |
+
+## 5. Usage
 
 The LinuxGpioDriver must be configured before use. Each instance drives exactly one GPIO line, so a topology using several lines instantiates several components.
 
-### 4.1 Configuration Example
+### 5.1 Configuration Example
 
 The component should be instantiated in the FPP topology and configured using separate functions following F´ patterns:
 
@@ -155,7 +203,7 @@ void teardownTopology() {
 }
 ```
 
-### 4.2 Topology Connections
+### 5.2 Topology Connections
 
 The read and write ports are connected to the component that uses the line, and an interrupt line is connected to a consumer of `Svc.Cycle`:
 
@@ -170,7 +218,7 @@ connections Gpio {
 }
 ```
 
-### 4.3 Interrupt Detection Sequence
+### 5.3 Interrupt Detection Sequence
 
 The diagram below shows the main interrupt operation: the polling thread started by `start()` emits `gpioInterrupt` for each line event until `stop()` clears the running flag.
 
@@ -203,53 +251,5 @@ sequenceDiagram
     setup->>gpio: stop()
     setup->>gpio: join()
 ```
-
-## 5. Configuration
-
-### 5.1 Open Parameters
-
-| Parameter | Type | Description | Valid Values |
-|---|---|---|---|
-| device | const char* | Path to the GPIO chip device | Linux device path (e.g. "/dev/gpiochip0") |
-| gpio | U32 | Line number on the given chip | Less than the line count reported by the chip |
-| configuration | Drv::LinuxGpioDriver::GpioConfiguration | Pin mode | See pin configuration table |
-| default_state | Fw::Logic | Initial state for output pins | Fw::Logic::LOW (default), Fw::Logic::HIGH |
-
-### 5.2 Thread Configuration
-
-The interrupt thread can be configured with:
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| priority | FwTaskPriorityType | TASK_PRIORITY_DEFAULT | Thread priority |
-| stackSize | FwSizeType | TASK_DEFAULT | Thread stack size |
-| cpuAffinity | FwSizeType | TASK_DEFAULT | CPU affinity mask |
-| identifier | FwTaskIdType | TASK_DEFAULT | Task identifier |
-
-### 5.3 Status Codes
-
-Port handlers return `Drv::GpioStatus`:
-
-| Status | Meaning |
-|---|---|
-| OP_OK | Operation succeeded |
-| NOT_OPENED | Pin was never opened |
-| INVALID_MODE | Operation not permitted with the current configuration |
-| UNKNOWN_ERROR | An unknown error occurred |
-
-`open()` returns `Os::File::Status`, translated from the `errno` reported by the underlying system call. Note: in the current implementation, a request for a line number beyond the chip's line count logs `OpenPinError` but returns the preceding status (`OP_OK`); callers should not rely on `open()` returning an error in that case.
-
-### 5.4 Events
-
-The component generates the following events:
-
-| Event | Severity | Description |
-|---|---|---|
-| OpenChip | diagnostic | Chip and line configured successfully |
-| OpenChipError | warning high | GPIO chip device could not be opened or queried |
-| OpenPinError | warning high | GPIO line could not be configured |
-| InterruptReadError | warning high | Interrupt event record read returned an unexpected size |
-| PollingError | warning high | Interrupt polling returned an error |
-| InterruptTimeError | warning high | Interrupt timestamp could not be read |
 
 Component Development Checklist: [checklist.md](checklist.md)
