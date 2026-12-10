@@ -28,8 +28,8 @@ Aggregates buffers in the downlink chain. This is for use with systems that have
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [TM Space Data Link Protocol](https://ccsds.org/Pubs/132x0b3.pdf) | CCSDS 132.0-B-3, Issue 3, October 2021 | Standard (Blue Book) | Transfer Frame Data Field contents, packet spanning and the First Header Pointer (4.1.2.7.6, 4.1.4, 4.2.2) |
-| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2, Issue 2, June 2020 (with Editorial Change 2) | Standard (Blue Book) | Idle Packet format used for fill (4.1.3.3.4.4, 4.1.4.3.4) |
+| [TM Space Data Link Protocol](https://ccsds.org/Pubs/132x0b3.pdf) | CCSDS 132.0-B-3, Issue 3, October 2021 | Standard | Transfer Frame Data Field contents, packet spanning and the First Header Pointer (4.1.2.7.6, 4.1.4, 4.2.2) |
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2, Issue 2, June 2020 (with Editorial Change 2) | Standard | Idle Packet format used for fill (4.1.3.3.4.4, 4.1.4.3.4) |
 
 
 ## Design

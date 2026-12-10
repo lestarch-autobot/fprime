@@ -29,7 +29,7 @@ The TcDeframer currently functions only in the "Expedited Service" mode, for Typ
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [TC Space Data Link Protocol](https://ccsds.org/Pubs/232x0b4e1c1.pdf) | CCSDS 232.0-B-4 (October 2021, with Technical Corrigendum 1) | CCSDS Recommended Standard | TC Transfer Frame format and receiving-end procedures (Section 4) |
+| [TC Space Data Link Protocol](https://ccsds.org/Pubs/232x0b4e1c1.pdf) | CCSDS 232.0-B-4 (October 2021, with Technical Corrigendum 1) | Standard | TC Transfer Frame format and receiving-end procedures (Section 4) |
 
 ## Component Diagram
 

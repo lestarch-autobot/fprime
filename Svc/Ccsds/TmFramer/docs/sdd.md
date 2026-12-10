@@ -32,7 +32,7 @@ The `Svc::Ccsds::TmFramer` is designed to work in the common F Prime telemetry s
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [TM Space Data Link Protocol](https://ccsds.org/Pubs/132x0b3.pdf) | CCSDS 132.0-B-3 (October 2021) | CCSDS Recommended Standard | TM Transfer Frame format and sending-end procedures (Section 4) |
+| [TM Space Data Link Protocol](https://ccsds.org/Pubs/132x0b3.pdf) | CCSDS 132.0-B-3 (October 2021) | Standard | TM Transfer Frame format and sending-end procedures (Section 4) |
 
 ## Component Diagram
 

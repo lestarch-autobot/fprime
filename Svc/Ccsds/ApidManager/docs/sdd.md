@@ -20,7 +20,7 @@ The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | CCSDS Recommended Standard | Packet Sequence Count (Section 4.1.3.4.3) |
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | Standard | Packet Sequence Count (Section 4.1.3.4.3) |
 
 ## Component Diagram
 

@@ -36,8 +36,8 @@ The `Svc::Ccsds::AosFramer` is designed to work in the common F Prime telemetry 
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | CCSDS Recommended Standard | AOS Transfer Frame and M_PDU format, sending-end procedures (Section 4) |
-| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | CCSDS Recommended Standard | Idle Packet format (Section 4.1) |
+| [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | Standard | AOS Transfer Frame and M_PDU format, sending-end procedures (Section 4) |
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | Standard | Idle Packet format (Section 4.1) |
 
 ## AOS Framing Support
 

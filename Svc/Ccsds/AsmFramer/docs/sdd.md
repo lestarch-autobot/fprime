@@ -26,7 +26,7 @@ The `Svc::Ccsds::AsmFramer` is designed to chain downstream of a transfer frame 
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [TM Synchronization and Channel Coding](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/05/131x0b5s.pdf) | CCSDS 131.0-B-5 (September 2023; historical issue, superseded by CCSDS 131.0-B-6) | CCSDS Recommended Standard | Attached Sync Marker patterns and location (Section 9) |
+| [TM Synchronization and Channel Coding](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/05/131x0b5s.pdf) | CCSDS 131.0-B-5 (September 2023; historical issue, superseded by CCSDS 131.0-B-6) | Standard | Attached Sync Marker patterns and location (Section 9) |
 
 ## Component Diagram
 

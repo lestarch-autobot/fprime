@@ -69,7 +69,7 @@ For detailed attribution, licensing information, and a breakdown of ported vs. n
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [CCSDS File Delivery Protocol (CFDP)](https://ccsds.org/Pubs/727x0b5e1.pdf) | CCSDS 727.0-B-5, Issue 5, July 2020 (with Editorial Change 1) | Standard (Blue Book) | CFDP PDU formats and the Class 1 / Class 2 copy-file procedures implemented by `CfdpManager` |
+| [CCSDS File Delivery Protocol (CFDP)](https://ccsds.org/Pubs/727x0b5e1.pdf) | CCSDS 727.0-B-5, Issue 5, July 2020 (with Editorial Change 1) | Standard | CFDP PDU formats and the Class 1 / Class 2 copy-file procedures implemented by `CfdpManager` |
 
 ## Class Diagram
 

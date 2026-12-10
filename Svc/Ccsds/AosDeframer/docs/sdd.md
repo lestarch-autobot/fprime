@@ -35,9 +35,9 @@ The `Svc::Ccsds::AosDeframer` is designed to work in the common F Prime uplink s
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | CCSDS Recommended Standard | AOS Transfer Frame and M_PDU format, receiving-end procedures (Section 4) |
-| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | CCSDS Recommended Standard | Space Packet Primary Header used to delimit packets (Section 4.1.3) |
-| [Encapsulation Packet Protocol](https://ccsds.org/Pubs/133x1b3e1.pdf) | CCSDS 133.1-B-3 (May 2020) | CCSDS Recommended Standard | Encapsulation Packet Header used to delimit packets (Section 4.1.2) |
+| [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | Standard | AOS Transfer Frame and M_PDU format, receiving-end procedures (Section 4) |
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | Standard | Space Packet Primary Header used to delimit packets (Section 4.1.3) |
+| [Encapsulation Packet Protocol](https://ccsds.org/Pubs/133x1b3e1.pdf) | CCSDS 133.1-B-3 (May 2020) | Standard | Encapsulation Packet Header used to delimit packets (Section 4.1.2) |
 
 ## AOS Deframing Support
 
