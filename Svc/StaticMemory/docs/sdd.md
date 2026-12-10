@@ -20,6 +20,11 @@ expense of extra allocations.
 |---|---|---|
 | STAMEM-001 | The static memory shall allocate a fixed block per port index | unit test |
 | STAMEM-002 | The static memory shall define allocate and deallocate ports shadowing Svc::BufferManager | unit test |
+| STAMEM-003 | The component shall assert when the `bufferAllocate` size exceeds `STATIC_MEMORY_ALLOCATION_SIZE`. | Inspection |
+| STAMEM-004 | The component shall assert when `bufferAllocate` is called on an index whose block is allocated. | Inspection |
+| STAMEM-005 | The component shall assert when `bufferDeallocate` is called on an index whose block is not allocated. | Inspection |
+| STAMEM-006 | The component shall assert when the `bufferDeallocate` buffer lies outside the block of its index. | Inspection |
+| STAMEM-007 | The component shall return a buffer of `STATIC_MEMORY_ALLOCATION_SIZE` bytes for every accepted `bufferAllocate` size. | Unit Test |
 
 ### 2.1. External References
 
@@ -37,8 +42,8 @@ expense of extra allocations.
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `bufferAllocate` | `guarded input [StaticMemoryAllocations]` | `Fw.BufferGet` | Allocates the fixed block of its index | STAMEM-001, STAMEM-002 |
-| `bufferDeallocate` | `guarded input [StaticMemoryAllocations]` | `Fw.BufferSend` | Releases the fixed block of its index | STAMEM-001, STAMEM-002 |
+| `bufferAllocate` | `guarded input [StaticMemoryAllocations]` | `Fw.BufferGet` | Allocates the fixed block of its index | STAMEM-001, STAMEM-002, STAMEM-003, STAMEM-004, STAMEM-007 |
+| `bufferDeallocate` | `guarded input [StaticMemoryAllocations]` | `Fw.BufferSend` | Releases the fixed block of its index | STAMEM-001, STAMEM-002, STAMEM-005, STAMEM-006 |
 
 ### 3.3. State
 

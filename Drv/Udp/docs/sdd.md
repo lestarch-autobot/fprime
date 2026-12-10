@@ -18,6 +18,37 @@ For more information on the ByteStreamModelDriver see: Drv::ByteStreamDriverMode
 | UDP-COMP-001 | The udp component shall implement the ByteStreamDriverModel  | inspection |
 | UDP-COMP-002 | The udp component shall provide a read thread | unit test |
 | UDP-COMP-003 | The udp component shall provide single and bidirectional communication across udp | unit test |
+| UDP-COMP-004 | The component shall send the bytes of each `send` buffer, including none, as a datagram. | Unit Test |
+| UDP-COMP-005 | The component shall return the Table 1 status from each `send` call. | Unit Test |
+| UDP-COMP-006 | The component shall output each received datagram, including an empty one, on `recv`. | Unit Test |
+| UDP-COMP-007 | The component shall output the Table 2 status and buffer size on each `recv` call. | Unit Test |
+| UDP-COMP-008 | The component shall call `ready` each time the socket opens. | Unit Test |
+| UDP-COMP-009 | The component shall pass each `recvReturnIn` buffer to `deallocate`. | Unit Test |
+| UDP-COMP-010 | The component shall request each receive buffer on `allocate` with the `configureRecv` `buffer_size`. | Unit Test |
+| UDP-COMP-011 | The component shall send datagrams to the IPv4 address and port passed to `configureSend`. | Unit Test |
+| UDP-COMP-012 | Without `configureSend`, the component shall send datagrams to the source of the first datagram received. | Unit Test |
+| UDP-COMP-013 | The component shall receive datagrams on the IPv4 address and port passed to `configureRecv`. | Unit Test |
+| UDP-COMP-014 | The component shall report the operating-system-assigned port from `getRecvPort` when `configureRecv` passed port 0. | Unit Test |
+| UDP-COMP-015 | The component shall return `SOCK_INVALID_CALL` from `open` when neither `configureSend` nor `configureRecv` was called. | Unit Test |
+| UDP-COMP-016 | The component shall return `SOCK_INVALID_IP_ADDRESS` from `configureRecv` for an unparsable IPv4 address. | Unit Test |
+| UDP-COMP-017 | The component shall output at most `buffer_size` bytes of each received datagram. | Unit Test |
+| UDP-COMP-018 | The component shall retry a failed socket open after `SOCKET_RETRY_INTERVAL` while automatic open is enabled. | Unit Test |
+
+Table 1: `send` return status
+
+| Status | Returned when |
+|---|---|
+| `OP_OK` | Every byte of the buffer was written to the socket |
+| `SEND_RETRY` | The socket send reported `EAGAIN` or `EWOULDBLOCK`, bytes remained unwritten after `SOCKET_MAX_ITERATIONS` attempts, or the socket was disconnected (`SOCK_DISCONNECTED`) |
+| `OTHER_ERROR` | Every other outcome, including no send address set |
+
+Table 2: `recv` status
+
+| Status | Sent when | Buffer size |
+|---|---|---|
+| `OP_OK` | The socket read succeeded | Number of bytes read |
+| `RECV_NO_DATA` | The socket read reported no data available (`EAGAIN` or `EWOULDBLOCK`) | 0 |
+| `OTHER_ERROR` | Every other read outcome | 0 |
 
 ### 2.1. External References
 
@@ -37,12 +68,12 @@ The Udp component implements the design specified by the [`Drv::ByteStreamDriver
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `ready` | `output` | `Drv.ByteStreamReady` | Signal that the socket is open | UDP-COMP-001 |
-| `recv` | `output` | `Drv.ByteStreamData` | Deliver received datagram and receive status | UDP-COMP-001, UDP-COMP-003 |
-| `send` | `guarded input` | `Drv.ByteStreamSend` | Send caller's buffer as a datagram | UDP-COMP-001, UDP-COMP-003 |
-| `recvReturnIn` | `guarded input` | `Fw.BufferSend` | Take back buffers sent on `recv` | UDP-COMP-001 |
-| `allocate` | `output` | `Fw.BufferGet` | Allocate a buffer for each receive | - |
-| `deallocate` | `output` | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` | - |
+| `ready` | `output` | `Drv.ByteStreamReady` | Signal that the socket is open | UDP-COMP-001, UDP-COMP-008 |
+| `recv` | `output` | `Drv.ByteStreamData` | Deliver received datagram and receive status | UDP-COMP-001, UDP-COMP-003, UDP-COMP-006, UDP-COMP-007, UDP-COMP-017 |
+| `send` | `guarded input` | `Drv.ByteStreamSend` | Send caller's buffer as a datagram | UDP-COMP-001, UDP-COMP-003, UDP-COMP-004, UDP-COMP-005 |
+| `recvReturnIn` | `guarded input` | `Fw.BufferSend` | Take back buffers sent on `recv` | UDP-COMP-001, UDP-COMP-009 |
+| `allocate` | `output` | `Fw.BufferGet` | Allocate a buffer for each receive | UDP-COMP-010 |
+| `deallocate` | `output` | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` | UDP-COMP-009 |
 
 `ready`, `recv`, `send` and `recvReturnIn` come from the imported `Drv.ByteStreamDriver` interface. The component has no special ports.
 

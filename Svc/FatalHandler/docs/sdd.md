@@ -15,6 +15,8 @@ Requirement | Description | Verification Method
 FH-001 | The `Svc::FatalHandler` component shall handle FATAL notifications | Unit Test
 FH-002 | The `Svc::FatalHandler` component shall shut down the Unix process | Unit Test
 FH-003 | The `Svc::FatalHandler` component shall suspend the thread calling FATAL | Unit Test
+FH-004 | The component shall write the `FatalReceive` event ID `Id` to `Fw::Logger` before acting. | Inspection
+FH-005 | The component shall take the same action for every value of `Id`. | Inspection
 
 ### 2.1. External References
 
@@ -38,7 +40,7 @@ The `Svc::FatalHandler` component uses the following port types:
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `FatalReceive` | `sync input` | [`Svc.FatalEvent`](../../Fatal/docs/sdd.md) | Receive the FATAL event ID | FH-001, FH-002, FH-003 |
+| `FatalReceive` | `sync input` | [`Svc.FatalEvent`](../../Fatal/docs/sdd.md) | Receive the FATAL event ID | FH-001, FH-002, FH-003, FH-004, FH-005 |
 
 Special ports: none.
 
