@@ -1,17 +1,28 @@
 # Svc::FprimeDeframer
 
+## 1. Introduction
+
+`Svc::FprimeDeframer` is a passive component.
 The `Svc::FprimeDeframer` component receives F´ frames on its input port, takes off the header and trailer (sometimes referred to as "footer"), and passes the encapsulated payload to a downstream component (usually the [`Svc.FprimeRouter`](../../FprimeRouter/docs/sdd.md)).
 
 Following the [F Prime Protocol frame specification](../../FprimeProtocol/docs/sdd.md), the `Svc::FprimeDeframer` validates the passed in `Fw.Buffer` to ensure it represents a valid frame (see [Frame validation](#frame-validation)), extract the payload from the frame, and outputs the payload on the `dataOut` output port.
 
-## Requirements
+## 2. Requirements
 
 Requirement | Description | Rationale | Verification Method
 ----------- | ----------- | ----------| -------------------
 SVC-DEFRAMER-001 | `Svc::FprimeDeframer` shall extract the payload field from input buffers that represent a valid F Prime frame as specified by the [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | Deframe valid frames and extract payload | Unit test |
 SVC-DEFRAMER-002 | `Svc::FprimeDeframer` shall return ownership of input buffers that are not a valid F Prime frame as specified by the [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | Drop invalid frames | Unit test |
 
-## Diagrams
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [F Prime Protocol](../../FprimeProtocol/docs/sdd.md) | - | Protocol specification | Frame format (SVC-DEFRAMER-001, SVC-DEFRAMER-002) |
+
+## 3. Design
+
+### 3.1. Component Diagram
 
 The below diagram shows a typical configuration in which the `Svc::FprimeDeframer` can be used. This is the configuration used in the [the tutorials source code](https://github.com/fprime-community#tutorials). It is receiving accumulated frames from a [Svc::FrameAccumulator](../../FrameAccumulator/docs/sdd.md) and passes packets to a [Svc::FprimeRouter](../../FprimeRouter/docs/sdd.md) for routing to other components.
 
@@ -19,19 +30,27 @@ The below diagram shows a typical configuration in which the `Svc::FprimeDeframe
 
 ![Component Svc.FprimeDeframer](img/FprimeDeframer.svg)
 
-## Port Descriptions
+### 3.2. Ports
 
-| Kind | Name | Type | Description |
-|---|---|---|---|
-| `guarded input` | `dataIn` | `Svc.ComDataWithContext` | Receives a frame for deframing |
-| `output` | `dataOut` | `Svc.ComDataWithContext` | Emits deframed data (F´ packets) |
-| `sync input` | `dataReturnIn` | `Svc.ComDataWithContext` | Receives ownership of the emitted data back |
-| `output` | `dataReturnOut` | `Svc.ComDataWithContext` | Returns ownership of the input buffer back to the sender |
-| `time get` | `timeCaller` | `Fw.Time` | Gets the time for event time stamps |
-| `text event` | `logTextOut` | `Fw.LogText` | Emits events as text |
-| `event` | `logOut` | `Fw.Log` | Emits events |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `dataIn` | `guarded input` | `Svc.ComDataWithContext` | Receives a frame for deframing | SVC-DEFRAMER-001, SVC-DEFRAMER-002 |
+| `dataOut` | `output` | `Svc.ComDataWithContext` | Emits deframed data (F´ packets) | SVC-DEFRAMER-001 |
+| `dataReturnIn` | `sync input` | `Svc.ComDataWithContext` | Receives ownership of the emitted data back | - |
+| `dataReturnOut` | `output` | `Svc.ComDataWithContext` | Returns ownership of the input buffer back to the sender | SVC-DEFRAMER-002 |
+| `timeCaller` | `time get` | `Fw.Time` | Gets the time for event time stamps | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Emits events as text | - |
+| `logOut` | `event` | `Fw.Log` | Emits events | - |
 
-## Internals
+### 3.3. State
+
+This component holds no state.
+
+### 3.4. Configuration and Setup
+
+This component has no configuration constants and no setup function.
+
+### 3.5. Port Handlers
 
 The `Svc::FprimeDeframer` component is an implementation of the [DeframerInterface](../../Interfaces/docs/sdd.md) for the F´ communications protocol. It receives an F´ frame (in a [Fw::Buffer](../../../Fw/Buffer/docs/sdd.md) object) on its `dataIn` input port, modifies the input buffer to remove the header and trailer, and sends it out through its `dataOut` output port. 
 
@@ -39,7 +58,7 @@ Ownership of the buffer is transferred to the component connected to the `dataOu
 
 The `Svc::FprimeDeframer` does not support deframing multiple packets in a single frame (i.e. concatenated packets) as this is not supported by the F´ communications protocol.
 
-### Frame validation
+#### Frame validation
 
 The passed-in `data` field (of type `Fw::Buffer`) of the `Svc.ComDataWithContext` input port is validated for the following conditions:
 
@@ -50,7 +69,31 @@ The passed-in `data` field (of type `Fw::Buffer`) of the `Svc.ComDataWithContext
 
 If any of these conditions are not met, the frame is dropped meaning no payload is passed to the output port and ownership of the input `Fw::Buffer` is returned via `dataReturnOut`.
 
-## Usage Examples
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `InvalidBufferReceived` | warning high | An invalid frame was received (too short to be a frame) | - |
+| `InvalidStartWord` | warning high | An invalid frame was received (start word is wrong) | - |
+| `InvalidLengthReceived` | warning high | An invalid frame was received (length is wrong) | - |
+| `InvalidChecksum` | warning high | An invalid frame was received (checksum mismatch) | - |
+| `PayloadTooShort` | warning low | An invalid frame was received (not enough data to contain a valid FwPacketDescriptor type) | - |
+
+## 5. Example Uses
 
 The `Svc::FprimeDeframer` component is used in the uplink stack of many reference F´ application such as [the tutorials source code](https://github.com/fprime-community#tutorials).
 
@@ -73,5 +116,9 @@ sequenceDiagram
         Def->>Acc: dataReturnOut(data, context)
     end
 ```
+
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)

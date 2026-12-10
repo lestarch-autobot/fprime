@@ -1,10 +1,13 @@
 # Svc::FrameAccumulator
 
+## 1. Introduction
+
+`Svc::FrameAccumulator` is a passive component.
 The `Svc::FrameAccumulator` component accumulates a stream of data (sequence of [Fw::Buffer](../../../Fw/Buffer/docs/sdd.md) objects) to extract full frames from.
 
 The `Svc::FrameAccumulator` accepts as input a sequence of byte buffers, which typically come from a ground data system via a [ByteStreamDriver](../../../Drv/ByteStreamDriverModel/docs/sdd.md). It extracts the frames from the sequence of buffers and emits them on the `dataOut` output port.
 
-## Requirements
+## 2. Requirements
 
 Requirement | Description | Rationale | Verification Method
 ----------- | ----------- | ----------| -------------------
@@ -13,7 +16,15 @@ SVC-FRAME-ACCUMULATOR-002 | `Svc::FrameAccumulator` shall detect once the accumu
 SVC-FRAME-ACCUMULATOR-003 | `Svc::FrameAccumulator` shall accept byte buffers containing frames that are not aligned on a buffer boundary. | For flexibility, we do not require that the frames be aligned on a buffer boundary. | Unit test |
 SVC-FRAME-ACCUMULATOR-004 | `Svc::FrameAccumulator` shall accept byte buffers containing frames that span one or more buffers. | For flexibility, we do not require each frame to fit in a single buffer. | Unit test |
 
-## Class Diagram
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.FrameAccumulator](img/FrameAccumulator.svg)
 
@@ -27,23 +38,27 @@ classDiagram
     }
 ```
 
-## Port Descriptions
+### 3.2. Ports
 
-| Kind | Name | Type | Description |
-|---|---|---|---|
-| `guarded input` | dataIn | `Svc.ComDataWithContext` | Receives a stream of byte buffers from a [Communication Adapter](../../Interfaces/docs/sdd.md) |
-| `output` | dataOut | `Svc.ComDataWithContext` | Port for sending an extracted frame out |
-| `output` | bufferAllocate | `Fw.BufferGet` | Port for allocating buffer to hold extracted frame |
-| `output`| bufferDeallocate | `Fw.BufferSend` | Port for deallocating buffers received on dataIn. |
-| `output` | dataReturnOut | `Svc.ComDataWithContext` | Port for returning ownership of buffers received on dataIn |
-| `sync input` | dataReturnIn | `Svc.ComDataWithContext` | Receiving back ownership of buffers sent on dataOut |
-| `time get` | timeCaller | `Fw.Time` | Time-tag events |
-| `event` | logOut | `Fw.Log` | Send events |
-| `text event` | logTextOut | `Fw.LogText` | Send events as text |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `dataIn` | `guarded input` | `Svc.ComDataWithContext` | Receives a stream of byte buffers from a [Communication Adapter](../../Interfaces/docs/sdd.md) | SVC-FRAME-ACCUMULATOR-001, SVC-FRAME-ACCUMULATOR-003, SVC-FRAME-ACCUMULATOR-004 |
+| `dataOut` | `output` | `Svc.ComDataWithContext` | Port for sending an extracted frame out | SVC-FRAME-ACCUMULATOR-002 |
+| `bufferAllocate` | `output` | `Fw.BufferGet` | Port for allocating buffer to hold extracted frame | SVC-FRAME-ACCUMULATOR-002 |
+| `bufferDeallocate` | `output` | `Fw.BufferSend` | Port for deallocating buffers received on dataIn. | - |
+| `dataReturnOut` | `output` | `Svc.ComDataWithContext` | Port for returning ownership of buffers received on dataIn | - |
+| `dataReturnIn` | `sync input` | `Svc.ComDataWithContext` | Receiving back ownership of buffers sent on dataOut | - |
+| `timeCaller` | `time get` | `Fw.Time` | Time-tag events | - |
+| `logOut` | `event` | `Fw.Log` | Send events | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Send events as text | - |
 
-## Internals
+### 3.3. State
 
-### Overview and configuration
+State is held in the member variables declared in [`FrameAccumulator.hpp`](../FrameAccumulator.hpp).
+
+### 3.4. Configuration and Setup
+
+#### Overview and configuration
 
 The `Svc::FrameAccumulator` accumulates the [Fw::Buffer](../../../Fw/Buffer/docs/sdd.md) objects into a circular buffer ([Utils::CircularBuffer](../../../Utils/Types/CircularBuffer.hpp)). 
 
@@ -51,7 +66,13 @@ The component must be configured with a [`Svc::FrameDetector`](../FrameDetector.
 
 The uplink frames need not be aligned on the buffer boundaries, and each frame may span one or more buffers.
 
-### Frame detection
+#### Cleanup
+
+The `cleanup()` method must be called to deallocate the memory used by the `Svc::FrameAccumulator` component safely before shutdown. This method deallocates the circular buffer that was set up during the `configure()` method.
+
+### 3.5. Port Handlers
+
+#### Frame detection
 
 The `Svc::FrameAccumulator` receives `Fw::Buffer` objects on its `dataIn` input port. These buffers are accumulated in a `Utils::CircularBuffer`. Every time a new buffer is accumulated into the circular buffer, the `Svc::FrameAccumulator` enters a loop to `detect()` a frame within the circular buffer, starting at the current head of the circular buffer. The `Svc::FrameDetector` returns one of three results:
 
@@ -89,15 +110,36 @@ sequenceDiagram
     destroy O
 ```
 
-### Cleanup
+## 4. Ground Interface
 
-The `cleanup()` method must be called to deallocate the memory used by the `Svc::FrameAccumulator` component safely before shutdown. This method deallocates the circular buffer that was set up during the `configure()` method.
+### 4.1. Commands
 
+This component has no commands.
 
-## Usage Examples
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `NoBufferAvailable` | warning high | An error occurred while deserializing a packet | - |
+| `FrameDetectionSizeError` | warning high | A frame was detected whose size exceeds the internal accumulation buffer capacity. No choice but to drop the frame. | - |
+| `FrameDetectionValidFrameDropped` | warning high | A frame was detected but dropped because there was no buffer to hold it | - |
+
+## 5. Example Uses
 
 The `Svc::FrameAccumulator` component is used in the uplink stack of many reference F´ application such as [the tutorials source code](https://github.com/fprime-community#tutorials). The below diagram shows the canonical configuration in which it is used.
 
 ![./img/deframer_uplink_stack.png](../../FprimeDeframer/docs/img/deframer_uplink_stack.png)
+
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)

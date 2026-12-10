@@ -1,12 +1,16 @@
 # Svc::Ccsds::SpacePacketFramer
 
+## 1. Introduction
+
+`Svc::Ccsds::SpacePacketFramer` is a passive component.
+
 The `Svc::Ccsds::SpacePacketFramer` is an implementation of the [FramerInterface](../../../Interfaces/docs/sdd.md) for the CCSDS [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf).
 
 It receives user data on its input port and constructs a CCSDS Space Packet. Please refer to the CCSDS [Space Packet Protocol specification (CCSDS 133.0-B-2)](https://ccsds.org/Pubs/133x0b2e2.pdf) for details on the packet format.
 
 The `Svc::Ccsds::SpacePacketFramer` is typically used upstream of `Svc::ComAggregator`, which packs Space Packets into fixed-size, idle-filled aggregates for a component that adds transfer frame headers, such as the `Svc::Ccsds::TmFramer`. It encapsulates user data into a Space Packet, adding the necessary header fields.
 
-## Requirements
+## 2. Requirements
 
 | Name | Description | Validation |
 |---|---|---|
@@ -22,37 +26,44 @@ The `Svc::Ccsds::SpacePacketFramer` is typically used upstream of `Svc::ComAggre
 | SPF-010 | The SpacePacketFramer shall accurately calculate and set the Packet Data Length field in the Space Packet header based on the length of the user data. | Unit Test |
 | SPF-011 | The SpacePacketFramer shall emit exactly one `Fw::Success::SUCCESS` on `comStatusOut` when a packet received on `dataIn` produces no Space Packet because a buffer could not be allocated, per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol). | Unit Test |
 
-## External References
+### 2.1. External References
 
 | Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
 | [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | Standard | Space Packet format and Packet Assembly Function (Section 4) |
 
-## Component Diagram
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.Ccsds.SpacePacketFramer](img/SpacePacketFramer.svg)
 
-## Port Descriptions
+### 3.2. Ports
 
-| Kind | Name | Port Type | Description |
-|---|---|---|---|
-| Input (sync) | dataIn | Svc.ComDataWithContext | Port to receive user data to be framed into a Space Packet |
-| Output | dataOut | Svc.ComDataWithContext | Port to output the constructed Space Packet |
-| Output | bufferAllocate | Fw.BufferGet | Port to allocate buffers for the outgoing Space Packet |
-| Output | bufferDeallocate | Fw.BufferSend | Port to deallocate buffers after the Space Packet is sent |
-| Output | getApidSeqCount | Ccsds.ApidSequenceCount | Port to retrieve the current sequence count for a given APID |
-| Output | dataReturnOut | Svc.ComDataWithContext | Return ownership of the `dataIn` buffer |
-| Input (sync) | dataReturnIn | Svc.ComDataWithContext | Receive back the `dataOut` buffer |
-| Input (sync) | comStatusIn | Fw.SuccessCondition | Receive status from downstream |
-| Output | comStatusOut | Fw.SuccessCondition | Pass status upstream |
-| time get | timeCaller | Fw.Time | Get time for events |
-| text event | logTextOut | Fw.LogText | Send text events |
-| event | logOut | Fw.Log | Send events |
-| telemetry | tlmOut | Fw.Tlm | Send telemetry (no channel is defined) |
-| param get | prmGetOut | Fw.PrmGet | Get parameters (no parameter is defined) |
-| param set | prmSetOut | Fw.PrmSet | Set parameters (no parameter is defined) |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `dataIn` | `sync input` | `Svc.ComDataWithContext` | Port to receive user data to be framed into a Space Packet | SPF-001, SPF-003, SPF-009, SPF-010 |
+| `dataOut` | `output` | `Svc.ComDataWithContext` | Port to output the constructed Space Packet | SPF-001, SPF-002, SPF-004, SPF-008, SPF-010 |
+| `bufferAllocate` | `output` | `Fw.BufferGet` | Port to allocate buffers for the outgoing Space Packet | SPF-005 |
+| `bufferDeallocate` | `output` | `Fw.BufferSend` | Port to deallocate buffers after the Space Packet is sent | SPF-006 |
+| `getApidSeqCount` | `output` | `Ccsds.ApidSequenceCount` | Port to retrieve the current sequence count for a given APID | SPF-007 |
+| `dataReturnOut` | `output` | `Svc.ComDataWithContext` | Return ownership of the `dataIn` buffer | SPF-001 |
+| `dataReturnIn` | `sync input` | `Svc.ComDataWithContext` | Receive back the `dataOut` buffer | SPF-001, SPF-006 |
+| `comStatusIn` | `sync input` | `Fw.SuccessCondition` | Receive status from downstream | SPF-001 |
+| `comStatusOut` | `output` | `Fw.SuccessCondition` | Pass status upstream | SPF-001, SPF-011 |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for events | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Send text events | - |
+| `logOut` | `event` | `Fw.Log` | Send events | - |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Send telemetry (no channel is defined) | - |
+| `prmGetOut` | `param get` | `Fw.PrmGet` | Get parameters (no parameter is defined) | - |
+| `prmSetOut` | `param set` | `Fw.PrmSet` | Set parameters (no parameter is defined) | - |
 
-## Configuration
+### 3.3. State
+
+This component holds no state.
+
+### 3.4. Configuration and Setup
+
 The `Svc::Ccsds::SpacePacketFramer` requires an Application Process Identifier (APID) for the Space Packets it generates. This APID is typically provided during instantiation or configuration. It also uses a sequence count, which is managed per APID via the `getApidSeqCount` port.
 
 The component uses packet type ('pktType') passed in the `FrameContext` (0 = Telemetry (reporting), 1 = Command).
@@ -65,11 +76,13 @@ The component also supports configurable Sequence Flags (`sequenceFlags`) via th
 - `0x2` (0b10) - Last segment of a segmented packet
 - `0x3` (0b11) - Unsegmented (complete user data in single packet)
 
-## Buffer Allocation Failure
+### 3.5. Port Handlers
+
+#### Buffer Allocation Failure
 
 If the frame buffer cannot be allocated (the allocator returns an invalid buffer or one smaller than requested), the packet is dropped: the `NoBufferAvailable` event is emitted, any valid-but-undersized buffer is deallocated, the input data is returned on `dataReturnOut`, and a single `Fw::Success::SUCCESS` is emitted on `comStatusOut`. Per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol), a message that produces zero frames must still be acknowledged with `SUCCESS`, otherwise the upstream `Svc::ComQueue` would wait forever for a status that the downstream components never produce. Because each `SUCCESS` immediately re-arms `Svc::ComQueue`, a sustained allocation failure drains and drops the whole ComQueue backlog at the ComQueue thread's rate instead of stalling it. `NoBufferAvailable` is throttled after 5 emissions and is never cleared by this component, so the allocator's own counters (e.g. `Svc::BufferManager` `NoBuffs`) are the durable indicator of how many packets were dropped.
 
-## CCSDS Header Fields
+### 3.6. CCSDS Header Fields
 
 For each Space Packet generated, the `Svc::Ccsds::SpacePacketFramer` will populate the CCSDS Space Packet Primary Header fields as follows:
 
@@ -83,7 +96,27 @@ For each Space Packet generated, the `Svc::Ccsds::SpacePacketFramer` will popula
 | Packet Sequence Count | Incremented for each packet, unique count per APID | Managed externally by a [`Svc::Ccsds::ApidManager`](../../ApidManager/docs/sdd.md) |
 | Packet Data Length | Set to the length of the passed in data | Calculated based on the length of the data received on `dataIn` |
 
-## Example Uses
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `NoBufferAvailable` | `warning high` | Failed to allocate a packet buffer: packet dropped | - |
+
+## 5. Example Uses
 
 The following diagram shows one packet framed into a Space Packet. The participants other than `spacePacketFramer` stand for whatever a deployment connects to the named ports.
 
@@ -117,7 +150,7 @@ sequenceDiagram
     end
 ```
 
-## Idiosyncrasies
+## 6. Idiosyncrasies
 
 The table lists the violations, simplifications and assumptions of this component that may not be fully compliant with CCSDS 133.0-B-2.
 
@@ -128,5 +161,9 @@ The table lists the violations, simplifications and assumptions of this componen
 | 4.1.3.4.2.3 | Assumption | The Sequence Flags are copied from the context and are not forced to `11`. | `SpacePacketFramer.cpp:71-75` |
 | 4.1.3.4.3.2 | Simplification | The Packet Name option is not supported; the field always holds the count returned on `getApidSeqCount`. | `SpacePacketFramer.cpp:70-75` |
 | 4.1.3.3.3.4, 4.1.3.3.4.4 | Assumption | The idle APID is not treated specially: the context can request a packet with the idle APID and any Secondary Header Flag. | `SpacePacketFramer.cpp:58-68` |
+
+## 7. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)

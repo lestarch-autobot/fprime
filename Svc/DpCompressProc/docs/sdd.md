@@ -1,9 +1,13 @@
 # Svc::DpCompressProc
 
+## 1. Introduction
+
+`Svc::DpCompressProc` is a passive component.
+
 `Svc::DpCompressProc` is a Data Product Processor component to assist in creating compressed data products. `Svc::DpCompressProc` does not perform any compression itself. Instead it manages the compression process and the creation of a compressed data product format in the place of the original uncompressed component.
 
+## 2. Requirements
 
-## Requirements
 Add requirements in the chart below
 | Name | Description | Validation |
 |---|---|---|
@@ -11,55 +15,40 @@ Add requirements in the chart below
 |SVC-DPCOMPRESSPROC-002 | `Svc::DpCompressProc` shall not allocate additional memory when processing the container. This does not apply to any downstream compressor which is allow to allocate memory | Unit Test
 |SVC-DPCOMPRESSPROC-003 | `Svc::DpCompressProc` shall support a user modifiable chunking size | Unit Test
 
-## Port Descriptions
-| Name | Description |
-|---|---|
-|procRequest| Synchronous input port receiving `Fw::Buffer` data product containers from `DpWriter` for compression processing|
-|compressChunk| Pass chunks of the original file data to a compressor. See detailed documentation|
+### 2.1. External References
 
-| Name | Kind | Port Type | Use case |
+| Document | Identifier / Revision | Type | Governs |
 |---|---|---|---|
-| procRequest | sync input | Fw.BufferSend | Receives a data product container to compress |
-| compressChunk | output | Svc.CompressChunk | Sends one chunk to the compressor |
-| timeCaller | time get | Fw.Time | Gets time for event timestamps |
-| logTextOut | text event | Fw.LogText | Emits text events |
-| logOut | event | Fw.Log | Emits events |
-| cmdRegOut | command reg | Fw.CmdReg | Registers commands |
-| cmdIn | command recv | Fw.Cmd | Receives commands |
-| cmdResponseOut | command resp | Fw.CmdResponse | Sends command responses |
-| prmGetOut | param get | Fw.PrmGet | Loads parameter values |
-| prmSetOut | param set | Fw.PrmSet | Saves parameter values |
-| dpGet | product get | Fw.DpGet | Unused: no data products are defined |
-| dpSend | product send | Fw.DpSend | Unused: no data products are defined |
+| None | - | - | - |
 
-## Component States
+## 3. Design
+
+### 3.1. Component Diagram
+
+![Component Svc.DpCompressProc](img/DpCompressProc.svg)
+
+### 3.2. Ports
+
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `procRequest` | `sync input` | `Fw.BufferSend` | Synchronous input port receiving `Fw::Buffer` data product containers from `DpWriter` for compression processing. Receives a data product container to compress | SVC-DPCOMPRESSPROC-001 |
+| `compressChunk` | `output` | `CompressChunk` | Pass chunks of the original file data to a compressor. See detailed documentation. Sends one chunk to the compressor | SVC-DPCOMPRESSPROC-001 |
+| `timeCaller` | `time get` | `Fw.Time` | Gets time for event timestamps | - |
+| `logTextOut` | `text event` | `Fw.LogText` | Emits text events | - |
+| `logOut` | `event` | `Fw.Log` | Emits events | - |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Registers commands | - |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receives commands | - |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Sends command responses | - |
+| `prmGetOut` | `param get` | `Fw.PrmGet` | Loads parameter values | SVC-DPCOMPRESSPROC-003 |
+| `prmSetOut` | `param set` | `Fw.PrmSet` | Saves parameter values | SVC-DPCOMPRESSPROC-003 |
+| `dpGet` | `product get` | `Fw.DpGet` | Unused: no data products are defined | SVC-DPCOMPRESSPROC-001 |
+| `dpSend` | `product send` | `Fw.DpSend` | Unused: no data products are defined | SVC-DPCOMPRESSPROC-001 |
+
+### 3.3. State
 
 None. DpCompressProc is stateless between invocations
 
-## Detailed Documentation
-
-### Data Product Compression Algorithm
-
-`Svc::DpCompressProc` is passed an `Fw::Buffer` containing a Data Product container. When `Svc::DpCompressProc` returns the port call the container will be in one of two states.
-
-1. `Svc::DpCompressProc` was unable to compress any chunks in the container. The original container is returned unmodified
-1. `Svc::DpCompressProc` was able to compress at least one chunk in the container. The container is modified to be a compressed data product
-
-`Svc::DpCompressProc` does this without allocating any additional buffers, which allows it to work effectively on low-memory systems. To do this each chunk is passed to the compressor with two pieces of metadata, a minimum necessary compression and a write offset
-
-### CompressChunk port
-
-The CompressChunk port call is a synchronous port call with three arguments, buffer, min\_compression and write\_offset and a return enum CompressionAlgorithm
-
-The buffer, an `Fw::Buffer`, is a chunk of the original data product container. The compressor will overwrite this buffer if it is able to compress the product. The compressor must also update the size of the buffer if compression took place.
-
-min\_compression represents the minimum amount of compression necessary for the compression to be useful. In order to return a compression data product, with the necessary compression record headers prepended, some chunks may need to be compressed with sufficient free space to accommodate the addition of these buffers. The value is a maximum number of bytes that can be returned in the `Fw::Buffer`
-
-In some cases it is necessary to place the compressed chunk at an offset within the passed `Fw::Buffer`. The write offset informs the compressor where to place the compressed data within the `Fw::Buffer` to accommodate any necessary headers.
-
-The return value of the compressor is an enumeration with the compression algorithm used to compress the data, or uncompressed. If the compressor was unable to compress the data it must return the orignal buffer unmodified and the UNCOMPRESSED enumerated value. If the buffer was compressed then it should return the enumerated value that corresponds to the compression algorithm used. This value will be included in the compressed record header and used to decompress the product in the ground tools.
-
-### Compression State Machine
+#### Compression State Machine
 
 The algorithm to place the compressed data at the correct location needs to know whether the current chunk was compressed and whether the previous chunk was compressed. This information is tracked through the use of a state machine.
 
@@ -75,7 +64,44 @@ The first incompressible chunk found after Pre-Commit \(Case C\) will generate a
 
 This algorithm is non-trivial but allows data products, that can be fairly large, to be compressed in place.
 
-### Compressed Data Product Format
+### 3.4. Configuration and Setup
+
+This component has no configuration constants and no setup function.
+
+### 3.5. Port Handlers
+
+#### Data Product Compression Algorithm
+
+`Svc::DpCompressProc` is passed an `Fw::Buffer` containing a Data Product container. When `Svc::DpCompressProc` returns the port call the container will be in one of two states.
+
+1. `Svc::DpCompressProc` was unable to compress any chunks in the container. The original container is returned unmodified
+1. `Svc::DpCompressProc` was able to compress at least one chunk in the container. The container is modified to be a compressed data product
+
+`Svc::DpCompressProc` does this without allocating any additional buffers, which allows it to work effectively on low-memory systems. To do this each chunk is passed to the compressor with two pieces of metadata, a minimum necessary compression and a write offset
+
+#### CompressChunk port
+
+The CompressChunk port call is a synchronous port call with three arguments, buffer, min\_compression and write\_offset and a return enum CompressionAlgorithm
+
+The buffer, an `Fw::Buffer`, is a chunk of the original data product container. The compressor will overwrite this buffer if it is able to compress the product. The compressor must also update the size of the buffer if compression took place.
+
+min\_compression represents the minimum amount of compression necessary for the compression to be useful. In order to return a compression data product, with the necessary compression record headers prepended, some chunks may need to be compressed with sufficient free space to accommodate the addition of these buffers. The value is a maximum number of bytes that can be returned in the `Fw::Buffer`
+
+In some cases it is necessary to place the compressed chunk at an offset within the passed `Fw::Buffer`. The write offset informs the compressor where to place the compressed data within the `Fw::Buffer` to accommodate any necessary headers.
+
+The return value of the compressor is an enumeration with the compression algorithm used to compress the data, or uncompressed. If the compressor was unable to compress the data it must return the orignal buffer unmodified and the UNCOMPRESSED enumerated value. If the buffer was compressed then it should return the enumerated value that corresponds to the compression algorithm used. This value will be included in the compressed record header and used to decompress the product in the ground tools.
+
+## 4. Data Product Format
+
+| Record | Type | Description | Requirements |
+|---|---|---|---|
+| `CompressionRecord` | `U8` array | Record ID used to mark compressed records in a data product | SVC-DPCOMPRESSPROC-001 |
+
+| Container | Description | Requirements |
+|---|---|---|
+| `Dummy` | Dummy container needed because a Record ID is defined | - |
+
+#### Compressed Data Product Format
 
 A compressed record contains an uncompressed data product header, with the same metadata as the original product, and a compressed data section. The data checksum corresponds to the compressed data section not to the original product.
 
@@ -84,7 +110,6 @@ The compressed data section is composed of N DpCompressProc.CompressionRecord ar
 A CompressionRecord is a U8 array type, where the serialized data is a `Svc::CompressionMetadata` structure followed by the compressed data. The `SvC::CompressionMetadata` structure contains any metadata necessary to decompress the product, such as the compression algorithm used.
 
 Each compressed chunk is assigned an individual CompressionRecord however multiple contiguous uncompressed chunks will share a single CompressionRecord.
-
 
 #### Original Product
 ```
@@ -139,30 +164,36 @@ Is turned into the following compressed data product
 ```
 The compressed product is guaranteed to be no larger than the original data product
 
-## Parameters
-| Name | Description |
-|---|---|
-|ENABLE| Enable compression. If disable then DpCompressProc always returns the original data product uncompressed
-|CHUNK\_SIZE | Size, in bytes, to chunk the incoming data product for compression. Larger sizes generally result in better compression ratio at the cost of more memory needed by the compressor |
+## 5. Ground Interface
 
-## Events
+### 5.1. Commands
 
-| Name                  | Description                                                        |
-|-----------------------|--------------------------------------------------------------------|
-| CompressionComplete   | DIAGNOSTIC event when DpCompressProc compresses a buffer           |
-| DidNotCompress        | ACTIVITY\_LO event when DpCompressProc can not compress any chunks |
-| InvalidHeader         | WARNING\_HI event when the container header cannot be deserialized |
-| BufferTooSmallForPacket | WARNING\_HI event when the incoming buffer is smaller than `Fw::DpContainer::MIN_PACKET_SIZE` |
-| ContainerTooLarge     | WARNING\_HI event when the container is too large for its size to fit in a record size field |
+This component has no commands.
 
+### 5.2. Parameters
 
-## Usage Examples
+| Parameter | Description | Requirements |
+|---|---|---|
+| `ENABLE` | Enable compression. If disable then DpCompressProc always returns the original data product uncompressed | - |
+| `CHUNK_SIZE` | Size, in bytes, to chunk the incoming data product for compression. Larger sizes generally result in better compression ratio at the cost of more memory needed by the compressor | SVC-DPCOMPRESSPROC-003 |
+
+### 5.3. Telemetry
+
+This component has no telemetry.
+
+### 5.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `CompressionComplete` | diagnostic | DIAGNOSTIC event when DpCompressProc compresses a buffer | - |
+| `DidNotCompress` | activity low | ACTIVITY\_LO event when DpCompressProc can not compress any chunks | - |
+| `InvalidHeader` | warning high | WARNING\_HI event when the container header cannot be deserialized | - |
+| `BufferTooSmallForPacket` | warning high | WARNING\_HI event when the incoming buffer is smaller than `Fw::DpContainer::MIN_PACKET_SIZE` | - |
+| `ContainerTooLarge` | warning high | WARNING\_HI event when the container is too large for its size to fit in a record size field | - |
+
+## 6. Example Uses
 
 See DataProduct subtopology
-
-### Diagrams
-
-![Component Svc.DpCompressProc](img/DpCompressProc.svg)
 
 ```mermaid
 sequenceDiagram
@@ -186,7 +217,6 @@ sequenceDiagram
     DpWriter->>-DpManager: deallocBufferSendOut
 ```
 
-
 ### Typical Usage
 
 ```
@@ -195,6 +225,10 @@ sequenceDiagram
  |DpWriter| -> |DpCompressProc| -> |DpZLibCompressor|
  +--------+    +--------------+    +----------------+
 ```
+
+## 7. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 ## Change Log
 | Date | Description |

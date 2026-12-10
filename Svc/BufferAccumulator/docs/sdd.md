@@ -1,7 +1,10 @@
 # BufferAccumulator Component Dictionary
 
+## 1. Introduction
 
-## Requirements
+`Svc::BufferAccumulator` is an active component.
+
+## 2. Requirements
 
 | Name | Description | Validation |
 |---|---|---|
@@ -20,70 +23,92 @@
 | SVC-BUFFERACCUMULATOR-013 | The BufferAccumulator component shall return the key received on `pingIn` on `pingOut` | Unit Test |
 | SVC-BUFFERACCUMULATOR-014 | The BufferAccumulator component shall, on `BA_DrainBuffers` in `ACCUMULATE` mode with no commanded drain pending and either a count of 0 or `NOBLOCK` with an empty queue, send no buffer, emit `BA_PartialDrainDone` with a count of 0 and complete the command with `OK` | Inspection (count of 0), Unit Test (`NOBLOCK` with an empty queue) |
 
-## Design
+### 2.1. External References
 
-`BufferAccumulator` is an active component.
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
 
-### Component Diagram
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.BufferAccumulator](img/BufferAccumulator.svg)
 
-### Ports
+### 3.2. Ports
 
-| Name | Kind | Type | Use case |
-|---|---|---|---|
-| `bufferSendInFill` | `async input` `[1]` | `Fw.BufferSend` | Receive a buffer to enqueue |
-| `bufferSendInReturn` | `async input` `[1]` | `Fw.BufferSend` | Receive back a drained buffer |
-| `bufferSendOutDrain` | `output` `[1]` | `Fw.BufferSend` | Send a queued buffer downstream |
-| `bufferSendOutReturn` | `output` `[1]` | `Fw.BufferSend` | Return a buffer to its sender |
-| `pingIn` | `async input` `[1]` (`drop`) | `Svc.Ping` | Receive a health ping |
-| `pingOut` | `output` `[1]` | `Svc.Ping` | Return the health ping key |
-| `cmdIn` | `command recv` | `Fw.Cmd` | Receive commands |
-| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register commands |
-| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Send command responses |
-| `eventOut` | `event` | `Fw.Log` | Send events |
-| `eventOutText` | `text event` | `Fw.LogText` | Send text events |
-| `timeCaller` | `time get` | `Fw.Time` | Get time for events and telemetry |
-| `tlmOut` | `telemetry` | `Fw.Tlm` | Send telemetry |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `bufferSendInFill` | `async input [1]` | `Fw.BufferSend` | Receive a buffer to enqueue | SVC-BUFFERACCUMULATOR-001, SVC-BUFFERACCUMULATOR-002, SVC-BUFFERACCUMULATOR-012 |
+| `bufferSendInReturn` | `async input [1]` | `Fw.BufferSend` | Receive back a drained buffer | SVC-BUFFERACCUMULATOR-005, SVC-BUFFERACCUMULATOR-006 |
+| `bufferSendOutDrain` | `output [1]` | `Fw.BufferSend` | Send a queued buffer downstream | SVC-BUFFERACCUMULATOR-005, SVC-BUFFERACCUMULATOR-007 |
+| `bufferSendOutReturn` | `output [1]` | `Fw.BufferSend` | Return a buffer to its sender | SVC-BUFFERACCUMULATOR-002, SVC-BUFFERACCUMULATOR-006 |
+| `pingIn` | `async input [1]` | `Svc.Ping` | Receive a health ping | SVC-BUFFERACCUMULATOR-013 |
+| `pingOut` | `output [1]` | `Svc.Ping` | Return the health ping key | SVC-BUFFERACCUMULATOR-013 |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receive commands | SVC-BUFFERACCUMULATOR-004, SVC-BUFFERACCUMULATOR-007, SVC-BUFFERACCUMULATOR-008, SVC-BUFFERACCUMULATOR-009, SVC-BUFFERACCUMULATOR-010, SVC-BUFFERACCUMULATOR-011, SVC-BUFFERACCUMULATOR-014 |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register commands | - |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Send command responses | SVC-BUFFERACCUMULATOR-004, SVC-BUFFERACCUMULATOR-007, SVC-BUFFERACCUMULATOR-008, SVC-BUFFERACCUMULATOR-009, SVC-BUFFERACCUMULATOR-010, SVC-BUFFERACCUMULATOR-011, SVC-BUFFERACCUMULATOR-014 |
+| `eventOut` | `event` | `Fw.Log` | Send events | SVC-BUFFERACCUMULATOR-002, SVC-BUFFERACCUMULATOR-003, SVC-BUFFERACCUMULATOR-007, SVC-BUFFERACCUMULATOR-008, SVC-BUFFERACCUMULATOR-009, SVC-BUFFERACCUMULATOR-010, SVC-BUFFERACCUMULATOR-014 |
+| `eventOutText` | `text event` | `Fw.LogText` | Send text events | - |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for events and telemetry | - |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Send telemetry | SVC-BUFFERACCUMULATOR-012 |
 
 A ping received while the component queue is full is dropped.
 
-## Command List
+### 3.3. State
 
-|Mnemonic|ID|Description|Arg Name|Arg Type|Comment
-|---|---|---|---|---|---|
-|BA_SetMode|0 (0x0)|Set the mode| | |   
-| | | |mode|OpState||                    
-|BA_DrainBuffers|1 (0x1)|Drain the commanded number of buffers| | |   
-| | | |numToDrain|U32||                    
-| | | |blockMode|BlockMode||                    
+State is held in the member variables declared in [`BufferAccumulator.hpp`](../BufferAccumulator.hpp).
 
-## Telemetry Channel List
+### 3.4. Configuration and Setup
 
-|Channel Name|ID|Type|Description|
-|---|---|---|---|
-|BA_NumQueuedBuffers|0 (0x0)|U32|The number of buffers queued|
+The queue memory, its capacity and the initial mode are set with `allocateQueue`, and the memory is released with `deallocateQueue`:
 
-## Event List
+```c++
+void allocateQueue(
+    FwEnumStoreType identifier,
+    Fw::MemAllocator& allocator,
+    FwSizeType maxNumBuffers,  //!< The maximum number of buffers
+    BufferAccumulator_OpState initialMode = BufferAccumulator_OpState::ACCUMULATE  //!< The initial operating mode
+);
+void deallocateQueue(Fw::MemAllocator& allocator);
+```
 
-|Event Name|ID|Description|Arg Name|Arg Type|Arg Size|Description
-|---|---|---|---|---|---|---|
-|BA_BufferAccepted|0 (0x0)|The Buffer Accumulator instance accepted and enqueued a buffer. To avoid uncontrolled sending of events, this event occurs only when the previous buffer received caused a QueueFull error.| | | | |
-|BA_QueueFull|1 (0x1)|The Buffer Accumulator instance received a buffer when its queue was full. To avoid uncontrolled sending of events, this event occurs only when the previous buffer received did not cause a QueueFull error.| | | | |
-|BA_StillDraining|2 (0x2)|Got DrainBuffers command while executing DrainBuffers command| | | | |
-| | | |numDrained|U32|||    
-| | | |numToDrain|U32|||    
-|BA_AlreadyDraining|3 (0x3)|Got DrainBuffers command while in DRAIN mode| | | | |
-|BA_DrainStalled|4 (0x4)|Ran out of buffers while executing DrainBuffers command| | | | |
-| | | |numDrained|U32|||    
-| | | |numToDrain|U32|||    
-|BA_PartialDrainDone|5 (0x5)|Finished DrainBuffers command| | | | |
-| | | |numDrained|U32|||    
-|BA_NonBlockDrain|6 (0x6)|Not enough buffers to complete requested drain, and NOBLOCK was set; will only drain what we have| | | | |
-| | | |numWillDrain|U32|||    
-| | | |numReqDrain|U32|||    
+### 3.5. Port Handlers
 
-## Example Uses
+The Ports table states what each handler does.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+| Command | ID | Description | Arguments | Requirements |
+|---|---|---|---|---|
+| `BA_SetMode` | 0 (0x0) | Set the mode | mode: OpState | SVC-BUFFERACCUMULATOR-004, SVC-BUFFERACCUMULATOR-011 |
+| `BA_DrainBuffers` | 1 (0x1) | Drain the commanded number of buffers | numToDrain: U32, blockMode: BlockMode | SVC-BUFFERACCUMULATOR-007, SVC-BUFFERACCUMULATOR-008, SVC-BUFFERACCUMULATOR-009, SVC-BUFFERACCUMULATOR-010, SVC-BUFFERACCUMULATOR-011, SVC-BUFFERACCUMULATOR-014 |
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+| Channel | ID | Type | Description | Requirements |
+|---|---|---|---|---|
+| `BA_NumQueuedBuffers` | 0 (0x0) | U32 | The number of buffers queued | SVC-BUFFERACCUMULATOR-012 |
+
+### 4.4. Events
+
+| Event | ID | Description | Arguments | Requirements |
+|---|---|---|---|---|
+| `BA_BufferAccepted` | 0 (0x0) | The Buffer Accumulator instance accepted and enqueued a buffer. To avoid uncontrolled sending of events, this event occurs only when the previous buffer received caused a QueueFull error. | - | SVC-BUFFERACCUMULATOR-003 |
+| `BA_QueueFull` | 1 (0x1) | The Buffer Accumulator instance received a buffer when its queue was full. To avoid uncontrolled sending of events, this event occurs only when the previous buffer received did not cause a QueueFull error. | - | SVC-BUFFERACCUMULATOR-002 |
+| `BA_StillDraining` | 2 (0x2) | Got DrainBuffers command while executing DrainBuffers command | numDrained: U32, numToDrain: U32 | SVC-BUFFERACCUMULATOR-010 |
+| `BA_AlreadyDraining` | 3 (0x3) | Got DrainBuffers command while in DRAIN mode | - | SVC-BUFFERACCUMULATOR-010 |
+| `BA_DrainStalled` | 4 (0x4) | Ran out of buffers while executing DrainBuffers command | numDrained: U32, numToDrain: U32 | SVC-BUFFERACCUMULATOR-009 |
+| `BA_PartialDrainDone` | 5 (0x5) | Finished DrainBuffers command | numDrained: U32 | SVC-BUFFERACCUMULATOR-007, SVC-BUFFERACCUMULATOR-014 |
+| `BA_NonBlockDrain` | 6 (0x6) | Not enough buffers to complete requested drain, and NOBLOCK was set; will only drain what we have | numWillDrain: U32, numReqDrain: U32 | SVC-BUFFERACCUMULATOR-008 |
+
+## 5. Example Uses
 
 The following diagram shows a buffer accumulated in `ACCUMULATE` mode and then drained after a `BA_SetMode` command to `DRAIN`. The participants other than `bufferAccumulator` stand for whatever a deployment connects to the named ports.
 
@@ -108,5 +133,9 @@ sequenceDiagram
     end
     ba->>ba: telemetry BA_NumQueuedBuffers [tlmOut]
 ```
+
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)
