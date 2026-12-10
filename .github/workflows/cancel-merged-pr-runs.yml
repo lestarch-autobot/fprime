@@ -1,12 +1,17 @@
 # Cancels in-flight workflow runs for a PR once it is closed or merged;
-# concurrency groups alone never cancel on PR close.  pull_request_target
-# provides a write token for fork PRs and executes no PR code.
+# concurrency groups alone never cancel on PR close.
+#
+# Triggered by workflow_run on .github/workflows/pr-closed.yml rather
+# than by a pull_request event: workflow_run executes the default
+# branch's copy of this file with a write token, for PRs from forks as
+# well as from branches of this repository, and executes no PR code.
 
 name: "Cancel Merged PR Runs"
 
 on:
-  pull_request_target:
-    types: [closed]
+  workflow_run:
+    workflows: ["PR Closed"]
+    types: [requested]
 
 permissions:
   actions: write
@@ -16,16 +21,19 @@ jobs:
     name: "Cancel in-flight runs for closed PR"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    if: github.event.workflow_run.event == 'pull_request'
     steps:
       - name: Cancel runs for the PR head SHA
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -eu
-          run_ids=$(gh api "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" \
-            --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting") | .id')
+          # Only pull_request runs: a push run on the same SHA belongs to a branch, not to the PR.
+          run_ids=$(gh api --paginate "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
+            --jq ".workflow_runs[] | select(.status != \"completed\" and .id != ${TRIGGER_RUN_ID}) | .id")
           if [ -z "${run_ids}" ]; then
             echo "No in-flight runs for ${HEAD_SHA}."
             exit 0
