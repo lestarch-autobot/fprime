@@ -118,4 +118,8 @@ Date | Description
 2/9/2017 | First Draft
 8/8/2026 | Updated to document CLEAR_STATISTICS command, telemetry channels, and standard ports. Added lock-free atomic operations for all statistics (m_maxTime and per-port HWMs) to provide ISR-safe, race-free concurrent access without mutex overhead.
 11/23/2026 | Added the `CycleSlips` telemetry channel counting cycles started while the previous cycle was still executing.
-12/11/2026 | Bounded the maximum-time and high-water-mark compare-exchange retries at 8 attempts; under sustained contention an update can be skipped for that cycle.
+
+
+
+
+Component Development Checklist: [checklist.md](checklist.md)

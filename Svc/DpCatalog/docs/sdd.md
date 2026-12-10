@@ -249,3 +249,5 @@ After a successful request the product is scheduled as a runtime insert is (3.6.
 
 Unit tests are located in `Svc/DpCatalog/test/ut`.
 
+
+Component Development Checklist: [checklist.md](checklist.md)

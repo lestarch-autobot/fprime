@@ -228,3 +228,5 @@ Converts a `queueType` & `portNum` into an index into the `m_queues` array--tran
 #### 4.9.7 getQueueDepth
 
 Looks up the configured depth of the queue at a given `m_queues` index from the prioritized metadata list; a depth of 0 identifies a disabled queue.
+
+Component Development Checklist: [checklist.md](checklist.md)

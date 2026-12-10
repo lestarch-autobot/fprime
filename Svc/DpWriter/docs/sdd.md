@@ -258,3 +258,5 @@ sequenceDiagram
     deactivate dpManager
     deactivate producer
 ```
+
+Component Development Checklist: [checklist.md](checklist.md)

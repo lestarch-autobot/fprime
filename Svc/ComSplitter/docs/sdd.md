@@ -35,3 +35,5 @@ The component has no commands, events, telemetry, or parameters.
 | Date | Description |
 |---|---|
 | 2026-08-10 | Initial SDD |
+
+Component Development Checklist: [checklist.md](checklist.md)

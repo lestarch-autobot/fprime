@@ -62,3 +62,4 @@ Add requirements in the chart below
 | Name | Description | Validation |
 |---|---|---|
 |---|---|---|
+Component Development Checklist: [checklist.md](checklist.md)

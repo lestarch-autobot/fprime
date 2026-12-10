@@ -192,3 +192,5 @@ The component reports the following telemetry:
 
 - **BytesSent**: Total bytes transmitted
 - **BytesRecv**: Total bytes received
+
+Component Development Checklist: [checklist.md](checklist.md)

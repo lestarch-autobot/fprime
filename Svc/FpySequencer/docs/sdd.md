@@ -153,3 +153,5 @@ The FpySequencer has a set of debugging commands which can be used to pause and 
 
 ## Directives
 See `directives.md` for documentation on all directives.
+
+Component Development Checklist: [checklist.md](checklist.md)

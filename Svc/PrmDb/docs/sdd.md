@@ -139,3 +139,6 @@ Date | Description
 7/15/2015 | Design review edits
 10/6/2015 | Unit test review edits 
 11/23/2026 | Added the `PrmFileLoadStatus` and `PrmFileLoadRecords` telemetry channels
+
+
+Component Development Checklist: [checklist.md](checklist.md)

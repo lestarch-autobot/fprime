@@ -364,3 +364,5 @@ A common deployment pattern:
 | Date | Description |
 |---|---|
 | 2026-09-23 | Initial implementation with commands, ports, events, telemetry, and comprehensive unit tests |
+
+Component Development Checklist: [checklist.md](checklist.md)

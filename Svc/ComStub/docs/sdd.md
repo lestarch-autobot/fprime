@@ -124,3 +124,5 @@ via `drvReceiveReturnOut`.
 The `drvAsyncSendReturnIn` handler receives the send status and buffer ownership from an asynchronous driver send.
 On `RETRY` status it resends the buffer on `drvAsyncSendOut` up to the retry limit; otherwise it returns the buffer
 via `dataReturnOut` and reports success or failure on `comStatusOut`.
+
+Component Development Checklist: [checklist.md](checklist.md)
