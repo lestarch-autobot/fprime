@@ -21,6 +21,18 @@ The following requirements describe the behavior of Svc::ChronoTime.
 | SVC_CHRONO_TIME_003 | Svc::ChronoTime shall provide time with resolution to microseconds.      | Unit-Test  |
 
 
+## Design
+
+### Component Diagram
+
+![Component Svc.ChronoTime](img/ChronoTime.svg)
+
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `timeGetPort` | sync input | `Fw.Time` | Return the current system time |
+
 ## Usage Examples
 
 In order to use this component, projects must supply `TimeBase::TB_WORKSTATION_TIME` in their `TimeBase` enumeration.
@@ -38,6 +50,20 @@ To use Svc::ChronoTime in your project, make sure to set the time service with t
 ```
 
 > Since an implementation of the time interface comes with he standard topology template, projects should replace it.
+
+The sequence below shows a time request.
+
+```mermaid
+sequenceDiagram
+    participant Caller as Time client
+    participant ChronoTime
+    participant Clock as std chrono system_clock
+    Caller->>ChronoTime: timeGetPort (time)
+    ChronoTime->>Clock: now()
+    Clock-->>ChronoTime: time since epoch
+    Note over ChronoTime: time.set(TB_WORKSTATION_TIME, seconds, microseconds)
+    ChronoTime-->>Caller: Fw::Time
+```
 
 ## Change Log
 | Date       | Description   |
