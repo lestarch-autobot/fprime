@@ -17,7 +17,7 @@ namespace Fw {
 //! Entries are kept and iterated in ascending key order.
 //! K must provide operator== and operator<, and operator< must be a
 //! strict total order consistent with operator== (a floating-point key
-//! that can be NaN is not). See docs/ExternalSortedArrayMap.md.
+//! that can be NaN is not, nor is Fw::Time across time bases). See docs/ExternalSortedArrayMap.md.
 template <typename K, typename V>
 class ExternalSortedArrayMap final : public MapBase<K, V> {
     // ----------------------------------------------------------------------
@@ -70,6 +70,9 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
     //! It is not a snapshot. After either object is modified, do not use the
     //! other one: its entries have been shifted or overwritten.
     //! Use copyDataFrom to copy the entries into separate storage.
+    //! The copy does not own the storage. If the original was given untyped
+    //! (ByteArray) storage, it destroys the entries when it is destroyed or
+    //! given other storage; do not use the copy after that.
     ExternalSortedArrayMap(const ExternalSortedArrayMap<K, V>& map) : MapBase<K, V>() { *this = map; }
 
     //! Destructor
@@ -85,6 +88,9 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
     //! It is not a snapshot. After either object is modified, do not use the
     //! other one: its entries have been shifted or overwritten.
     //! Use copyDataFrom to copy the entries into separate storage.
+    //! The copy does not own the storage. If the original was given untyped
+    //! (ByteArray) storage, it destroys the entries when it is destroyed or
+    //! given other storage; do not use the copy after that.
     ExternalSortedArrayMap<K, V>& operator=(const ExternalSortedArrayMap<K, V>& map) {
         if (&map != this) {
             this->m_impl = map.m_impl;

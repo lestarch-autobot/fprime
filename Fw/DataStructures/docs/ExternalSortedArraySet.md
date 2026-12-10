@@ -17,6 +17,9 @@ a strict total order consistent with `operator==`.
 `T` is a floating-point type and an element is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
 Do not use such elements.
+`Fw::Time` is another such type when times with different time bases
+can be stored: it treats them as incomparable. An insert of an
+existing element can then add a duplicate entry and consume capacity.
 [`ExternalArraySet`](ExternalArraySet.md) does not depend on `operator<`, so there such an element
 cannot make other entries unreachable; an element that is not equal to
 itself (NaN) is still never found or removed there, and each insert of
@@ -141,6 +144,9 @@ has its own size. It is not a snapshot. After either object is modified,
 do not use the other one: its entries have been shifted or overwritten, so
 its size is stale, it can hold duplicate or missing entries, `find` and
 `remove` can miss stored entries, and no assertion fails.
+The copy does not own the storage. If the original was given untyped
+(`ByteArray`) storage, it destroys the entries when it is destroyed or
+given other storage; do not use the copy after that.
 Use `copyDataFrom` to copy the entries into separate storage.
 
 _Example:_
@@ -185,6 +191,9 @@ has its own size. It is not a snapshot. After either object is modified,
 do not use the other one: its entries have been shifted or overwritten, so
 its size is stale, it can hold duplicate or missing entries, `find` and
 `remove` can miss stored entries, and no assertion fails.
+The copy does not own the storage. If the original was given untyped
+(`ByteArray`) storage, it destroys the entries when it is destroyed or
+given other storage; do not use the copy after that.
 Use `copyDataFrom` to copy the entries into separate storage.
 
 _Example:_

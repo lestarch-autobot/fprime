@@ -159,7 +159,10 @@ Notes:
 * For the sorted array and the red-black tree, `operator<` must be a
   strict total order consistent with `operator==`. If it is not (for
   example, a floating-point key that can be NaN), entries can become
-  unreachable. Do not use such values. The array implementation does
+  unreachable. Do not use such values. `Fw::Time` is another such type
+  when times with different time bases can be stored: it treats them as
+  incomparable. An insert of an existing key can then add a duplicate
+  entry and consume capacity. The array implementation does
   not depend on `operator<`, so there such a value cannot make other
   entries unreachable; a value that is not equal to itself (NaN) is
   still never found or removed there, and each insert of it adds a new
@@ -244,7 +247,10 @@ Notes:
 * For the sorted array and the red-black tree, `operator<` must be a
   strict total order consistent with `operator==`. If it is not (for
   example, a floating-point element that can be NaN), entries can become
-  unreachable. Do not use such values. The array implementation does
+  unreachable. Do not use such values. `Fw::Time` is another such type
+  when times with different time bases can be stored: it treats them as
+  incomparable. An insert of an existing element can then add a duplicate
+  entry and consume capacity. The array implementation does
   not depend on `operator<`, so there such a value cannot make other
   entries unreachable; a value that is not equal to itself (NaN) is
   still never found or removed there, and each insert of it adds a new

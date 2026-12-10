@@ -19,7 +19,8 @@ namespace Fw {
 //! A sorted-array-based implementation of a set or map.
 //! KE must provide operator== and operator<, and operator< must be a
 //! strict total order consistent with operator==. If it is not (for example
-//! a floating-point key that can be NaN), entries can become unreachable.
+//! a floating-point key that can be NaN, or Fw::Time across time bases),
+//! entries can become unreachable.
 template <typename KE, typename VN>
 class SortedArraySetOrMapImpl final {
     // ----------------------------------------------------------------------
@@ -146,6 +147,9 @@ class SortedArraySetOrMapImpl final {
     //! The copy shares the backing storage of the original and has its own size.
     //! It is not a snapshot. After either object is modified, do not use the
     //! other one: its entries have been shifted or overwritten.
+    //! The copy does not own the storage. If the original was given untyped
+    //! (ByteArray) storage, it destroys the entries when it is destroyed or
+    //! given other storage; do not use the copy after that.
     SortedArraySetOrMapImpl(const SortedArraySetOrMapImpl<KE, VN>& impl) { *this = impl; }
 
     //! Destructor
@@ -160,6 +164,9 @@ class SortedArraySetOrMapImpl final {
     //! The copy shares the backing storage of the original and has its own size.
     //! It is not a snapshot. After either object is modified, do not use the
     //! other one: its entries have been shifted or overwritten.
+    //! The copy does not own the storage. If the original was given untyped
+    //! (ByteArray) storage, it destroys the entries when it is destroyed or
+    //! given other storage; do not use the copy after that.
     SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>& impl) {
         if (&impl != this) {
             m_entries = impl.m_entries;

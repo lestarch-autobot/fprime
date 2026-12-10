@@ -15,6 +15,9 @@ a strict total order consistent with `operator==`.
 `K` is a floating-point type and a key is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
 Do not use such keys.
+`Fw::Time` is another such type when times with different time bases
+can be stored: it treats them as incomparable. An insert of an
+existing key can then add a duplicate entry and consume capacity.
 [`ArrayMap`](ArrayMap.md) does not depend on `operator<`, so there such a key
 cannot make other entries unreachable; a key that is not equal to
 itself (NaN) is still never found or removed there, and each insert of
