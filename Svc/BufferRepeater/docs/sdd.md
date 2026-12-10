@@ -22,6 +22,8 @@ The buffer repeater has a single `portIn` port of type `Fw.BufferSend` and an ar
 Each port call received on `portIn` is repeated to each connected `portOut` port. These repetitions emit a copy of the
 `Fw::Buffer` data.
 
+![Component Svc.BufferRepeater](img/BufferRepeater.svg)
+
 ## 3.1 Ports
 
 `Svc::BufferRepeater` has the following ports:
@@ -73,5 +75,31 @@ initialization. Possible values include:
 bufferRepeater.configure(Svc::BufferRepeater::FATAL_ON_OUT_OF_MEMORY);
 ```
 
+
+## 5. Example Uses
+
+The sequence below shows one `portIn` call repeated to the connected `portOut` ports.
+
+```mermaid
+sequenceDiagram
+    participant Source as Buffer source
+    participant BufferRepeater
+    participant Mgr as Buffer manager
+    participant Consumer as portOut consumers
+    Source->>BufferRepeater: portIn (buffer)
+    loop each connected portOut index
+        BufferRepeater->>Mgr: allocate (buffer size)
+        Mgr-->>BufferRepeater: new Fw::Buffer
+        alt allocation valid
+            BufferRepeater->>Consumer: portOut[i] (copy of buffer)
+        else allocation failed
+            Note over BufferRepeater: no event, AllocationSoftFailure or AllocationHardFailure, as set by configure()
+            opt allocation non-null but too small
+                BufferRepeater->>Mgr: deallocate (new buffer)
+            end
+        end
+    end
+    BufferRepeater->>Mgr: deallocate (original buffer)
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

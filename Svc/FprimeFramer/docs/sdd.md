@@ -6,9 +6,36 @@ It receives data (an F´ packet) on input and produces an [F´ frame](../../Fpri
 
 It is designed to receive packets from a [`Svc::ComQueue`](../../ComQueue/docs/sdd.md) and passes frames to a [Communications Adapter](../../Interfaces/docs/sdd.md), such as a Radio manager component or [`Svc::ComStub`](../../ComStub/docs/sdd.md), for transmission on the wire.
 
-## Usage Examples
+## Requirements
 
-The `Svc::FprimeFramer` component is used in the downlink stack of many reference F´ applications such as [the tutorials source code](https://github.com/fprime-community#tutorials).
+| Name | Description | Validation |
+|---|---|---|
+| SVC-FPRIME_FRAMER-001 | `Svc::FprimeFramer` shall accept data buffers (packets) stored in `Fw::Buffer` through its `dataIn` input port | Unit Test |
+| SVC-FPRIME_FRAMER-002 | `Svc::FprimeFramer` shall emit one F Prime frame on its `dataOut` output port for each packet received on `dataIn` input port | Unit Test |
+| SVC-FPRIME_FRAMER-003 | `Svc::FprimeFramer` shall emit F Prime frames that conforms to the [F´ frame specification](../../FprimeProtocol/docs/sdd.md) | Unit Test |
+| SVC-FPRIME_FRAMER-004 | `Svc::FprimeFramer` shall pass through all `Fw.SuccessCondition` received on `comStatusIn` to `comStatusOut`, including the initial start-up `Fw::Success::SUCCESS`, per-message statuses, and any recovery `Fw::Success::SUCCESS` after a `Fw::Success::FAILURE`, per the [Framer Status Protocol](../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) | Unit Test |
+| SVC-FPRIME_FRAMER-005 | `Svc::FprimeFramer` shall emit exactly one `Fw::Success::SUCCESS` on `comStatusOut` when a packet received on `dataIn` produces no frame because a frame buffer could not be allocated, per the [Framer Status Protocol](../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) | Unit Test |
+
+
+## Component Diagram
+
+![Component Svc.FprimeFramer](img/FprimeFramer.svg)
+
+## Port Descriptions
+
+| Kind            | Name            | Port Type                | Usage                                                                    |
+|-----------------|-----------------|--------------------------|--------------------------------------------------------------------------|
+| `sync input`    | `dataIn`        | `Svc.ComDataWithContext` | Port to receive data to frame, in a Fw::Buffer with optional context     |
+| `output`        | `dataOut`       | `Svc.ComDataWithContext` | Port to output framed data, with optional context, for follow-up framing |
+| `sync input`    | `dataReturnIn`  | `Svc.ComDataWithContext` | Port to receive back ownership of buffer sent out of `dataOut`           |
+| `output`        | `dataReturnOut` | `Svc.ComDataWithContext` | Port to return ownership of buffer received on `dataIn`                  |
+| `sync input`    | `comStatusIn`   | `Fw.SuccessCondition`    | Port receiving the status from the downstream communication adapter          |
+| `output`        | `comStatusOut`  | `Fw.SuccessCondition`    | Port indicating the status of framer to the upstream `Svc::ComQueue`   |
+| `output`        | `bufferAllocate` | `Fw.BufferGet` | Allocate the buffer for the frame |
+| `output`        | `bufferDeallocate` | `Fw.BufferSend` | Deallocate the frame buffer |
+| `time get`      | `timeCaller` | `Fw.Time` | Get time for events |
+| `text event`    | `logTextOut` | `Fw.LogText` | Send text events |
+| `event`         | `logOut` | `Fw.Log` | Send events |
 
 ## Internals
 
@@ -25,26 +52,39 @@ On receiving a data packet, the `Svc::FprimeFramer` performs the following actio
 
 If the allocation in step 1 fails (the allocator returns an invalid buffer or one smaller than requested), the frame is dropped: the `NoBufferAvailable` event is emitted, any valid-but-undersized buffer is deallocated, the input _`dataPacket`_ is returned on `dataReturnOut`, and a single `Fw::Success::SUCCESS` is emitted on `comStatusOut`. Per the [Framer Status Protocol](../../../docs/reference/communication-adapter-interface.md#framer-status-protocol), a message that produces zero frames must still be acknowledged with `SUCCESS`, otherwise the upstream `Svc::ComQueue` would wait forever for a status that the communication adapter never produces.
 
-## Port Descriptions
+## Usage Examples
 
-| Kind            | Name            | Port Type                | Usage                                                                    |
-|-----------------|-----------------|--------------------------|--------------------------------------------------------------------------|
-| `guarded input` | `dataIn`        | `Svc.ComDataWithContext` | Port to receive data to frame, in a Fw::Buffer with optional context     |
-| `output`        | `dataOut`       | `Svc.ComDataWithContext` | Port to output framed data, with optional context, for follow-up framing |
-| `sync input`    | `dataReturnIn`  | `Svc.ComDataWithContext` | Port to receive back ownership of buffer sent out of `dataOut`           |
-| `output`        | `dataReturnOut` | `Svc.ComDataWithContext` | Port to return ownership of buffer received on `dataIn`                  |
-| `sync input`    | `comStatusIn`   | `Fw.SuccessCondition`    | Port receiving the status from the downstream communication adapter          |
-| `output`        | `comStatusOut`  | `Fw.SuccessCondition`    | Port indicating the status of framer to the upstream `Svc::ComQueue`   |
+The `Svc::FprimeFramer` component is used in the downlink stack of many reference F´ applications such as [the tutorials source code](https://github.com/fprime-community#tutorials).
 
-## Requirements
+## Example Uses
 
-| Name | Description | Validation |
-|---|---|---|
-| SVC-FPRIME_FRAMER-001 | `Svc::FprimeFramer` shall accept data buffers (packets) stored in `Fw::Buffer` through its `dataIn` input port | Unit Test |
-| SVC-FPRIME_FRAMER-002 | `Svc::FprimeFramer` shall emit one F Prime frame on its `dataOut` output port for each packet received on `dataIn` input port | Unit Test |
-| SVC-FPRIME_FRAMER-003 | `Svc::FprimeFramer` shall emit F Prime frames that conforms to the [F´ frame specification](../../FprimeProtocol/docs/sdd.md) | Unit Test |
-| SVC-FPRIME_FRAMER-004 | `Svc::FprimeFramer` shall pass through all `Fw.SuccessCondition` received on `comStatusIn` to `comStatusOut`, including the initial start-up `Fw::Success::SUCCESS`, per-message statuses, and any recovery `Fw::Success::SUCCESS` after a `Fw::Success::FAILURE`, per the [Framer Status Protocol](../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) | Unit Test |
-| SVC-FPRIME_FRAMER-005 | `Svc::FprimeFramer` shall emit exactly one `Fw::Success::SUCCESS` on `comStatusOut` when a packet received on `dataIn` produces no frame because a frame buffer could not be allocated, per the [Framer Status Protocol](../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) | Unit Test |
+The following diagram shows one packet framed into an F´ frame. The participants other than `fprimeFramer` stand for whatever a deployment connects to the named ports.
 
+```mermaid
+sequenceDiagram
+    participant up as Packet source
+    participant fr as fprimeFramer
+    participant bm as Buffer manager
+    participant com as Communications adapter
+    up->>fr: Packet P with context [dataIn]
+    fr->>bm: Allocate header + size of P + trailer [bufferAllocate]
+    bm-->>fr: Buffer F
+    alt F invalid or too small
+        fr->>fr: event NoBufferAvailable [logOut]
+        opt F valid
+            fr->>bm: Deallocate F [bufferDeallocate]
+        end
+        fr->>up: Return P [dataReturnOut]
+        fr->>up: SUCCESS [comStatusOut]
+    else F large enough
+        fr->>fr: Serialize header, P and CRC into F
+        fr->>com: Frame F [dataOut]
+        fr->>up: Return P [dataReturnOut]
+        com->>fr: Return F [dataReturnIn]
+        fr->>bm: Deallocate F [bufferDeallocate]
+        com->>fr: Status [comStatusIn]
+        fr->>up: Status [comStatusOut]
+    end
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

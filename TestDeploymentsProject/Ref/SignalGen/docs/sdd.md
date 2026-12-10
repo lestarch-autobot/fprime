@@ -23,33 +23,70 @@ The `Ref::SignalGen` component has the following component diagram:
 
 ![`Ref::SignalGen` Diagram](img/SignalGenBDD.jpg "Ref::SignalGen")
 
-#### 3.1.2 Signal Frequency
+![Component Ref.SignalGen](img/SignalGen.svg)
 
-The component produces one sample per `schedIn` call and computes the waveform for a fixed sample
-frequency of 25 Hz. The `Frequency` argument of the `Settings` command, also reported by the
-`SettingsChanged` event, is therefore the frequency in Hz of the `SINE` waveform only when `schedIn`
-is scheduled at 25 Hz. At any other schedule rate the produced frequency is `Frequency` x schedule
-rate / 25; for example, an instance scheduled at 1 Hz with `Frequency` set to 5 produces a 0.2 Hz
-sine. The `Ref` topology schedules its `SignalGen` instances at 1 Hz, 1/2 Hz and 1/4 Hz, so no
-instance there produces `Frequency` in Hz.
-
-`Frequency` is valid from 1 to 12: the `Settings` command is rejected with a validation error for 0
-and for any value that leaves fewer than two samples per period (13 and above).
-
-The other waveforms do not follow the formula exactly:
-
-| Waveform | Use of `Frequency` | Use of `Phase` |
-|---|---|---|
-| `SINE` | Exact: 25 / `Frequency` samples per period | Offset as a fraction of a cycle (1.0 is one full period) |
-| `TRIANGLE` | A ramp that repeats every half period, rounded down to whole samples, so it repeats at about twice `Frequency` | Not used |
-| `SQUARE` | Period rounded down to whole samples (`Frequency` 2 gives 12 samples, 2.08 Hz) | Not used |
-| `NOISE` | Not used | Not used |
-
-#### 3.1.3 Data Products
+#### 3.1.2 Data Products
 
 The `Ref::SignalGen` component will generate data products using the `Dp` command.
 It will demonstrate the two different ways to request data product buffers and will generate
 a data product based on storing a commanded number of 
+
+#### 3.1.3 Ports
+
+The `Ref::SignalGen` component has the following ports:
+
+Name | Kind | Type | Purpose
+---- | ---- | ---- | -------
+`schedIn` | sync input | `Svc.Sched` | Generates one sample per call
+`cmdIn` | command recv | `Fw.Cmd` | Receives commands
+`cmdRegOut` | command reg | `Fw.CmdReg` | Registers commands
+`cmdResponseOut` | command resp | `Fw.CmdResponse` | Sends command responses
+`logOut` | event | `Fw.Log` | Emits events
+`logTextOut` | text event | `Fw.LogText` | Emits text events
+`tlmOut` | telemetry | `Fw.Tlm` | Writes telemetry channels
+`timeCaller` | time get | `Fw.Time` | Gets time for time tags
+`productGetOut` | product get | `Fw.DpGet` | Gets a container buffer synchronously
+`productRequestOut` | product request | `Fw.DpRequest` | Requests a container buffer asynchronously
+`productRecvIn` | async product recv | `Fw.DpResponse` | Receives the requested container buffer
+`productSendOut` | product send | `Fw.DpSend` | Sends the filled container
+
+### 3.2 Scenarios
+
+#### 3.2.1 Generate Waveform and Data Product
+
+The following sequence diagram shows the component, after the `Toggle` command has started it, generating telemetry and storing samples in a data product requested with the `Dp` command and `reqType` `IMMEDIATE`, where the rate group is typically a `Svc.ActiveRateGroup`:
+
+```mermaid
+sequenceDiagram
+    participant C as Svc.CmdDispatcher
+    participant R as Svc.ActiveRateGroup
+    participant S as Ref.SignalGen
+    participant P as Svc.DpManager
+    participant W as Svc.DpWriter
+    participant T as Svc.TlmChan
+    participant E as Svc.EventManager
+    C->>S: cmdIn (Dp)
+    loop each schedIn call
+        R->>S: schedIn
+        opt Dp command is on the queue
+            S->>E: logOut (DpMemRequested)
+            S->>P: productGetOut
+            P-->>S: DataContainer buffer
+            S->>E: logOut (DpStarted)
+            S->>E: logOut (DpMemReceived)
+            S->>C: cmdResponseOut (OK)
+        end
+        S->>T: tlmOut (Type, Output, PairOutput, History, PairHistory, Info)
+        opt data product in progress
+            Note over S: Serialize one DataRecord into the container
+            opt commanded number of records stored
+                S->>E: logOut (DpComplete)
+                S->>W: productSendOut
+            end
+            S->>T: tlmOut (DpBytes, DpRecords)
+        end
+    end
+```
 
 ## 4. Dictionaries
 

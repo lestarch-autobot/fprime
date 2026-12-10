@@ -41,6 +41,8 @@ tcp.
 
 ## 4. Design
 
+![Component Svc.ComStub](img/ComStub.svg)
+
 The diagram below shows the `Svc::ComStub` port interface. `Svc::ComStub` is a basic *Communication Adapter* and can be
 used alongside the other F´ communication components (`Svc::Framer`, `Svc::Deframer`, `Svc::ComQueue`). 
 
@@ -68,7 +70,7 @@ be useful
 | Kind         | Name           | Port Type             | Usage                                                                             |
 |--------------|----------------|-----------------------|-----------------------------------------------------------------------------------|
 | `sync input` | `dataIn`    | `Svc.ComDataWithContext`  | Port receiving `Fw::Buffer`s for transmission out `drvSendOut`                    |
-| `output`     | `comStatusOut`    | `Svc.ComStatus`       | Port indicating success or failure to attached `Svc::ComQueue`                    |
+| `output`     | `comStatusOut`    | `Fw.SuccessCondition` | Port indicating success or failure to attached `Svc::ComQueue`                    |
 | `output`     | `dataOut`   | `Svc.ComDataWithContext`  | Port providing received `Fw::Buffers` to the broader application (typically a Deframer)              |
 | `output`     | `dataReturnOut`   | `Svc.ComDataWithContext`  | Port returning ownership of data that came in on `dataIn`                         |
 | `sync input` | `dataReturnIn`    | `Svc.ComDataWithContext`  | Port receiving back ownership of buffer sent out on `dataOut`                     |
@@ -124,5 +126,33 @@ via `drvReceiveReturnOut`.
 The `drvAsyncSendReturnIn` handler receives the send status and buffer ownership from an asynchronous driver send.
 On `RETRY` status it resends the buffer on `drvAsyncSendOut` up to the retry limit; otherwise it returns the buffer
 via `dataReturnOut` and reports success or failure on `comStatusOut`.
+
+## 5. Example Uses
+
+The diagram below shows a driver connection, one downlink send through a synchronous driver, and one uplink receive.
+
+```mermaid
+sequenceDiagram
+    participant Down as Downlink stack
+    participant Stub as Svc.ComStub
+    participant Drv as Byte stream driver
+    participant Up as Uplink stack
+    Note over Stub,Drv: Driver connects
+    Drv->>Stub: drvConnected
+    Stub->>Down: comStatusOut (SUCCESS)
+    Note over Down,Drv: Downlink
+    Down->>Stub: dataIn (buffer, context)
+    loop while SEND_RETRY, up to RETRY_LIMIT
+        Stub->>Drv: drvSendOut (buffer)
+        Drv-->>Stub: ByteStreamStatus
+    end
+    Stub->>Down: dataReturnOut (buffer, context)
+    Stub->>Down: comStatusOut (SUCCESS on OP_OK, else FAILURE)
+    Note over Stub,Up: Uplink
+    Drv->>Stub: drvReceiveIn (buffer, OP_OK)
+    Stub->>Up: dataOut (buffer, empty context)
+    Up->>Stub: dataReturnIn (buffer, context)
+    Stub->>Drv: drvReceiveReturnOut (buffer)
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

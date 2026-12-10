@@ -27,14 +27,24 @@ The `Svc::PrmDb` component has the following component diagram:
 
 ![Svc::PrmDb Diagram](img/PrmDbBDD.jpg "Svc::TlmChan")
 
+![Component Svc.PrmDb](img/PrmDb.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::PrmDb` component uses the following port types:
 
 Port | Name | Direction | Type | Usage
 ---- | ---- | --------- | ---- | -----
-[`Fw::PrmGet`](../../../Fw/Prm/docs/sdd.md) | getPrm | Input | Synchronous | Get a parameter
+[`Fw::PrmGet`](../../../Fw/Prm/docs/sdd.md) | getPrm | Input | Guarded | Get a parameter
 [`Fw::PrmSet`](../../../Fw/Prm/docs/sdd.md) | setPrm | Input | Asynchronous | Update a parameter
+[`Svc::Ping`](../../Ping/docs/sdd.md) | pingIn | Input | Asynchronous (`drop` overflow behavior) | Ping input from health checker
+[`Svc::Ping`](../../Ping/docs/sdd.md) | pingOut | Output | n/a | Ping response to health checker
+[`Fw::Cmd`](../../../Fw/Cmd/docs/sdd.md) | CmdDisp | Input | Command receive | Receive the parameter database commands
+[`Fw::CmdReg`](../../../Fw/Cmd/docs/sdd.md) | CmdReg | Output | Command registration | Register the parameter database commands
+[`Fw::CmdResponse`](../../../Fw/Cmd/docs/sdd.md) | CmdStatus | Output | Command response | Report command status
+[`Fw::Log`](../../../Fw/Log/docs/sdd.md) | Log | Output | Event | Emit events
+[`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | LogText | Output | Text event | Emit text events
+[`Fw::Time`](../../../Fw/Time/docs/sdd.md) | Time | Output | Time get | Get time tags for events
 
 #### 3.2 Functional Description
 
@@ -101,6 +111,31 @@ This diagram shows the scenario where parameters are retrieved and updated by co
 This diagram shows the scenario where parameters are saved to a file.
 
 ![External User Scenario](img/ParameterSaveScenario.jpg) 
+
+#### 3.3.4 Parameter Get, Set and Save Sequence
+
+This diagram shows a component reading and updating a parameter, followed by a save to file.
+
+```mermaid
+sequenceDiagram
+    participant Comp as Component
+    participant Prm as Svc.PrmDb
+    participant Gnd as Ground
+    participant File as Parameter file
+    Comp->>Prm: getPrm (id)
+    Prm-->>Comp: Fw::ParamValid and value
+    Comp-)Prm: setPrm (id, value)
+    Note over Prm: State IDLE, update active database
+    Prm->>Gnd: event PrmIdUpdated (PrmIdAdded when the id is new)
+    Gnd-)Prm: command PRM_SAVE_FILE
+    Prm->>File: open, write CRC placeholder
+    loop for each entry in the active database
+        Prm->>File: write delimiter, record size, id, value
+    end
+    Prm->>File: seek to start, write CRC, seek back
+    Prm->>Gnd: event PrmFileSaveComplete
+    Prm->>Gnd: CmdStatus (OK)
+```
 
 ### 3.4 State
 

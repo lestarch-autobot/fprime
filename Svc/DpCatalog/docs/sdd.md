@@ -72,7 +72,7 @@ These ports will be automatically connected in the topology to F Prime services.
 
 |Name|Role|
 |---|---|
-|cmdDisp|Receives commands|
+|CmdDisp|Receives commands|
 |CmdReg|Registers commands |
 |CmdStatus|Returns command status|
 |Log|Outputs events for ground|
@@ -89,6 +89,25 @@ pingOut|Svc.Ping|output|Ping response to Health
 fileOut|Svc.SendFileRequest|output|Send next file to downlink
 fileDone|Svc.SendFileComplete|async input|Last requested file is complete
 addToCat|Svc.DpWritten|async input|Insert a newly written data product into the catalog
+
+#### 3.2.3 Ports
+
+The complete set of ports, with kind and type, is:
+
+Name | Kind | Type | Purpose
+---- | ---- | ---- | -------
+`CmdDisp` | command recv | `Fw.Cmd` | Receives commands
+`CmdReg` | command reg | `Fw.CmdReg` | Registers commands
+`CmdStatus` | command resp | `Fw.CmdResponse` | Returns command status
+`Log` | event | `Fw.Log` | Outputs events for ground
+`LogText` | text event | `Fw.LogText` | Outputs events for console
+`Time` | time get | `Fw.Time` | Gets time for time tags
+`Tlm` | telemetry | `Fw.Tlm` | Outputs telemetry
+`pingIn` | async input (`drop` on overflow) | `Svc.Ping` | Ping from Health
+`pingOut` | output | `Svc.Ping` | Ping response to Health
+`fileOut` | output | `Svc.SendFileRequest` | Send next file to downlink
+`fileDone` | async input | `Svc.SendFileComplete` | Last requested file is complete
+`addToCat` | async input | `Svc.DpWritten` | Insert newly written data product
 
 ### 3.3 Constants
 
@@ -154,6 +173,32 @@ During initialization, the configuration function takes a set of parameters:
 #### Sequence of Commands
 
 When the software is first started, the catalog data structure is empty. The catalog must be built before starting downlink. The `BUILD_CATALOG` command was implemented separately from the `START_XMIT_CATALOG` command to start downlinking so the software could build the catalog prior to a communication session and execute the downlink during communication. Downlink can be halted by issuing the `STOP_XMIT_COMMAND` in the middle of the downlink. If for some reason the state in the state file, the contents of the tree and the data products get out of sync, a `CLEAR_CATALOG` command can be issued. Then the `BUILD_CATALOG` command can be invoked to rebuild the state based on the existing set of data product files only. This will caused downlinked state to be lost, so data products not deleted after downlink would be readded to the pending list of downlinks. `DELETE_DP` likewise needs a built catalog (or the state file data loaded by the last build); a transmitted product deleted with it is not readded by a later `CLEAR_CATALOG`/`BUILD_CATALOG` (3.6.9). `SET_DP_PRIORITY` can be issued once the catalog is built, before or during a `START_XMIT_CATALOG`, to change the order of products not yet sent; if a state file is configured the change is recorded in it and kept across `BUILD_CATALOG`, `CLEAR_CATALOG`, and restart (3.6.8). `RETRANSMIT_DP` also needs a built catalog (it is rejected `NOT_BUILT` before `BUILD_CATALOG` and after `CLEAR_CATALOG`) and, like `SET_DP_PRIORITY`, is accepted during a transmission (3.6.10).
+
+The following sequence diagram shows the catalog being built and then transmitted with `wait` set to `WAIT`:
+
+```mermaid
+sequenceDiagram
+    participant C as Svc.CmdDispatcher
+    participant D as Svc.DpCatalog
+    participant F as Svc.FileDownlink
+    participant E as Svc.EventManager
+    C->>D: CmdDisp (BUILD_CATALOG)
+    Note over D: Load state file, fill catalog, rewrite state file
+    D->>E: Log (CatalogBuildComplete)
+    D->>C: CmdStatus (OK)
+    C->>D: CmdDisp (START_XMIT_CATALOG)
+    D->>E: Log (CatalogXmitRangeStarted)
+    loop each pending data product in priority order
+        D->>E: Log (SendingProduct)
+        D->>F: fileOut
+        F-->>D: STATUS_OK and context
+        F->>D: fileDone
+        D->>E: Log (ProductComplete)
+        Note over D: Record transmitted state and remove catalog entry
+    end
+    D->>E: Log (CatalogXmitCompleted)
+    D->>C: CmdStatus (OK)
+```
 
 ### 3.6 Algorithms
 
@@ -244,6 +289,10 @@ A product that has completed downlink is removed from the catalog (3.6.4) and re
 | Otherwise | The product is inserted in priority order with `DpFileAdded`, the pending counts are updated, and `DpRetransmitScheduled` (`ACTIVITY_HI`, id 61) reports the file and the priority it is sent at. The product is recorded `UNTRANSMITTED` in the state file data (`StateFileFull` if no slot is free and a state file is configured: the product is then known by its file alone until its completion, as after a completion reported `StateFileFull`). If a state file is configured, the file is rewritten; a rewrite failure is reported by `StateFileOpenError`/`StateFileWriteError` and the command fails with `EXECUTION_ERROR` although the product is rescheduled in memory, as for `DELETE_DP`; only a `BUILD_CATALOG` (which reloads the file) before its downlink completes would skip it again. Otherwise `OK`. |
 
 After a successful request the product is scheduled as a runtime insert is (3.6.7, SVC-DPCAT-027): a transmission in progress picks it up in priority order after the file in flight if its priority is inside the active range (3.6.4); otherwise, if the last transmit command had `remainActive` set and any pending product (the rescheduled one or one left behind) is inside its priority range, that transmission resumes immediately, sends the in-range products in priority order and continues the byte tally of that session; otherwise it waits for the next transmit command, as does a rescheduled product outside the active range. When its downlink completes, its record is updated `TRANSMITTED` in the state file data and appended to the state file (3.6.6), so the next build skips it again; the state file data holds one record per product, so the file does not grow with the number of retransmissions beyond the appended completions, which the next rebuild prunes to one record per product. The command is accepted during a transmission, unlike `BUILD_CATALOG`. The lookup is by identity without the directory, so if two configured directories hold a file of the same name the command reschedules the one in the first directory, in configuration order; while either is pending or in flight the identity is reported `PENDING` or `IN_FLIGHT`, since both checks compare the identity only. Retransmits issued in bulk by a ground tool are queued on the component's command queue like any other command, and each one rewrites the whole state file when one is configured: issue them from a sequence, or wait for each command response, so that a burst never exceeds the configured queue depth (10 in `Svc/Subtopologies/DataProducts`), which is shared with `fileDone` and `addToCat`. Note that while the last transmit command had `remainActive` set, a successful `RETRANSMIT_DP` starts the downlink at once and the resumed transmission sends every pending product in range, not only the rescheduled one; between passes this records them `TRANSMITTED` without a receiver. To stage retransmits for a later pass, make sure the last transmit command had `remainActive` false (`STOP_XMIT_CATALOG` does not clear it), or issue the retransmits once the pass is open.
+
+### 3.7 Component Diagram
+
+![Component Svc.DpCatalog](img/DpCatalog.svg)
 
 ## 4 Unit Testing
 

@@ -26,6 +26,13 @@ Buffer ownership follows the standard F Prime data-with-context return pattern: 
 | SVC-CCSDS-SDLS-DEFRAMER-006 | The CcsdsSdlsDeframer shall pass successfully decrypted data received on `decryptIn` downstream via `dataOut`. | Continues the deframing pipeline with plaintext data. | Unit test |
 | SVC-CCSDS-SDLS-DEFRAMER-007 | The CcsdsSdlsDeframer shall route ownership returns of downstream data (`dataReturnIn`) to the decryption helper via `decryptReturnOut`. | Decrypted buffers are owned by the decryption subsystem. | Unit test |
 | SVC-CCSDS-SDLS-DEFRAMER-008 | The CcsdsSdlsDeframer shall return iv/data buffers received back from the decryption helper (`bufferReturnIn`) upstream via `dataReturnOut`. | Original frame buffers must return to their upstream allocator. | Unit test |
+| SVC-CCSDS-SDLS-DEFRAMER-009 | The CcsdsSdlsDeframer shall read the Security Parameter Index of the Security Header as specified by the Space Data Link Security Protocol, CCSDS 355.0-B-2, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Data Link Security Protocol](https://ccsds.org/Pubs/355x0b2.pdf) | CCSDS 355.0-B-2 (Issue 2, July 2022) | Standard | Position and width of the Security Parameter Index in the Security Header |
 
 ## Design
 
@@ -42,12 +49,52 @@ The component is passive with no commands, telemetry, or parameters. It composes
 | output | decryptReturnOut | Svc.ComDataWithContext | Returns ownership of decrypted buffers to the helper. |
 | sync input | bufferReturnIn | Svc.ComDataWithContext | Receives back the iv/data buffer sent on `decryptOut`. |
 | output | errorNotify | Svc.Ccsds.ErrorNotify | Notifies the pipeline of frame errors. |
+| text event | logTextOut | Fw.LogText | Emits text events. |
+| event | logOut | Fw.Log | Emits events. |
+| time get | timeCaller | Fw.Time | Gets time for events. |
 
 Events: `InsufficientLength` (WARNING_HI) and `DecryptionFailed` (WARNING_HI, carries the `SdlsStatus`).
+
+### Component Diagram
+
+![Component Svc.Ccsds.CcsdsSdlsDeframer](img/CcsdsSdlsDeframer.svg)
+
+Special ports: `logOut` (event), `logTextOut` (text event), `timeCaller` (time get).
 
 ## Configuration
 
 None. The component requires no initialization-time configuration.
+
+## Example Uses
+
+The diagram shows one frame being deframed, decrypted and passed downstream, followed by the two buffer ownership returns. When the two returns happen is decided by the decryption helper and the downstream component.
+
+```mermaid
+sequenceDiagram
+    participant Up as Upstream
+    participant Def as CcsdsSdlsDeframer
+    participant Help as Decryption helper
+    participant Down as Downstream
+    Up ->> Def: dataIn (frame, context)
+    Note over Def: read SA index, set context saIndex, remove SA index
+    Def ->> Help: decryptOut (saIndex, iv/data, context)
+    Help ->> Def: decryptIn (SUCCESS, decrypted data, context)
+    Def ->> Down: dataOut (decrypted data, context)
+    Down ->> Def: dataReturnIn (decrypted data, context)
+    Def ->> Help: decryptReturnOut (decrypted data, context)
+    Help ->> Def: bufferReturnIn (iv/data, context)
+    Def ->> Up: dataReturnOut (frame buffer, context)
+```
+
+## Idiosyncrasies
+
+Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
+
+| Kind | CCSDS 355.0-B-2 | Observed | Code |
+|---|---|---|---|
+| Simplification | §4.1.1.1.3: the Security Header is the SPI followed by optional Initialization Vector, Sequence Number and Pad Length fields. | Only the 16-bit SPI is parsed; everything after it is passed to the decryption helper unparsed. | `Svc/Ccsds/CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:39-49` |
+| Violation | §4.2.4.3 a): the receiver shall verify that the SA referenced by the SPI is associated with the frame's Global Virtual Channel. | The SPI is forwarded without comparison against the context VCID. | `Svc/Ccsds/CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:39-49` |
+| Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | A reserved SPI is not rejected here; it is forwarded for routing like any other. | `Svc/Ccsds/CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:39-49` |
 
 ## Unit Testing
 

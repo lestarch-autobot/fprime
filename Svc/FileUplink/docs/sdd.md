@@ -49,6 +49,8 @@ packets of the next file.
 
 ![`FileUplink` BDD](img/FileUplink.drawio.png "FileUplink")
 
+![Component Svc.FileUplink](img/FileUplink.svg)
+
 ### 3.3 Ports
 
 #### 3.3.1 Role Ports
@@ -57,7 +59,8 @@ Name | Type | Role
 -----| ---- | ----
 `timeCaller` | `Fw::Time` | TimeGet
 `tlmOut` | [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry
-`eventOut` | [`Fw::LogEvent`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`eventOut` | [`Fw::Log`](../../../Fw/Log/docs/sdd.md) | LogEvent
+`LogText` | [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | TextEvent
 
 #### 3.3.2 Component-Specific Ports
 
@@ -195,6 +198,38 @@ Upon receipt of a cancel packet *P*, `FileUplink` does the following:
 3. Issue an *UplinkCanceled* event.
 
 4. Go to START mode.
+
+### 3.6 Example Uses
+
+Nominal uplink of one file:
+
+```mermaid
+sequenceDiagram
+    participant Src as Packet source
+    participant FU as FileUplink
+    participant FS as File system
+    participant Dst as File consumer
+    Src->>FU: bufferSendIn (START packet)
+    Note over FU: telemetry PacketsReceived
+    FU->>FS: open file
+    FU->>Src: bufferSendOut
+    loop each DATA packet
+        Src->>FU: bufferSendIn (DATA packet)
+        Note over FU: telemetry PacketsReceived
+        FU->>FS: write data at byte offset
+        FU->>Src: bufferSendOut
+    end
+    Src->>FU: bufferSendIn (END packet)
+    Note over FU: telemetry PacketsReceived
+    Note over FU: checksum matches
+    Note over FU: telemetry FilesReceived
+    Note over FU: event FileReceived
+    opt fileAnnounce is connected
+        FU->>Dst: fileAnnounce
+    end
+    FU->>FS: close file
+    FU->>Src: bufferSendOut
+```
 
 ## 4 Dictionary
 

@@ -6,6 +6,52 @@ It receives user data on its input port and constructs a CCSDS Space Packet. Ple
 
 The `Svc::Ccsds::SpacePacketFramer` is typically used upstream of `Svc::ComAggregator`, which packs Space Packets into fixed-size, idle-filled aggregates for a component that adds transfer frame headers, such as the `Svc::Ccsds::TmFramer`. It encapsulates user data into a Space Packet, adding the necessary header fields.
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| SPF-001 | The SpacePacketFramer shall implement the `Svc.FramerInterface`. | Inspection, Unit Test |
+| SPF-002 | The SpacePacketFramer shall construct CCSDS Space Packets compliant with the CCSDS 133.0-B-2 standard. | Unit Test, Inspection |
+| SPF-003 | The SpacePacketFramer shall accept user data to be framed via its `dataIn` port. | Unit Test |
+| SPF-004 | The SpacePacketFramer shall output the constructed Space Packet via its `dataOut` port. | Unit Test |
+| SPF-005 | The SpacePacketFramer shall use the `bufferAllocate` port to request memory buffers for outgoing Space Packets. | Unit Test |
+| SPF-006 | The SpacePacketFramer shall use the `bufferDeallocate` port to return ownership of buffers after transmission. | Unit Test |
+| SPF-007 | The SpacePacketFramer shall utilize the `getApidSeqCount` port to obtain the correct sequence count for the configured APID before framing a packet. | Unit Test |
+| SPF-008 | The SpacePacketFramer shall correctly populate all mandatory fields of the Space Packet Primary Header, including Version Number, Packet Type, Secondary Header Flag, APID, Sequence Flags, Packet Sequence Count, and Packet Data Length. | Unit Test |
+| SPF-009 | The SpacePacketFramer shall be configurable with an Application Process Identifier (APID) to be used in the Space Packet Header. | Inspection, Unit Test |
+| SPF-010 | The SpacePacketFramer shall accurately calculate and set the Packet Data Length field in the Space Packet header based on the length of the user data. | Unit Test |
+| SPF-011 | The SpacePacketFramer shall emit exactly one `Fw::Success::SUCCESS` on `comStatusOut` when a packet received on `dataIn` produces no Space Packet because a buffer could not be allocated, per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol). | Unit Test |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | Standard | Space Packet format and Packet Assembly Function (Section 4) |
+
+## Component Diagram
+
+![Component Svc.Ccsds.SpacePacketFramer](img/SpacePacketFramer.svg)
+
+## Port Descriptions
+
+| Kind | Name | Port Type | Description |
+|---|---|---|---|
+| Input (sync) | dataIn | Svc.ComDataWithContext | Port to receive user data to be framed into a Space Packet |
+| Output | dataOut | Svc.ComDataWithContext | Port to output the constructed Space Packet |
+| Output | bufferAllocate | Fw.BufferGet | Port to allocate buffers for the outgoing Space Packet |
+| Output | bufferDeallocate | Fw.BufferSend | Port to deallocate buffers after the Space Packet is sent |
+| Output | getApidSeqCount | Ccsds.ApidSequenceCount | Port to retrieve the current sequence count for a given APID |
+| Output | dataReturnOut | Svc.ComDataWithContext | Return ownership of the `dataIn` buffer |
+| Input (sync) | dataReturnIn | Svc.ComDataWithContext | Receive back the `dataOut` buffer |
+| Input (sync) | comStatusIn | Fw.SuccessCondition | Receive status from downstream |
+| Output | comStatusOut | Fw.SuccessCondition | Pass status upstream |
+| time get | timeCaller | Fw.Time | Get time for events |
+| text event | logTextOut | Fw.LogText | Send text events |
+| event | logOut | Fw.Log | Send events |
+| telemetry | tlmOut | Fw.Tlm | Send telemetry (no channel is defined) |
+| param get | prmGetOut | Fw.PrmGet | Get parameters (no parameter is defined) |
+| param set | prmSetOut | Fw.PrmSet | Set parameters (no parameter is defined) |
+
 ## Configuration
 The `Svc::Ccsds::SpacePacketFramer` requires an Application Process Identifier (APID) for the Space Packets it generates. This APID is typically provided during instantiation or configuration. It also uses a sequence count, which is managed per APID via the `getApidSeqCount` port.
 
@@ -37,30 +83,50 @@ For each Space Packet generated, the `Svc::Ccsds::SpacePacketFramer` will popula
 | Packet Sequence Count | Incremented for each packet, unique count per APID | Managed externally by a [`Svc::Ccsds::ApidManager`](../../ApidManager/docs/sdd.md) |
 | Packet Data Length | Set to the length of the passed in data | Calculated based on the length of the data received on `dataIn` |
 
-## Port Descriptions
+## Example Uses
 
-| Kind | Name | Port Type | Description |
+The following diagram shows one packet framed into a Space Packet. The participants other than `spacePacketFramer` stand for whatever a deployment connects to the named ports.
+
+```mermaid
+sequenceDiagram
+    participant up as Packet source
+    participant spf as spacePacketFramer
+    participant bm as Buffer manager
+    participant apid as APID manager
+    participant down as Downstream framer
+    up->>spf: Packet P with context [dataIn]
+    spf->>bm: Allocate header size + size of P [bufferAllocate]
+    bm-->>spf: Buffer S
+    alt S invalid or too small
+        spf->>spf: event NoBufferAvailable [logOut]
+        opt S valid
+            spf->>bm: Deallocate S [bufferDeallocate]
+        end
+        spf->>up: Return P [dataReturnOut]
+        spf->>up: SUCCESS [comStatusOut]
+    else S large enough
+        spf->>apid: APID from context [getApidSeqCount]
+        apid-->>spf: Sequence count
+        spf->>spf: Serialize header and P into S
+        spf->>down: Space Packet S [dataOut]
+        spf->>up: Return P [dataReturnOut]
+        down->>spf: Return S [dataReturnIn]
+        spf->>bm: Deallocate S [bufferDeallocate]
+        down->>spf: Status [comStatusIn]
+        spf->>up: Status [comStatusOut]
+    end
+```
+
+## Idiosyncrasies
+
+The table lists the violations, simplifications and assumptions of this component that may not be fully compliant with CCSDS 133.0-B-2.
+
+| Standard clause | Kind | Description | Code |
 |---|---|---|---|
-| Input (sync) | dataIn | Svc.ComDataWithContext | Port to receive user data to be framed into a Space Packet |
-| Output | dataOut | Svc.ComDataWithContext | Port to output the constructed Space Packet |
-| Output | bufferAllocate | Fw.BufferGet | Port to allocate buffers for the outgoing Space Packet |
-| Output | bufferDeallocate | Fw.BufferSend | Port to deallocate buffers after the Space Packet is sent |
-| Output | getApidSeqCount | Ccsds.ApidSequenceCount | Port to retrieve the current sequence count for a given APID |
-
-## Requirements
-
-| Name | Description | Validation |
-|---|---|---|
-| SPF-001 | The SpacePacketFramer shall implement the `Svc.FramerInterface`. | Inspection, Unit Test |
-| SPF-002 | The SpacePacketFramer shall construct CCSDS Space Packets compliant with the CCSDS 133.0-B-2 standard. | Unit Test, Inspection |
-| SPF-003 | The SpacePacketFramer shall accept user data to be framed via its `dataIn` port. | Unit Test |
-| SPF-004 | The SpacePacketFramer shall output the constructed Space Packet via its `dataOut` port. | Unit Test |
-| SPF-005 | The SpacePacketFramer shall use the `bufferAllocate` port to request memory buffers for outgoing Space Packets. | Unit Test |
-| SPF-006 | The SpacePacketFramer shall use the `bufferDeallocate` port to return ownership of buffers after transmission. | Unit Test |
-| SPF-007 | The SpacePacketFramer shall utilize the `getApidSeqCount` port to obtain the correct sequence count for the configured APID before framing a packet. | Unit Test |
-| SPF-008 | The SpacePacketFramer shall correctly populate all mandatory fields of the Space Packet Primary Header, including Version Number, Packet Type, Secondary Header Flag, APID, Sequence Flags, Packet Sequence Count, and Packet Data Length. | Unit Test |
-| SPF-009 | The SpacePacketFramer shall be configurable with an Application Process Identifier (APID) to be used in the Space Packet Header. | Inspection, Unit Test |
-| SPF-010 | The SpacePacketFramer shall accurately calculate and set the Packet Data Length field in the Space Packet header based on the length of the user data. | Unit Test |
-| SPF-011 | The SpacePacketFramer shall emit exactly one `Fw::Success::SUCCESS` on `comStatusOut` when a packet received on `dataIn` produces no Space Packet because a buffer could not be allocated, per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol). | Unit Test |
+| 4.1.2.1 | Simplification | A Packet Data Field of 65536 octets is not supported; the component asserts above 65535 octets. | `SpacePacketFramer.cpp:77` |
+| 4.1.3.3.3.2, 4.2.2.3 | Assumption | The Secondary Header Flag is copied from the context; no Packet Secondary Header is added, so the caller must place it at the start of the data. | `SpacePacketFramer.cpp:63`, `SpacePacketFramer.cpp:90` |
+| 4.1.3.4.2.3 | Assumption | The Sequence Flags are copied from the context and are not forced to `11`. | `SpacePacketFramer.cpp:71-75` |
+| 4.1.3.4.3.2 | Simplification | The Packet Name option is not supported; the field always holds the count returned on `getApidSeqCount`. | `SpacePacketFramer.cpp:70-75` |
+| 4.1.3.3.3.4, 4.1.3.3.4.4 | Assumption | The idle APID is not treated specially: the context can request a packet with the idle APID and any Secondary Header Flag. | `SpacePacketFramer.cpp:58-68` |
 
 Component Development Checklist: [checklist.md](checklist.md)

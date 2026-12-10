@@ -25,6 +25,8 @@ The `Svc::PolyDb` component has the following component diagram:
 
 ![`Svc::PolyDb` Diagram](img/PolyDbBDD.jpg "Svc::PolyDb")
 
+![Component Svc.PolyDb](img/PolyDb.svg)
+
 #### 3.1.2 Ports
 
 The Svc::PolyDb component uses the following port types:
@@ -51,6 +53,17 @@ Note that users should understand how the `Fw::PolyType` works to avoid asserts 
 The following diagram shows how components can share a value by having one component write the value, and the other read it:
 
 ![Read and Write Values](img/PolyDbReadWriteScenario.jpg) 
+
+```mermaid
+sequenceDiagram
+    participant Writer as Writing component
+    participant PolyDb
+    participant Reader as Reading component
+    Writer->>PolyDb: setValue(entry, status, time, val)
+    Note over PolyDb: store status, time and value at entry
+    Reader->>PolyDb: getValue(entry, status, time, val)
+    PolyDb-->>Reader: stored status, time and value
+```
 
 ### 3.4 State
 

@@ -21,6 +21,8 @@ The component wraps the Linux userspace I2C device interface (`/dev/i2c-*`, via 
 
 The LinuxI2cDriver is a passive component. All operations execute synchronously on the caller's thread; the `Drv.I2c` interface ports are guarded, so concurrent transactions from multiple callers are serialized by the component's mutex.
 
+![Component Drv.LinuxI2cDriver](img/LinuxI2cDriver.svg)
+
 ### 3.1 Port Description
 
 | Port | Kind | Type | Description |
@@ -53,6 +55,26 @@ i2cDriver.open("/dev/i2c-1");
 ```
 
 Note that the caller owns the buffers passed to each port; the driver does not retain or deallocate them.
+
+The following diagram shows the device being opened, a `write` transaction and a combined `writeRead` transaction.
+
+```mermaid
+sequenceDiagram
+    participant Setup as Topology setup
+    participant Client as Client component
+    participant Driver as LinuxI2cDriver
+    participant Dev as Linux I2C device
+    Setup->>Driver: open(device)
+    Driver->>Dev: open(device, O_RDWR)
+    Driver-->>Setup: true when the device opened
+    Client->>Driver: write(addr, serBuffer)
+    Driver->>Dev: ioctl(I2C_SLAVE, addr)
+    Driver->>Dev: write(serBuffer)
+    Driver-->>Client: I2cStatus
+    Client->>Driver: writeRead(addr, writeBuffer, readBuffer)
+    Driver->>Dev: ioctl(I2C_RDWR) with one write and one read message
+    Driver-->>Client: I2cStatus
+```
 
 ## 5. Change Log
 

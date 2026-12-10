@@ -6,6 +6,43 @@ It receives a transfer frame (e.g. a TM or AOS Transfer Frame) on its input port
 
 The `Svc::Ccsds::AsmFramer` is designed to chain downstream of a transfer frame framer such as [`Svc::Ccsds::TmFramer`](../../TmFramer/docs/sdd.md) or [`Svc::Ccsds::AosFramer`](../../AosFramer/docs/sdd.md), and upstream of a Communications Adapter such as [`Svc::ComStub`](../../../ComStub/docs/sdd.md).
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| SVC-CCSDS-ASM-FRAMER-001 | The AsmFramer shall implement the `Svc.FramerInterface`. | Inspection, Unit Test |
+| SVC-CCSDS-ASM-FRAMER-002 | The AsmFramer shall prepend an Attached Sync Marker to each frame received on `dataIn` and emit the resulting Sync-Marked Transfer Frame on `dataOut`, per CCSDS 131.0-B-5 Section 9.4. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-003 | The AsmFramer shall default to the 32-bit ASM pattern `0x1ACFFC1D` (CCSDS 131.0-B-5 Section 9.3.1). | Unit Test, Inspection |
+| SVC-CCSDS-ASM-FRAMER-004 | The AsmFramer shall allow projects to configure the ASM pattern and length (up to `Svc.AsmFramerCfg.AsmMaxSize` bytes, 128 bits by default) at initialization to support the coded-data ASMs of CCSDS 131.0-B-5 Sections 9.3.2–9.3.5. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-010 | The AsmFramer shall accept a zero-length ASM configuration that disables the marker, forwarding frames unchanged. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-011 | The AsmFramer shall reject, by assertion, a configuration whose length exceeds `Svc.AsmFramerCfg.AsmMaxSize`, whose non-zero length is shorter than 4 bytes (the shortest CCSDS 131.0-B-5 pattern; shorter markers false-sync on random data), or whose pattern is null with a non-zero length, and any reconfiguration while a frame is outstanding. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-005 | The AsmFramer shall not alter, reorder, or drop payload frame data. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-006 | The AsmFramer shall return ownership of the input buffer via `dataReturnOut` only once the emitted SMTF buffer has been returned on `dataReturnIn`, preserving the upstream framer's flow-control handshake with the com adapter. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-007 | The AsmFramer shall use an internal frame buffer and shall only accept new data when it owns that buffer; the buffer is returned via `dataReturnIn`. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-008 | The AsmFramer shall pass communication status from `comStatusIn` through to `comStatusOut` per the Framer Status Protocol. | Unit Test |
+| SVC-CCSDS-ASM-FRAMER-009 | The AsmFramer shall accept frames up to `Svc.AsmFramerCfg.MaxFrameSize` bytes (default `ComCfg.AosMaxFrameFixedSize`, which also covers `ComCfg.TmFrameFixedSize`) and shall assert if input data exceeds that bound. | Unit Test |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [TM Synchronization and Channel Coding](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/05/131x0b5s.pdf) | CCSDS 131.0-B-5 (September 2023; historical issue, superseded by CCSDS 131.0-B-6) | Standard | Attached Sync Marker patterns and location (Section 9) |
+
+## Component Diagram
+
+![Component Svc.Ccsds.AsmFramer](img/AsmFramer.svg)
+
+## Port Descriptions
+
+| Kind | Name | Port Type | Description |
+|---|---|---|---|
+| sync input | dataIn | Svc.ComDataWithContext | Receives a transfer frame to sync-mark, in a Fw::Buffer with optional context |
+| output | dataOut | Svc.ComDataWithContext | Outputs the Sync-Marked Transfer Frame (ASM + frame) |
+| output | dataReturnOut | Svc.ComDataWithContext | Returns ownership of the incoming Fw::Buffer to its sender, with the context received on `dataIn`, once the emitted SMTF buffer has come back on `dataReturnIn` |
+| sync input | dataReturnIn | Svc.ComDataWithContext | Receives back ownership of the emitted SMTF buffer |
+| sync input | comStatusIn | Fw.SuccessCondition | Receives status from the downstream communication adapter |
+| output | comStatusOut | Fw.SuccessCondition | Passes status through to the upstream framer per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) |
+
 ## ASM Patterns
 
 By default the AsmFramer uses the 32-bit ASM pattern `0x1ACFFC1D`, which the standard specifies for uncoded, convolutionally coded, Reed-Solomon, concatenated, rate-7/8 Transfer-Frame LDPC, and SMTF-stream LDPC coded data (Standard 9.3.1, 9.3.3 and 9.3.5, figure 9-1).
@@ -51,31 +88,34 @@ provided by the project.
 > [!WARNING]
 > The marker is fixed at initialization: `configure()` cannot be called once frames are flowing, and the component emits no event or telemetry channel. If the flight pattern or length (including the zero-length "disabled" setting) does not match the ground deframer's `--asm`, or an upstream `AosFramer` frame size does not match the ground's `--frame-size` (which defaults to `ComCfg.TmFrameFixedSize`), the ground never acquires frame synchronization and all downlink is lost with no flight-side indication. Treat the flight ASM configuration and the ground `--asm`/`--frame-size` settings as one configuration item and verify them together before flight.
 
-## Port Descriptions
+## Example Uses
 
-| Kind | Name | Port Type | Description |
+The following diagram shows one transfer frame passing through an `asmFramer` instance connected as above.
+
+```mermaid
+sequenceDiagram
+    participant up as ComCcsds.TmTcFraming
+    participant asm as asmFramer
+    participant com as comStub
+    up->>asm: Transfer frame F [dataIn]
+    asm->>asm: Copy ASM and F into member buffer S
+    asm->>com: Sync-Marked Transfer Frame S [dataOut]
+    com->>asm: Return S [dataReturnIn]
+    asm->>up: Return F [dataReturnOut]
+    com->>asm: Status [comStatusIn]
+    asm->>up: Status [comStatusOut]
+```
+
+## Idiosyncrasies
+
+The table lists the violations, simplifications and assumptions of this component that may not be fully compliant with CCSDS 131.0-B-5.
+
+| Standard clause | Kind | Description | Code |
 |---|---|---|---|
-| sync input | dataIn | Svc.ComDataWithContext | Receives a transfer frame to sync-mark, in a Fw::Buffer with optional context |
-| output | dataOut | Svc.ComDataWithContext | Outputs the Sync-Marked Transfer Frame (ASM + frame) |
-| output | dataReturnOut | Svc.ComDataWithContext | Returns ownership of the incoming Fw::Buffer to its sender, with the context received on `dataIn`, once the emitted SMTF buffer has come back on `dataReturnIn` |
-| sync input | dataReturnIn | Svc.ComDataWithContext | Receives back ownership of the emitted SMTF buffer |
-| sync input | comStatusIn | Fw.SuccessCondition | Receives status from the downstream communication adapter |
-| output | comStatusOut | Fw.SuccessCondition | Passes status through to the upstream framer per the [Framer Status Protocol](../../../../docs/reference/communication-adapter-interface.md#framer-status-protocol) |
-
-## Requirements
-
-| Name | Description | Validation |
-|---|---|---|
-| SVC-CCSDS-ASM-FRAMER-001 | The AsmFramer shall implement the `Svc.FramerInterface`. | Inspection, Unit Test |
-| SVC-CCSDS-ASM-FRAMER-002 | The AsmFramer shall prepend an Attached Sync Marker to each frame received on `dataIn` and emit the resulting Sync-Marked Transfer Frame on `dataOut`, per CCSDS 131.0-B-5 Section 9.4. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-003 | The AsmFramer shall default to the 32-bit ASM pattern `0x1ACFFC1D` (CCSDS 131.0-B-5 Section 9.3.1). | Unit Test, Inspection |
-| SVC-CCSDS-ASM-FRAMER-004 | The AsmFramer shall allow projects to configure the ASM pattern and length (up to `Svc.AsmFramerCfg.AsmMaxSize` bytes, 128 bits by default) at initialization to support the coded-data ASMs of CCSDS 131.0-B-5 Sections 9.3.2–9.3.5. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-010 | The AsmFramer shall accept a zero-length ASM configuration that disables the marker, forwarding frames unchanged. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-011 | The AsmFramer shall reject, by assertion, a configuration whose length exceeds `Svc.AsmFramerCfg.AsmMaxSize`, whose non-zero length is shorter than 4 bytes (the shortest CCSDS 131.0-B-5 pattern; shorter markers false-sync on random data), or whose pattern is null with a non-zero length, and any reconfiguration while a frame is outstanding. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-005 | The AsmFramer shall not alter, reorder, or drop payload frame data. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-006 | The AsmFramer shall return ownership of the input buffer via `dataReturnOut` only once the emitted SMTF buffer has been returned on `dataReturnIn`, preserving the upstream framer's flow-control handshake with the com adapter. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-007 | The AsmFramer shall use an internal frame buffer and shall only accept new data when it owns that buffer; the buffer is returned via `dataReturnIn`. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-008 | The AsmFramer shall pass communication status from `comStatusIn` through to `comStatusOut` per the Framer Status Protocol. | Unit Test |
-| SVC-CCSDS-ASM-FRAMER-009 | The AsmFramer shall accept frames up to `Svc.AsmFramerCfg.MaxFrameSize` bytes (default `ComCfg.AosMaxFrameFixedSize`, which also covers `ComCfg.TmFrameFixedSize`) and shall assert if input data exceeds that bound. | Unit Test |
+| 9.3.2 | Simplification | The 192-bit ASM of rate-1/6 Turbo coded data is rejected unless the project raises `Svc.AsmFramerCfg.AsmMaxSize` above its default of 16 bytes. | `default/config/AsmFramerCfg.fpp:11`, `AsmFramer.cpp:42` |
+| 9.3.1–9.3.5 | Assumption | The configured pattern is not checked against the standard's patterns: any pattern of 4 to `AsmMaxSize` bytes is accepted. | `AsmFramer.cpp:42-50` |
+| 9.2.1 | Violation | A zero-length pattern disables the marker; the output is then not a Sync-Marked Transfer Frame. | `AsmFramer.cpp:43`, `AsmFramer.cpp:71-73` |
+| 9.4.1, 9.5 | Assumption | The marker is prepended to the data received on `dataIn` as is; with Reed-Solomon, Turbo or Transfer-Frame LDPC coding that data must already be the codeblock or codeword. | `AsmFramer.cpp:71-76` |
+| Sections 3–8, 10 | Simplification | Channel coding and pseudo-randomization are not performed; they are left to downstream components or hardware. | `AsmFramer.cpp:57-90` |
 
 Component Development Checklist: [checklist.md](checklist.md)

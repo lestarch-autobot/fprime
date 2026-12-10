@@ -30,6 +30,8 @@ The `Svc::ActiveTextLogger` component has the following component diagram:
 
 > TODO
 
+![Component Svc.ActiveTextLogger](img/ActiveTextLogger.svg)
+
 #### 3.1.2 Ports
 
 The `Svc::ActiveTextLogger` component uses the following port types:
@@ -37,6 +39,7 @@ The `Svc::ActiveTextLogger` component uses the following port types:
 Port Data Type | Name | Direction | Kind | Usage
 -------------- | ---- | --------- | ---- | -----
 [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | TextLogger | Input | Synchronous | Logging port
+n/a | TextQueue | Internal | Internal, drop on overflow | Queues formatted text for the component thread
 
 ### 3.2 Functional Description
 
@@ -59,6 +62,26 @@ If the file supplied already exists, the `Svc::ActiveTextLogger` component will 
 ### 3.3 Scenarios
 
 TODO
+The diagram below shows the main operation: a text event received on `TextLogger` is filtered and formatted on the caller's thread, queued on the internal `TextQueue` port, and written on the component's thread.
+
+```mermaid
+sequenceDiagram
+    participant source as Text event source
+    participant atl as ActiveTextLogger
+    source->>atl: TextLogger(id, timeTag, severity, text)
+    atl->>atl: check severity filter
+    atl->>atl: check filtered event IDs
+    alt filtered
+        atl-->>source: return without logging
+    else not filtered
+        atl->>atl: format text with id, time and severity
+        atl-)atl: TextQueue(text)
+        atl-->>source: return
+        Note over atl: component thread dispatches TextQueue
+        atl->>atl: Fw::Logger::log(text)
+        atl->>atl: write text to log file when one is set
+    end
+```
 
 ### 3.4 State
 

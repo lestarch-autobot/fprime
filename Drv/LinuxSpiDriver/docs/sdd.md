@@ -22,12 +22,18 @@ The component wraps the Linux userspace `spidev` interface (`/dev/spidev<device>
 
 The LinuxSpiDriver is a passive component. All operations execute synchronously on the caller's thread. The primary `SpiWriteRead` port is guarded, so concurrent transactions from multiple callers are serialized by the component's mutex.
 
+![Component Drv.LinuxSpiDriver](img/LinuxSpiDriver.svg)
+
 ### 3.1 Port Description
 
 | Port | Kind | Type | Description |
 |---|---|---|---|
 | `SpiWriteRead` | guarded input | `Drv.SpiWriteRead` | Full-duplex write/read transaction; returns `SpiStatus` |
 | `SpiReadWrite` | sync input | `Drv.SpiReadWrite` | DEPRECATED: same operation without a return value; use `SpiWriteRead` instead |
+| `Log` | event | `Fw.Log` | Send events |
+| `LogText` | text event | `Fw.LogText` | Send text events |
+| `Tlm` | telemetry | `Fw.Tlm` | Send telemetry |
+| `Time` | time get | `Fw.Time` | Get time for events and telemetry |
 
 ### 3.2 Events
 
@@ -69,6 +75,31 @@ spiDriver.open(0, 0, Drv::SPI_FREQUENCY_1MHZ, Drv::SPI_MODE_CPOL_LOW_CPHA_LOW);
 ```
 
 Note that the caller owns the buffers passed to each port; the driver does not retain or deallocate them.
+
+### 4.1 Sequence Diagram
+
+The following diagram shows one `SpiWriteRead` transaction on a device opened with `open`.
+
+```mermaid
+sequenceDiagram
+    participant client as Client component
+    participant spi as LinuxSpiDriver
+    participant dev as Linux spidev
+    client->>spi: SpiWriteRead(writeBuffer, readBuffer)
+    alt device not open
+        spi-->>client: SPI_OPEN_ERR
+    else device open
+        spi->>dev: ioctl(SPI_IOC_MESSAGE(1))
+        dev-->>spi: status
+        alt status < 1
+            spi->>spi: event SPI_WriteError [Log]
+            spi-->>client: SPI_OTHER_ERR
+        else transfer done
+            spi->>spi: telemetry SPI_Bytes [Tlm]
+            spi-->>client: SPI_OK
+        end
+    end
+```
 
 ## 5. Change Log
 

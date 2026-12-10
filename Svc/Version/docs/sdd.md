@@ -23,6 +23,27 @@ Tracks versions for framework,project, libraries and user defined project specif
 |SVC-VERSION-015|`Svc::Version` shall provide an interface for other components to get custom versions.| Also generates Events/TLM based on verbosity configuration|
 |SVC-VERSION-016|`Svc::Version` shall provide a scheduled input port that periodically re-emits the framework, project and library version telemetry channels, and the populated custom version telemetry channels when verbosity is enabled, without generating events.| Allows ground systems that connect after startup, or that miss the one-shot telemetry write, to receive version telemetry periodically without flooding the event log|
 
+## Design
+
+### Component Diagram
+
+![Component Svc.Version](img/Version.svg)
+
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `getVersion` | guarded input | `Svc.Version` | Return a stored custom version |
+| `setVersion` | guarded input | `Svc.Version` | Store and report a custom version |
+| `schedIn` | guarded input | `Svc.Sched` | Re-emit version telemetry without events |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive the `ENABLE` and `VERSION` commands |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Report command completion status |
+| `logOut` | event | `Fw.Log` | Send version events |
+| `logTextOut` | text event | `Fw.LogText` | Send version events as text |
+| `tlmOut` | telemetry | `Fw.Tlm` | Send version telemetry channels |
+| `timeCaller` | time get | `Fw.Time` | Time-tag events and telemetry |
+
 ## Custom Version Slots
 
 Custom versions are keyed by the project-defined `Svc.VersionCfg.VersionEnum` (see `config/VersionCfg.fpp`). Each enumerator occupies one telemetry channel: enumerator 0 is reported on `CustomVersion01`, enumerator 1 on `CustomVersion02`, and so on up to `CustomVersion32`. A project may therefore define at most 32 enumerators; a `static_assert` in `Svc::Version` rejects larger enumerations at compile time. Deployments that use `Svc::TlmPacketizer` must place every `CustomVersionNN` channel in a packet or in the `omit` list, including slots the project does not use.
@@ -41,6 +62,31 @@ This is achieved via a `sendEvent` function argument (default `true`) on the int
 - Custom-version telemetry remains gated by the existing `ENABLE` verbosity configuration (see SVC-VERSION-013).
 
 The port is optional and additive: deployments that do not connect `schedIn` are unaffected, and the startup (`start()`) and `VERSION` command paths continue to emit events as before (`sendEvent = true`). The `CdhCore` subtopology does not connect `version.schedIn`; deployments using `CdhCore` that want periodic re-emission connect `CdhCore.version.schedIn` to a rate group in their own topology.
+
+## Example Uses
+
+The sequence below shows start-up emission, a custom version set by another component, and a `VERSION` command.
+
+```mermaid
+sequenceDiagram
+    participant Client as Version client
+    participant Version
+    participant Ground as Ground system
+    Note over Version: start() called during start tasks
+    Version->>Ground: event FrameworkVersion, telemetry FrameworkVersion
+    Version->>Ground: event ProjectVersion, telemetry ProjectVersion
+    loop each library version
+        Version->>Ground: event LibraryVersions, telemetry LibraryVersion01 to LibraryVersion10
+    end
+    Client->>Version: setVersion (version_id, version_string, status)
+    Version->>Ground: event CustomVersions
+    opt verbosity enabled
+        Version->>Ground: telemetry CustomVersion01 to CustomVersion32, by slot
+    end
+    Ground->>Version: VERSION (ALL) command
+    Version->>Ground: project, framework, library, then set custom version events and telemetry
+    Version->>Ground: cmdResponseOut (OK)
+```
 
 ## Change Log
 | Date | Description |
