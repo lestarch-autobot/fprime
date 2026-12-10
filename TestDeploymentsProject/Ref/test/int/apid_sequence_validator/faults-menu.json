@@ -47,7 +47,7 @@
           "MismatchCount rises by 1 from its first to its last sample of the window: 0 from the test and 1 from the closing sentinel (check function; fewer than 2 samples is a failure)"
         ]
       },
-      "mechanism": "a VALIDATE(FW_PACKET_FILE, 9000, 1) is inserted after the in-order run: the validator expects 9001 on the file APID, so the injected count is a third mismatch event and the count rises by 2",
+      "mechanism": "a VALIDATE(FW_PACKET_FILE, 9000, 1) is inserted before the in-order run, in the first second of the file downlink: the validator then expects 9001 on the file APID, so 3000 is a third mismatch event and the count rises by 2",
       "kind": "insert",
       "ripples_to": {}
     },

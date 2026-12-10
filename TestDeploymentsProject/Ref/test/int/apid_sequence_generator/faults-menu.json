@@ -59,7 +59,7 @@
           "downlink counts on every downlinked APID in the link capture are consecutive modulo 16384 over the window (check function over link_counts evidence)"
         ]
       },
-      "mechanism": "a REQUEST(FW_PACKET_FILE, 1) is inserted after the VALIDATE while the file is being downlinked: the generator issues one file count to the helper, so the downlinked file packets skip one count",
+      "mechanism": "a REQUEST(FW_PACKET_FILE, 1) is inserted before the VALIDATE, in the first second of the file downlink: the generator issues one file count to the helper, so the downlinked file packets skip one count",
       "kind": "insert",
       "ripples_to": {}
     }
