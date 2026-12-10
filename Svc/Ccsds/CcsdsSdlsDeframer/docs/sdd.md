@@ -58,3 +58,5 @@ Rule-based testing (STest) with rules covering the nominal deframe path, both er
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsDecrypt.fpp`](../../Interfaces/CcsdsSdlsDecrypt.fpp)
 - [`Svc/Ccsds/SdlsSaRouter`](../../SdlsSaRouter/docs/sdd.md)
 - [`Svc/Ccsds/ClearTextDecryptor`](../../ClearTextDecryptor/docs/sdd.md)
+
+Component Development Checklist: [checklist.md](checklist.md)

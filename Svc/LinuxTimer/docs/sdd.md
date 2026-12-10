@@ -48,3 +48,5 @@ In the timerfd implementation, a `read()` interrupted by a signal (`EINTR`) cons
 |---|---|
 | 2026-08-10 | Initial SDD |
 | 2026-12-04 | Interrupted timerfd read no longer emits a tick |
+
+Component Development Checklist: [checklist.md](checklist.md)

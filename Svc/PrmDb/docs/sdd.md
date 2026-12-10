@@ -129,3 +129,5 @@ Date | Description
 7/15/2015 | Design review edits
 10/6/2015 | Unit test review edits 
 
+
+Component Development Checklist: [checklist.md](checklist.md)

@@ -182,3 +182,5 @@ bufferManager.setup(1, 0, allocator, bins);
 ```
 
 A real-world usage and configuration example can be found in the [`Svc.ComCcsds` subtopology](../../Subtopologies/ComCcsds/).
+
+Component Development Checklist: [checklist.md](checklist.md)

@@ -66,3 +66,5 @@ Rule-based testing (STest) with rules covering both SA selection paths, both err
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsEncrypt.fpp`](../../Interfaces/CcsdsSdlsEncrypt.fpp)
 - [`Svc/Ccsds/CcsdsSdlsDeframer`](../../CcsdsSdlsDeframer/docs/sdd.md)
 - [`Svc/Ccsds/SdlsSaRouter`](../../SdlsSaRouter/docs/sdd.md)
+
+Component Development Checklist: [checklist.md](checklist.md)

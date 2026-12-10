@@ -333,3 +333,5 @@ The following diagrams show progressively more detail:
 | 2023-06-09 | Added telemetry and event helpers |
 | 2026-07-09 | Documented command routing, current configuration constants, buffer-driver interfaces, framing, and buffer lifecycle |
 | 2026-09-29 | Documented threading, command index pairing, cross-deployment type agreement, silent receive drops, and allocation failure |
+
+Component Development Checklist: [checklist.md](checklist.md)

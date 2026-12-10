@@ -49,3 +49,5 @@ The port is optional and additive: deployments that do not connect `schedIn` are
 | 07/30/26 | Added `start()` information |
 | 10/14/26 | Added `schedIn` scheduled port for periodic version re-emission without events |
 | 11/09/26 | Raised the custom version slot maximum from 10 to 32 (`CustomVersion11`-`CustomVersion32`) |
+
+Component Development Checklist: [checklist.md](checklist.md)

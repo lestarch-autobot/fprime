@@ -132,3 +132,5 @@ connect; if they are not connected the command fails with an event rather than
 attempting to allocate a container.
 
 
+
+Component Development Checklist: [checklist.md](checklist.md)

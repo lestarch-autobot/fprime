@@ -142,3 +142,5 @@ Checklist |
 [Design](Checklist/design.xlsx) |
 [Code](Checklist/code.xlsx) |
 [Unit Test](Checklist/unit_test.xls) |
+
+Component Development Checklist: [checklist.md](checklist.md)
