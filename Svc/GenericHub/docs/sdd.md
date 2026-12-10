@@ -1,5 +1,8 @@
 # Svc::GenericHub Generic Hub Component
 
+## 1. Introduction
+
+`Svc::GenericHub` is a passive component.
 The [`Svc::GenericHub`](../GenericHub.fpp) component implements the F´ hub
 pattern. A hub makes logical F´ port connections span two deployments, address
 spaces, processors, or other transport boundaries. A pair of hubs multiplexes
@@ -30,7 +33,7 @@ The reference implementation uses a `Drv::ByteStreamDriver` together with a
 `Drv::ByteStreamBufferAdapter`. Other transport-specific drivers may be used
 provided that they implement the buffer-driver interfaces described below.
 
-## Requirements
+## 2. Requirements
 
 | Name | Description | Validation |
 |---|---|---|
@@ -40,7 +43,15 @@ provided that they implement the buffer-driver interfaces described below.
 | GENHUB-004 | The GenericHub shall work with another GenericHub to send port and buffer calls. | Unit test |
 | GENHUB-005 | The GenericHub shall forward command dispatches and command responses between deployments. | Unit test |
 
-## Design
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.GenericHub](img/GenericHub.svg)
 
@@ -58,27 +69,39 @@ the buffer lifecycle described later. A pointer must never be passed through
 the hub: a pointer is meaningful only in the address space that allocated the
 pointed-to object.
 
-GenericHub is passive and keeps no state between calls. Each handler runs on
-its caller's thread, and several producers may be in the send path at once, so
-the component connected to `toBufferDriver` must accept concurrent calls (for
-example, the asynchronous inputs of `Svc::ComQueue`).
+### 3.2. Ports
 
-## Port catalog
+The table below lists every port in the FPP model with its kind and array size. `allocate` and `deallocate` come from the imported `Svc.BufferAllocation` interface, `toBufferDriver` and `toBufferDriverReturn` from `Drv.PassiveBufferDriverClientSend`, and `fromBufferDriver` and `fromBufferDriverReturn` from `Drv.PassiveBufferDriverClientRecv`. The component has no special ports.
 
-### 1. FSW to hub: send interface
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `eventIn` | `sync input` | `Fw.Log` | Sends an event to the remote deployment. Use case: Send an event to the remote hub. | GENHUB-001, GENHUB-002 |
+| `tlmIn` | `sync input` | `Fw.Tlm` | Sends a telemetry value to the remote deployment. Use case: Send a telemetry value to the remote hub. | GENHUB-001, GENHUB-002 |
+| `serialIn` | `sync input [GenericHubCfg.NumSerialInputPorts]` | `serial` | Sends typed, by-value serialized port calls. Do not connect ports that emit `Fw.Buffer`; use `bufferIn` for those. Use case: Send a serialized port call to remote hub. | GENHUB-001, GENHUB-002 |
+| `bufferIn` | `sync input [GenericHubCfg.NumBufferInputPorts]` | `Fw.BufferSend` | Sends buffer data to the remote deployment. The hub copies the data and returns the incoming buffer. Use case: Send buffer data to the remote hub. | GENHUB-001, GENHUB-002 |
+| `bufferInReturn` | `output [GenericHubCfg.NumBufferInputPorts]` | `Fw.BufferSend` | Returns buffers received on `bufferIn` to their senders. It must match `bufferIn`. Use case: Return `bufferIn` buffers to their senders. | - |
+| `cmdDispIn` | `sync input [CmdDispatcherSequencePorts]` | `Fw.Com` | Accepts a command forwarded by a command splitter. Use case: Send a command to the remote hub. | GENHUB-001, GENHUB-002, GENHUB-005 |
+| `cmdRespOut` | `output [CmdDispatcherSequencePorts]` | `Fw.CmdResponse` | Emits a command response received from the remote hub. Use case: Emit a command response from remote hub. | GENHUB-005 |
+| `allocate` | `output` | `Fw.BufferGet` | Requests an output buffer from the buffer manager. Use case: Allocate a transport buffer per outgoing message. | GENHUB-002 |
+| `deallocate` | `output` | `Fw.BufferSend` | Returns an output buffer to the buffer manager. Use case: Deallocate transport buffers returned by the driver. | - |
+| `toBufferDriver` | `output` | `Fw.BufferSend` | Sends a serialized message buffer to the driver. Use case: Send a serialized message to the driver. | GENHUB-002 |
+| `toBufferDriverReturn` | `sync input` | `Fw.BufferSend` | Receives ownership back when the driver returns a sent buffer. Use case: Take back buffers sent on `toBufferDriver`. | - |
+| `fromBufferDriver` | `sync input` | `Fw.BufferSend` | Receives a serialized message buffer from the driver. Use case: Receive a serialized message from the driver. | GENHUB-003 |
+| `fromBufferDriverReturn` | `output` | `Fw.BufferSend` | Returns a received buffer to the driver after the hub and its receiver are done with it. Use case: Return received buffers to the driver. | - |
+| `eventOut` | `output` | `Fw.Log` | Emits a received event. Use case: Emit an event received from remote hub. | GENHUB-003 |
+| `tlmOut` | `output` | `Fw.Tlm` | Emits a received telemetry value. Use case: Emit telemetry received from the remote hub. | GENHUB-003 |
+| `serialOut` | `output [GenericHubCfg.NumSerialOutputPorts]` | `serial` | Emits a received typed, by-value port call. Use case: Emit a port call received from remote hub. | GENHUB-003 |
+| `bufferOut` | `output [GenericHubCfg.NumBufferOutputPorts]` | `Fw.BufferSend` | Emits a received buffer with metadata adjusted to the payload. Use case: Emit a buffer received from remote hub. | GENHUB-003 |
+| `bufferOutReturn` | `sync input [GenericHubCfg.NumBufferOutputPorts]` | `Fw.BufferSend` | Returns a buffer emitted on `bufferOut`. It must match `bufferOut`. Use case: Take back buffers sent on `bufferOut`. | - |
+| `cmdDispOut` | `output [CmdDispatcherSequencePorts]` | `Fw.Com` | Forwards a received command to the local command dispatcher. Use case: Forward a received command to local dispatcher. | GENHUB-005 |
+| `cmdRespIn` | `sync input [CmdDispatcherSequencePorts]` | `Fw.CmdResponse` | Accepts a response from the local command dispatcher for transport back to the remote hub. Use case: Send a command response to remote hub. | GENHUB-001, GENHUB-002, GENHUB-005 |
+
+#### Port catalog
+
+#### FSW to hub: send interface
 
 These ports accept data from the local deployment and serialize it for the
 remote hub.
-
-| Port | Type | Purpose |
-|---|---|---|
-| `eventIn` | `Fw.Log` | Sends an event to the remote deployment. |
-| `tlmIn` | `Fw.Tlm` | Sends a telemetry value to the remote deployment. |
-| `serialIn` | `[GenericHubCfg.NumSerialInputPorts] serial` | Sends typed, by-value serialized port calls. Do not connect ports that emit `Fw.Buffer`; use `bufferIn` for those. |
-| `bufferIn` | `[GenericHubCfg.NumBufferInputPorts] Fw.BufferSend` | Sends buffer data to the remote deployment. The hub copies the data and returns the incoming buffer. |
-| `bufferInReturn` | `[GenericHubCfg.NumBufferInputPorts] Fw.BufferSend` | Returns buffers received on `bufferIn` to their senders. It must match `bufferIn`. |
-| `cmdDispIn` | `[CmdDispatcherSequencePorts] Fw.Com` | Accepts a command forwarded by a command splitter. |
-| `cmdRespOut` | `[CmdDispatcherSequencePorts] Fw.CmdResponse` | Emits a command response received from the remote hub. |
 
 Typical connections include:
 
@@ -92,17 +115,10 @@ commandSplitter.RemoteCmd[0] -> genericHub.cmdDispIn[0]
 genericHub.cmdRespOut[0]      -> commandSplitter.seqCmdStatus[0]
 ```
 
-### 2. Hub to buffer driver: send interface
+#### Hub to buffer driver: send interface
 
 The hub sends serialized messages through the buffer driver using imported
 interfaces:
-
-| Port | Type | Purpose |
-|---|---|---|
-| `allocate` | `Fw.BufferGet` | Requests an output buffer from the buffer manager. |
-| `deallocate` | `Fw.BufferSend` | Returns an output buffer to the buffer manager. |
-| `toBufferDriver` | `Fw.BufferSend` | Sends a serialized message buffer to the driver. |
-| `toBufferDriverReturn` | `Fw.BufferSend` | Receives ownership back when the driver returns a sent buffer. |
 
 The usual connections are:
 
@@ -117,12 +133,7 @@ genericHub.deallocate        -> bufferManager.bufferSendIn
 `toBufferDriver` and `toBufferDriverReturn` come from
 `Drv.PassiveBufferDriverClientSend`.
 
-### 3. Buffer driver to hub: receive interface
-
-| Port | Type | Purpose |
-|---|---|---|
-| `fromBufferDriver` | `Fw.BufferSend` | Receives a serialized message buffer from the driver. |
-| `fromBufferDriverReturn` | `Fw.BufferSend` | Returns a received buffer to the driver after the hub and its receiver are done with it. |
+#### Buffer driver to hub: receive interface
 
 These ports come from `Drv.PassiveBufferDriverClientRecv`:
 
@@ -131,20 +142,10 @@ bufferDriver.bufferOut             -> genericHub.fromBufferDriver
 genericHub.fromBufferDriverReturn -> bufferDriver.bufferOutReturn
 ```
 
-### 4. Hub to FSW: receive interface
+#### Hub to FSW: receive interface
 
 These ports deserialize a message received from the remote hub and invoke the
 corresponding local FSW port.
-
-| Port | Type | Purpose |
-|---|---|---|
-| `eventOut` | `Fw.Log` | Emits a received event. |
-| `tlmOut` | `Fw.Tlm` | Emits a received telemetry value. |
-| `serialOut` | `[GenericHubCfg.NumSerialOutputPorts] serial` | Emits a received typed, by-value port call. |
-| `bufferOut` | `[GenericHubCfg.NumBufferOutputPorts] Fw.BufferSend` | Emits a received buffer with metadata adjusted to the payload. |
-| `bufferOutReturn` | `[GenericHubCfg.NumBufferOutputPorts] Fw.BufferSend` | Returns a buffer emitted on `bufferOut`. It must match `bufferOut`. |
-| `cmdDispOut` | `[CmdDispatcherSequencePorts] Fw.Com` | Forwards a received command to the local command dispatcher. |
-| `cmdRespIn` | `[CmdDispatcherSequencePorts] Fw.CmdResponse` | Accepts a response from the local command dispatcher for transport back to the remote hub. |
 
 Typical connections include:
 
@@ -158,34 +159,14 @@ genericHub.cmdDispOut[0]           -> commandDispatcher.seqCmdBuff[0]
 commandDispatcher.seqCmdStatus[0] -> genericHub.cmdRespIn[0]
 ```
 
-### 5. Ports
+### 3.3. State
 
-The table below lists every port in the FPP model with its kind and array size. `allocate` and `deallocate` come from the imported `Svc.BufferAllocation` interface, `toBufferDriver` and `toBufferDriverReturn` from `Drv.PassiveBufferDriverClientSend`, and `fromBufferDriver` and `fromBufferDriverReturn` from `Drv.PassiveBufferDriverClientRecv`. The component has no special ports.
+GenericHub is passive and keeps no state between calls. Each handler runs on
+its caller's thread, and several producers may be in the send path at once, so
+the component connected to `toBufferDriver` must accept concurrent calls (for
+example, the asynchronous inputs of `Svc::ComQueue`).
 
-| Name | Kind | Array Size | Port Type | Use Case |
-|---|---|---|---|---|
-| `eventIn` | sync input | — | `Fw.Log` | Send an event to the remote hub |
-| `tlmIn` | sync input | — | `Fw.Tlm` | Send a telemetry value to the remote hub |
-| `serialIn` | sync input | `GenericHubCfg.NumSerialInputPorts` | `serial` | Send a serialized port call to remote hub |
-| `bufferIn` | sync input | `GenericHubCfg.NumBufferInputPorts` | `Fw.BufferSend` | Send buffer data to the remote hub |
-| `bufferInReturn` | output | `GenericHubCfg.NumBufferInputPorts` | `Fw.BufferSend` | Return `bufferIn` buffers to their senders |
-| `cmdDispIn` | sync input | `CmdDispatcherSequencePorts` | `Fw.Com` | Send a command to the remote hub |
-| `cmdRespOut` | output | `CmdDispatcherSequencePorts` | `Fw.CmdResponse` | Emit a command response from remote hub |
-| `allocate` | output | — | `Fw.BufferGet` | Allocate a transport buffer per outgoing message |
-| `deallocate` | output | — | `Fw.BufferSend` | Deallocate transport buffers returned by the driver |
-| `toBufferDriver` | output | — | `Fw.BufferSend` | Send a serialized message to the driver |
-| `toBufferDriverReturn` | sync input | — | `Fw.BufferSend` | Take back buffers sent on `toBufferDriver` |
-| `fromBufferDriver` | sync input | — | `Fw.BufferSend` | Receive a serialized message from the driver |
-| `fromBufferDriverReturn` | output | — | `Fw.BufferSend` | Return received buffers to the driver |
-| `eventOut` | output | — | `Fw.Log` | Emit an event received from remote hub |
-| `tlmOut` | output | — | `Fw.Tlm` | Emit telemetry received from the remote hub |
-| `serialOut` | output | `GenericHubCfg.NumSerialOutputPorts` | `serial` | Emit a port call received from remote hub |
-| `bufferOut` | output | `GenericHubCfg.NumBufferOutputPorts` | `Fw.BufferSend` | Emit a buffer received from remote hub |
-| `bufferOutReturn` | sync input | `GenericHubCfg.NumBufferOutputPorts` | `Fw.BufferSend` | Take back buffers sent on `bufferOut` |
-| `cmdDispOut` | output | `CmdDispatcherSequencePorts` | `Fw.Com` | Forward a received command to local dispatcher |
-| `cmdRespIn` | sync input | `CmdDispatcherSequencePorts` | `Fw.CmdResponse` | Send a command response to remote hub |
-
-## Configuration
+### 3.4. Configuration and Setup
 
 The default GenericHub configuration is defined in
 `default/config/GenericHubCfg.fpp`:
@@ -219,7 +200,9 @@ event connections instance hub
 telemetry connections instance hub
 ```
 
-## Message framing and behavior
+### 3.5. Port Handlers
+
+#### Message framing and behavior
 
 Every message sent to the buffer driver has this outer framing:
 
@@ -248,7 +231,7 @@ buffer is returned to the driver. A message whose destination port is invalid
 or disconnected is also not dispatched; buffer messages in that case are
 returned to the driver to avoid a leak.
 
-## Command routing
+### 3.6. Command routing
 
 The command ports allow a command splitter to forward a command from one
 deployment to another:
@@ -287,16 +270,7 @@ unmatched hub.cmdDispOut[0] -> cmdDisp.seqCmdBuff[2]
 unmatched cmdDisp.seqCmdStatus[2] -> hub.cmdRespIn[0]
 ```
 
-### Known limitation
-
-Although GenericHub serializes and forwards command responses, the standard
-CCSDS routing path currently drops the response at the origin deployment.
-`Svc::FprimeRouter::cmdResponseIn_handler` is a no-op (`// Nothing to do`).
-Consequently, command completion is not observable at the origin deployment's
-GDS through that path today. DeploymentB can still dispatch and complete the
-command locally.
-
-## Buffer lifecycle
+### 3.7. Buffer lifecycle
 
 For a locally produced message, the hub:
 
@@ -322,7 +296,25 @@ Pointers must never be passed through a GenericHub. An address is valid only
 in the address space that owns it, so a pointer transmitted across the hub
 would refer to invalid or unrelated memory in the receiving deployment.
 
-## Example Uses
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
 
 The diagram below shows one serial port call carried from deployment A to deployment B.
 
@@ -349,7 +341,7 @@ sequenceDiagram
     HB->>DB: fromBufferDriverReturn
 ```
 
-## Example formations
+### Example formations
 
 The following diagrams show progressively more detail:
 
@@ -361,7 +353,7 @@ The following diagrams show progressively more detail:
 
 ![Generic Hub output-side connections](./img/gh-right.png)
 
-## Idiosyncrasies
+## 6. Idiosyncrasies
 
 The buffer driver can report send and receive errors, but GenericHub currently
 drops those errors. Projects that need to monitor transport failures must add
@@ -379,6 +371,19 @@ input ports concurrently.
 The hub is not itself an event source or telemetry database. Its `eventOut`
 and `tlmOut` ports still need to be wired to the deployment's event manager and
 telemetry database, respectively.
+
+### Known limitation
+
+Although GenericHub serializes and forwards command responses, the standard
+CCSDS routing path currently drops the response at the origin deployment.
+`Svc::FprimeRouter::cmdResponseIn_handler` is a no-op (`// Nothing to do`).
+Consequently, command completion is not observable at the origin deployment's
+GDS through that path today. DeploymentB can still dispatch and complete the
+command locally.
+
+## 7. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 ## Change Log
 

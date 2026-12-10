@@ -2,7 +2,7 @@
 
 ## 1. Introduction
 
-The RateGroupDriver Component is used to take a single system tick and distribute it to multiple rate groups in a system. 
+`Svc::RateGroupDriver` is a passive component. The RateGroupDriver Component is used to take a single system tick and distribute it to multiple rate groups in a system. 
 It takes the input `Svc::Cycle` port, then divides down the tick rate based on dividers configured via `configure()`. 
 Typically, the output ports would be connected to the asynchronous inputs of an `ActiveRateGroup`.
 
@@ -15,11 +15,15 @@ Requirement | Description | Verification Method
 RGD-001 | The 'Svc::RateGroupDriver' component shall divide a primary system tick into the needed rate groups | Unit Test
 RGD-002 | The 'Svc::RateGroupDriver' component shall be able to run in ISR context | Inspection
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
-### 3.1 Context
-
-#### 3.1.1 Component Diagram
+### 3.1. Component Diagram
 
 The Svc::RateGroupDriver component has the following component diagram:
 
@@ -27,25 +31,32 @@ The Svc::RateGroupDriver component has the following component diagram:
 
 ![Component Svc.RateGroupDriver](img/RateGroupDriver.svg)
 
-#### 3.1.2 Ports
+### 3.2. Ports
 
 The Svc::RateGroupDriver component uses the following port types:
 
-Port Data Type | Name | Direction | Kind | Usage
--------------- | ---- | --------- | ---- | -----
-[`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleIn | Input | Synchronous | Receive the system tick
-[`Svc::Cycle`](../../Sched/docs/sdd.md) | CycleOut| Output | n/a | Used to drive rate groups
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `CycleIn` | `sync input` | [`Cycle`](../../Sched/docs/sdd.md) | Receive the system tick | RGD-001 |
+| `CycleOut` | `output [RateGroupDriverRateGroupPorts]` | [`Cycle`](../../Sched/docs/sdd.md) | Used to drive rate groups | RGD-001 |
+
 `CycleOut` is an array of `RateGroupDriverRateGroupPorts` ports.
 
-#### 3.2 Functional Description
+### 3.3. State
 
-The Svc::RateGroupDriver component has one input port that receives a system tick. 
+RateGroupDriver has no state machines.
+
+### 3.4. Configuration and Setup
 
 The `configure()` function is passed a divider set that specifies the divisors and offsets for each output port. This should be called after the constructor but before any port calls are made. The contents of the structure are copied during the call, so the array can be a temporary variable.
 
 ```
     RateGroupDriver::configure(const DividerSet& dividerSet);
 ```    
+
+### 3.5. Port Handlers
+
+The Svc::RateGroupDriver component has one input port that receives a system tick. 
 
 `DividerSet` holds one `Divider{divisor, offset}` entry per `CycleOut` port, indexed by output port number. The divider contract is:
 
@@ -68,9 +79,31 @@ For instance,
 -------------- | ------------- | ------------- | ------------- | ------------- | ------------- | -------------
 1Hz | {1, 0} | 1Hz (every tick) | {2, 0} | 0.5Hz (ticks 0, 2, 4, ...) | {2, 1} | 0.5Hz (ticks 1, 3, 5, ...)
 
-### 3.3 Scenarios
+### 3.6. Algorithms
 
-#### 3.3.1 System Tick Port Call
+RateGroupDriver uses the least common multiple algorithm (from `Utils::Algorithms`) to compute the rollover of non-zero dividers during `configure()`.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
+
+### System Tick Port Call
 
 As described in the Functional Description section, the RateGroupDriver component accepts calls to `CycleIn` and divides them down to the `CycleOut` ports:
 
@@ -92,19 +125,11 @@ sequenceDiagram
     Note over D: ticks = (ticks + 1) % rollover
 ```
 
-### 3.4 State
+## 6. Tests
 
-RateGroupDriver has no state machines.
+To see unit test coverage run fprime-util check --coverage
 
-### 3.5 Algorithms
-
-RateGroupDriver uses the least common multiple algorithm (from `Utils::Algorithms`) to compute the rollover of non-zero dividers during `configure()`.
-
-## 4. Dictionary
-
-No dictionary for this module
-
-## 5. Module Checklists
+### Module Checklists
 
 Checklist |
 -------- |
@@ -112,11 +137,7 @@ Checklist |
 [Code](Checklist_Code.xlsx) |
 [Unit Test](Checklist_Unit_Test.xls) |
 
-## 6. Unit Testing
-
-To see unit test coverage run fprime-util check --coverage
-
-## 7. Change Log
+## Change Log
 
 Date | Description
 ---- | -----------
@@ -124,8 +145,5 @@ Date | Description
 7/22/2015 | Design review actions
 9/2/2015| Unit test updates
 2026-09-24 | Updated rollover computation to use least common multiple (LCM) rather than product to prevent integer overflow (#5987)
-
-
-
 
 Component Development Checklist: [checklist.md](checklist.md)

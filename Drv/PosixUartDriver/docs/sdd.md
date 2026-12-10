@@ -2,6 +2,8 @@
 
 ## 1. Introduction
 
+`Drv::PosixUartDriver` is a passive component.
+
 The PosixUartDriver component provides a POSIX implementation of a UART (Universal Asynchronous Receiver-Transmitter) serial communication driver. It implements the byte stream driver model interface (see [`Drv.ByteStreamDriver`](../../Interfaces/ByteStreamDriver.fpp)) to enable serial communication with external devices through UART ports on POSIX systems.
 
 The component wraps POSIX termios API functionality to provide configurable serial communication with support for various baud rates, flow control options, and parity settings. It implements bidirectional communication using a dedicated receive thread and synchronous send operations.
@@ -21,74 +23,45 @@ For more information on the ByteStreamDriverModel see: [`Drv::ByteStreamDriverMo
 | POSIX-UART-COMP-007 | The PosixUartDriver component shall handle UART errors and report them via events | inspection |
 | POSIX-UART-COMP-008 | The PosixUartDriver component shall support buffer allocation for receive operations | inspection |
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
 The PosixUartDriver component implements the design specified by the [`Drv.ByteStreamDriver`](../../Interfaces/ByteStreamDriver.fpp) interface.
 
-### 3.1 Component Diagram
+### 3.1. Component Diagram
 
 ![Component Drv.PosixUartDriver](img/PosixUartDriver.svg)
 
 Special ports: `Log` (event), `LogText` (text event), `Tlm` (telemetry), `Time` (time get).
 
-### 3.2 Ports
+### 3.2. Ports
 
-| Name | Kind | Port Type | Use Case |
-|---|---|---|---|
-| `ready` | output | `Drv.ByteStreamReady` | Signal that the device opened successfully |
-| `recv` | output | `Drv.ByteStreamData` | Deliver received bytes with read status |
-| `send` | guarded input | `Drv.ByteStreamSend` | Write the caller's buffer to the device |
-| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
-| `allocate` | output | `Fw.BufferGet` | Get a receive buffer in the read thread |
-| `deallocate` | output | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` |
-| `run` | sync input | `Svc.Sched` | Write the byte-count telemetry channels |
-| `Log` | event | `Fw.Log` | Emit events |
-| `LogText` | text event | `Fw.LogText` | Emit text events |
-| `Tlm` | telemetry | `Fw.Tlm` | Emit telemetry channels |
-| `Time` | time get | `Fw.Time` | Get time for events and telemetry |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `ready` | `output` | `Drv.ByteStreamReady` | Signal that the device opened successfully | POSIX-UART-COMP-001 |
+| `recv` | `output` | `Drv.ByteStreamData` | Deliver received bytes with read status | POSIX-UART-COMP-001 |
+| `send` | `guarded input` | `Drv.ByteStreamSend` | Write the caller's buffer to the device | POSIX-UART-COMP-001 |
+| `recvReturnIn` | `guarded input` | `Fw.BufferSend` | Take back buffers sent on `recv` | POSIX-UART-COMP-001 |
+| `allocate` | `output` | `Fw.BufferGet` | Get a receive buffer in the read thread | POSIX-UART-COMP-008 |
+| `deallocate` | `output` | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` | POSIX-UART-COMP-008 |
+| `run` | `sync input` | `Svc.Sched` | Write the byte-count telemetry channels | POSIX-UART-COMP-006 |
+| `Log` | `event` | `Fw.Log` | Emit events | POSIX-UART-COMP-007 |
+| `LogText` | `text event` | `Fw.LogText` | Emit text events | - |
+| `Tlm` | `telemetry` | `Fw.Tlm` | Emit telemetry channels | POSIX-UART-COMP-006 |
+| `Time` | `time get` | `Fw.Time` | Get time for events and telemetry | - |
 
-### 3.3 Architecture
+### 3.3. State
 
-The component consists of the following key elements:
+State is held in the member variables declared in [`PosixUartDriver.hpp`](../PosixUartDriver.hpp).
 
-- **UART Configuration**: Handles device opening, baud rate, flow control, and parity settings using POSIX termios API
-- **Send Handler**: Synchronous transmission of data via the `send` port (guarded input port)
-- **Receive Thread**: Asynchronous reception of data via a dedicated thread that calls the `recv` output port
-- **Buffer Management**: Integration with F´ buffer allocation system for memory management
-- **Telemetry Reporting**: Tracks and reports bytes sent and received statistics
-- **Error Handling**: Comprehensive error detection and event reporting
+### 3.4. Configuration and Setup
 
-### 3.4 Send Operation
-
-When data is sent via the `send` input port:
-
-1. The component validates the file descriptor and buffer
-2. Data is written to the UART device using the POSIX `write()` system call
-3. Bytes sent counter is updated for telemetry
-4. Status is returned indicating success or failure
-
-### 3.5 Receive Operation
-
-The receive operation runs in a separate thread:
-
-1. A buffer is allocated from the buffer manager
-2. The thread blocks on `read()` waiting for incoming data
-3. Received data is packaged in the buffer and sent via `recv` output port
-4. Bytes received counter is updated for telemetry
-5. Errors are logged and reported via events
-
-### 3.6 Threading Model
-
-The component uses a single dedicated thread for receive operations (`serialReadTaskEntry`). This thread:
-
-- Runs continuously until `quitReadThread()` is called
-- Allocates buffers for each receive operation
-- Handles timeouts and errors gracefully
-- Can be started with configurable priority and stack size
-
-## 4. Configuration
-
-### 4.1 Device Parameters
+#### Device Parameters
 
 | Parameter | Type | Description | Valid Values |
 |-----------|------|-------------|--------------|
@@ -98,7 +71,7 @@ The component uses a single dedicated thread for receive operations (`serialRead
 | parity | Drv::PosixUartDriver::UartParity | Parity setting | PARITY_NONE, PARITY_ODD, PARITY_EVEN |
 | allocationSize | FwSizeType | Receive buffer size | Positive integer (bytes) |
 
-### 4.2 Baud Rate Options
+#### Baud Rate Options
 
 The component supports the following baud rates:
 
@@ -121,7 +94,7 @@ The component supports the following baud rates:
 | BAUD_3500K | 3500000 | Platform-dependent |
 | BAUD_4000K | 4000000 | Platform-dependent |
 
-### 4.3 Thread Configuration
+#### Thread Configuration
 
 The receive thread can be configured with:
 
@@ -131,24 +104,81 @@ The receive thread can be configured with:
 | stackSize | Os::Task::ParamType | TASK_DEFAULT | Thread stack size |
 | cpuAffinity | Os::Task::ParamType | TASK_DEFAULT | CPU affinity mask |
 
-### 4.4 Events and Telemetry
+### 3.5. Port Handlers
 
-The component generates the following events:
+#### Send Operation
 
-- **OpenError**: UART device open failures
-- **ConfigError**: UART configuration failures
-- **WriteError**: Data transmission errors
-- **ReadError**: Data reception errors
-- **PortOpened**: Successful device configuration
-- **NoBuffers**: Buffer allocation failures
-- **BufferTooSmall**: Insufficient buffer size
+When data is sent via the `send` input port:
+
+1. The component validates the file descriptor and buffer
+2. Data is written to the UART device using the POSIX `write()` system call
+3. Bytes sent counter is updated for telemetry
+4. Status is returned indicating success or failure
+
+#### Receive Operation
+
+The receive operation runs in a separate thread:
+
+1. A buffer is allocated from the buffer manager
+2. The thread blocks on `read()` waiting for incoming data
+3. Received data is packaged in the buffer and sent via `recv` output port
+4. Bytes received counter is updated for telemetry
+5. Errors are logged and reported via events
+
+### 3.6. Architecture
+
+The component consists of the following key elements:
+
+- **UART Configuration**: Handles device opening, baud rate, flow control, and parity settings using POSIX termios API
+- **Send Handler**: Synchronous transmission of data via the `send` port (guarded input port)
+- **Receive Thread**: Asynchronous reception of data via a dedicated thread that calls the `recv` output port
+- **Buffer Management**: Integration with F´ buffer allocation system for memory management
+- **Telemetry Reporting**: Tracks and reports bytes sent and received statistics
+- **Error Handling**: Comprehensive error detection and event reporting
+
+### 3.7. Threading Model
+
+The component uses a single dedicated thread for receive operations (`serialReadTaskEntry`). This thread:
+
+- Runs continuously until `quitReadThread()` is called
+- Allocates buffers for each receive operation
+- Handles timeouts and errors gracefully
+- Can be started with configurable priority and stack size
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
 
 The component reports the following telemetry:
 
-- **BytesSent**: Total bytes transmitted
-- **BytesRecv**: Total bytes received
+| Channel | Type | Description | Requirements |
+|---|---|---|---|
+| `BytesSent` | FwSizeType | Total bytes transmitted | POSIX-UART-COMP-006 |
+| `BytesRecv` | FwSizeType | Total bytes received | POSIX-UART-COMP-006 |
 
-## 5. Usage
+### 4.4. Events
+
+The component generates the following events:
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `OpenError` | warning high | UART device open failures | POSIX-UART-COMP-007 |
+| `ConfigError` | warning high | UART configuration failures | - |
+| `WriteError` | warning high | Data transmission errors | POSIX-UART-COMP-007 |
+| `ReadError` | warning high | Data reception errors | POSIX-UART-COMP-007 |
+| `PortOpened` | activity high | Successful device configuration | - |
+| `NoBuffers` | warning high | Buffer allocation failures | POSIX-UART-COMP-007 |
+| `BufferTooSmall` | warning high | Insufficient buffer size | - |
+
+## 5. Example Uses
 
 The PosixUartDriver must be configured with device parameters before use. The typical usage pattern is:
 
@@ -157,7 +187,7 @@ The PosixUartDriver must be configured with device parameters before use. The ty
 3. **Send/Receive Data**: Use the ByteStreamDriverModel ports for communication
 4. **Shutdown**: Stop the receive thread and close the device
 
-### 5.1 Configuration Example
+### Configuration Example
 
 The PosixUartDriver should be instantiated in the FPP topology and configured using separate functions following F´ patterns:
 
@@ -191,7 +221,7 @@ void teardownTopology() {
 }
 ```
 
-### 5.2 Integration with Rate Groups
+### Integration with Rate Groups
 
 The component includes a `run` input port for telemetry reporting that should be connected to a rate group in the FPP topology:
 
@@ -203,7 +233,7 @@ connections RateGroups {
 }
 ```
 
-### 5.3 Sequence Diagram
+### Sequence Diagram
 
 The diagram shows one pass of the receive thread, a send, and a rate group cycle after `open()` has succeeded:
 
@@ -231,5 +261,9 @@ sequenceDiagram
     RG ->> Uart: run
     Note over Uart: telemetry BytesSent, BytesRecv
 ```
+
+## 6. Tests
+
+This component has no unit tests.
 
 Component Development Checklist: [checklist.md](checklist.md)

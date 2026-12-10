@@ -1,5 +1,9 @@
 # Svc::ChronoTime
 
+## 1. Introduction
+
+`Svc::ChronoTime` is a passive component.
+
 As an F Prime project matures, a custom time component will likely be developed soliciting time in the project directed
 way. For reference projects and projects in an early phase of development, this custom time component does not exist.
 This miss-match was historically filled by Svc::PosixTime (formerly Svc::LinuxTime), however; this requires a project to
@@ -10,7 +14,7 @@ posix.
 
 This is a C++11 implementation of the TimeInterface used to supply time to the various parts of the system.
 
-## Requirements
+## 2. Requirements
 
 The following requirements describe the behavior of Svc::ChronoTime.
 
@@ -20,20 +24,57 @@ The following requirements describe the behavior of Svc::ChronoTime.
 | SVC_CHRONO_TIME_002 | Svc::ChronoTime shall implement the Svc.TimeInterface.                   | Unit-Test  |
 | SVC_CHRONO_TIME_003 | Svc::ChronoTime shall provide time with resolution to microseconds.      | Unit-Test  |
 
+### 2.1. External References
 
-## Design
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
 
-### Component Diagram
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.ChronoTime](img/ChronoTime.svg)
 
-### Ports
+### 3.2. Ports
 
-| Name | Kind | Port Type | Use Case |
-|---|---|---|---|
-| `timeGetPort` | sync input | `Fw.Time` | Return the current system time |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `timeGetPort` | `sync input` | `Fw.Time` | Return the current system time | SVC_CHRONO_TIME_002, SVC_CHRONO_TIME_003 |
 
-## Usage Examples
+### 3.3. State
+
+This component holds no state.
+
+### 3.4. Configuration and Setup
+
+This component has no configuration constants and no setup function.
+
+### 3.5. Port Handlers
+
+The Ports table states what each handler does.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
+
+### Usage Examples
 
 In order to use this component, projects must supply `TimeBase::TB_WORKSTATION_TIME` in their `TimeBase` enumeration.
 
@@ -65,8 +106,13 @@ sequenceDiagram
     ChronoTime-->>Caller: Fw::Time
 ```
 
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
+
 ## Change Log
 | Date       | Description   |
 |------------|---------------|
 | 2024-11-25 | Initial Draft |
+
 Component Development Checklist: [checklist.md](checklist.md)

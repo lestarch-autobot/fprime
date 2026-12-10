@@ -1,6 +1,8 @@
 # Svc::FileDownlink Component
 
-## 1 Introduction
+## 1. Introduction
+
+`Svc::FileDownlink` is an active component.
 
 `FileDownlink` is an active F´ component that manages spacecraft file downlink. Both operators and
 components on the spacecraft can add files to the file queue, which `FileDownlink` will downlink
@@ -14,7 +16,7 @@ downlink and starting on the next file in the queue.
 **Note:** file downlink is limited to processing files with a maximum file size of 4GiB. Larger files will result in a
 bad size error.
 
-## 2 Requirements
+## 2. Requirements
 
 Requirement | Description | Rationale | Verification Method
 ---- | ---- | ---- | ----
@@ -23,81 +25,40 @@ FD-002 | `FileDownlink` shall read a file from non-volatile storage, partition t
 FD-003 | `FileDownlink` shall wait for a cooldown after completing a file downlink before starting another file downlink | Allows a saturated link to process a backlog that may have built up during a file downlink | Test
 FD-004 | `FileDownlink` shall issue a warning if a file with zero size is encountered | Ensures that operators are aware of invalid file sizes | Test
 
-## 3 Design
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
+## 3. Design
+
+### 3.1. Component Diagram
 
 ![Component Svc.FileDownlink](img/FileDownlink.svg)
 
-### 3.1 Assumptions
+### 3.2. Ports
 
-The design of `FileDownlink` assumes the following:
-
-1. File downlink occurs by dividing files into packets
-of type [`Fw::FilePacket`](../../../Fw/FilePacket/docs/sdd.md).
-
-2. One file downlink happens at a time.
-
-3. Both components and operators must be able to enqueue files, necessitating both a `SendFile`
-   command and port.
-
-4. File access is sandboxed to a directory configured via `configure(directory)`.
-   All source paths supplied through `SendFile`/`SendPartial` commands or the
-   `SendFile` port are validated against the sandbox directory before reading; rejected paths emit
-   `SourceOutOfSandbox`. This mirrors `Svc::FileUplink` write-side sandboxing.
-
-   > [!WARNING]
-   > The sandbox is **fail-closed**: until `configure(directory)` is called, every source open is
-   > rejected with `OUTSIDE_SANDBOX` (emitting `SourceOutOfSandbox`) — an unconfigured
-   > `FileDownlink` cannot read anything. A deployment **must** call the `configure(directory)`
-   > overload during topology setup to enable downlink reads and select the allowed base
-   > directory (the `configure(cooldown, cycleTime, fileQueueDepth)` overload does **not** set a
-   > sandbox). Note that the stock `FileHandling` subtopology configures the sandbox to `"/"` for
-   > backwards compatibility, which permits reading **any absolute path accessible to the
-   > process** via ground command. Security-conscious deployments using that subtopology **must**
-   > call `configure(directory)` again from topology setup code with a restricted directory;
-   > paths that resolve outside it — `../` traversal and absolute paths — are then rejected.
-
-### 3.2 Ports
-
-#### 3.2.1 Role Ports
-
-Name | Type | Role
------| ---- | ----
-`timeCaller` | `Fw::Time` | TimeGet
-`cmdIn` | [`Fw::Cmd`](../../../Fw/Cmd/docs/sdd.md) | Cmd
-`cmdRegOut` | [`Fw::CmdReg`](../../../Fw/Cmd/docs/sdd.md) | CmdReg
-`cmdResponseOut` | [`Fw::CmdResponse`](../../../Fw/Cmd/docs/sdd.md) | CmdResponse
-`tlmOut` | [`Fw::Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry
-`eventOut` | [`Fw::Log`](../../../Fw/Log/docs/sdd.md) | LogEvent
-`textEventOut` | [`Fw::LogText`](../../../Fw/Log/docs/sdd.md) | LogTextEvent
-
-#### 3.2.2 Component-Specific Ports
-
-Name | Type | Kind | Purpose
----- | ---- | ---- | ----
-`SendFile` | `Svc::SendFileRequest` | guarded_input | Enqueues file for downlink
-`FileComplete` | `Svc::SendFileComplete` | output | Emits notifications when a file downlink initiated by a port completes
-`Run` | `Svc::Sched` | async_input | Periodic clock input used to trigger internal state machine
-<a name="bufferSendOut">`bufferSendOut`</a> | [`Fw::BufferSend`](../../../Fw/Buffer/docs/sdd.md) | output | Sends buffers containing file packets.
-<a name="bufferReturn">`bufferReturn`</a> | [`Fw::BufferSend`](../../../Fw/Buffer/docs/sdd.md) | async_input | Receives back ownership of buffers sent on `bufferSendOut`.
-`pingIn` | `Svc::Ping` | async_input | Ping input from health checker
-`pingOut` | `Svc::Ping` | output | Ping response to health checker
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `SendFile` | `guarded input` | `Svc.SendFileRequest` | Enqueues file for downlink | FD-001 |
+| `FileComplete` | `output [FileDownCompletePorts]` | `Svc.SendFileComplete` | Emits notifications when a file downlink initiated by a port completes | - |
+| `Run` | `async input` | `Svc.Sched` | Periodic clock input used to trigger internal state machine | FD-002, FD-003 |
+| `bufferSendOut` | `output` | [`Fw.BufferSend`](../../../Fw/Buffer/docs/sdd.md) | <a name="bufferSendOut"></a>Sends buffers containing file packets. | FD-002 |
+| `bufferReturn` | `async input` | [`Fw.BufferSend`](../../../Fw/Buffer/docs/sdd.md) | <a name="bufferReturn"></a>Receives back ownership of buffers sent on `bufferSendOut`. | FD-002 |
+| `pingIn` | `async input` | `Svc.Ping` | Ping input from health checker | - |
+| `pingOut` | `output` | `Svc.Ping` | Ping response to health checker | - |
+| `timeCaller` | `time get` | `Fw.Time` | Time get port (role: TimeGet) | - |
+| `cmdIn` | `command recv` | [`Fw.Cmd`](../../../Fw/Cmd/docs/sdd.md) | Command receive port (role: Cmd) | FD-001 |
+| `cmdRegOut` | `command reg` | [`Fw.CmdReg`](../../../Fw/Cmd/docs/sdd.md) | Command registration port (role: CmdReg) | - |
+| `cmdResponseOut` | `command resp` | [`Fw.CmdResponse`](../../../Fw/Cmd/docs/sdd.md) | Command response port (role: CmdResponse) | FD-001 |
+| `tlmOut` | `telemetry` | [`Fw.Tlm`](../../../Fw/Tlm/docs/sdd.md) | Telemetry port (role: Telemetry) | - |
+| `eventOut` | `event` | [`Fw.Log`](../../../Fw/Log/docs/sdd.md) | Event port (role: LogEvent) | FD-004 |
+| `textEventOut` | `text event` | [`Fw.LogText`](../../../Fw/Log/docs/sdd.md) | Text event port (role: LogTextEvent) | - |
 
 Array sizes: `FileComplete` is an array of `FileDownCompletePorts` ports. `pingIn` has `drop` overflow behavior.
 
-### 3.3 Constants and Configuration
-
-The downlink packet size is the compile-time configuration constant `FILEDOWNLINK_INTERNAL_BUFFER_SIZE`;
-packets are stored in an internal memory store.
-
-`FileDownlink` has the following values, set via `configure()` at initialization time:
-
-* *cooldown*: The amount of time in ms to wait in a cooldown state before starting next downlink.
-* *cycle time*: Frequency in ms of clock pulses sent to `Run` port, used for cooldown.
-* *file queue depth*: The maximum number of files that can be held in the internal file downlink
-  queue. Attempting to dispatch a SendFile command or port call while the queue is full will result
-  in an error response (`STATUS_ERROR` on the port, `EXECUTION_ERROR` for the command).
-
-### 3.4 State
+### 3.3. State
 
 `FileDownlink` maintains a *mode* equal to
 one of the following values:
@@ -114,11 +75,36 @@ one of the following values:
 
 The initial value is IDLE.
 
-### 3.5 Commands
+### 3.4. Configuration and Setup
+
+The downlink packet size is the compile-time configuration constant `FILEDOWNLINK_INTERNAL_BUFFER_SIZE`;
+packets are stored in an internal memory store.
+
+`FileDownlink` has the following values, set via `configure()` at initialization time:
+
+* *cooldown*: The amount of time in ms to wait in a cooldown state before starting next downlink.
+* *cycle time*: Frequency in ms of clock pulses sent to `Run` port, used for cooldown.
+* *file queue depth*: The maximum number of files that can be held in the internal file downlink
+  queue. Attempting to dispatch a SendFile command or port call while the queue is full will result
+  in an error response (`STATUS_ERROR` on the port, `EXECUTION_ERROR` for the command).
+
+### 3.5. Port Handlers
+
+The Ports table states what each handler does.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+| Command | Kind | Description | Requirements |
+|---|---|---|---|
+| `SendFile` | async | Read a named file off the disk. Divide it into packets and send the packets for transmission to the ground. | FD-001 |
+| `Cancel` | async | Cancel the downlink in progress, if any | - |
+| `SendPartial` | async | Read a named file off the disk from a starting position. Divide it into packets and send the packets for transmission to the ground. | FD-001 |
 
 `FileDownlink` recognizes the commands described in the following sections.
 
-#### 3.5.1 SendFile/SendPartial
+#### SendFile/SendPartial
 
 SendFile is an asynchronous command that adds a file to the file downlink queue.
 It has two arguments:
@@ -134,21 +120,42 @@ SendPartial also includes the following fields:
 When the downlink completes or fails, a CmdResponse packet will be sent indicating success or
 failure.
 
-#### 3.5.2 Cancel
+#### Cancel
 
 Cancel is an asynchronous command.
 If *mode* = DOWNLINK or *mode* = WAIT, it sets *mode* to CANCEL.
 Otherwise it does nothing.
 
-## 4 Checklists
+### 4.2. Parameters
 
-Checklist |
--------- |
-[Design](Checklist/design.xlsx) |
-[Code](Checklist/code.xlsx) |
-[Unit Test](Checklist/unit_test.xls) |
+This component has no parameters.
 
-## 5 Example Uses
+### 4.3. Telemetry
+
+| Channel | Description | Requirements |
+|---|---|---|
+| `FilesSent` | The total number of files sent | - |
+| `PacketsSent` | The total number of packets sent | - |
+| `Warnings` | The total number of warnings | - |
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `FileOpenError` | warning high | An error occurred opening a file | - |
+| `FileReadError` | warning high | An error occurred reading a file | - |
+| `FileSent` | activity high | The File Downlink component successfully sent a file | - |
+| `DownlinkCanceled` | activity high | The File Downlink component canceled downlink of a file | - |
+| `DownlinkPartialWarning` | warning low | A partial downlink request exceeded the source file size; length was clamped | - |
+| `DownlinkPartialFail` | warning high | A partial downlink request started beyond the source file size and failed | - |
+| `SendDataFail` | warning high | The File Downlink component generated an error when trying to send a data packet. | - |
+| `SendStarted` | activity high | The File Downlink component started a file download. | - |
+| `DownlinkZeroSizeFile` | warning high | The File Downlink component stopped due to a zero-size file | FD-004 |
+| `FilenameSourceOverflow` | warning high | Supplied filename has overflowed. This intentionally discards the filename to avoid cascading overflows. | - |
+| `FilenameDestinationOverflow` | warning high | Supplied filename has overflowed | - |
+| `SourceOutOfSandbox` | warning high | Source file path is outside the configured read sandbox | - |
+
+## 5. Example Uses
 
 The diagram below shows one file downlinked in response to a `SendFile` command.
 
@@ -180,5 +187,46 @@ sequenceDiagram
     Note over FD: Mode COOLDOWN
     FD->>Gnd: cmdResponseOut (OK)
 ```
+
+## 6. Idiosyncrasies
+
+### Assumptions
+
+The design of `FileDownlink` assumes the following:
+
+1. File downlink occurs by dividing files into packets
+of type [`Fw::FilePacket`](../../../Fw/FilePacket/docs/sdd.md).
+
+2. One file downlink happens at a time.
+
+3. Both components and operators must be able to enqueue files, necessitating both a `SendFile`
+   command and port.
+
+4. File access is sandboxed to a directory configured via `configure(directory)`.
+   All source paths supplied through `SendFile`/`SendPartial` commands or the
+   `SendFile` port are validated against the sandbox directory before reading; rejected paths emit
+   `SourceOutOfSandbox`. This mirrors `Svc::FileUplink` write-side sandboxing.
+
+   > [!WARNING]
+   > The sandbox is **fail-closed**: until `configure(directory)` is called, every source open is
+   > rejected with `OUTSIDE_SANDBOX` (emitting `SourceOutOfSandbox`) — an unconfigured
+   > `FileDownlink` cannot read anything. A deployment **must** call the `configure(directory)`
+   > overload during topology setup to enable downlink reads and select the allowed base
+   > directory (the `configure(cooldown, cycleTime, fileQueueDepth)` overload does **not** set a
+   > sandbox). Note that the stock `FileHandling` subtopology configures the sandbox to `"/"` for
+   > backwards compatibility, which permits reading **any absolute path accessible to the
+   > process** via ground command. Security-conscious deployments using that subtopology **must**
+   > call `configure(directory)` again from topology setup code with a restricted directory;
+   > paths that resolve outside it — `../` traversal and absolute paths — are then rejected.
+
+## 7. Tests
+
+### Checklists
+
+Checklist |
+-------- |
+[Design](Checklist/design.xlsx) |
+[Code](Checklist/code.xlsx) |
+[Unit Test](Checklist/unit_test.xls) |
 
 Component Development Checklist: [checklist.md](checklist.md)

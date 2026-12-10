@@ -12,11 +12,15 @@ Requirement | Description | Verification Method
 ----------- | ----------- | -------------------
 AF-001 | The `Svc::AssertFatalAdapter` component shall convert all calls to FW_ASSERT to FATAL events | Unit test
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
-### 3.1 Context
-
-#### 3.1.1 Component Diagram
+### 3.1. Component Diagram
 
 The `Svc::AssertFatalAdapter` component has the following component diagram:
 
@@ -24,23 +28,66 @@ The `Svc::AssertFatalAdapter` component has the following component diagram:
 
 ![Component Svc.AssertFatalAdapter](img/AssertFatalAdapter.svg)
 
-#### 3.1.2 Ports
+### 3.2. Ports
 
 The `Svc::AssertFatalAdapter` component uses only the log infrastructure ports.
 
-Port Data Type | Name | Direction | Kind | Usage
--------------- | ---- | --------- | ---- | -----
-`Fw::Log` | Log | output | event | Port for emitting events
-`Fw::LogText` | LogText | output | text event | Port for emitting text events
-`Fw::Time` | Time | output | time get | Port for getting the time
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `Log` | `event` | `Fw.Log` | Port for emitting events | AF-001 |
+| `LogText` | `text event` | `Fw.LogText` | Port for emitting text events | - |
+| `Time` | `time get` | `Fw.Time` | Port for getting the time | - |
 
-#### 3.2 Functional Description
+### 3.3. State
+
+`Svc::AssertFatalAdapter` has no state machines.
+
+### 3.4. Configuration and Setup
+
+The length of the file name reported in the events is set by the configuration constant `AssertFatalAdapterEventFileSize` in `default/config/AcConstants.fpp`:
+
+```
+constant AssertFatalAdapterEventFileSize = FileNameStringSize
+```
+
+### 3.5. Port Handlers
 
 The `Svc::AssertFatalAdapter` component contains a private implementation of the `Fw::AssertHook` base class (`AssertFatalAdapter`). Upon instantiation, the derived class registers itself to receive calls the FW_ASSERT. When it receives any one of them, it issues a FATAL event corresponding to the number of arguments to FW_ASSERT. Whatever mechanism in the system that deals with FATAL events will handle the asserts via that mechanism.    
 
-### 3.3 Scenarios
+### 3.6. Algorithms
 
-#### 3.3.1 FW_ASSERT calls
+`Svc::AssertFatalAdapter` has no significant algorithms.
+
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `AF_ASSERT_0` | fatal | An assert happened | AF-001 |
+| `AF_ASSERT_1` | fatal | An assert happened | AF-001 |
+| `AF_ASSERT_2` | fatal | An assert happened | AF-001 |
+| `AF_ASSERT_3` | fatal | An assert happened | AF-001 |
+| `AF_ASSERT_4` | fatal | An assert happened | AF-001 |
+| `AF_ASSERT_5` | fatal | An assert happened | AF-001 |
+| `AF_ASSERT_6` | fatal | An assert happened | AF-001 |
+| `AF_UNEXPECTED_ASSERT` | fatal | An unexpected assert happened | AF-001 |
+
+## 5. Example Uses
+
+### FW_ASSERT calls
 
 When FW_ASSERT fires, the registered hook formats the assert text with `Fw::formatAssertMessage` (supplied by
 the platform's chosen `Fw_AssertHook` implementation; an empty string under `Fw_AssertHook_Stub`), logs it via
@@ -67,20 +114,14 @@ sequenceDiagram
     Caller->>Hook: doAssert()
 ```
 
+## 6. Tests
 
-### 3.4 State
+Unit tests are in [`test/ut`](../test/ut).
 
-`Svc::AssertFatalAdapter` has no state machines.
-
-### 3.5 Algorithms
-
-`Svc::AssertFatalAdapter` has no significant algorithms.
-
-## 4. Change Log
+## Change Log
 
 Date | Description
 ---- | -----------
 10/16/2016 | Implementation and unit tests
-
 
 Component Development Checklist: [checklist.md](checklist.md)

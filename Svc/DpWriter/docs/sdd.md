@@ -38,6 +38,12 @@ SVC-DPWRITER-006 | `Svc::DpWriter` shall provide telemetry that reports the numb
 SVC-DPWRITER-007 | On receiving an `Fw::Buffer` _B_, and after performing any requested processing on _B_, `Svc::DpWriter` shall re-parse the container header and shrink the size of the product. | Allows processing interfaces to compress data products and communicate that compressed state back to `Svc::DpWriter`. | Unit Test
 SVC-DPWRITER-008 | `Svc::DpWriter` shall return each valid received buffer on the `deallocBufferSendOut` port whose index matches the `bufferSendIn` port that received it. | Matching send and return paths allows a `DpWriter` instance to route buffers back toward the correct allocator. | Unit Test
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
 ### 3.1. Component Diagram
@@ -52,21 +58,21 @@ The diagram below shows the `DpWriter` component.
 
 `DpWriter` has the following ports:
 
-| Kind | Name | Port Type | Usage |
-|------|------|-----------|-------|
-| `sync input` | `schedIn` | `Svc.Sched` | Schedule in port |
-| `internal` (`hook`) | `schedInInternal` | n/a | Performs the `schedIn` work on the component thread; at most one message queued |
-| `async input` | `bufferSendIn` | `[DpWriterNumPorts] Fw.BufferSend` | Ports for receiving data products to write to disk |
-| `output` | `procBufferSendOut` | `[DpWriterNumProcPorts] Fw.BufferSend` | Port for processing data products |
-| `output` | `dpWrittenOut` | `[DpWriterNumPorts] DpWritten` | Ports for sending `DpWritten` notifications |
-| `output` | `deallocBufferSendOut` | `[DpWriterNumPorts] Fw.BufferSend` | Ports for returning data product buffers |
-| `time get` | `timeGetOut` | `Fw.Time` | Time get port |
-| `telemetry` | `tlmOut` | `Fw.Tlm` | Telemetry port |
-| `event` | `eventOut` | `Fw.Log` | Event port |
-| `text event` | `textEventOut` | `Fw.LogText` | Text event port |
-| `command recv` | `cmdIn` | `Fw.Cmd` | Command receive port |
-| `command reg` | `cmdRegIn` | `Fw.CmdReg` | Command registration port |
-| `command resp` | `cmdResponseOut` | `Fw.CmdResponse` | Command response port |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `schedIn` | `sync input` | `Svc.Sched` | Schedule in port | SVC-DPWRITER-006 |
+| `schedInInternal` | `internal` | - | Performs the `schedIn` work on the component thread; at most one message queued (`hook`) | SVC-DPWRITER-006 |
+| `bufferSendIn` | `async input [DpWriterNumPorts]` | `Fw.BufferSend` | Ports for receiving data products to write to disk | SVC-DPWRITER-001, SVC-DPWRITER-003, SVC-DPWRITER-004, SVC-DPWRITER-005, SVC-DPWRITER-007, SVC-DPWRITER-008 |
+| `procBufferSendOut` | `output [DpWriterNumProcPorts]` | `Fw.BufferSend` | Port for processing data products | SVC-DPWRITER-002, SVC-DPWRITER-003 |
+| `dpWrittenOut` | `output [DpWriterNumPorts]` | `DpWritten` | Ports for sending `DpWritten` notifications | SVC-DPWRITER-005 |
+| `deallocBufferSendOut` | `output [DpWriterNumPorts]` | `Fw.BufferSend` | Ports for returning data product buffers | SVC-DPWRITER-008 |
+| `timeGetOut` | `time get` | `Fw.Time` | Time get port | - |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Telemetry port | SVC-DPWRITER-006 |
+| `eventOut` | `event` | `Fw.Log` | Event port | - |
+| `textEventOut` | `text event` | `Fw.LogText` | Text event port | - |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Command receive port | - |
+| `cmdRegIn` | `command reg` | `Fw.CmdReg` | Command registration port | - |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Command response port | - |
 
 The `bufferSendIn`, `dpWrittenOut`, and `deallocBufferSendOut` arrays form matching routing paths. A buffer received at index _N_ is notified and returned through index _N_. Topologies must connect `deallocBufferSendOut[N]` for every connected `bufferSendIn[N]`; the buffer return is unconditional and invoking an unconnected return port asserts. `dpWrittenOut[N]` may be left unconnected.
 
@@ -84,7 +90,9 @@ The `bufferSendIn`, `dpWrittenOut`, and `deallocBufferSendOut` arrays form match
 
 The component also retains its configured file-name prefix in `m_dpFileNamePrefix`.
 
-### 3.4. Compile-Time Setup
+### 3.4. Configuration and Setup
+
+#### 3.4.1. Compile-Time Setup
 
 1. The configuration constant [`DpWriterNumPorts`](../../../default/config/AcConstants.fpp)
    specifies the number of matched input, notification, and buffer-return routing paths.
@@ -103,7 +111,7 @@ The component also retains its configured file-name prefix in `m_dpFileNamePrefi
 1. The configuration [`DP_FILENAME_FORMAT`](../../../default/config/DpCfg.hpp)
    specifies the file name format.
 
-### 3.5. Runtime Setup
+#### 3.4.2. Runtime Setup
 
 You can call the `configure` function to supply the DP file name
 prefix. This is the prefix used when constructing names of files to write.
@@ -113,13 +121,13 @@ Format**](#file_format) section.
 If you do not call the `configure` function, then the default
 DP file name prefix is the empty string.
 
-### 3.6. Port Handlers
+### 3.5. Port Handlers
 
-#### 3.6.1. schedIn
+#### 3.5.1. schedIn
 
 This handler sends out the state variables as telemetry.
 
-#### 3.6.2. bufferSendIn
+#### 3.5.2. bufferSendIn
 
 This handler receives a mutable reference to a buffer `B` on routing port _N_.
 It does the following:
@@ -165,15 +173,15 @@ It does the following:
 1. If `B` is valid, then send `B` on `deallocBufferSendOut[N]`.
 
 <a name="file_format"></a>
-## 4. File Format
+### 3.6. File Format
 
-### 4.1. Data Format
+#### 3.6.1. Data Format
 
 Each file stores a serialized data product record,
 with the format described in the
 [data products documentation](../../../Fw/Dp/docs/sdd.md#serial-format).
 
-### 4.2. File Name
+#### 3.6.2. File Name
 
 The name of each file is formatted with the configurable format string
 [`DP_FILENAME_FORMAT`](../../../default/config/DpCfg.hpp).
@@ -191,42 +199,46 @@ The exact meaning of the DP file name prefix depends on the format string.
 Typically it is a directory path prefix.
 
 <a name="ground_interface"></a>
-## 5. Ground Interface
+## 4. Ground Interface
 
-### 5.1. Commands
+### 4.1. Commands
 
-| Kind | Name | Description |
-|------|------|-------------|
-| `async` | `CLEAR_EVENT_THROTTLE` | Clear event throttling |
+| Command | Kind | Description | Requirements |
+|---|---|---|---|
+| `CLEAR_EVENT_THROTTLE` | `async` | Clear event throttling | - |
 
-### 5.2. Telemetry
+### 4.2. Parameters
 
-| Name | Type | Description |
-|------|------|-------------|
-| `NumBuffersReceived` | `U32` | The number of buffers received |
-| `NumBytesWritten` | `U64` | The number of bytes written |
-| `NumSuccessfulWrites` | `U32` | The number of successful writes |
-| `NumFailedWrites` | `U32` | The number of failed writes |
-| `NumErrors` | `U32` | The number of errors |
+This component has no parameters.
 
-### 5.3. Events
+### 4.3. Telemetry
 
-| Name | Severity | Description |
-|------|----------|-------------|
-| `InvalidBuffer` | `warning high` | Incoming buffer is invalid |
-| `BufferTooSmallForPacket` | `warning high` | Incoming buffer is too small to hold a data product packet |
-| `InvalidHeaderHash` | `warning high` | Incoming buffer has an invalid header hash |
-| `InvalidHeader` | `warning high` | An error occurred while deserializing the packet header |
-| `BufferTooSmallForData` | `warning high` | Buffer is too small for the data size specified in the header |
-| `FileNameFormatError` | `warning high` | An error occurred when formatting a file name |
-| `FileOpenError` | `warning high` | An error occurred when opening a file |
-| `FileWriteError` | `warning high` | An error occurred when writing to a file |
-| `FileWritten` | `activity low` | A data product file was written |
+| Channel | Type | Description | Requirements |
+|---|---|---|---|
+| `NumBuffersReceived` | `U32` | The number of buffers received | SVC-DPWRITER-006 |
+| `NumBytesWritten` | `U64` | The number of bytes written | SVC-DPWRITER-006 |
+| `NumSuccessfulWrites` | `U32` | The number of successful writes | SVC-DPWRITER-006 |
+| `NumFailedWrites` | `U32` | The number of failed writes | SVC-DPWRITER-006 |
+| `NumErrors` | `U32` | The number of errors | SVC-DPWRITER-006 |
 
-## 6. Example Uses
+### 4.4. Events
+
+| Event | Severity | Description | Requirements |
+|---|---|---|---|
+| `InvalidBuffer` | `warning high` | Incoming buffer is invalid | - |
+| `BufferTooSmallForPacket` | `warning high` | Incoming buffer is too small to hold a data product packet | - |
+| `InvalidHeaderHash` | `warning high` | Incoming buffer has an invalid header hash | - |
+| `InvalidHeader` | `warning high` | An error occurred while deserializing the packet header | - |
+| `BufferTooSmallForData` | `warning high` | Buffer is too small for the data size specified in the header | - |
+| `FileNameFormatError` | `warning high` | An error occurred when formatting a file name | - |
+| `FileOpenError` | `warning high` | An error occurred when opening a file | - |
+| `FileWriteError` | `warning high` | An error occurred when writing to a file | - |
+| `FileWritten` | `activity low` | A data product file was written | - |
+
+## 5. Example Uses
 
 <a name="top-diagrams"></a>
-### 6.1. Topology Diagrams
+### 5.1. Topology Diagrams
 
 The following topology diagram shows how to connect `Svc::DpWriter`
 to a `DpManager` component and a processor component.
@@ -242,7 +254,7 @@ The diagrams use the following instances:
 
 ![product-write](./img/top/product-write.png)
 
-### 6.2. Sequence Diagrams
+### 5.2. Sequence Diagrams
 
 The following diagram shows what happens when a buffer is sent to `DpWriter`,
 is processed, and is written to disk.
@@ -263,5 +275,9 @@ sequenceDiagram
     deactivate dpManager
     deactivate producer
 ```
+
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
 
 Component Development Checklist: [checklist.md](checklist.md)

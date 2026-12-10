@@ -2,6 +2,8 @@
 
 ## 1. Introduction
 
+`Drv::LinuxI2cDriver` is a passive component.
+
 The LinuxI2cDriver component provides a Linux-specific implementation of an I2C (Inter-Integrated Circuit) bus master driver. It implements the [`Drv.I2c`](../../Interfaces/I2c.fpp) interface, exposing guarded synchronous ports for writing to, reading from, and performing combined write/read transactions with I2C slave devices.
 
 The component wraps the Linux userspace I2C device interface (`/dev/i2c-*`, via `ioctl` with `I2C_RDWR` and `read`/`write` system calls) to perform bus transactions on behalf of client components.
@@ -17,31 +19,71 @@ The component wraps the Linux userspace I2C device interface (`/dev/i2c-*`, via 
 | LINUX-I2C-COMP-005 | The LinuxI2cDriver component shall perform combined write/read transactions without releasing the bus between the write and the read | inspection |
 | LINUX-I2C-COMP-006 | The LinuxI2cDriver component shall return an `I2cStatus` value indicating the result of each transaction | inspection |
 
+### 2.1. External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| None | - | - | - |
+
 ## 3. Design
 
 The LinuxI2cDriver is a passive component. All operations execute synchronously on the caller's thread; the `Drv.I2c` interface ports are guarded, so concurrent transactions from multiple callers are serialized by the component's mutex.
 
+### 3.1. Component Diagram
+
 ![Component Drv.LinuxI2cDriver](img/LinuxI2cDriver.svg)
 
-### 3.1 Port Description
+### 3.2. Ports
 
-| Port | Kind | Type | Description |
-|---|---|---|---|
-| `write` | guarded input | `Drv.I2c` | Write the contents of a buffer to a slave device |
-| `read` | guarded input | `Drv.I2c` | Read from a slave device into a buffer |
-| `writeRead` | guarded input | `Drv.I2cWriteRead` | Write then read in a single bus transaction |
+| Name | Kind | Type | Description | Requirements |
+|---|---|---|---|---|
+| `write` | `guarded input` | `Drv.I2c` | Write the contents of a buffer to a slave device | LINUX-I2C-COMP-001, LINUX-I2C-COMP-003, LINUX-I2C-COMP-006 |
+| `read` | `guarded input` | `Drv.I2c` | Read from a slave device into a buffer | LINUX-I2C-COMP-001, LINUX-I2C-COMP-004, LINUX-I2C-COMP-006 |
+| `writeRead` | `guarded input` | `Drv.I2cWriteRead` | Write then read in a single bus transaction | LINUX-I2C-COMP-001, LINUX-I2C-COMP-005, LINUX-I2C-COMP-006 |
 
-### 3.2 Transaction Handling
+### 3.3. State
+
+State is held in the member variables declared in [`LinuxI2cDriver.hpp`](../LinuxI2cDriver.hpp).
+
+### 3.4. Configuration and Setup
+
+The device is opened with the setup function `open`:
+
+```cpp
+bool open(const char* device);
+```
+
+### 3.5. Port Handlers
+
+#### Transaction Handling
 
 1. Each handler validates that the device file descriptor is open, returning `I2cStatus::I2C_OPEN_ERR` otherwise.
 2. `write` and `read` handlers select the slave address with `ioctl(I2C_SLAVE)` (failure yields `I2C_ADDRESS_ERR`) and issue `write()`/`read()` system calls sized by the provided `Fw::Buffer` (failures yield `I2C_WRITE_ERR`/`I2C_READ_ERR`).
 3. The `writeRead` handler issues a combined transaction via `ioctl(I2C_RDWR)`, so the write and read occur back-to-back with a repeated start condition. This is required by devices that lose register-pointer state if the bus is released between the address write and the data read. Because the combined transaction reports a single result, failures are reported as `I2C_OTHER_ERR`.
 
-### 3.3 Stub Implementation
+### 3.6. Stub Implementation
 
 A stub implementation (`LinuxI2cDriverStub.cpp`) is provided for platforms without Linux I2C support; it reports open failures for all transactions. The build selects the real or stub implementation based on the target platform.
 
-## 4. Usage
+## 4. Ground Interface
+
+### 4.1. Commands
+
+This component has no commands.
+
+### 4.2. Parameters
+
+This component has no parameters.
+
+### 4.3. Telemetry
+
+This component has no telemetry.
+
+### 4.4. Events
+
+This component has no events.
+
+## 5. Example Uses
 
 The typical usage pattern is:
 
@@ -76,7 +118,11 @@ sequenceDiagram
     Driver-->>Client: I2cStatus
 ```
 
-## 5. Change Log
+## 6. Tests
+
+Unit tests are in [`test/ut`](../test/ut).
+
+## Change Log
 
 | Date | Description |
 |---|---|
