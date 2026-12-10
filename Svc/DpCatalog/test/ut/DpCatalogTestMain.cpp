@@ -914,6 +914,9 @@ TEST(DpCatalogRules, StateFileSlotReuse) {
 
 // The state file cannot be opened: the build fails
 TEST(DpCatalogRules, StateFileOpenError) {
+    if (geteuid() == 0) {
+        GTEST_SKIP() << "File permissions do not stop the root user\n";
+    }
     Fw::MallocAllocator allocator;
     DpCatalogTester tester;
     tester.rulesSetUp();
@@ -1015,6 +1018,9 @@ TEST(DpCatalogRules, LongNames) {
 
 // Files that the component is told of, and that are not good data products
 TEST(DpCatalogRules, BadFiles) {
+    if (geteuid() == 0) {
+        GTEST_SKIP() << "File permissions do not stop the root user\n";
+    }
     REQUIREMENT("SVC-DPCAT-009");
     Fw::MallocAllocator allocator;
     DpCatalogTester tester;

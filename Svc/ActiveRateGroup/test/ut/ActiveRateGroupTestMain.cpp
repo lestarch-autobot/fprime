@@ -28,7 +28,8 @@ static Fw::SimpleObjRegistry simpleReg;
 void connectPorts(Svc::ActiveRateGroup& impl, Svc::ActiveRateGroupTester& tester, FwIndexType connectEvery = 1) {
     tester.connect_to_CycleIn(0, impl.get_CycleIn_InputPort(0));
 
-    for (FwIndexType portNum = 0; portNum < Svc::ActiveRateGroup::CONNECTION_COUNT_MAX; portNum += connectEvery) {
+    for (FwIndexType portNum = 0; portNum < Svc::ActiveRateGroup::CONNECTION_COUNT_MAX;
+         portNum = static_cast<FwIndexType>(portNum + connectEvery)) {
         impl.set_RateGroupMemberOut_OutputPort(portNum, tester.get_from_RateGroupMemberOut(portNum));
     }
 

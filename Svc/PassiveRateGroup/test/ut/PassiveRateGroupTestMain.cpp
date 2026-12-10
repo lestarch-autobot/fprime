@@ -53,7 +53,7 @@ class PassiveRateGroupTestFixture : public ::testing::Test {
 
         for (FwIndexType portNum = 0;
              portNum < static_cast<FwIndexType>(Svc::PassiveRateGroupTester::getNumRateGroupMemberOutPorts());
-             portNum += connectEvery) {
+             portNum = static_cast<FwIndexType>(portNum + connectEvery)) {
             impl.set_RateGroupMemberOut_OutputPort(portNum, tester.get_from_RateGroupMemberOut(portNum));
         }
 
