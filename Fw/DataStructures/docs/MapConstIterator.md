@@ -19,7 +19,10 @@ See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
 
 |Name|Definition|
 |----|----------|
+|`ArrayIterator`|Alias of [`ArraySetOrMapImpl<K, V>::ConstIterator`](ArraySetOrMapImpl.md)|
 |`EntryBase`|Alias of [`MapEntryBase<K, V>`](MapEntryBase.md)|
+|`RedBlackTreeIterator`|Alias of [`RedBlackTreeSetOrMapImpl<K, V>::ConstIterator`](RedBlackTreeSetOrMapImpl.md)|
+|`SortedArrayIterator`|Alias of [`SortedArraySetOrMapImpl<K, V>::ConstIterator`](SortedArraySetOrMapImpl.md)|
 
 ## 3. Constructors and Destructors
 

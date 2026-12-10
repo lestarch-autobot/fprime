@@ -12,7 +12,17 @@ See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
 |----|----|-------|
 |`typename`|`T`|The type of an element in the set|
 
-## 2. Constructors and Destructors
+## 2. Public Types
+
+`SetConstIterator` defines the following public types:
+
+|Name|Definition|
+|----|----------|
+|`ArrayIterator`|Alias of [`ArraySetOrMapImpl<T, Nil>::ConstIterator`](ArraySetOrMapImpl.md)|
+|`RedBlackTreeIterator`|Alias of [`RedBlackTreeSetOrMapImpl<T, Nil>::ConstIterator`](RedBlackTreeSetOrMapImpl.md)|
+|`SortedArrayIterator`|Alias of [`SortedArraySetOrMapImpl<T, Nil>::ConstIterator`](SortedArraySetOrMapImpl.md)|
+
+## 3. Constructors and Destructors
 
 `SetConstIterator` provides the following constructors and destructors:
 
@@ -23,15 +33,15 @@ See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
 
 1. A destructor.
 
-## 3. Public Member Functions
+## 4. Public Member Functions
 
 `SetConstIterator` provides the following member functions.
 
-### 3.1. operator=
+### 4.1. operator=
 
 Defined as `= default`.
 
-### 3.2. operator==
+### 4.2. operator==
 
 ```c++
 bool operator==(const SetConstIterator& it) const
@@ -43,7 +53,7 @@ Compare two `SetConstIterator` instances for equality.
 
 1. Otherwise check whether the implementations have equal values.
 
-### 3.3. operator !=
+### 4.3. operator !=
 
 ```c++
 bool operator!=(const SetConstIterator& it) const
@@ -51,7 +61,7 @@ bool operator!=(const SetConstIterator& it) const
 
 Return the negation of `operator==`.
 
-### 3.4. operator++
+### 4.4. operator++
 
 ```c++
 SetConstIterator& operator++()
@@ -60,7 +70,7 @@ SetConstIterator operator++(int)
 
 Increment the iterator.
 
-### 3.5. isInRange()
+### 4.5. isInRange()
 
 ```c++
 bool isInRange() const
@@ -71,7 +81,7 @@ It is a runtime error to attempt to access a set element through an iterator
 for which `isInRange` evaluates to `false`.
 In this case an assertion failure will occur.
 
-### 3.6. operator*
+### 4.6. operator*
 
 ```c++
 const EntryBase& operator*() const
@@ -83,7 +93,7 @@ If the iterator is not in range for the map, an assertion failure will occur.
 It is not recommended to use this operation
 after updating the set that the iterator points to.
 
-### 3.7. operator->
+### 4.7. operator->
 
 ```c++
 const EntryBase* operator->() const
