@@ -43,3 +43,4 @@ To use Svc::ChronoTime in your project, make sure to set the time service with t
 | Date       | Description   |
 |------------|---------------|
 | 2024-11-25 | Initial Draft |
+Component Development Checklist: [checklist.md](checklist.md)

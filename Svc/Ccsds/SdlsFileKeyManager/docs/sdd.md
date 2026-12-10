@@ -35,3 +35,5 @@ The `Svc::Ccsds::SdlsFileKeyManager` component supplies SDLS keys read from a fi
 
 - [`Svc/Ccsds/Interfaces/SdlsKey.fpp`](../../Interfaces/SdlsKey.fpp)
 - [`Svc/Ccsds/Types/SdlsKeyBuffer.hpp`](../../Types/SdlsKeyBuffer.hpp)
+
+Component Development Checklist: [checklist.md](checklist.md)

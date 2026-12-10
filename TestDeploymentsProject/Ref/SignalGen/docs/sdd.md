@@ -44,3 +44,5 @@ Date | Description
 
 
 
+
+Component Development Checklist: [checklist.md](checklist.md)

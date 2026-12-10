@@ -85,3 +85,5 @@ Note that `bufferSendIn` forwards ownership of each buffer to `bufferSendOut`; t
 | Date | Description |
 |---|---|
 | 2026-08-10 | Initial SDD |
+
+Component Development Checklist: [checklist.md](checklist.md)

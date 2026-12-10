@@ -87,3 +87,5 @@ No telemetry
 | Date | Description |
 |---|---|
 |12/10/2025| Initial Draft |
+
+Component Development Checklist: [checklist.md](checklist.md)

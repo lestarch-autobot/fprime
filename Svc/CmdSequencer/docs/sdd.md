@@ -374,3 +374,5 @@ Date | Change Description
 09/24/2026|Reject invalid time-tag microseconds and zero-record AMPCS files during validation (#5891)
 09/30/2026|Keep sequence file names up to `FileNameStringSize` characters; reject AMPCS file names that leave no room for `.CRC32` (#5892)
 10/12/2026|Guard `seqDone` on rejected port runs; reject `CS_Step` with `CS_StepRecordPending` while a timed record is pending (#5899)
+
+Component Development Checklist: [checklist.md](checklist.md)

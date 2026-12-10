@@ -72,3 +72,5 @@ events from this component as evidence that no cycle was dropped.
 ## Unit Tests
 
 To see unit test coverage run fprime-util check --coverage
+
+Component Development Checklist: [checklist.md](checklist.md)

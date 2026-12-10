@@ -9,3 +9,4 @@ The system resources component downlinks information about the running F´ syste
 These items are downlinked as telemetry channels in response to a rate group port invocation.
 
 **Note:** system resources requires `U64` types to be available on the target architecture.
+Component Development Checklist: [checklist.md](checklist.md)

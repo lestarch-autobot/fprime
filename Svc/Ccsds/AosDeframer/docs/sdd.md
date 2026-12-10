@@ -79,3 +79,5 @@ deframer.configure(
 | FramesProcessed | U32 | Frames processed per virtual channel |
 | PacketsExtracted | U32 | Packets extracted per virtual channel |
 | CrcErrorCount | U32 | FECF (CRC) errors per physical channel |
+
+Component Development Checklist: [checklist.md](checklist.md)

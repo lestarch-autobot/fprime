@@ -77,3 +77,5 @@ provided by the project.
 | SVC-CCSDS-ASM-FRAMER-007 | The AsmFramer shall use an internal frame buffer and shall only accept new data when it owns that buffer; the buffer is returned via `dataReturnIn`. | Unit Test |
 | SVC-CCSDS-ASM-FRAMER-008 | The AsmFramer shall pass communication status from `comStatusIn` through to `comStatusOut` per the Framer Status Protocol. | Unit Test |
 | SVC-CCSDS-ASM-FRAMER-009 | The AsmFramer shall accept frames up to `Svc.AsmFramerCfg.MaxFrameSize` bytes (default `ComCfg.AosMaxFrameFixedSize`, which also covers `ComCfg.TmFrameFixedSize`) and shall assert if input data exceeds that bound. | Unit Test |
+
+Component Development Checklist: [checklist.md](checklist.md)

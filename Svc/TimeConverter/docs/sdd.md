@@ -151,3 +151,5 @@ under `CONFIGURATION_OVERRIDES` in a project configuration module, as described 
 Date | Description
 ---- | -----------
 9/13/2026 | Initial version
+
+Component Development Checklist: [checklist.md](checklist.md)

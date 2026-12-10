@@ -212,3 +212,5 @@ The component generates the following events:
 | InterruptReadError | warning high | Interrupt event record read returned an unexpected size |
 | PollingError | warning high | Interrupt polling returned an error |
 | InterruptTimeError | warning high | Interrupt timestamp could not be read |
+
+Component Development Checklist: [checklist.md](checklist.md)

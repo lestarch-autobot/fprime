@@ -99,3 +99,5 @@ no orphan continuation data is downlinked. This relies on the dropping layer rep
 the frame but reports SUCCESS, such as `Svc::Ccsds::CcsdsSdlsFramer` on encryption or allocation failure or
 `Svc::FprimeFramer` on allocation failure, lets the
 remainder go out as continuation bytes that the ground discards.
+
+Component Development Checklist: [checklist.md](checklist.md)

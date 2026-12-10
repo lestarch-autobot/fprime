@@ -68,3 +68,5 @@ The component may be constructed either fully initialized — `ComLogger(compNam
 | Date | Description |
 |---|---|
 | 2026-08-10 | Initial SDD |
+
+Component Development Checklist: [checklist.md](checklist.md)
