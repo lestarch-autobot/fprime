@@ -6,6 +6,27 @@ It receives fixed-size AOS transfer frames on its input and extracts the packets
 
 The `Svc::Ccsds::AosDeframer` is designed to work in the common F Prime uplink stack, receiving frame data from an upstream [`Svc::FrameAccumulator`](../../../FrameAccumulator/docs/sdd.md) or communications adapter and passing extracted packets downstream, commonly to a [`Svc::Ccsds::SpacePacketDeframer`](../../SpacePacketDeframer/docs/sdd.md) or a router. It is the receive-side counterpart of the [`Svc::Ccsds::AosFramer`](../../AosFramer/docs/sdd.md).
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| SVC-CCSDS-AOS-DEFRAMER-001 | The AosDeframer shall accept AOS transfer frames with frame context via the `Svc.Deframer` interface (guarded `dataIn`). | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-002 | The AosDeframer shall return ownership of every buffer received on `dataIn` via `dataReturnOut`, whether or not the frame was accepted. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-003 | The AosDeframer shall drop a frame shorter than the configured fixed frame size, emit `InvalidFrameLength` and notify `AOS_INVALID_LENGTH` on `errorNotify`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-004 | When the FECF is enabled, the AosDeframer shall drop a frame whose CRC does not match, emit `InvalidFecf`, notify `AOS_INVALID_CRC` and increment the `CrcErrorCount` channel. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-005 | The AosDeframer shall drop a frame whose Transfer Frame Version Number is not AOS, emit `InvalidTfvn` and notify `AOS_INVALID_VERSION`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-006 | The AosDeframer shall drop a frame whose spacecraft ID differs from the configured one, emit `InvalidSpacecraftId` and notify `AOS_INVALID_SCID`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-007 | The AosDeframer shall drop a frame whose virtual channel ID differs from the configured one, emit `InvalidVcId` and notify `AOS_INVALID_VCID`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-008 | On a discontinuity in the virtual channel frame count, the AosDeframer shall emit `VcFrameCountGap`, notify `AOS_VC_FRAME_COUNT_GAP` and abandon any partially received packet. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-009 | The AosDeframer shall extract each Space Packet and Encapsulation Packet in the M_PDU data zone whose packet version number is enabled, copy it into a buffer obtained on `allocate` and emit it on `dataOut`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-010 | The AosDeframer shall reassemble a packet that spans several frames and emit it on `dataOut` once complete. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-011 | The AosDeframer shall emit `IdleFrame` and extract no packet from a frame whose First Header Pointer marks idle data only. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-012 | The AosDeframer shall emit `DisabledPvn` and stop extracting from the frame on a packet whose version number is not enabled. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-013 | The AosDeframer shall emit `SpanningPacketAllocFailed` and drop the packet when `allocate` returns no buffer or a buffer smaller than the packet. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-014 | The AosDeframer shall emit `InvalidFhp` and extract no packet from a frame whose First Header Pointer is not inside the data zone. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-015 | The AosDeframer shall pass every buffer received on `dataReturnIn` to `deallocate`. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-016 | The AosDeframer shall report the `LatestVcFrameCount`, `FramesProcessed` and `PacketsExtracted` channels. | Unit Test |
+
 ## AOS Deframing Support
 
 The AOS Deframer supports the following subset of CCSDS AOS SDL:
@@ -43,6 +64,9 @@ deframer.configure(
 );
 ```
 
+## Component Diagram
+
+![Component Svc.Ccsds.AosDeframer](img/AosDeframer.svg)
 ## Port Descriptions
 
 | Kind | Name | Port Type | Description |
@@ -79,5 +103,29 @@ deframer.configure(
 | FramesProcessed | U32 | Frames processed per virtual channel |
 | PacketsExtracted | U32 | Packets extracted per virtual channel |
 | CrcErrorCount | U32 | FECF (CRC) errors per physical channel |
+
+## Example Uses
+
+A frame holding complete packets is deframed, then the consumer returns a packet buffer:
+
+```mermaid
+sequenceDiagram
+    participant Up as Frame source
+    participant Aos as AosDeframer
+    participant Mgr as Buffer manager
+    participant Down as Packet consumer
+    Up->>Aos: dataIn (AOS frame)
+    Note over Aos: telemetry LatestVcFrameCount
+    loop each complete packet in the frame
+        Aos->>Mgr: allocate
+        Mgr-->>Aos: Fw.Buffer
+        Aos->>Down: dataOut (packet)
+        Note over Aos: telemetry PacketsExtracted
+    end
+    Aos->>Up: dataReturnOut (frame)
+    Note over Aos: telemetry FramesProcessed
+    Down->>Aos: dataReturnIn (packet)
+    Aos->>Mgr: deallocate
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

@@ -15,6 +15,8 @@ The `Svc::PosixTime` is a component that provides system time on Posix systems. 
 
 `Svc::PosixTime` has a single port. It has no data types, commands, events, telemetry channels, nor substantial algorithms.
 
+![Component Svc.PosixTime](img/PosixTime.svg)
+
 ### 3.1 Ports
 
 | Port          | Kind       | Data Type | Description                          |
@@ -24,6 +26,22 @@ The `Svc::PosixTime` is a component that provides system time on Posix systems. 
 ### 3.2 Time Context
 
 Returned `Fw::Time` objects carry a project-specific time context, which is `0` unless changed by a call to `setTimeContext()`. `setTimeContext()` is not synchronized and is intended to be called at startup, before the component is serving `timeGetPort` calls.
+
+## 4. Example Uses
+
+The sequence below shows a time request.
+
+```mermaid
+sequenceDiagram
+    participant Caller as Time client
+    participant PosixTime
+    participant Clock as POSIX clock
+    Caller->>PosixTime: timeGetPort (time)
+    PosixTime->>Clock: clock_gettime(CLOCK_REALTIME)
+    Clock-->>PosixTime: seconds, nanoseconds
+    Note over PosixTime: time.set(TB_WORKSTATION_TIME, time context, seconds, microseconds)
+    PosixTime-->>Caller: Fw::Time
+```
 
 ## 7. Change Log
 

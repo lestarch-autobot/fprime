@@ -25,6 +25,7 @@ For more information on the driver interfaces see: [`Drv FPP Interfaces`](../../
 
 LinuxGpioDriver is a passive component implementing the design specified by the [`Drv.Gpio`](../../Interfaces/Gpio.fpp) interface.
 
+![Component Drv.LinuxGpioDriver](img/LinuxGpioDriver.svg)
 ### 3.1 Port Descriptions
 
 | Name | Type | Kind | Description |
@@ -165,6 +166,39 @@ connections Gpio {
 }
 ```
 
+### 4.3 Interrupt Detection Sequence
+
+The diagram below shows the main interrupt operation: the polling thread started by `start()` emits `gpioInterrupt` for each line event until `stop()` clears the running flag.
+
+```mermaid
+sequenceDiagram
+    participant setup as Topology setup
+    participant gpio as LinuxGpioDriver
+    participant consumer as gpioInterrupt consumer
+    setup->>gpio: open(device, gpio, interrupt configuration)
+    gpio-->>setup: Os::File::Status OP_OK
+    setup->>gpio: start()
+    gpio-->>setup: Drv::GpioStatus OP_OK
+    loop while the running flag is set
+        gpio->>gpio: poll line event descriptor (GPIO_POLL_TIMEOUT)
+        alt descriptor ready
+            gpio->>gpio: read kernel event record
+            alt full record read
+                gpio->>gpio: Os::RawTime now()
+                opt timestamp failure
+                    gpio->>gpio: event InterruptTimeError
+                end
+                gpio->>consumer: gpioInterrupt(timestamp)
+            else short read
+                gpio->>gpio: event InterruptReadError
+            end
+        else poll error
+            gpio->>gpio: event PollingError
+        end
+    end
+    setup->>gpio: stop()
+    setup->>gpio: join()
+```
 ## 5. Configuration
 
 ### 5.1 Open Parameters

@@ -91,6 +91,24 @@ rate group for periodic updates. The channel uses update-on-change semantics.
 
 The `Svc::EventManager` component accepts events from other components.
 
+**Sequence Diagram**
+```mermaid
+sequenceDiagram
+    participant Comp as Component
+    participant EM as EventManager
+    participant Fatal as FATAL handler
+    participant Gnd as Ground interface
+    Comp ->> EM: LogRecv (id, timeTag, severity, args)
+    Note over EM: apply severity filter, then ID filter
+    EM ->> EM: loqQueue (id, timeTag, severity, args)
+    opt severity is FATAL
+        EM ->> Fatal: FatalAnnounceWithArgs (id, args)
+    end
+    EM -->> Comp: 
+    Note over EM: component thread serializes the event packet
+    EM ->> Gnd: PktSend (Fw.ComBuffer)
+```
+
 ### 3.4 State
 
 `Svc::EventManager` has no state machines, but stores the state of the event severity and event ID filters.

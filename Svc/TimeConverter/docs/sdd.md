@@ -35,6 +35,8 @@ the component applies it.
 The offset table is shared between the conversion port, the update port, and the
 commands, so all of them are guarded.
 
+![Component Svc.TimeConverter](img/TimeConverter.svg)
+
 ### 3.1 Offset table
 
 An entry maps a pair of time bases, held as an `Svc.TimeBasePair`, to the offset in
@@ -151,5 +153,32 @@ under `CONFIGURATION_OVERRIDES` in a project configuration module, as described 
 Date | Description
 ---- | -----------
 9/13/2026 | Initial version
+
+## 6. Example Uses
+
+The following diagram shows an offset stored by command and a time converted with it. The participants other than `timeConverter` stand for whatever a deployment connects to the named ports.
+
+```mermaid
+sequenceDiagram
+    participant ground as Command dispatcher
+    participant client as Client component
+    participant tc as timeConverter
+    ground->>tc: SET_OFFSET(from, to, offset_us) [cmdIn]
+    tc->>tc: Store offset in the offset table
+    tc->>tc: event OffsetSet [eventOut]
+    tc->>ground: OK [cmdResponseOut]
+    client->>tc: in_time, out_time [convertTime]
+    tc->>tc: Look up offset for the pair of time bases
+    alt no offset stored
+        tc->>tc: event NoConversionAvailable [eventOut]
+        tc-->>client: UNKNOWN_TIMEBASE
+    else result out of range
+        tc->>tc: event InvalidTime [eventOut]
+        tc-->>client: INVALID_TIME
+    else converted
+        tc->>tc: Write in_time + offset to out_time
+        tc-->>client: OK
+    end
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

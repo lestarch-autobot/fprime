@@ -15,6 +15,12 @@ The `Svc::Ccsds::ClearTextEncryptor` component is a pass-through implementation 
 - Forwards the buffer and context unmodified out `encryptOut` alongside an `SdlsStatus.SUCCESS` status.
 - Passes ownership returns received on `encryptReturnIn` upstream via `bufferReturnOut` (the forwarded buffer is the incoming buffer, as no allocation occurs).
 
+## Design
+
+### Component Diagram
+
+![Component Svc.Ccsds.ClearTextEncryptor](img/ClearTextEncryptor.svg)
+
 ## Port Descriptions
 
 | Kind          | Name            | Port Type                     | Description |
@@ -29,6 +35,22 @@ The `Svc::Ccsds::ClearTextEncryptor` component is a pass-through implementation 
 | Name | Severity | Description |
 |------|----------|-------------|
 | NullCipherInUse | WARNING_HI (throttle 5) | Raised for every frame handled, carrying the SA index. Its presence in telemetry means a frame was accepted or emitted with no authentication and no encryption; a deployment requiring security must replace this component and must not leave any SA mapped to it. |
+
+## Example Uses
+
+The following sequence diagram shows one frame passing through the component, where the client is typically `Svc.Ccsds.CcsdsSdlsFramer`:
+
+```mermaid
+sequenceDiagram
+    participant F as Svc.Ccsds.CcsdsSdlsFramer
+    participant E as Svc.Ccsds.ClearTextEncryptor
+    participant L as Svc.EventManager
+    F->>E: encryptIn (securityAssociationIndex, data, context)
+    E->>L: logOut (NullCipherInUse)
+    E->>F: encryptOut (SUCCESS, data, context)
+    F->>E: encryptReturnIn (data, context)
+    E->>F: bufferReturnOut (data, context)
+```
 
 ## Requirements
 

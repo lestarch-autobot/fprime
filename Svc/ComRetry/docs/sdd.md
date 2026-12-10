@@ -23,4 +23,43 @@ The `Svc::ComRetry` component forwards messages from upstream to downstream comp
 
 `Svc::ComRetry` implements `Svc.Framer`.
 
+### 3.1 Component Diagram
+
+![Component Svc.ComRetry](img/ComRetry.svg)
+
+Special ports: none.
+
+### 3.2 Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `dataIn` | sync input | `Svc.ComDataWithContext` | Receive a buffer to deliver downstream |
+| `dataOut` | output | `Svc.ComDataWithContext` | Send or resend the buffer downstream |
+| `dataReturnOut` | output | `Svc.ComDataWithContext` | Return buffer ownership upstream when delivery ends |
+| `dataReturnIn` | sync input | `Svc.ComDataWithContext` | Take back and store the sent buffer |
+| `comStatusIn` | sync input | `Fw.SuccessCondition` | Receive delivery status from downstream |
+| `comStatusOut` | output | `Fw.SuccessCondition` | Report final delivery status upstream |
+
+## 4. Example Uses
+
+Delivery of one buffer that fails once and succeeds on the first retry:
+
+```mermaid
+sequenceDiagram
+    participant Up as Upstream
+    participant ComRetry
+    participant Down as Communications adapter
+    Up->>ComRetry: dataIn(buffer, context)
+    ComRetry->>Down: dataOut(buffer, context)
+    Down->>ComRetry: dataReturnIn(buffer, context)
+    Down->>ComRetry: comStatusIn(FAILURE)
+    Note over ComRetry: retries remain, wait for the adapter to recover
+    Down->>ComRetry: comStatusIn(SUCCESS)
+    ComRetry->>Down: dataOut(buffer, context)
+    Down->>ComRetry: dataReturnIn(buffer, context)
+    Down->>ComRetry: comStatusIn(SUCCESS)
+    ComRetry->>Up: dataReturnOut(buffer, context)
+    ComRetry->>Up: comStatusOut(SUCCESS)
+```
+
 Component Development Checklist: [checklist.md](checklist.md)

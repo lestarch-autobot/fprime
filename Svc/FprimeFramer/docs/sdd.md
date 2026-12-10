@@ -10,6 +10,35 @@ It is designed to receive packets from a [`Svc::ComQueue`](../../ComQueue/docs/s
 
 The `Svc::FprimeFramer` component is used in the downlink stack of many reference F´ applications such as [the tutorials source code](https://github.com/fprime-community#tutorials).
 
+The following diagram shows one packet framed into an F´ frame. The participants other than `fprimeFramer` stand for whatever a deployment connects to the named ports.
+
+```mermaid
+sequenceDiagram
+    participant up as Packet source
+    participant fr as fprimeFramer
+    participant bm as Buffer manager
+    participant com as Communications adapter
+    up->>fr: Packet P with context [dataIn]
+    fr->>bm: Allocate header + size of P + trailer [bufferAllocate]
+    bm-->>fr: Buffer F
+    alt F invalid or too small
+        fr->>fr: event NoBufferAvailable [logOut]
+        opt F valid
+            fr->>bm: Deallocate F [bufferDeallocate]
+        end
+        fr->>up: Return P [dataReturnOut]
+        fr->>up: SUCCESS [comStatusOut]
+    else F large enough
+        fr->>fr: Serialize header, P and CRC into F
+        fr->>com: Frame F [dataOut]
+        fr->>up: Return P [dataReturnOut]
+        com->>fr: Return F [dataReturnIn]
+        fr->>bm: Deallocate F [bufferDeallocate]
+        com->>fr: Status [comStatusIn]
+        fr->>up: Status [comStatusOut]
+    end
+```
+
 ## Internals
 
 The `Svc::FprimeFramer` receives data packets of type `Svc.ComDataWithContext`. This type contains both a `Fw::Buffer` containing the packet data, and a `context: FrameContext` that contains contextual information about the data packet (such as an APID). In the default configuration (using Svc::ComQueue), the `context` is used to determine whether a packet is coming from the ComQueue's Fw::Buffer queue (as opposed to ComPacket queue). If it is, the original data packet `Fw::Buffer` is returned back to its original sender.
@@ -24,6 +53,10 @@ On receiving a data packet, the `Svc::FprimeFramer` performs the following actio
 6. Transfer ownership of input _`dataPacket`_ to the `dataReturnOut` port. This usually should be connected to the same component that sent the original packet to `dataIn`.
 
 If the allocation in step 1 fails (the allocator returns an invalid buffer or one smaller than requested), the frame is dropped: the `NoBufferAvailable` event is emitted, any valid-but-undersized buffer is deallocated, the input _`dataPacket`_ is returned on `dataReturnOut`, and a single `Fw::Success::SUCCESS` is emitted on `comStatusOut`. Per the [Framer Status Protocol](../../../docs/reference/communication-adapter-interface.md#framer-status-protocol), a message that produces zero frames must still be acknowledged with `SUCCESS`, otherwise the upstream `Svc::ComQueue` would wait forever for a status that the communication adapter never produces.
+
+## Component Diagram
+
+![Component Svc.FprimeFramer](img/FprimeFramer.svg)
 
 ## Port Descriptions
 

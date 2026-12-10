@@ -24,6 +24,10 @@ The `Svc::FatalHandler` component has the following component diagram:
 
 > TODO
 
+![Component Svc.FatalHandler](img/FatalHandler.svg)
+
+Special ports: none.
+
 #### 3.1.2 Ports
 
 The `Svc::FatalHandler` component uses the following port types:
@@ -41,6 +45,24 @@ For Unix variants, it delays for one second before exiting with a segmentation f
 #### 3.3.1 FATAL Notification
 
 `FatalReceive` accepts the event ID defined by the [`Svc::FatalEvent` port](../../Fatal/docs/sdd.md). The stock handler does not use the event arguments; a project handler that needs them provides a [`Svc::FatalEventWithArgs`](../../Fatal/docs/sdd.md) input port and connects it to `FatalAnnounceWithArgs` of `Svc::EventManager`.
+
+```mermaid
+sequenceDiagram
+    participant Source as FATAL announcer
+    participant FatalHandler
+    participant Platform as Platform (OS)
+    Source->>FatalHandler: FatalReceive(Id)
+    Note over FatalHandler: log the FATAL event ID with Fw::Logger
+    alt Unix variants (default build)
+        FatalHandler->>Platform: Os::Task::delay(1 second)
+        FatalHandler->>Platform: raise(SIGABRT)
+        FatalHandler->>Platform: exit(1)
+    else VxWorks
+        FatalHandler->>Platform: taskSuspend(0)
+    else Baremetal scheduler
+        Note over FatalHandler: loop forever
+    end
+```
 
 ### 3.4 State
 

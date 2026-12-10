@@ -359,6 +359,36 @@ A common deployment pattern:
 5. Data products are downlinked via the data product manager
 6. Ground can reconstruct the full telemetry stream from the data products using `fprime-dp comlog`, the decoder shipped with [fprime-gds](https://github.com/nasa/fprime-gds).
 
+### 5.8 Sequence Diagram
+
+The following diagram shows recording started by command, one container filled and sent, and recording stopped. The participants other than `comLogger` stand for whatever a deployment connects to the named ports.
+
+```mermaid
+sequenceDiagram
+    participant ground as Command dispatcher
+    participant src as Com buffer source
+    participant cl as comLogger
+    participant dp as Data product manager
+    ground-)cl: StartComDp(packetsPerContainer, priority) [cmdIn]
+    cl->>cl: event ComDpStarted [logOut]
+    cl->>ground: OK [cmdResponseOut]
+    loop packetsPerContainer times
+        src-)cl: Com buffer [comIn]
+        opt first buffer of a container
+            cl->>dp: Get container ComBuffContainer [productGetOut]
+            dp-->>cl: Container
+        end
+        cl->>cl: Serialize record ComBufferRecord
+    end
+    cl->>dp: Send container [productSendOut]
+    ground-)cl: StopComDp [cmdIn]
+    opt partial container pending
+        cl->>dp: Send container [productSendOut]
+    end
+    cl->>cl: event ComDpStopped [logOut]
+    cl->>ground: OK [cmdResponseOut]
+```
+
 ## 6. Change Log
 
 | Date | Description |

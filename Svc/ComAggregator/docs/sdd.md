@@ -30,6 +30,17 @@ Aggregates buffers in the downlink chain. This is for use with systems that have
 
 `Svc.ComAggregator` implements `Svc.Framer`.  Additionally, it has a `Svc.Sched` timeout port enabling timeout to be driven via a rate group.
 
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `dataIn` | sync input | `Svc.ComDataWithContext` | Receives buffers to aggregate |
+| `dataOut` | output | `Svc.ComDataWithContext` | Sends the full aggregate buffer |
+| `dataReturnOut` | output | `Svc.ComDataWithContext` | Returns aggregated buffers to their sender |
+| `dataReturnIn` | sync input | `Svc.ComDataWithContext` | Receives the aggregate buffer back |
+| `comStatusIn` | sync input | `Fw.SuccessCondition` | Receives downstream communication status |
+| `comStatusOut` | output | `Fw.SuccessCondition` | Signals upstream readiness for more data |
+| `timeout` | sync input | `Svc.Sched` | Triggers sending a partial aggregate |
 ### Threading Model
 
 `Svc.ComAggregator` is an active component whose input ports are all `sync`: port handlers run on the caller's thread and do no work beyond sending a signal to the `AggregationMachine` state machine instance. State machine signals are internally enqueued on the component's message queue, so all state machine actions and guards execute serially on the component's own thread. This keeps callers non-blocking while ensuring the aggregation state (frame buffer, held buffer, last context) is only touched from one thread. The only state shared across threads is the buffer ownership flag, which is an atomic exchanged in `dataReturnIn_handler` (caller thread) and `doSend` (component thread).
@@ -100,4 +111,28 @@ the frame but reports SUCCESS, such as `Svc::Ccsds::CcsdsSdlsFramer` on encrypti
 `Svc::FprimeFramer` on allocation failure, lets the
 remainder go out as continuation bytes that the ground discards.
 
+## Example Uses
+
+The diagram below shows the main operation: buffers are appended to the aggregate, and the aggregate is sent on a timeout and cleared on the next `SUCCESS` status.
+
+```mermaid
+sequenceDiagram
+    participant up as Upstream component
+    participant agg as ComAggregator
+    participant rg as Rate group
+    participant down as Downstream framer
+    down->>agg: comStatusIn(SUCCESS)
+    agg->>agg: status signal, doClear, enter FILL
+    up->>agg: dataIn(data, context)
+    agg->>agg: fill signal, doFill appends data to the aggregate
+    agg->>up: dataReturnOut(data, context)
+    agg->>up: comStatusOut(SUCCESS)
+    rg->>agg: timeout(context)
+    agg->>agg: timeout signal, doSend fills residual space with an idle packet
+    agg->>down: dataOut(aggregate, context)
+    agg->>agg: enter WAIT_STATUS
+    down->>agg: dataReturnIn(aggregate, context)
+    down->>agg: comStatusIn(SUCCESS)
+    agg->>agg: status signal, doClear, enter FILL
+```
 Component Development Checklist: [checklist.md](checklist.md)

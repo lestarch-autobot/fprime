@@ -83,6 +83,29 @@ This diagram shows the scenario where telemetry packets are stored and retrieved
 
 ![External User Scenario](img/DatabaseScenario.jpg) 
 
+#### 3.3.3 Telemetry Update and Packet Send
+
+This diagram shows a channel update being stored and then sent in a packet on the next `Run` cycle:
+
+```mermaid
+sequenceDiagram
+    participant Comp as Component
+    participant TC as TlmChan
+    participant RG as Rate group
+    participant Out as Packet receiver
+    Comp ->> TC: TlmRecv (id, timeTag, val)
+    Note over TC: store value in the active buffer, mark updated
+    TC -->> Comp: 
+    RG ->> TC: Run
+    Note over TC: swap active buffer
+    loop each full packet, then the remainder
+        TC ->> Out: PktSend (telemetry packet)
+    end
+    opt more than TLMCHAN_MAX_ENTRIES_PER_RUN updated entries
+        Note over TC: event TlmChanEpochProcessingCapReached
+    end
+```
+
 ### 3.4 State
 
 `Svc::TlmChan` has no state machines.

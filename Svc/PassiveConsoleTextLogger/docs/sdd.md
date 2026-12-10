@@ -20,6 +20,8 @@ ISF-PTL-003 | The `Svc::PassiveConsoleTextLogger` component shall never filter F
 
 The `Svc::PassiveConsoleTextLogger` component has one synchronous input port for receiving text events. All processing occurs in the caller's thread.
 
+![Component Svc.PassiveTextLogger](img/PassiveTextLogger.svg)
+
 #### 3.1.2 Ports
 
 Port Data Type | Name | Direction | Kind | Usage
@@ -57,5 +59,24 @@ Date | Description
 
 
 
+
+## 8. Example Uses
+
+The following diagram shows one text event received and printed. The event source stands for whatever a deployment connects to `TextLogger`.
+
+```mermaid
+sequenceDiagram
+    participant src as Event source
+    participant ptl as PassiveTextLogger
+    participant log as Fw::Logger
+    src->>ptl: id, timeTag, severity, text [TextLogger]
+    alt severity filtered or id in the filtered list
+        ptl-->>src: Return
+    else not filtered
+        ptl->>log: log(id, time, severity, text)
+        log-->>ptl: Return
+        ptl-->>src: Return
+    end
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

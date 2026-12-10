@@ -6,6 +6,10 @@
 
 See DpCompressProc
 
+## Component Diagram
+
+![Component Svc.DpZLibCompressor](img/DpZLibCompressor.svg)
+
 ## Port Descriptions
 | Name | Description |
 |---|---|
@@ -22,6 +26,32 @@ None. DpZLibCompressor is stateless between invocations
 ## Sequence Diagrams
 
 See DpCompressProc
+
+The following diagram shows one chunk compressed by `DpZLibCompressor`. The participants other than `dpZLibCompressor` stand for whatever a deployment connects to the named ports.
+
+```mermaid
+sequenceDiagram
+    participant proc as DpCompressProc
+    participant z as dpZLibCompressor
+    participant cbm as Compression buffer manager
+    participant zbm as ZLib buffer manager
+    proc->>z: Chunk C, min_compression, write_offset [compressChunk]
+    z->>cbm: Get min_compression bytes [bufferCompressionGet]
+    cbm-->>z: Compression buffer
+    z->>zbm: Get ZLibBufferSize bytes [bufferZLibGet]
+    zbm-->>z: ZLib buffer
+    z->>z: deflate C into compression buffer
+    alt deflate output fits the compression buffer
+        z->>z: event ZLibCompression [logOut]
+        z->>z: event ZLibMemoryUsage [logOut]
+        z->>z: Copy compression buffer into C at write_offset
+    else not compressed
+        z->>z: event ZLibNoCompression [logOut]
+    end
+    z->>cbm: Return compression buffer [bufferCompressionReturn]
+    z->>zbm: Return ZLib buffer [bufferZLibReturn]
+    z-->>proc: ZLIB_DEFLATE or UNCOMPRESSED
+```
 
 ## Parameters
 | Name | Description |

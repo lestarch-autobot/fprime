@@ -15,6 +15,8 @@ The ComSplitter component duplicates a stream of `Fw::Com` buffers to multiple c
 
 The ComSplitter is a passive component. The `comIn` handler executes synchronously on the caller's thread: it iterates over the `comOut` output port array (5 ports) and, for each connected port, invokes it with a copy of the incoming `Fw::ComBuffer`. The context value forwarded to consumers is always 0. At least one output port must be connected; the handler asserts otherwise.
 
+![Component Svc.ComSplitter](img/ComSplitter.svg)
+
 ### 3.1 Port Description
 
 | Port | Kind | Type | Description |
@@ -29,6 +31,19 @@ The component has no commands, events, telemetry, or parameters.
 1. **Instantiate** the component in the topology.
 2. **Connect** the source Com stream to `comIn`.
 3. **Connect** up to 5 consumers to elements of `comOut`; unconnected elements are skipped.
+
+The sequence below shows one Com buffer split to the connected consumers.
+
+```mermaid
+sequenceDiagram
+    participant Source as Com source
+    participant ComSplitter
+    participant Consumer as comOut consumers
+    Source->>ComSplitter: comIn (data, context)
+    loop each connected comOut index
+        ComSplitter->>Consumer: comOut[i] (copy of data, context 0)
+    end
+```
 
 ## 5. Change Log
 

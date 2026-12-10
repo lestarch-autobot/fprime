@@ -53,6 +53,34 @@ The `Svc::Health` component pings other components and checks for their response
 
 ![Ping Components](img/PingSequence.jpg) 
 
+The following sequence diagram shows the same scenario with the port names of the model, where the pinged component is any component with `Svc.Ping` input and output ports:
+
+```mermaid
+sequenceDiagram
+    participant R as Svc.ActiveRateGroup
+    participant H as Svc.Health
+    participant C as Pinged component
+    participant W as Svc.WatchDog port receiver
+    participant E as Svc.EventManager
+    participant T as Svc.TlmChan
+    R->>H: Run
+    Note over H: Dispatch queued PingReturn calls and commands
+    H->>C: PingSend[entry] (key)
+    H->>W: WdogStroke
+    C->>H: PingReturn[entry] (key)
+    R->>H: Run
+    alt PingReturn dispatched with the matching key
+        Note over H: Clear cycle count of the entry
+        H->>C: PingSend[entry] (next key)
+    else no reply and cycle count equals warning threshold
+        H->>E: Log (HLTH_PING_WARN)
+        H->>T: Tlm (PingLateWarnings)
+    else no reply and cycle count reached FATAL threshold
+        H->>E: Log (HLTH_PING_LATE)
+    end
+    H->>W: WdogStroke
+```
+
 ### 3.4 State
 
 `Svc::Health` has no state machines.

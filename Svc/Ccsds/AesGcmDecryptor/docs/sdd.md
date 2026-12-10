@@ -40,6 +40,8 @@ What it does not provide, and which an operator must plan for:
 
 ## Design
 
+![Component Svc.Ccsds.AesGcmDecryptor](img/AesGcmDecryptor.svg)
+
 The component is passive with no commands, telemetry, or parameters, and allocates no memory after construction. It composes two interfaces:
 
 | Kind | Name | Port Type | Description |
@@ -59,6 +61,25 @@ Compile time: none.
 Runtime: none. The constructor builds the `EVP_CIPHER_CTX` every frame reuses, which is what keeps `decryptIn` free of dynamic allocation, and the authenticated virtual channel arrives per frame on the frame context. The [`Svc/Ccsds/AesGcmEncryptor`](../../AesGcmEncryptor/docs/sdd.md) downlink path is built the same way.
 
 A key source must be connected to `keyGet` and made ready before the first frame arrives; the component requests a key per frame and reports `KEY_ERROR` if none is available. The in-tree `Svc.Ccsds.SdlsFileKeyManager` needs `configure(path, keySize)` during topology setup.
+
+## Example Uses
+
+The diagram below shows one frame decrypted successfully, followed by the buffer return.
+
+```mermaid
+sequenceDiagram
+    participant Client as Decryption client
+    participant Dec as Svc.Ccsds.AesGcmDecryptor
+    participant Key as Key source
+    Client->>Dec: decryptIn (SA index, IV + ciphertext + MAC, context)
+    Note over Dec: Check size holds an IV and a MAC
+    Dec->>Key: keyGet (SA index, key buffer)
+    Key-->>Dec: SdlsStatus and key
+    Note over Dec: Decrypt in place and verify the MAC
+    Dec->>Client: decryptOut (SUCCESS, plaintext, context)
+    Client->>Dec: decryptReturnIn (buffer, context)
+    Dec->>Client: bufferReturnOut (buffer, context)
+```
 
 ## Unit Testing
 

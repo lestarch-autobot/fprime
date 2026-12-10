@@ -64,6 +64,24 @@ The component uses a single dedicated thread for receive operations (`serialRead
 - Handles timeouts and errors gracefully
 - Can be started with configurable priority and stack size
 
+### 3.5 Component Diagram
+
+![Component Drv.PosixUartDriver](img/PosixUartDriver.svg)
+
+Special ports: `Log` (event), `LogText` (text event), `Tlm` (telemetry), `Time` (time get).
+
+### 3.6 Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `ready` | output | `Drv.ByteStreamReady` | Signal that the device opened successfully |
+| `recv` | output | `Drv.ByteStreamData` | Deliver received bytes with read status |
+| `send` | guarded input | `Drv.ByteStreamSend` | Write the caller's buffer to the device |
+| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
+| `allocate` | output | `Fw.BufferGet` | Get a receive buffer in the read thread |
+| `deallocate` | output | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` |
+| `run` | sync input | `Svc.Sched` | Write the byte-count telemetry channels |
+
 ## 4. Usage
 
 The PosixUartDriver must be configured with device parameters before use. The typical usage pattern is:
@@ -117,6 +135,35 @@ connections RateGroups {
   # Connect UART driver to rate group for telemetry
   rateGroup1Comp.RateGroupMemberOut[N] -> uart.run
 }
+```
+
+### 4.3 Sequence Diagram
+
+The diagram shows one pass of the receive thread, a send, and a rate group cycle after `open()` has succeeded:
+
+```mermaid
+sequenceDiagram
+    participant Client as Byte stream client
+    participant Uart as PosixUartDriver
+    participant Alloc as Buffer allocator
+    participant Dev as UART device
+    participant RG as Rate group
+    Note over Uart: open() emits PortOpened
+    Uart ->> Client: ready
+    loop read thread until quitReadThread()
+        Uart ->> Alloc: allocate
+        Alloc -->> Uart: Fw.Buffer
+        Uart ->> Dev: read()
+        Dev -->> Uart: bytes received
+        Uart ->> Client: recv (buffer, OP_OK)
+        Client ->> Uart: recvReturnIn (buffer)
+        Uart ->> Alloc: deallocate (buffer)
+    end
+    Client ->> Uart: send (buffer)
+    Uart ->> Dev: write()
+    Uart -->> Client: Drv.ByteStreamStatus OP_OK
+    RG ->> Uart: run
+    Note over Uart: telemetry BytesSent, BytesRecv
 ```
 
 ## 5. Configuration

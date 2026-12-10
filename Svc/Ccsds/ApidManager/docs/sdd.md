@@ -10,6 +10,12 @@ The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`
 - Provides a way to retrieve the current sequence count for a given APID through a port call.
 - Provides a way to validate a received sequence count for a given APID through a port call.
 
+## Component Diagram
+
+![Component Svc.Ccsds.ApidManager](img/ApidManager.svg)
+
+Special ports: `timeCaller` (time get), `logTextOut` (text event), `logOut` (event).
+
 ## Port Descriptions
 
 | Kind            | Name                  | Port Type                | Description                                                                 |
@@ -27,6 +33,24 @@ The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`
 
 - The `getApidSeqCountIn` port is called by a component (e.g., `SpacePacketFramer`) to obtain and increment the sequence count for a given APID when constructing a new Space Packet.
 - The `validateApidSeqCountIn` port is called by a component (e.g., `SpacePacketDeframer`) to check the sequence count of a received Space Packet. If the count does not match the expected value, an event is logged and the onboard count is synchronized.
+
+```mermaid
+sequenceDiagram
+    participant Framer as Framing component (e.g. SpacePacketFramer)
+    participant Apid as ApidManager
+    participant Deframer as Deframing component (e.g. SpacePacketDeframer)
+    participant Events as Event log (logOut)
+    Framer->>Apid: getApidSeqCountIn(apid)
+    Apid->>Apid: store next count for apid (modulo 2^14)
+    Apid-->>Framer: current sequence count
+    Deframer->>Apid: validateApidSeqCountIn(apid, received count)
+    Apid->>Apid: read expected count and store next count for apid
+    opt received count differs from expected count
+        Apid->>Events: UnexpectedSequenceCount(transmitted, expected)
+        Apid->>Apid: store received count + 1 (modulo 2^14) for apid
+    end
+    Apid-->>Deframer: received count
+```
 
 ## Requirements
 

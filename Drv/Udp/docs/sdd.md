@@ -11,6 +11,23 @@ For more information on the ByteStreamModelDriver see: Drv::ByteStreamDriverMode
 
 The Udp component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
 
+### Component Diagram
+
+![Component Drv.Udp](img/Udp.svg)
+
+### Ports
+
+| Name | Kind | Port Type | Use Case |
+|---|---|---|---|
+| `ready` | output | `Drv.ByteStreamReady` | Signal that the socket is open |
+| `recv` | output | `Drv.ByteStreamData` | Deliver received datagram and receive status |
+| `send` | guarded input | `Drv.ByteStreamSend` | Send caller's buffer as a datagram |
+| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
+| `allocate` | output | `Fw.BufferGet` | Allocate a buffer for each receive |
+| `deallocate` | output | `Fw.BufferSend` | Deallocate buffers returned on `recvReturnIn` |
+
+`ready`, `recv`, `send` and `recvReturnIn` come from the imported `Drv.ByteStreamDriver` interface. The component has no special ports.
+
 ## Usage
 
 The Drv::UdpComponentImpl must be configured with the address(es) of the remote entity. Users can configure send and
@@ -56,6 +73,33 @@ void exitTasks() {
     comm.stop();
     (void) comm.join();
 }
+```
+
+## Example Uses
+
+The diagram below shows the socket opening, one pass of the receive thread, and one send.
+
+```mermaid
+sequenceDiagram
+    participant Client as Byte stream client
+    participant Udp as Drv.Udp
+    participant Mgr as Buffer manager
+    participant Sock as Drv::UdpSocket
+    Note over Udp,Sock: Socket opened
+    Udp->>Client: ready
+    Note over Udp,Sock: Receive thread, one pass of the read loop
+    Udp->>Mgr: allocate
+    Mgr-->>Udp: Fw::Buffer
+    Udp->>Sock: recv
+    Sock-->>Udp: SocketIpStatus and size
+    Udp->>Client: recv (buffer, ByteStreamStatus)
+    Client->>Udp: recvReturnIn
+    Udp->>Mgr: deallocate
+    Note over Client,Sock: Send, on the caller's thread
+    Client->>Udp: send
+    Udp->>Sock: send
+    Sock-->>Udp: SocketIpStatus
+    Udp-->>Client: ByteStreamStatus
 ```
 
 ## Requirements

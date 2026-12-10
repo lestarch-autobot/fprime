@@ -69,6 +69,30 @@ leaves the phase base permanently lagged by that cycle, and `MissedDeadline` doe
 since it measures overrun within a cycle that did execute. Operators should not read the absence of
 events from this component as evidence that no cycle was dropped.
 
+## Example Uses
+
+The following sequence diagram shows one tick of the phaser, where the tick source is any component with a `Svc.Cycle` output port and each member is a component with a `Svc.Sched` input port:
+
+```mermaid
+sequenceDiagram
+    participant T as Tick source
+    participant P as Svc.ActivePhaser
+    participant M as PhaserMemberOut member
+    participant E as Svc.EventManager
+    T->>P: CycleIn
+    Note over P: m_ticks += 1
+    P->>P: Tick (internal port, queued)
+    Note over P: Tick handler runs on the component thread
+    Note over P: finishChild closes the started port call, if any
+    opt port call overran its registered length
+        P->>E: logOut (MissedDeadline)
+    end
+    opt no overrun and next port call start tick reached
+        Note over P: startChild marks the port call started
+        P->>M: PhaserMemberOut[port]
+    end
+```
+
 ## Unit Tests
 
 To see unit test coverage run fprime-util check --coverage

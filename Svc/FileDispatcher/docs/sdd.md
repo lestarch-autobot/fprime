@@ -35,6 +35,28 @@ The fields should be filled as follows:
 |`port`|The outgoing port number must be a member of the `FileDispatchPort` or it will cause an assert|
 |`enabled`|A boolean that indicates if the routing is initially enabled or not|Can be changed by `ENABLE_DISPATCH` command|
 
+### Dispatch Sequence
+
+The sequence below shows one announced file dispatched through the configured table.
+
+```mermaid
+sequenceDiagram
+    participant Source as File announcer
+    participant FileDispatcher
+    participant Handler as fileDispatch consumer
+    participant Log as Event log
+    Source->>FileDispatcher: fileAnnounceRecv (file_name)
+    Note over FileDispatcher: queued, handled on the component thread
+    loop each enabled table entry whose fileExt ends file_name
+        alt fileDispatch[port] connected
+            FileDispatcher->>Handler: fileDispatch[port] (file_name)
+            FileDispatcher->>Log: FileDispatched
+        else fileDispatch[port] not connected
+            FileDispatcher->>Log: FileDispatchPortNotConnected
+        end
+    end
+```
+
 ## Diagrams
 
 ### Class Diagram

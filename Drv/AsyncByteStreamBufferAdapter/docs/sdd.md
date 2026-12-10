@@ -32,4 +32,46 @@ The design of `AsyncByteStreamBufferAdapter` assumes the following:
 
 * **m_driverIsReady**: An atomic boolean flag indicating whether the async byte stream driver is ready to accept data. Initialized to `false` and set to `true` when a ready signal is received from the driver.
 
+### 3.3 Component Diagram
+
+![Component Drv.AsyncByteStreamBufferAdapter](img/AsyncByteStreamBufferAdapter.svg)
+
+### 3.4 Ports
+
+| Name | Kind | Type | Purpose |
+|------|------|------|---------|
+| `bufferIn` | sync input | `Fw.BufferSend` | Receives buffer to send to driver |
+| `bufferInReturn` | output | `Fw.BufferSend` | Returns ownership of `bufferIn` buffer |
+| `bufferOut` | output | `Fw.BufferSend` | Forwards buffer received from driver |
+| `bufferOutReturn` | sync input | `Fw.BufferSend` | Receives back ownership of `bufferOut` buffer |
+| `toByteStreamDriver` | output | `Fw.BufferSend` | Sends buffer to byte stream driver |
+| `toByteStreamDriverReturn` | sync input | `Drv.ByteStreamData` | Receives send status and buffer ownership |
+| `fromByteStreamDriver` | sync input | `Drv.ByteStreamData` | Receives data and status from driver |
+| `fromByteStreamDriverReturn` | output | `Fw.BufferSend` | Returns received buffer to the driver |
+| `byteStreamDriverReady` | sync input | `Drv.ByteStreamReady` | Receives driver ready signal |
+| `Log` | event | `Fw.Log` | Emits events |
+| `LogText` | text event | `Fw.LogText` | Emits text events |
+| `Time` | time get | `Fw.Time` | Gets time for event time tags |
+
+## 4 Example Uses
+
+The following sequence diagram shows a buffer sent to the driver and a buffer received from the driver, where the client implements `Drv.PassiveBufferDriverClient` and the driver implements `Drv.AsyncByteStreamDriver`:
+
+```mermaid
+sequenceDiagram
+    participant C as Drv.PassiveBufferDriverClient
+    participant A as Drv.AsyncByteStreamBufferAdapter
+    participant D as Drv.AsyncByteStreamDriver
+    D->>A: byteStreamDriverReady
+    Note over A: m_driverIsReady = true
+    C->>A: bufferIn
+    A->>D: toByteStreamDriver
+    D->>A: toByteStreamDriverReturn (OP_OK)
+    A->>C: bufferInReturn
+    D->>A: fromByteStreamDriver (OP_OK)
+    A->>C: bufferOut
+    C->>A: bufferOutReturn
+    A->>D: fromByteStreamDriverReturn
+```
+
 Component Development Checklist: [checklist.md](checklist.md)

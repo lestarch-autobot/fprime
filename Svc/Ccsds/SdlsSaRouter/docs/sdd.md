@@ -14,6 +14,9 @@ The SA-to-port mapping is a compile-time FPP array of {`U16` SA, `FwIndexType` p
 - Passes buffers returned by downstream crypto components (deallocation path) upstream via `bufferReturnOut`.
 - Passes the operation status and processed data emitted by downstream crypto components upstream via `dataOut`, recording the originating port in an `Fw::ArrayMap` bookkeeping table (sized by `SdlsCfg.SaRouterMaxOutstandingBuffers`), and routes ownership returns received on `dataReturnIn` back to the originating crypto component via `saDataReturnOut` — or upstream via `bufferReturnOut` for buffers the router itself forwarded on routing errors.
 
+## Component Diagram
+
+![Component Svc.Ccsds.SdlsSaRouter](img/SdlsSaRouter.svg)
 ## Port Descriptions
 
 | Kind          | Name               | Port Type                       | Description |
@@ -68,6 +71,33 @@ A deployment overriding the configuration module changes the table for every ins
 | SVC-CCSDS-SDLS-SA-ROUTER-008 | Downstream crypto components connected to `saDataOut`/`saDataReturnOut` shall invoke `saDataIn`/`saBufferReturnIn` synchronously on the caller's thread (i.e. be passive with synchronous handlers). Asynchronous (queued or hardware-backed) crypto components must not be connected to these ports without adding external synchronization. | Unit Test / Inspection |
 | SVC-CCSDS-SDLS-SA-ROUTER-009 | The SdlsSaRouter shall accept a replacement SA-to-port map via `configure()`, applied before any frame is routed, so that the uplink and downlink instances may hold distinct tables as required for simplex security associations (CCSDS 355.0-B-2 §2.3.1.1). | Unit Test |
 
+## Example Uses
+
+The diagram below shows the main operation: a request for a mapped SA index is routed to its crypto component, and the buffers are returned to their owners.
+
+```mermaid
+sequenceDiagram
+    participant up as Upstream component
+    participant router as SdlsSaRouter
+    participant crypto as Crypto component
+    up->>router: dataIn(securityAssociationIndex, data, context)
+    router->>router: look up SA index in the SA-to-port map
+    alt SA index mapped to a connected port
+        router->>crypto: saDataOut[port](securityAssociationIndex, data, context)
+        crypto->>router: saDataIn[port](status, processed data, context)
+        router->>router: record processed buffer and port in tracking table
+        router->>up: dataOut(status, processed data, context)
+        crypto->>router: saBufferReturnIn[port](data, context)
+        router->>up: bufferReturnOut(data, context)
+        up->>router: dataReturnIn(processed data, context)
+        router->>crypto: saDataReturnOut[port](processed data, context)
+    else no map entry or port not usable
+        router->>router: record buffer as router error in tracking table
+        router->>up: dataOut(UNKNOWN_SA or UNKNOWN_PORT, data, context)
+        up->>router: dataReturnIn(data, context)
+        router->>up: bufferReturnOut(data, context)
+    end
+```
 ## See Also
 
 - [`Svc/Ccsds/Interfaces/CcsdsSdlsDecrypt.fpp`](../../Interfaces/CcsdsSdlsDecrypt.fpp)

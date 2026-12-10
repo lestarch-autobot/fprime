@@ -229,4 +229,29 @@ Converts a `queueType` & `portNum` into an index into the `m_queues` array--tran
 
 Looks up the configured depth of the queue at a given `m_queues` index from the prioritized metadata list; a depth of 0 identifies a disabled queue.
 
+## 5. Example Uses
+
+The diagram shows one `Fw::Buffer` being queued while `ComQueue` is `WAITING`, sent on the next `Fw::Success::SUCCESS`, and returned to its sender, followed by a telemetry cycle:
+
+```mermaid
+sequenceDiagram
+    participant Src as Buffer sender
+    participant CQ as ComQueue
+    participant Com as Communication adapter
+    participant RG as Rate group
+    Src ->> CQ: bufferQueueIn[N] (fwBuffer)
+    Note over CQ: enqueue, state WAITING
+    Com ->> CQ: comStatusIn (SUCCESS)
+    Note over CQ: state READY, processQueue
+    CQ ->> Com: dataOut (buffer, context)
+    Note over CQ: state WAITING
+    Com ->> CQ: dataReturnIn (buffer, context)
+    CQ ->> Src: bufferReturnOut[N] (buffer)
+    Com ->> CQ: comStatusIn (SUCCESS)
+    Note over CQ: no message queued, state READY
+    RG ->> CQ: run
+    CQ ->> CQ: runInternal
+    Note over CQ: telemetry comQueueDepth, buffQueueDepth, comIngressDropped, buffIngressDropped, comManagedDropped, buffManagedDropped
+```
+
 Component Development Checklist: [checklist.md](checklist.md)

@@ -34,6 +34,8 @@ The output store is a single per-instance buffer; it must be returned on `encryp
 
 ## Design
 
+![Component Svc.Ccsds.AesGcmEncryptor](img/AesGcmEncryptor.svg)
+
 The component is passive with no commands, telemetry, or parameters, and allocates no memory after construction. It composes two interfaces:
 
 | Kind | Name | Port Type | Description |
@@ -64,6 +66,26 @@ Random IVs of this width carry a bound. NIST SP 800-38D §8.3 limits a key to 2^
 - **A long-lived mission can reach it.** At one downlink frame every 100 ms across a single SA, 2^32 frames is roughly 13 years of continuous transmission; a higher frame rate, or several SAs sharing a key, scales that down proportionally.
 
 A mission that expects to approach the bound should either rotate keys through a key manager of its own, or move to the deterministic IV construction of §8.2.1 (a fixed field identifying the sender plus an invocation field that never repeats), which removes the birthday bound at the cost of requiring non-volatile invocation state.
+
+## Example Uses
+
+The following sequence diagram shows the successful encryption of one frame, where the client is typically `Svc.Ccsds.CcsdsSdlsFramer` and the key source implements `Svc.Ccsds.SdlsKeyInterface`:
+
+```mermaid
+sequenceDiagram
+    participant F as Svc.Ccsds.CcsdsSdlsFramer
+    participant E as Svc.Ccsds.AesGcmEncryptor
+    participant K as Svc.Ccsds.SdlsKeyInterface
+    F->>E: encryptIn (securityAssociationIndex, data, context)
+    Note over E: Check output store is owned and output size fits
+    E->>K: keyGet (securityAssociationIndex)
+    K-->>E: SUCCESS and 32-byte key
+    Note over E: Draw IV, build AAD, encrypt into output store
+    E->>F: bufferReturnOut (plaintext buffer)
+    E->>F: encryptOut (SUCCESS, IV | ciphertext | MAC)
+    F->>E: encryptReturnIn (output store buffer)
+    Note over E: Output store is available again
+```
 
 ## Unit Testing
 

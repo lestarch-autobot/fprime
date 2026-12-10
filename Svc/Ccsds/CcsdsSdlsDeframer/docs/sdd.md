@@ -45,9 +45,36 @@ The component is passive with no commands, telemetry, or parameters. It composes
 
 Events: `InsufficientLength` (WARNING_HI) and `DecryptionFailed` (WARNING_HI, carries the `SdlsStatus`).
 
+### Component Diagram
+
+![Component Svc.Ccsds.CcsdsSdlsDeframer](img/CcsdsSdlsDeframer.svg)
+
+Special ports: `logOut` (event), `logTextOut` (text event), `timeCaller` (time get).
+
 ## Configuration
 
 None. The component requires no initialization-time configuration.
+
+## Example Uses
+
+The diagram shows one frame being deframed, decrypted and passed downstream, followed by the two buffer ownership returns. When the two returns happen is decided by the decryption helper and the downstream component.
+
+```mermaid
+sequenceDiagram
+    participant Up as Upstream
+    participant Def as CcsdsSdlsDeframer
+    participant Help as Decryption helper
+    participant Down as Downstream
+    Up ->> Def: dataIn (frame, context)
+    Note over Def: read SA index, set context saIndex, remove SA index
+    Def ->> Help: decryptOut (saIndex, iv/data, context)
+    Help ->> Def: decryptIn (SUCCESS, decrypted data, context)
+    Def ->> Down: dataOut (decrypted data, context)
+    Down ->> Def: dataReturnIn (decrypted data, context)
+    Def ->> Help: decryptReturnOut (decrypted data, context)
+    Help ->> Def: bufferReturnIn (iv/data, context)
+    Def ->> Up: dataReturnOut (frame buffer, context)
+```
 
 ## Unit Testing
 
