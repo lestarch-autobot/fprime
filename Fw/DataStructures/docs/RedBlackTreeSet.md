@@ -4,6 +4,11 @@
 defined in [`Fw/DataStructures`](sdd.md).
 It represents a set based on a red-black tree with internal storage.
 
+Iteration visits the elements in ascending order.
+`T` must provide `operator==` and `operator<`, and `operator<` must be
+a strict total order consistent with `operator==`.
+See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
+
 ## 1. Template Parameters
 
 `RedBlackTreeSet` has the following template parameters.

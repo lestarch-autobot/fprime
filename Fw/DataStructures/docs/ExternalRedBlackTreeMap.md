@@ -7,6 +7,11 @@ Internally it maintains an
 [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md)
 as the map implementation.
 
+Iteration visits the entries in ascending key order.
+`K` must provide `operator==` and `operator<`, and `operator<` must be
+a strict total order consistent with `operator==`.
+See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
+
 ## 1. Template Parameters
 
 `ExternalRedBlackTreeMap` has the following template parameters.
@@ -177,7 +182,7 @@ ASSERT_EQ(value, 42);
 ConstIterator begin() const
 ```
 
-Return `m_impl.begin()`.
+Return `ConstIterator(m_impl.begin())`.
 
 _Example:_
 ```c++
@@ -224,7 +229,7 @@ ASSERT_EQ(map.getSize(), 0);
 ConstIterator end() const
 ```
 
-Return `m_impl.end()`.
+Return `ConstIterator(m_impl.end())`.
 
 _Example:_
 ```c++

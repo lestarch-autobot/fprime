@@ -149,7 +149,7 @@ class RedBlackTreeSetOrMapImpl final {
         ConstIterator() {}
 
         //! Constructor providing the implementation
-        ConstIterator(const RedBlackTreeSetOrMapImpl<KE, VN>& impl)
+        explicit ConstIterator(const RedBlackTreeSetOrMapImpl<KE, VN>& impl)
             : SetOrMapImplConstIterator<KE, VN>(), m_impl(&impl) {
             this->m_node = this->m_impl->getOuterNodeUnder(this->m_impl->m_root, Direction::LEFT);
         }

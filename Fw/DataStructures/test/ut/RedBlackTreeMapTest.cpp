@@ -100,6 +100,27 @@ TEST(RedBlackTreeMap, CopyDataFrom) {
     }
 }
 
+TEST(RedBlackTreeMap, AscendingIteration) {
+    Map map;
+    const State::KeyType keys[] = {40, 10, 30, 50, 20};
+    for (const auto key : keys) {
+        ASSERT_EQ(map.insert(key, key + 1U), Success::SUCCESS);
+    }
+    State::ValueType value = 0;
+    ASSERT_EQ(map.remove(30, value), Success::SUCCESS);
+    const State::KeyType expected[] = {10, 20, 40, 50};
+    // Iterate through the base class interface
+    const MapBase<State::KeyType, State::ValueType>& base = map;
+    FwSizeType i = 0;
+    for (auto it = base.begin(); it != base.end(); ++it) {
+        ASSERT_LT(i, FW_NUM_ARRAY_ELEMENTS(expected));
+        ASSERT_EQ(it->getKey(), expected[i]);
+        ASSERT_EQ(it->getValue(), expected[i] + 1U);
+        i++;
+    }
+    ASSERT_EQ(i, FW_NUM_ARRAY_ELEMENTS(expected));
+}
+
 TEST(RedBlackTreeMapScenarios, Clear) {
     Map map;
     State state(map);

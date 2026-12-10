@@ -1,7 +1,8 @@
 # MapConstIterator
 
 `MapConstIterator` is a class for performing immutable iteration over a map.
-The iteration order is not specified.
+The iteration order depends on the map implementation.
+See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
 
 ## 1. Template Parameters
 
@@ -18,7 +19,10 @@ The iteration order is not specified.
 
 |Name|Definition|
 |----|----------|
+|`ArrayIterator`|Alias of [`ArraySetOrMapImpl<K, V>::ConstIterator`](ArraySetOrMapImpl.md)|
 |`EntryBase`|Alias of [`MapEntryBase<K, V>`](MapEntryBase.md)|
+|`RedBlackTreeIterator`|Alias of [`RedBlackTreeSetOrMapImpl<K, V>::ConstIterator`](RedBlackTreeSetOrMapImpl.md)|
+|`SortedArrayIterator`|Alias of [`SortedArraySetOrMapImpl<K, V>::ConstIterator`](SortedArraySetOrMapImpl.md)|
 
 ## 3. Constructors and Destructors
 

@@ -114,8 +114,10 @@ It provides insert, remove, and find operations.
 |[`ArrayMap`](ArrayMap.md)|An array-based map with internal memory for storing the array|
 |[`ExternalArrayMap`](ExternalArrayMap.md)|An array-based map with external memory for storing the array|
 |[`ExternalRedBlackTreeMap`](ExternalRedBlackTreeMap.md)|A red-black tree with external memory for storing the tree|
+|[`ExternalSortedArrayMap`](ExternalSortedArrayMap.md)|A sorted-array-based map with external memory for storing the array|
 |[`MapBase`](MapBase.md)|The abstract base class for a map|
 |[`RedBlackTreeMap`](RedBlackTreeMap.md)|A red-black tree with internal memory for storing the tree|
+|[`SortedArrayMap`](SortedArrayMap.md)|A sorted-array-based map with internal memory for storing the array|
 
 ### 4.2. Class Diagram
 
@@ -125,11 +127,68 @@ classDiagram
     MapBase <|-- ArrayMap
     MapBase <|-- ExternalArrayMap
     MapBase <|-- ExternalRedBlackTreeMap
+    MapBase <|-- ExternalSortedArrayMap
     MapBase <|-- RedBlackTreeMap
+    MapBase <|-- SortedArrayMap
 ```
 
 `MapBase` is a derived class of [`SizedContainer`](SizedContainer.md),
 which represents a generic container with a capacity and a size.
+
+### 4.3. Choosing an Implementation
+
+The implementations provide the same interface and differ in time cost,
+memory cost, iteration order, and the requirements on the key type. In the table, _n_ is the size and _c_ is the capacity.
+
+|Operation|Array|Sorted array|Red-black tree|
+|---------|-----|------------|--------------|
+|Find|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, key present|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, key not present|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Remove|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Clear|_O_(1)|_O_(1)|_O_(_c_)|
+|Iterate over all entries|_O_(_n_)|_O_(_n_)|_O_(_n_)|
+|Insert _c_ new keys, worst case|_O_(_c_<sup>2</sup>) comparisons|_O_(_c_<sup>2</sup>) entry copies|_O_(_c_ log _c_)|
+|Iteration order|Not specified|Ascending|Ascending|
+|Insert or remove during iteration|Not supported|Not supported|Not supported|
+|Required of the key type|`operator==`|`operator==` and `operator<`|`operator==` and `operator<`|
+|Storage per unit of capacity|One entry|One entry|One entry, three links, a color, and a free-list slot|
+
+Notes:
+
+* For the sorted array and the red-black tree, `operator<` must be a
+  strict total order consistent with `operator==`. If it is not (for
+  example, a floating-point key that can be NaN), entries can become
+  unreachable. Do not use such values. `Fw::Time` is another such type
+  when times with different time bases can be stored: it treats them as
+  incomparable. An insert of an existing key can then add a duplicate
+  entry and consume capacity. The array implementation does
+  not depend on `operator<`, so there such a value cannot make other
+  entries unreachable; a value that is not equal to itself (NaN) is
+  still never found or removed there, and each insert of it adds a new
+  entry.
+
+* The sorted array reaches its worst case when the keys are inserted
+  in descending order: filling a map of capacity _c_ then takes
+  _c_(_c_ + 3) / 2 entry copies. Inserting in ascending order takes
+  2 _c_ entry copies.
+
+* Removing from a sorted array copies every entry above the removed one:
+  removing the least key of _n_ takes _n_ - 1 entry copies, and removing
+  the greatest key takes none. Emptying a map of capacity _c_ in ascending
+  order takes _c_(_c_ - 1) / 2 entry copies; in descending order it takes
+  none. If entries are consumed from one end, order the keys so that
+  end is the greatest, or use a red-black tree.
+
+* The red-black tree iterates in ascending order because its iterator
+  performs an in-order traversal. See
+  [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md).
+
+* Do not insert into or remove from a map while iterating over it.
+  A sorted array shifts its entries, so the iterator can visit an entry
+  twice or skip an entry. After a removal or a clear, a sorted-array
+  iterator may be out of range, and dereferencing it then fails an
+  assertion.
 
 ## 5. Sets
 
@@ -143,8 +202,10 @@ It provides insert, remove, and find operations.
 |[`ArraySet`](ArraySet.md)|An array-based set with internal memory for storing the array|
 |[`ExternalArraySet`](ExternalArraySet.md)|An array-based set with external memory for storing the array|
 |[`ExternalRedBlackTreeSet`](ExternalRedBlackTreeSet.md)|A red-black tree with external memory for storing the tree|
+|[`ExternalSortedArraySet`](ExternalSortedArraySet.md)|A sorted-array-based set with external memory for storing the array|
 |[`RedBlackTreeSet`](RedBlackTreeSet.md)|A red-black tree with internal memory for storing the tree|
 |[`SetBase`](SetBase.md)|The abstract base class for a set|
+|[`SortedArraySet`](SortedArraySet.md)|A sorted-array-based set with internal memory for storing the array|
 
 ### 5.2. Class Diagram
 
@@ -154,8 +215,65 @@ classDiagram
     SetBase <|-- ArraySet
     SetBase <|-- ExternalArraySet
     SetBase <|-- ExternalRedBlackTreeSet
+    SetBase <|-- ExternalSortedArraySet
     SetBase <|-- RedBlackTreeSet
+    SetBase <|-- SortedArraySet
 ```
 
 `SetBase` is a derived class of [`SizedContainer`](SizedContainer.md),
 which represents a generic container with a capacity and a size.
+
+### 5.3. Choosing an Implementation
+
+The implementations provide the same interface and differ in time cost,
+memory cost, iteration order, and the requirements on the element type. In the table, _n_ is the size and _c_ is the capacity.
+
+|Operation|Array|Sorted array|Red-black tree|
+|---------|-----|------------|--------------|
+|Find|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, element present|_O_(_n_)|_O_(log _n_)|_O_(log _n_)|
+|Insert, element not present|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Remove|_O_(_n_)|_O_(_n_)|_O_(log _n_)|
+|Clear|_O_(1)|_O_(1)|_O_(_c_)|
+|Iterate over all entries|_O_(_n_)|_O_(_n_)|_O_(_n_)|
+|Insert _c_ new elements, worst case|_O_(_c_<sup>2</sup>) comparisons|_O_(_c_<sup>2</sup>) entry copies|_O_(_c_ log _c_)|
+|Iteration order|Not specified|Ascending|Ascending|
+|Insert or remove during iteration|Not supported|Not supported|Not supported|
+|Required of the element type|`operator==`|`operator==` and `operator<`|`operator==` and `operator<`|
+|Storage per unit of capacity|One entry|One entry|One entry, three links, a color, and a free-list slot|
+
+Notes:
+
+* For the sorted array and the red-black tree, `operator<` must be a
+  strict total order consistent with `operator==`. If it is not (for
+  example, a floating-point element that can be NaN), entries can become
+  unreachable. Do not use such values. `Fw::Time` is another such type
+  when times with different time bases can be stored: it treats them as
+  incomparable. An insert of an existing element can then add a duplicate
+  entry and consume capacity. The array implementation does
+  not depend on `operator<`, so there such a value cannot make other
+  entries unreachable; a value that is not equal to itself (NaN) is
+  still never found or removed there, and each insert of it adds a new
+  entry.
+
+* The sorted array reaches its worst case when the elements are inserted
+  in descending order: filling a set of capacity _c_ then takes
+  _c_(_c_ + 3) / 2 entry copies. Inserting in ascending order takes
+  2 _c_ entry copies.
+
+* Removing from a sorted array copies every entry above the removed one:
+  removing the least element of _n_ takes _n_ - 1 entry copies, and removing
+  the greatest element takes none. Emptying a set of capacity _c_ in ascending
+  order takes _c_(_c_ - 1) / 2 entry copies; in descending order it takes
+  none. If entries are consumed from one end, order the elements so that
+  end is the greatest, or use a red-black tree.
+
+* The red-black tree iterates in ascending order because its iterator
+  performs an in-order traversal. See
+  [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl.md).
+
+* Do not insert into or remove from a set while iterating over it.
+  A sorted array shifts its entries, so the iterator can visit an entry
+  twice or skip an entry. After a removal or a clear, a sorted-array
+  iterator may be out of range, and dereferencing it then fails an
+  assertion.

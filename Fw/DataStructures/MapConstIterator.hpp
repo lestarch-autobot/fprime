@@ -12,6 +12,7 @@
 #include "Fw/DataStructures/ArraySetOrMapImpl.hpp"
 #include "Fw/DataStructures/MapEntryBase.hpp"
 #include "Fw/DataStructures/RedBlackTreeSetOrMapImpl.hpp"
+#include "Fw/DataStructures/SortedArraySetOrMapImpl.hpp"
 #include "Fw/FPrimeBasicTypes.hpp"
 
 namespace Fw {
@@ -29,6 +30,8 @@ class MapConstIterator {
     using EntryBase = MapEntryBase<K, V>;
     //! The type of a red-black tree iterator
     using RedBlackTreeIterator = typename RedBlackTreeSetOrMapImpl<K, V>::ConstIterator;
+    //! The type of a sorted array iterator
+    using SortedArrayIterator = typename SortedArraySetOrMapImpl<K, V>::ConstIterator;
 
   private:
     // ----------------------------------------------------------------------
@@ -43,13 +46,17 @@ class MapConstIterator {
         //! Default constructor
         Impl() {}
         //! Array constructor
-        Impl(const ArrayIterator& it) : array(it) {}
+        explicit Impl(const ArrayIterator& it) : array(it) {}
         //! Red-black tree constructor
-        Impl(const RedBlackTreeIterator& it) : redBlackTree(it) {}
+        explicit Impl(const RedBlackTreeIterator& it) : redBlackTree(it) {}
+        //! Sorted array constructor
+        explicit Impl(const SortedArrayIterator& it) : sortedArray(it) {}
         //! An array iterator
         ArrayIterator array;
         //! A red-black tree iterator
         RedBlackTreeIterator redBlackTree;
+        //! A sorted array iterator
+        SortedArrayIterator sortedArray;
         // ! Destructor
         ~Impl() {}
     };
@@ -60,10 +67,13 @@ class MapConstIterator {
     // ----------------------------------------------------------------------
 
     //! Constructor providing an array implementation
-    MapConstIterator(const ArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.array) {}
+    explicit MapConstIterator(const ArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.array) {}
 
     //! Constructor providing a red-black tree implementation
-    MapConstIterator(const RedBlackTreeIterator& it) : m_impl(it), m_implIterator(&m_impl.redBlackTree) {}
+    explicit MapConstIterator(const RedBlackTreeIterator& it) : m_impl(it), m_implIterator(&m_impl.redBlackTree) {}
+
+    //! Constructor providing a sorted array implementation
+    explicit MapConstIterator(const SortedArrayIterator& it) : m_impl(it), m_implIterator(&m_impl.sortedArray) {}
 
     //! Copy constructor
     MapConstIterator(const MapConstIterator& it) : m_impl(), m_implIterator() {
@@ -74,6 +84,9 @@ class MapConstIterator {
                 break;
             case ImplKind::RED_BLACK_TREE:
                 this->m_implIterator = new (&this->m_impl.redBlackTree) RedBlackTreeIterator(it.m_impl.redBlackTree);
+                break;
+            case ImplKind::SORTED_ARRAY:
+                this->m_implIterator = new (&this->m_impl.sortedArray) SortedArrayIterator(it.m_impl.sortedArray);
                 break;
             default:
                 FW_ASSERT(false, static_cast<FwAssertArgType>(implKind));
@@ -104,6 +117,9 @@ class MapConstIterator {
                     break;
                 case ImplKind::RED_BLACK_TREE:
                     result = this->m_impl.redBlackTree.compareEqual(it.m_impl.redBlackTree);
+                    break;
+                case ImplKind::SORTED_ARRAY:
+                    result = this->m_impl.sortedArray.compareEqual(it.m_impl.sortedArray);
                     break;
                 default:
                     FW_ASSERT(false, static_cast<FwAssertArgType>(implKind1));
