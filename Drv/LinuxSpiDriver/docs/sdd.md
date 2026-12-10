@@ -30,6 +30,10 @@ The LinuxSpiDriver is a passive component. All operations execute synchronously 
 |---|---|---|---|
 | `SpiWriteRead` | guarded input | `Drv.SpiWriteRead` | Full-duplex write/read transaction; returns `SpiStatus` |
 | `SpiReadWrite` | sync input | `Drv.SpiReadWrite` | DEPRECATED: same operation without a return value; use `SpiWriteRead` instead |
+| `Log` | event | `Fw.Log` | Send events |
+| `LogText` | text event | `Fw.LogText` | Send text events |
+| `Tlm` | telemetry | `Fw.Tlm` | Send telemetry |
+| `Time` | time get | `Fw.Time` | Get time for events and telemetry |
 
 ### 3.2 Events
 

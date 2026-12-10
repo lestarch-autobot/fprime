@@ -98,6 +98,12 @@ this behavior, as both values are required members of it.
 |---|---|---|---|
 | `convertTime` | guarded input | `Svc.ConvertTime` | Converts a time into the base carried by `out_time` |
 | `offsetUpdate` | guarded input | `Svc.TimeOffsetSend` | Receives an offset between a pair of time bases |
+| `cmdIn` | command recv | `Fw.Cmd` | Receive commands |
+| `cmdRegOut` | command reg | `Fw.CmdReg` | Register commands |
+| `cmdResponseOut` | command resp | `Fw.CmdResponse` | Send command responses |
+| `eventOut` | event | `Fw.Log` | Send events |
+| `textEventOut` | text event | `Fw.LogText` | Send text events |
+| `timeCaller` | time get | `Fw.Time` | Get time for events |
 
 `offsetUpdate` emits no event on success: a correlation component is expected to update
 offsets continuously, which would otherwise flood the event stream. Rejected updates are
@@ -168,6 +174,8 @@ sequenceDiagram
     tc->>tc: event OffsetSet [eventOut]
     tc->>ground: OK [cmdResponseOut]
     client->>tc: in_time, out_time [convertTime]
+    Note over client,tc: A time base that denotes no clock ends with event UnusableTimeBase and UNKNOWN_TIMEBASE
+    Note over client,tc: Equal time bases end with out_time set to in_time and OK
     tc->>tc: Look up offset for the pair of time bases
     alt no offset stored
         tc->>tc: event NoConversionAvailable [eventOut]

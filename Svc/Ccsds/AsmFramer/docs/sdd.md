@@ -51,24 +51,6 @@ provided by the project.
 > [!WARNING]
 > The marker is fixed at initialization: `configure()` cannot be called once frames are flowing, and the component emits no event or telemetry channel. If the flight pattern or length (including the zero-length "disabled" setting) does not match the ground deframer's `--asm`, or an upstream `AosFramer` frame size does not match the ground's `--frame-size` (which defaults to `ComCfg.TmFrameFixedSize`), the ground never acquires frame synchronization and all downlink is lost with no flight-side indication. Treat the flight ASM configuration and the ground `--asm`/`--frame-size` settings as one configuration item and verify them together before flight.
 
-### Sequence Diagram
-
-The following diagram shows one transfer frame passing through an `asmFramer` instance connected as above.
-
-```mermaid
-sequenceDiagram
-    participant up as ComCcsds.TmTcFraming
-    participant asm as asmFramer
-    participant com as comStub
-    up->>asm: Transfer frame F [dataIn]
-    asm->>asm: Copy ASM and F into member buffer S
-    asm->>com: Sync-Marked Transfer Frame S [dataOut]
-    com->>asm: Return S [dataReturnIn]
-    asm->>up: Return F [dataReturnOut]
-    com->>asm: Status [comStatusIn]
-    asm->>up: Status [comStatusOut]
-```
-
 ## Component Diagram
 
 ![Component Svc.Ccsds.AsmFramer](img/AsmFramer.svg)
@@ -99,5 +81,23 @@ sequenceDiagram
 | SVC-CCSDS-ASM-FRAMER-007 | The AsmFramer shall use an internal frame buffer and shall only accept new data when it owns that buffer; the buffer is returned via `dataReturnIn`. | Unit Test |
 | SVC-CCSDS-ASM-FRAMER-008 | The AsmFramer shall pass communication status from `comStatusIn` through to `comStatusOut` per the Framer Status Protocol. | Unit Test |
 | SVC-CCSDS-ASM-FRAMER-009 | The AsmFramer shall accept frames up to `Svc.AsmFramerCfg.MaxFrameSize` bytes (default `ComCfg.AosMaxFrameFixedSize`, which also covers `ComCfg.TmFrameFixedSize`) and shall assert if input data exceeds that bound. | Unit Test |
+
+## Example Uses
+
+The following diagram shows one transfer frame passing through an `asmFramer` instance connected as above.
+
+```mermaid
+sequenceDiagram
+    participant up as ComCcsds.TmTcFraming
+    participant asm as asmFramer
+    participant com as comStub
+    up->>asm: Transfer frame F [dataIn]
+    asm->>asm: Copy ASM and F into member buffer S
+    asm->>com: Sync-Marked Transfer Frame S [dataOut]
+    com->>asm: Return S [dataReturnIn]
+    asm->>up: Return F [dataReturnOut]
+    com->>asm: Status [comStatusIn]
+    asm->>up: Status [comStatusOut]
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

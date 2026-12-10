@@ -59,6 +59,27 @@ The component uses a stateful design that:
 | `cmdResponseOut` | Command response | Standard command response port |
 | `cmdRegOut` | Command registration | Standard command registration port |
 
+#### 3.2.3 Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `comIn` | `async input` (`drop`) | `Fw.Com` | Receive Com buffers to log |
+| `pingIn` | `async input` | `Svc.Ping` | Receive a health ping |
+| `pingOut` | `output` | `Svc.Ping` | Return the health ping key |
+| `schedIn` | `sync input` | `Svc.Sched` | Trigger auto-flush check and telemetry |
+| `schedInInternal` | `internal` (`hook`) | n/a | Run the `schedIn` work on the component thread |
+| `startRecordingIn` | `async input` | `Svc.ComLoggerStart` | Start recording by port |
+| `stopRecordingIn` | `async input` | `Svc.ComLoggerStop` | Stop recording by port |
+| `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register commands |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receive commands |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Send command responses |
+| `logOut` | `event` | `Fw.Log` | Send events |
+| `LogText` | `text event` | `Fw.LogText` | Send text events |
+| `timeCaller` | `time get` | `Fw.Time` | Get time for events, telemetry and containers |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Send telemetry |
+| `productGetOut` | `product get` | `Fw.DpGet` | Get a container buffer |
+| `productSendOut` | `product send` | `Fw.DpSend` | Send a filled container |
+
 ### 3.3 State Variables
 
 | Variable | Type | Initial Value | Description |
@@ -372,13 +393,19 @@ sequenceDiagram
     participant cl as comLogger
     participant dp as Data product manager
     ground-)cl: StartComDp(packetsPerContainer, priority) [cmdIn]
-    cl->>cl: event ComDpStarted [logOut]
-    cl->>ground: OK [cmdResponseOut]
+    alt packetsPerContainer is 0 or above the container-size limit
+        cl->>cl: event StartRecordingFailed [logOut]
+        cl->>ground: VALIDATION_ERROR [cmdResponseOut]
+    else valid
+        cl->>cl: event ComDpStarted [logOut]
+        cl->>ground: OK [cmdResponseOut]
+    end
     loop packetsPerContainer times
         src-)cl: Com buffer [comIn]
         opt first buffer of a container
             cl->>dp: Get container ComBuffContainer [productGetOut]
             dp-->>cl: Container
+            Note over cl,dp: On failure the buffer is dropped with event DpBufferError
         end
         cl->>cl: Serialize record ComBufferRecord
     end
