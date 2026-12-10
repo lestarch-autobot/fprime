@@ -40,7 +40,13 @@ Default filter states are configured via constants in `PassiveTextLoggerCfg.hpp`
 
 The filtering logic is provided by the shared `Svc::EventSeverityFilter` utility class.
 
-### 3.3 Example Uses
+## 4. Dictionaries
+
+Not applicable
+
+## 5. Module Checklists
+
+## 6. Example Uses
 
 The following diagram shows one text event received and printed. The event source stands for whatever a deployment connects to `TextLogger`.
 
@@ -59,17 +65,11 @@ sequenceDiagram
     end
 ```
 
-## 4. Dictionaries
-
-Not applicable
-
-## 5. Module Checklists
-
-## 6. Unit Testing
+## 7. Unit Testing
 
 To see unit test coverage run fprime-util check --coverage
 
-## 7. Change Log
+## 8. Change Log
 
 Date | Description
 ---- | -----------

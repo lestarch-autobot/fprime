@@ -7,6 +7,15 @@ and producing the callback port call.
 For more information on the supporting TCP implementation see: Drv::TcpClientSocket.
 For more information on the ByteStreamModelDriver see: [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| TCP-CLIENT-COMP-001 | The tcp client component shall implement the ByteStreamDriverModel  | inspection |
+| TCP-CLIENT-COMP-002 | The tcp client component shall provide a read thread | unit test |
+| TCP-CLIENT-COMP-003 | The tcp client component shall provide bidirectional communication with a tcp server | unit test |
+
+
 ## Design
 
 The TcpClient component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
@@ -86,14 +95,5 @@ sequenceDiagram
     TcpClient->>Server: bytes (socket send)
     TcpClient-->>Client: ByteStreamStatus
 ```
-
-## Requirements
-
-| Name | Description | Validation |
-|---|---|---|
-| TCP-CLIENT-COMP-001 | The tcp client component shall implement the ByteStreamDriverModel  | inspection |
-| TCP-CLIENT-COMP-002 | The tcp client component shall provide a read thread | unit test |
-| TCP-CLIENT-COMP-003 | The tcp client component shall provide bidirectional communication with a tcp server | unit test |
-
 
 Component Development Checklist: [checklist.md](checklist.md)

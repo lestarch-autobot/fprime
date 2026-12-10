@@ -8,6 +8,14 @@ for single client communication, it does not permit a queue of connecting client
 For more information on the supporting TCP implementation see: [Drv::TcpServerSocket](../../Ip/docs/sdd.md#drvtcpserversocket-class).
 For more information on the ByteStreamModelDriver see: [Drv::ByteStreamDriverModel](../../ByteStreamDriverModel/docs/sdd.md).
 
+## Requirements
+
+| Name | Description | Validation |
+|---|---|---|
+| TCP-SERVER-COMP-001 | The tcp server component shall implement the ByteStreamDriverModel  | inspection |
+| TCP-SERVER-COMP-002 | The tcp server component shall provide a read thread | unit test |
+| TCP-SERVER-COMP-003 | The tcp server component shall provide bidirectional communication with a tcp client | unit test |
+
 ## Design
 
 The TcpServer component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
@@ -99,13 +107,5 @@ sequenceDiagram
     TcpServer->>Remote: bytes
     TcpServer-->>Client: OP_OK, SEND_RETRY or OTHER_ERROR
 ```
-
-## Requirements
-
-| Name | Description | Validation |
-|---|---|---|
-| TCP-SERVER-COMP-001 | The tcp server component shall implement the ByteStreamDriverModel  | inspection |
-| TCP-SERVER-COMP-002 | The tcp server component shall provide a read thread | unit test |
-| TCP-SERVER-COMP-003 | The tcp server component shall provide bidirectional communication with a tcp client | unit test |
 
 Component Development Checklist: [checklist.md](checklist.md)
