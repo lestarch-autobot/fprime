@@ -21,6 +21,8 @@ This adapter component allows components that expect a `PassiveBufferDriver` int
 
 ## 3. Design
 
+![Component Drv.ByteStreamBufferAdapter](img/ByteStreamBufferAdapter.svg)
+
 ### 3.1 Assumptions
 
 The design of `ByteStreamBufferAdapter` assumes the following:
@@ -55,5 +57,28 @@ The design of `ByteStreamBufferAdapter` assumes the following:
 The component maintains a single state variable:
 
 - `m_driverIsReady`: An atomic boolean that tracks whether the `ByteStreamDriver` is ready to receive data. Initialized to `false` and set to `true` when a ready signal is received from the driver.
+
+## 4. Example Uses
+
+A client sends a buffer through the adapter to the byte stream driver, then receives a buffer from the driver:
+
+```mermaid
+sequenceDiagram
+    participant Client as PassiveBufferDriver client
+    participant Adapter as ByteStreamBufferAdapter
+    participant Driver as Byte stream driver
+    Driver->>Adapter: byteStreamDriverReady
+    Client->>Adapter: bufferIn
+    Adapter->>Driver: toByteStreamDriver
+    Driver-->>Adapter: ByteStreamStatus
+    opt status is not OP_OK
+        Note over Adapter: event DataSendError
+    end
+    Adapter->>Client: bufferInReturn
+    Driver->>Adapter: fromByteStreamDriver (status OP_OK)
+    Adapter->>Client: bufferOut
+    Client->>Adapter: bufferOutReturn
+    Adapter->>Driver: fromByteStreamDriverReturn
+```
 
 Component Development Checklist: [checklist.md](checklist.md)

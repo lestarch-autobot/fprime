@@ -10,6 +10,9 @@ The `Svc::Ccsds::SdlsFileKeyManager` component supplies SDLS keys read from a fi
 - On any file error — open error, read error, or short read — the component zeroizes the key buffer contents, returns `KEY_ERROR` with the buffer length reset to zero, and emits the `KeyReadFailed` WARNING_HI event carrying the OS status and byte counts.
 - A key request before `configure()` has been called asserts (fail early).
 
+## Component Diagram
+
+![Component Svc.Ccsds.SdlsFileKeyManager](img/SdlsFileKeyManager.svg)
 ## Port Descriptions
 
 | Kind          | Name   | Port Type          | Description |
@@ -21,6 +24,24 @@ The `Svc::Ccsds::SdlsFileKeyManager` component supplies SDLS keys read from a fi
 | Name | Severity | Description |
 |------|----------|-------------|
 | KeyReadFailed | WARNING_HI | The key file could not be read (open error, read error, or short read); carries the OS status and bytes read/expected. |
+
+## Example Uses
+
+```mermaid
+sequenceDiagram
+    participant Client as Key client
+    participant Mgr as SdlsFileKeyManager
+    participant File as Key file
+    Client->>Mgr: keyGet
+    Mgr->>File: open
+    Mgr->>File: read keySize bytes
+    alt open and read succeed
+        Mgr-->>Client: SdlsStatus.SUCCESS
+    else open error, read error or short read
+        Note over Mgr: event KeyReadFailed
+        Mgr-->>Client: SdlsStatus.KEY_ERROR
+    end
+```
 
 ## Requirements
 

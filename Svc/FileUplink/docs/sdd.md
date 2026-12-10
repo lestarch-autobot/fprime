@@ -196,6 +196,36 @@ Upon receipt of a cancel packet *P*, `FileUplink` does the following:
 
 4. Go to START mode.
 
+### 3.6 Example Uses
+
+Nominal uplink of one file:
+
+```mermaid
+sequenceDiagram
+    participant Src as Packet source
+    participant FU as FileUplink
+    participant FS as File system
+    participant Dst as File consumer
+    Src->>FU: bufferSendIn (START packet)
+    Note over FU: telemetry PacketsReceived
+    FU->>FS: open file
+    FU->>Src: bufferSendOut
+    loop each DATA packet
+        Src->>FU: bufferSendIn (DATA packet)
+        Note over FU: telemetry PacketsReceived
+        FU->>FS: write data at byte offset
+        FU->>Src: bufferSendOut
+    end
+    Src->>FU: bufferSendIn (END packet)
+    Note over FU: telemetry PacketsReceived
+    Note over FU: checksum matches
+    Note over FU: telemetry FilesReceived
+    Note over FU: event FileReceived
+    FU->>Dst: fileAnnounce
+    FU->>FS: close file
+    FU->>Src: bufferSendOut
+```
+
 ## 4 Dictionary
 
 See [FileUplink.fpp](../FileUplink.fpp) for a list of events and telemetry.
