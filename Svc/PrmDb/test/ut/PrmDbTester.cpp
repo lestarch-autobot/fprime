@@ -1546,7 +1546,6 @@ void PrmDbTester::runPrmFileLoadTooManyRecords() {
     (void)::memset(fileData, 0, sizeof fileData);
 
     // Fill the database to its limit and save it: the file holds as many records as the database
-    this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
     for (FwPrmIdType entry = 0; entry < PRMDB_NUM_DB_ENTRIES; entry++) {
         Fw::ParamBuffer pBuff;
         ASSERT_EQ(Fw::FW_SERIALIZE_OK, pBuff.serializeFrom(static_cast<U8>(entry)));
@@ -1619,7 +1618,6 @@ void PrmDbTester::runPrmIdNotFoundThrottleClear() {
     const U32 throttle = PrmDbImpl::EVENTID_PRMIDNOTFOUND_THROTTLE;
     const FwPrmIdType missingId = 0x1000;
     Fw::ParamBuffer pBuff;
-    this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
 
     // The warning for a missing ID stops at its throttle
     this->clearHistory();
