@@ -27,7 +27,7 @@ TEST(SortedArraySetOrMapImpl, TypedStorageConstructor) {
     State::Impl impl(entries, State::capacity);
     State::Tester tester(impl);
     ASSERT_EQ(tester.getEntries().getElements(), entries);
-    ASSERT_EQ(impl.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(impl.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(impl.getSize(), 0);
 }
 
@@ -37,8 +37,8 @@ TEST(SortedArraySetOrMapImpl, UntypedStorageConstructor) {
     alignas(alignment) U8 bytes[byteArraySize] = {};
     State::Impl impl(ByteArray(&bytes[0], sizeof bytes), State::capacity);
     State::Tester tester(impl);
-    ASSERT_EQ(tester.getEntries().getElements(), reinterpret_cast<State::Entry*>(bytes));
-    ASSERT_EQ(impl.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(static_cast<const void*>(tester.getEntries().getElements()), static_cast<const void*>(bytes));
+    ASSERT_EQ(impl.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(impl.getSize(), 0);
 }
 
@@ -55,7 +55,7 @@ TEST(SortedArraySetOrMapImpl, CopyConstructor) {
     State::Impl impl2(impl1);
     State::Tester tester2(impl2);
     ASSERT_EQ(tester2.getEntries().getElements(), entries);
-    ASSERT_EQ(tester2.getEntries().getSize(), FwSizeType(State::capacity));
+    ASSERT_EQ(tester2.getEntries().getSize(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(impl2.getSize(), 1);
     State::ValueType copiedValue = 0;
     ASSERT_EQ(impl2.find(key, copiedValue), Success::SUCCESS);
@@ -437,6 +437,44 @@ TEST(SortedArraySetOrMapImpl, InsertValueAliasingStoredEntry) {
     ASSERT_EQ(value, 200);
 }
 
+//! A key that counts the calls to operator<
+struct CountingKey {
+    CountingKey() = default;
+    explicit CountingKey(U16 a_value) : value(a_value) {}
+    bool operator==(const CountingKey& other) const { return this->value == other.value; }
+    bool operator<(const CountingKey& other) const {
+        numLessThan++;
+        return this->value < other.value;
+    }
+    U16 value = 0;
+    static FwSizeType numLessThan;
+};
+
+FwSizeType CountingKey::numLessThan = 0;
+
+TEST(SortedArraySetOrMapImpl, LookupComparisonBound) {
+    using CountingImpl = SortedArraySetOrMapImpl<CountingKey, U32>;
+    static CountingImpl::Entry entries[State::capacity];
+    CountingImpl impl(entries, State::capacity);
+    // The bound is floor(log2(capacity)) + 1
+    FwSizeType bound = 0;
+    for (FwSizeType n = State::capacity; n > 0; n /= 2) {
+        bound++;
+    }
+    // Fill with the odd keys
+    for (FwSizeType i = 0; i < State::capacity; i++) {
+        ASSERT_EQ(impl.insert(CountingKey(static_cast<U16>((2 * i) + 1)), 0), Success::SUCCESS);
+    }
+    // Look up every stored key and every key between two stored keys
+    for (FwSizeType k = 0; k <= 2 * State::capacity; k++) {
+        U32 value = 0;
+        CountingKey::numLessThan = 0;
+        const auto status = impl.find(CountingKey(static_cast<U16>(k)), value);
+        ASSERT_EQ(status, ((k % 2) == 1) ? Success::SUCCESS : Success::FAILURE);
+        ASSERT_LE(CountingKey::numLessThan, bound);
+    }
+}
+
 TEST(SortedArraySetOrMapImplScenarios, Clear) {
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);
@@ -509,44 +547,6 @@ TEST(SortedArraySetOrMapImplScenarios, RemoveExisting) {
     State state(impl);
     Rules::insertNotFull.apply(state);
     Rules::removeExisting.apply(state);
-}
-
-//! A key that counts the calls to operator<
-struct CountingKey {
-    CountingKey() = default;
-    explicit CountingKey(U16 a_value) : value(a_value) {}
-    bool operator==(const CountingKey& other) const { return this->value == other.value; }
-    bool operator<(const CountingKey& other) const {
-        numLessThan++;
-        return this->value < other.value;
-    }
-    U16 value = 0;
-    static FwSizeType numLessThan;
-};
-
-FwSizeType CountingKey::numLessThan = 0;
-
-TEST(SortedArraySetOrMapImpl, LookupComparisonBound) {
-    using CountingImpl = SortedArraySetOrMapImpl<CountingKey, U32>;
-    static CountingImpl::Entry entries[State::capacity];
-    CountingImpl impl(entries, State::capacity);
-    // The bound is floor(log2(capacity)) + 1
-    FwSizeType bound = 0;
-    for (FwSizeType n = State::capacity; n > 0; n /= 2) {
-        bound++;
-    }
-    // Fill with the odd keys
-    for (FwSizeType i = 0; i < State::capacity; i++) {
-        ASSERT_EQ(impl.insert(CountingKey(static_cast<U16>((2 * i) + 1)), 0), Success::SUCCESS);
-    }
-    // Look up every stored key and every key between two stored keys
-    for (FwSizeType k = 0; k <= 2 * State::capacity; k++) {
-        U32 value = 0;
-        CountingKey::numLessThan = 0;
-        const auto status = impl.find(CountingKey(static_cast<U16>(k)), value);
-        ASSERT_EQ(status, ((k % 2) == 1) ? Success::SUCCESS : Success::FAILURE);
-        ASSERT_LE(CountingKey::numLessThan, bound);
-    }
 }
 
 TEST(SortedArraySetOrMapImplScenarios, Random) {

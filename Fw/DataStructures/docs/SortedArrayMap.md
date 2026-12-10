@@ -12,13 +12,15 @@ Iteration visits the entries in ascending key order.
 a strict total order consistent with `operator==`.
 
 **WARNING:** If `operator<` is not a strict total order (for example,
-`K` is a floating-point type and a value is NaN), then entries can
+`K` is a floating-point type and a key is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
-Do not use such values.
-[`ArrayMap`](ArrayMap.md) does not depend on `operator<`, so there such a value
-cannot make other entries unreachable; a value that is not equal to
+Do not use such keys.
+[`ArrayMap`](ArrayMap.md) does not depend on `operator<`, so there such a key
+cannot make other entries unreachable; a key that is not equal to
 itself (NaN) is still never found or removed there, and each insert of
 it adds a new entry.
+
+See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
 
 Do not insert into or remove from the map while iterating over it:
 the iterator may then visit an entry twice or skip an entry, and after

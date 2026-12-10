@@ -31,14 +31,14 @@ using SetTester = SortedArraySetTester<State::ElementType, State::capacity>;
 
 TEST(SortedArraySet, ZeroArgConstructor) {
     Set set;
-    ASSERT_EQ(set.getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(set.getCapacity(), static_cast<FwSizeType>(State::capacity));
     ASSERT_EQ(set.getSize(), 0);
 }
 
 TEST(SortedArraySet, InternalStorage) {
     Set set;
     SetTester tester(set);
-    ASSERT_EQ(tester.getExtSet().getCapacity(), FwSizeType(State::capacity));
+    ASSERT_EQ(tester.getExtSet().getCapacity(), static_cast<FwSizeType>(State::capacity));
     // An inserted element is stored in the internal entries
     const State::ElementType e = 42;
     ASSERT_EQ(set.insert(e), Success::SUCCESS);

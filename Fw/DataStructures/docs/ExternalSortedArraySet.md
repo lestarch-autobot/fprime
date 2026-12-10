@@ -14,13 +14,15 @@ Iteration visits the elements in ascending order.
 a strict total order consistent with `operator==`.
 
 **WARNING:** If `operator<` is not a strict total order (for example,
-`T` is a floating-point type and a value is NaN), then entries can
+`T` is a floating-point type and an element is NaN), then entries can
 become unreachable by `find` and `remove`, and no assertion fails.
-Do not use such values.
-[`ExternalArraySet`](ExternalArraySet.md) does not depend on `operator<`, so there such a value
-cannot make other entries unreachable; a value that is not equal to
+Do not use such elements.
+[`ExternalArraySet`](ExternalArraySet.md) does not depend on `operator<`, so there such an element
+cannot make other entries unreachable; an element that is not equal to
 itself (NaN) is still never found or removed there, and each insert of
 it adds a new entry.
+
+See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
 
 Do not insert into or remove from the set while iterating over it:
 the iterator may then visit an entry twice or skip an entry, and after
