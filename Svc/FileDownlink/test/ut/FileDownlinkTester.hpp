@@ -121,6 +121,9 @@ class FileDownlinkTester : public FileDownlinkGTestBase {
     //! Reject a source path outside the configured read sandbox
     void sourceOutOfSandbox();
 
+    //! Send a file that has no bytes
+    void zeroSizeFile();
+
   private:
     // ----------------------------------------------------------------------
     // Handlers for from ports

@@ -6830,11 +6830,13 @@ TEST_F(FpySequencerTester, RulesDirectiveArguments) {
 }
 
 TEST_F(FpySequencerTester, RulesUnknownDirectives) {
+    COMMENT("Statements with a directive that the sequencer does not know fail the sequence");
     this->rulesSetUp();
     this->rulesTestUnknownDirectives();
 }
 
 TEST_F(FpySequencerTester, RulesDebugTelemetry) {
+    COMMENT("The telemetry of a paused sequence names the next statement");
     this->rulesSetUp();
     this->rulesTestDebugTelemetry();
 }
@@ -6854,11 +6856,13 @@ TEST_F(FpySequencerTester, RulesTimeouts) {
 }
 
 TEST_F(FpySequencerTester, RulesTelemetryWithFullQueue) {
+    COMMENT("A request for telemetry when the queue is full is dropped");
     this->rulesSetUp();
     this->rulesTestTelemetryWithFullQueue();
 }
 
 TEST_F(FpySequencerTester, RulesStackFileErrors) {
+    COMMENT("Stack files that the sequencer cannot write");
     this->rulesSetUp();
     this->rulesTestStackFileErrors();
 }

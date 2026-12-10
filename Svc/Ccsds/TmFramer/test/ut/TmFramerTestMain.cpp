@@ -73,6 +73,7 @@ TEST(TmFramer, testVirtualChannelIdFromContext) {
 }
 
 TEST(TmFramer, testSingleVirtualChannel) {
+    COMMENT("\"Exactly one Virtual Channel\" is read as one Virtual Channel Frame Count shared by every VCID");
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-008");
     REQUIREMENT("SVC-Ccsds-TM-FRAMER-012");
     Svc::Ccsds::TmFramerTester tester;

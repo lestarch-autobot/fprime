@@ -141,6 +141,27 @@ void FileDownlinkTester ::sourceOutOfSandbox() {
     ASSERT_EVENTS_SourceOutOfSandbox(0, sourceFileName);
 }
 
+void FileDownlinkTester ::zeroSizeFile() {
+    const char* const sourceFileName = "empty.bin";
+    const char* const destFileName = "dest.bin";
+    const U8 noData[1] = {0};
+    FileBuffer emptyFile(noData, 0);
+    emptyFile.write(sourceFileName);
+
+    this->sendFile(sourceFileName, destFileName,
+                   (FILEDOWNLINK_COMMAND_FAILURES_DISABLED) ? Fw::CmdResponse::OK : Fw::CmdResponse::EXECUTION_ERROR);
+
+    // One warning, and no packet for the file
+    ASSERT_TLM_SIZE(1);
+    ASSERT_TLM_Warnings(0, 1);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_DownlinkZeroSizeFile_SIZE(1);
+    ASSERT_EVENTS_DownlinkZeroSizeFile(0, sourceFileName);
+    ASSERT_from_bufferSendOut_SIZE(0);
+
+    this->removeFile(sourceFileName);
+}
+
 void FileDownlinkTester ::cancelDownlink() {
     // Create a file
     const char* const sourceFileName = "source.bin";

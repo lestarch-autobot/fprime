@@ -13,10 +13,12 @@
 #include <Fw/Com/ComPacket.hpp>
 #include <Fw/FilePacket/FilePacket.hpp>
 #include <Fw/Test/UnitTest.hpp>
+#include <cinttypes>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include "STest/Pick/Pick.hpp"
 #include "STest/Scenario/BoundedScenario.hpp"
 #include "STest/Scenario/RandomScenario.hpp"

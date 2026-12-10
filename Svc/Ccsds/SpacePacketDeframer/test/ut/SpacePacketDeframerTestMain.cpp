@@ -91,6 +91,7 @@ TEST(SpacePacketDeframer, testSequenceFlagsAccepted) {
 }
 
 TEST(SpacePacketDeframer, testSeqCountValidationUnconnected) {
+    COMMENT("Packets are deframed without sequence count validation when validateApidSeqCount is not connected");
     Svc::Ccsds::SpacePacketDeframerTester tester;
     tester.testSeqCountValidationUnconnected();
 }

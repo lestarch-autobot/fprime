@@ -5,6 +5,7 @@
 // ======================================================================
 
 #include "FileWorkerTester.hpp"
+#include <cstring>
 #include <string>
 
 #include "Os/File.hpp"

@@ -59,6 +59,12 @@ TEST(FileDownlink, SourceOutOfSandbox) {
     tester.sourceOutOfSandbox();
 }
 
+TEST(FileDownlink, ZeroSizeFile) {
+    REQUIREMENT("FD-004");
+    Svc::FileDownlinkTester tester;
+    tester.zeroSizeFile();
+}
+
 TEST(FileDownlinkRules, Random) {
     COMMENT("Random dispatch of the Downlink rules against a shadow model");
     REQUIREMENT("FD-001");
