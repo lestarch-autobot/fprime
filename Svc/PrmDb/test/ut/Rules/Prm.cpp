@@ -43,7 +43,6 @@ constexpr U32 RULES_NUM_IDS = PRMDB_NUM_DB_ENTRIES + 6;
 
 //! The parameter file that the test configures
 const char* const RULES_FILE_NAME = "/prm/TestFile.prm";
-const char* const RULES_SANDBOX = "/prm";
 
 }  // namespace
 
