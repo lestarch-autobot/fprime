@@ -26,7 +26,8 @@ in pinned test code, and both need them. They are in `apid_sequence_bench/`, pin
 ## Evidence
 
 - Events, telemetry and commands come from the recorder and the command log, as in any `fth` run.
-- The link capture is a TCP pass-through the bench puts between `Ref` and the ground system. It writes every
+- The link capture is a TCP relay the bench puts between `Ref` and the ground system. It passes the downlink on at
+  no more than 700 KiB/s, so a 16 MiB file takes about 45 s, and writes every
   block of bytes it relays to `link-capture.jsonl` in the record. The bench action `link_counts` decodes the
   file with `link_counts.decode` and writes one evidence row per Space Packet. The decoder follows the CCSDS
   frame and packet formats and uses no ground system code.
