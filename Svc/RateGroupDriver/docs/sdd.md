@@ -73,6 +73,22 @@ As described in the Functional Description section, the RateGroupDriver componen
 
 ![System Tick Port Call](img/RateGroupDriverPortCallSequence.jpg) 
 
+The following sequence diagram shows the same scenario with the port names of the model, where the tick source is any component with a `Svc.Cycle` output port and the rate groups are typically `Svc.ActiveRateGroup` instances:
+
+```mermaid
+sequenceDiagram
+    participant T as Tick source
+    participant D as Svc.RateGroupDriver
+    participant R as Svc.ActiveRateGroup
+    T->>D: CycleIn
+    loop each connected CycleOut port n with a non-zero divisor
+        opt ticks % divisor of n equals offset of n
+            D->>R: CycleOut[n]
+        end
+    end
+    Note over D: ticks = (ticks + 1) % rollover
+```
+
 ### 3.4 State
 
 RateGroupDriver has no state machines.

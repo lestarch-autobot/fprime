@@ -7,6 +7,23 @@ It is a wrapper around the OSAL file, filesystem and directory APIs. The compone
 commands, calls the corresponding OSAL operation, and reports the result through events,
 telemetry, and command responses.
 
+## Requirements
+
+Requirement | Description | Rationale | Verification Method
+----------- | ----------- | --------- | -------------------
+SVC-FILEMANAGER-001 | `Svc::FileManager` shall provide the `CreateDirectory` and `RemoveDirectory` commands to create and remove a directory. | Operators manage directories from the ground. | Unit Test
+SVC-FILEMANAGER-002 | `Svc::FileManager` shall provide the `MoveFile`, `RemoveFile` and `AppendFile` commands to move a file, remove a file and append one file to another. | Operators manage files from the ground. | Unit Test
+SVC-FILEMANAGER-003 | `Svc::FileManager` shall provide the `FileSize` command and report the size of the file in the `FileSizeSucceeded` event. | Operators need file sizes to plan downlink. | Unit Test
+SVC-FILEMANAGER-004 | `Svc::FileManager` shall provide the `CalculateCrc` command and report the CRC of the file in the `CalculateCrcSucceeded` event. | Operators verify file contents from the ground. | Unit Test
+SVC-FILEMANAGER-005 | `Svc::FileManager` shall provide the `ListDirectory` command and emit one `DirectoryListing` or `DirectoryListingSubdir` event per directory entry, processing at most `FileManagerConfig::FILES_PER_RATE_TICK` entries per `schedIn` call and sending the command response when the listing ends. | Pacing the listing prevents event flooding. | Unit Test
+SVC-FILEMANAGER-006 | `Svc::FileManager` shall provide the `GenerateDp` command and write the requested byte range of the file to `FileDpContainer` data products, one `FileChunkHeaderRecord` and one `FileChunkDataRecord` per chunk. | Files are downlinked as data products and reassembled on the ground from the chunk offsets. | Unit Test
+SVC-FILEMANAGER-007 | In `PACED` mode `Svc::FileManager` shall write at most `FileManagerConfig::CHUNKS_PER_RATE_TICK` chunks per `schedIn` call and send the command response after the last chunk; in `IMMEDIATE` mode it shall write the whole range in the command handler. | Projects choose between spreading the work over time and finishing quickly. | Unit Test
+SVC-FILEMANAGER-008 | `Svc::FileManager` shall use `FileManagerConfig::GENERATE_DP_MAX_CHUNK_SIZE` as the chunk size when the commanded chunk size is zero or larger than that value. | The read buffer held by the component is bounded. | Unit Test
+SVC-FILEMANAGER-009 | `Svc::FileManager` shall report a `GenerateDp` failure with a warning event (`GenerateDpFailed`, `GenerateDpBufferFailed` or `GenerateDpInvalidRange`) and an `OK` command response. | A failed data product request does not stop a command sequence. | Unit Test
+SVC-FILEMANAGER-010 | `Svc::FileManager` shall reject a command whose path argument does not resolve inside the directory set by `configure`, and every path argument before `configure` is called, with the `PathOutsideSandbox` event, an increment of the `Errors` channel and a `VALIDATION_ERROR` command response, performing no file system operation. | Ground-supplied paths are confined to a sandbox directory. | Unit Test
+SVC-FILEMANAGER-011 | For the `CreateDirectory`, `RemoveDirectory`, `MoveFile`, `RemoveFile`, `AppendFile`, `FileSize` and `ListDirectory` commands, `Svc::FileManager` shall increment the `CommandsExecuted` channel and respond `OK` on success, and increment the `Errors` channel on failure. | Operators see the outcome of each operation in telemetry. | Unit Test
+SVC-FILEMANAGER-012 | `Svc::FileManager` shall send the key received on `pingIn` out on `pingOut`. | `Svc::Health` monitors the component thread. | Inspection
+
 ## Security Considerations
 
 Every FileManager command takes filesystem paths from ground commands and operates on them
@@ -68,6 +85,10 @@ fileManager.configure("/data/");   // restrict to /data
 Compile-time configuration lives in `config/FileManagerConfig.hpp`
 (`FILES_PER_RATE_TICK`, `CHUNKS_PER_RATE_TICK`, `GENERATE_DP_MAX_CHUNK_SIZE`,
 `DEFAULT_DP_PRIORITY`).
+
+### Component Diagram
+
+![Component Svc.FileManager](img/FileManager.svg)
 
 ### Ports
 
@@ -132,5 +153,33 @@ connect; if they are not connected the command fails with an event rather than
 attempting to allocate a container.
 
 
+
+## Example Uses
+
+The following sequence diagram shows a `GenerateDp` command in `PACED` mode, where the rate group is typically a `Svc.ActiveRateGroup` and the data product ports are connected to a `Svc.DpManager` and a `Svc.DpWriter`:
+
+```mermaid
+sequenceDiagram
+    participant C as Svc.CmdDispatcher
+    participant M as Svc.FileManager
+    participant R as Svc.ActiveRateGroup
+    participant P as Svc.DpManager
+    participant W as Svc.DpWriter
+    participant E as Svc.EventManager
+    C->>M: cmdIn (GenerateDp)
+    Note over M: Check sandbox, open file, check byte range
+    M->>E: eventOut (GenerateDpStarted)
+    loop each rate group tick until the range is written
+        R->>M: schedIn
+        M->>M: schedInInternal (internal port, queued)
+        Note over M: Read one chunk from the file
+        M->>P: productGetOut
+        P-->>M: FileDpContainer buffer
+        Note over M: Serialize FileChunkHeaderRecord and FileChunkDataRecord
+        M->>W: productSendOut
+    end
+    M->>E: eventOut (GenerateDpComplete)
+    M->>C: cmdResponseOut (OK)
+```
 
 Component Development Checklist: [checklist.md](checklist.md)
