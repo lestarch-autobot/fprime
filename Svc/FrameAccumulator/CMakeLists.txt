@@ -18,6 +18,8 @@ register_fprime_library(
     Utils_Types
     Svc_FprimeProtocol
     Svc_Ccsds_Types
+    Utils_Hash
+    Svc_Ccsds_Utils
 )
 target_compile_options(${FPRIME_CURRENT_MODULE} PRIVATE -Wno-tautological-constant-out-of-range-compare -Wno-type-limits)
 
@@ -43,6 +45,7 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/FrameDetector/FprimeFrameDetector.hpp"
   DEPENDS
     STest
+    Utils_Hash
   UT_AUTO_HELPERS
 )
 
@@ -54,5 +57,6 @@ register_fprime_ut(
     "${CMAKE_CURRENT_LIST_DIR}/FrameDetector/CcsdsTcFrameDetector.hpp"
   DEPENDS
     STest
+    Svc_Ccsds_Utils
   UT_AUTO_HELPERS
 )
