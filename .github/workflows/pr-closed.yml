@@ -1,0 +1,28 @@
+# Trigger for .github/workflows/cancel-merged-pr-runs.yml.
+#
+# Why this is a separate workflow:
+#
+# Canceling workflow runs needs a GITHUB_TOKEN with actions: write.  On
+# pull_request events from forks that permission is stripped, and since
+# December 2, 2026 GitHub blocks pull_request_target on public
+# repositories by default.  This workflow therefore does nothing but
+# exist: the run it creates when a PR is closed raises a workflow_run
+# event, and the cancel workflow acts on that event in the base
+# repository's context.  It needs no permissions and runs no PR code.
+
+name: "PR Closed"
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  closed:
+    name: "Record PR close"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record PR close
+        run: echo "Pull request closed."
