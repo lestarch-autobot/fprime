@@ -30,6 +30,14 @@ The `Svc::Ccsds::AosFramer` is designed to work in the common F Prime telemetry 
 | SVC-CCSDS-AOS-FRAMER-018 | The AosFramer shall idle-fill, per SVC-CCSDS-AOS-FRAMER-008 and SVC-CCSDS-AOS-FRAMER-015, the frame that receives the last bytes of a split packet whose `dataIn` context had the `sendNow` flag set. | Unit Test |
 | SVC-CCSDS-AOS-FRAMER-019 | The AosFramer shall assert when the Virtual Channel Identifier in the `context` of `dataIn` or `dataReturnIn` differs from the Virtual Channel Identifier passed to `configure`. | Inspection |
 | SVC-CCSDS-AOS-FRAMER-020 | The AosFramer shall not return its internal idle packet buffer on `dataReturnOut`. | Inspection |
+| SVC-CCSDS-AOS-FRAMER-021 | The AosFramer shall frame data as AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol), with Idle Packets per CCSDS 133.0-B-2 (Space Packet Protocol). | Unit Test, Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | CCSDS Recommended Standard | AOS Transfer Frame and M_PDU format, sending-end procedures (Section 4) |
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | CCSDS Recommended Standard | Idle Packet format (Section 4.1) |
 
 ## AOS Framing Support
 
@@ -44,12 +52,6 @@ The AOS Framer and Deframer support the following subset of CCSDS AOS SDL:
 * Operational Control Field is disabled
 * Frame Error Control Field is configurable per instance via `configure`
 * This component supports packing multiple CCSDS Recognized packets (i.e. Space Packet Protocol or Encapsulation Packet Protocol) into one AOS SDL Frame. It also supports striping a single packet across multiple frames. Extra space is padded with idle packets.
-
-## Internals
-
-The AOS protocol specifies a fixed frame size. The maximum for all AOS framers can be configured in the `config/ComCfg.fpp` file. Individual AOS Framer instances can have their frame size overridden via the `configure` function.
-
-The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed size frame. The buffer **must** be returned to the AosFramer via the `dataReturnIn` port once it has been used or consumed. When the buffer returns to the AosFramer it will reuse the buffer for the next frame. Should a component want to use the frame data past the time it is returned to the AosFramer, data should be copied before the original buffer is returned to the AosFramer via the `dataReturnIn` port. 
 
 ## Component Diagram
 
@@ -71,6 +73,12 @@ The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed s
 | telemetry | tlmOut | Fw.Tlm | Sends telemetry channels |
 | param get | prmGetOut | Fw.PrmGet | Gets parameter values |
 | param set | prmSetOut | Fw.PrmSet | Saves parameter values |
+
+## Internals
+
+The AOS protocol specifies a fixed frame size. The maximum for all AOS framers can be configured in the `config/ComCfg.fpp` file. Individual AOS Framer instances can have their frame size overridden via the `configure` function.
+
+The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed size frame. The buffer **must** be returned to the AosFramer via the `dataReturnIn` port once it has been used or consumed. When the buffer returns to the AosFramer it will reuse the buffer for the next frame. Should a component want to use the frame data past the time it is returned to the AosFramer, data should be copied before the original buffer is returned to the AosFramer via the `dataReturnIn` port. 
 
 ## Example Uses
 
@@ -103,5 +111,22 @@ sequenceDiagram
         aos->>up: comStatusOut(SUCCESS)
     end
 ```
+
+## Idiosyncrasies
+
+The table lists the violations, simplifications and assumptions of this component that may not be fully compliant with CCSDS 732.0-B-5.
+
+| Standard clause | Kind | Description | Code |
+|---|---|---|---|
+| 4.2.5 | Simplification | One Virtual Channel per instance; Virtual Channel multiplexing is not implemented. | `AosFramer.hpp:178`, `AosFramer.cpp:143-153` |
+| 4.1.4.1.3 | Simplification | Only M_PDUs are produced; B_PDUs and VCA_SDUs are not supported. | `AosFramer.cpp:205-225` |
+| 4.1.4.2.3.4, 4.1.4.1.5 | Violation | There is no release time: a partly filled frame is held until later data fills it, and neither an M_PDU with only Idle Data (First Header Pointer `0xFFFE`) nor an OID Transfer Frame is generated. | `AosFramer.cpp:239`, `AosFramer.cpp:264-268` |
+| 4.1.4.2.3.4 | Simplification | Idle fill is written only when the context `sendNow` flag is set and uses Space Packet Idle Packets; when the idle bitfield also selects the Encapsulation Packet Protocol, no fill is written. | `AosFramer.cpp:280-292`, `AosFramer.cpp:410-413` |
+| 4.1.2.5.2 | Simplification | The Replay Flag is always 0. | `AosFramer.cpp:170-181` |
+| 4.1.2.5.3 | Simplification | The Virtual Channel Frame Count Cycle is always used; its Use Flag is always 1. | `AosFramer.cpp:174`, `AosFramer.cpp:181` |
+| 4.1.2.6 | Simplification | The Frame Header Error Control field is not generated. | `AosFramer.cpp:162-184` |
+| 4.1.3 | Simplification | The Transfer Frame Insert Zone is not supported; the M_PDU header follows the Primary Header. | `AosFramer.cpp:220` |
+| 4.1.5 | Simplification | The Operational Control Field is not supported. | `AosFramer.cpp:227-229` |
+| Section 6 | Simplification | The Space Data Link Security (SDLS) option is not supported: no Security Header or Trailer is written. | `AosFramer.cpp:227-229` |
 
 Component Development Checklist: [checklist.md](checklist.md)

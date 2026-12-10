@@ -29,6 +29,15 @@ The `Svc::Ccsds::AosDeframer` is designed to work in the common F Prime uplink s
 | SVC-CCSDS-AOS-DEFRAMER-017 | The AosDeframer shall not emit an idle packet (Space Packet with the idle APID, or Encapsulation Packet with the idle protocol ID) and shall stop extracting from the frame when it meets one. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-018 | When a packet whose buffer is already allocated is abandoned before completion (frame count gap, a First Header Pointer that starts a new packet first, or an invalid First Header Pointer), the AosDeframer shall emit `SpanningPacketAbandoned` and pass the buffer to `deallocate`. | Unit Test |
 | SVC-CCSDS-AOS-DEFRAMER-019 | When the FECF is disabled by `configure()`, the AosDeframer shall not check a CRC and shall treat the data zone as extending to the end of the frame. | Unit Test |
+| SVC-CCSDS-AOS-DEFRAMER-020 | The AosDeframer shall deframe AOS Transfer Frames per CCSDS 732.0-B-5 (AOS Space Data Link Protocol) and delimit the packets they carry per CCSDS 133.0-B-2 (Space Packet Protocol) and CCSDS 133.1-B-3 (Encapsulation Packet Protocol). | Unit Test, Inspection |
+
+## External References
+
+| Document | Identifier / Revision | Type | Governs |
+|---|---|---|---|
+| [AOS Space Data Link Protocol](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2026/07/732x0b5ec1.pdf) | CCSDS 732.0-B-5 (October 2025) | CCSDS Recommended Standard | AOS Transfer Frame and M_PDU format, receiving-end procedures (Section 4) |
+| [Space Packet Protocol](https://ccsds.org/Pubs/133x0b2e2.pdf) | CCSDS 133.0-B-2 (June 2020) | CCSDS Recommended Standard | Space Packet Primary Header used to delimit packets (Section 4.1.3) |
+| [Encapsulation Packet Protocol](https://ccsds.org/Pubs/133x1b3e1.pdf) | CCSDS 133.1-B-3 (May 2020) | CCSDS Recommended Standard | Encapsulation Packet Header used to delimit packets (Section 4.1.2) |
 
 ## AOS Deframing Support
 
@@ -42,6 +51,28 @@ The AOS Deframer supports the following subset of CCSDS AOS SDL:
 * VC frame count continuity checking with gap detection
 
 Space Data Link Security (SDLS), the Transfer Frame Insert Zone, and the Frame Header Error Control Field are not supported.
+
+## Component Diagram
+
+![Component Svc.Ccsds.AosDeframer](img/AosDeframer.svg)
+
+## Port Descriptions
+
+| Kind | Name | Port Type | Description |
+|---|---|---|---|
+| guarded input | dataIn | Svc.ComDataWithContext | Receives framed AOS data (VC_RECEIVE.indication, Section 3.4.3.2) |
+| output | dataOut | Svc.ComDataWithContext | Outputs extracted packets with context |
+| output | dataReturnOut | Svc.ComDataWithContext | Returns ownership of received frame buffers to the sender |
+| sync input | dataReturnIn | Svc.ComDataWithContext | Receives back ownership of emitted packet buffers |
+| output | errorNotify | Ccsds.ErrorNotify | Notifies a connected component of deframing errors |
+| output | allocate | Fw.BufferGet | Allocates buffers for packets spanning multiple frames |
+| output | deallocate | Fw.BufferSend | Deallocates spanning-packet buffers |
+| time get | timeCaller | Fw.Time | Gets time for event and telemetry timestamps |
+| text event | logTextOut | Fw.LogText | Emits text events |
+| event | logOut | Fw.Log | Emits events |
+| telemetry | tlmOut | Fw.Tlm | Emits telemetry channels |
+| param get | prmGetOut | Fw.PrmGet | Unused: no parameters are defined |
+| param set | prmSetOut | Fw.PrmSet | Unused: no parameters are defined |
 
 ## Internals
 
@@ -67,27 +98,14 @@ deframer.configure(
 );
 ```
 
-## Component Diagram
+## Telemetry
 
-![Component Svc.Ccsds.AosDeframer](img/AosDeframer.svg)
-
-## Port Descriptions
-
-| Kind | Name | Port Type | Description |
-|---|---|---|---|
-| guarded input | dataIn | Svc.ComDataWithContext | Receives framed AOS data (VC_RECEIVE.indication, Section 3.4.3.2) |
-| output | dataOut | Svc.ComDataWithContext | Outputs extracted packets with context |
-| output | dataReturnOut | Svc.ComDataWithContext | Returns ownership of received frame buffers to the sender |
-| sync input | dataReturnIn | Svc.ComDataWithContext | Receives back ownership of emitted packet buffers |
-| output | errorNotify | Ccsds.ErrorNotify | Notifies a connected component of deframing errors |
-| output | allocate | Fw.BufferGet | Allocates buffers for packets spanning multiple frames |
-| output | deallocate | Fw.BufferSend | Deallocates spanning-packet buffers |
-| time get | timeCaller | Fw.Time | Gets time for event and telemetry timestamps |
-| text event | logTextOut | Fw.LogText | Emits text events |
-| event | logOut | Fw.Log | Emits events |
-| telemetry | tlmOut | Fw.Tlm | Emits telemetry channels |
-| param get | prmGetOut | Fw.PrmGet | Unused: no parameters are defined |
-| param set | prmSetOut | Fw.PrmSet | Unused: no parameters are defined |
+| Channel | Type | Description |
+|---|---|---|
+| LatestVcFrameCount | U32 | Latest VC frame count received from the frame header |
+| FramesProcessed | U32 | Frames processed per virtual channel |
+| PacketsExtracted | U32 | Packets extracted per virtual channel |
+| CrcErrorCount | U32 | FECF (CRC) errors per physical channel |
 
 ## Events
 
@@ -104,15 +122,6 @@ deframer.configure(
 | VcFrameCountGap | warning high | Discontinuity detected in the VC frame count sequence |
 | SpanningPacketAbandoned | warning high | A spanning packet was abandoned before completion |
 | InvalidFhp | warning high | First Header Pointer exceeds the data zone size |
-
-## Telemetry
-
-| Channel | Type | Description |
-|---|---|---|
-| LatestVcFrameCount | U32 | Latest VC frame count received from the frame header |
-| FramesProcessed | U32 | Frames processed per virtual channel |
-| PacketsExtracted | U32 | Packets extracted per virtual channel |
-| CrcErrorCount | U32 | FECF (CRC) errors per physical channel |
 
 ## Example Uses
 
@@ -137,5 +146,20 @@ sequenceDiagram
     Down->>Aos: dataReturnIn (packet)
     Aos->>Mgr: deallocate
 ```
+
+## Idiosyncrasies
+
+The table lists the violations, simplifications and assumptions of this component that may not be fully compliant with CCSDS 732.0-B-5, CCSDS 133.0-B-2 and CCSDS 133.1-B-3.
+
+| Standard clause | Kind | Description | Code |
+|---|---|---|---|
+| 732.0-B-5 4.3.5 | Simplification | One Virtual Channel is accepted; frames of any other VCID, including OID Transfer Frames (4.1.4.1.5.1), are dropped with `InvalidVcId`. | `AosDeframer.fpp:11`, `AosDeframer.cpp:211-219` |
+| 732.0-B-5 4.1.4.1.3 | Simplification | Only M_PDUs are processed; B_PDUs and VCA_SDUs are not supported. | `AosDeframer.cpp:398-406` |
+| 732.0-B-5 4.1.2.6, 4.1.3, 4.1.5, Section 6 | Simplification | The Frame Header Error Control field, Transfer Frame Insert Zone, Operational Control Field and SDLS are not supported; the data zone is taken as the frame less the Primary Header, M_PDU header and optional FECF. | `AosDeframer.cpp:409-411` |
+| 732.0-B-5 4.1.2.5.2 | Simplification | The Replay Flag is ignored. | `AosDeframer.cpp:221-236` |
+| 732.0-B-5 4.1.1.2 | Assumption | A buffer longer than the configured frame size is accepted; the bytes after the frame size are ignored. | `AosDeframer.cpp:98` |
+| 732.0-B-5 4.1.4.2.3.3 | Assumption | An idle packet is taken to be the last packet of the frame: extraction stops there and any packet after it in the frame is not extracted. | `AosDeframer.cpp:532-535`, `AosDeframer.cpp:552-555`, `AosDeframer.cpp:463-466` |
+| 133.1-B-3 4.1.2.4.4 | Violation | An Encapsulation Packet with Length of Length `00` and a Protocol ID other than idle is emitted as a one-octet packet instead of being rejected. | `AosDeframer.cpp:553-563` |
+| 133.0-B-2 4.1.3, 133.1-B-3 4.1.2 | Simplification | Packet headers are read only to delimit packets (version, length, idle marker); other fields are not validated and packets are emitted with their headers. | `AosDeframer.cpp:505-538`, `AosDeframer.cpp:540-600` |
 
 Component Development Checklist: [checklist.md](checklist.md)
