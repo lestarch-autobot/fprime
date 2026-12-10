@@ -19,19 +19,19 @@ For more information on the ByteStreamModelDriver see: [Drv::ByteStreamDriverMod
 | TCP-SERVER-COMP-001 | The tcp server component shall implement the ByteStreamDriverModel  | inspection |
 | TCP-SERVER-COMP-002 | The tcp server component shall provide a read thread | unit test |
 | TCP-SERVER-COMP-003 | The tcp server component shall provide bidirectional communication with a tcp client | unit test |
-| TCP-SERVER-COMP-004 | The component shall write all bytes of each `send` buffer to the client socket. | Unit Test |
-| TCP-SERVER-COMP-005 | The component shall return the Table 1 status from each `send` call. | Unit Test |
+| TCP-SERVER-COMP-004 | The component shall write the bytes of each `send` buffer to the client socket in order until all are written or `send` returns a Table 1 status other than `OP_OK`. | Unit Test |
+| TCP-SERVER-COMP-005 | The component shall return the Table 1 status from each `send` call. | Unit Test (`OP_OK`), Inspection (other statuses) |
 | TCP-SERVER-COMP-006 | The component shall output the bytes of each client socket read on `recv`. | Unit Test |
-| TCP-SERVER-COMP-007 | The component shall output the Table 2 status and buffer size on each `recv` call. | Unit Test |
+| TCP-SERVER-COMP-007 | The component shall output the Table 2 status and buffer size on each `recv` call. | Unit Test (`OP_OK`), Inspection (other statuses) |
 | TCP-SERVER-COMP-008 | The component shall call `ready` each time it accepts a client connection. | Unit Test |
 | TCP-SERVER-COMP-009 | The component shall pass each `recvReturnIn` buffer to `deallocate`. | Unit Test |
-| TCP-SERVER-COMP-010 | The component shall request each receive buffer on `allocate` with the `configure` `buffer_size`. | Unit Test |
+| TCP-SERVER-COMP-010 | The component shall request each receive buffer on `allocate` with the `configure` `buffer_size`. | Inspection |
 | TCP-SERVER-COMP-011 | The component shall listen on the IPv4 address and port passed to `configure`. | Unit Test |
 | TCP-SERVER-COMP-012 | The component shall report the operating-system-assigned port from `getListenPort` when configured with port 0. | Unit Test |
-| TCP-SERVER-COMP-013 | The component shall return `SOCK_INVALID_IP_ADDRESS` from `configure` for an unparsable IPv4 address. | Unit Test |
-| TCP-SERVER-COMP-014 | The component shall hold at most one accepted client connection at a time. | Unit Test |
+| TCP-SERVER-COMP-013 | The component shall return `SOCK_INVALID_IP_ADDRESS` from `configure` for an unparsable IPv4 address. | Inspection |
+| TCP-SERVER-COMP-014 | The component shall hold at most one accepted client connection at a time. | Inspection |
 | TCP-SERVER-COMP-015 | The component shall set the `configure` send timeout on each client socket, except on VxWorks. | Integration Test |
-| TCP-SERVER-COMP-016 | The component shall retry a failed listen or accept after `SOCKET_RETRY_INTERVAL` while automatic open is enabled. | Unit Test |
+| TCP-SERVER-COMP-016 | The component shall retry a failed listen or accept after `SOCKET_RETRY_INTERVAL` while automatic open is enabled. | Inspection |
 | TCP-SERVER-COMP-017 | The component shall accept a client only through `open` while automatic open is disabled. | Unit Test |
 
 Table 1: `send` return status
@@ -40,7 +40,7 @@ Table 1: `send` return status
 |---|---|
 | `OP_OK` | Every byte of the buffer was written to the socket, or the buffer size was 0 |
 | `SEND_RETRY` | The socket send reported `EAGAIN` or `EWOULDBLOCK`, or bytes remained unwritten after `SOCKET_MAX_ITERATIONS` attempts |
-| `OTHER_ERROR` | Every other outcome, including no connected client |
+| `OTHER_ERROR` | Every other outcome, including no connected client and, with automatic open enabled, none accepted within the 1 s reconnect wait |
 
 Table 2: `recv` status
 

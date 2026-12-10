@@ -24,7 +24,7 @@ expense of extra allocations.
 | STAMEM-004 | The component shall assert when `bufferAllocate` is called on an index whose block is allocated. | Inspection |
 | STAMEM-005 | The component shall assert when `bufferDeallocate` is called on an index whose block is not allocated. | Inspection |
 | STAMEM-006 | The component shall assert when the `bufferDeallocate` buffer lies outside the block of its index. | Inspection |
-| STAMEM-007 | The component shall return a buffer of `STATIC_MEMORY_ALLOCATION_SIZE` bytes for every accepted `bufferAllocate` size. | Unit Test |
+| STAMEM-007 | The component shall return a buffer of `STATIC_MEMORY_ALLOCATION_SIZE` bytes for every accepted `bufferAllocate` size. | Inspection |
 
 ### 2.1. External References
 

@@ -16,7 +16,7 @@ Component to dispatch delivered files to various services. The user passes in a 
 |FPRIME-FDISP-004|File dispatcher shall compare the end of each `fileAnnounceRecv` file name with the `fileExt` of each enabled table entry|Defines the file-announce input and how it is matched|Unit Test|
 |FPRIME-FDISP-005|File dispatcher shall send the file name on the `fileDispatch` port of each matching entry|Defines the dispatch port data|Unit Test|
 |FPRIME-FDISP-006|File dispatcher shall emit `FileDispatched` with the file name and port for each file name sent|Operators need a record of each dispatch|Unit Test|
-|FPRIME-FDISP-007|File dispatcher shall emit `FileDispatchPortNotConnected` and send nothing when a matching entry's port is not connected|A match that cannot be delivered must be reported|Inspection|
+|FPRIME-FDISP-007|File dispatcher shall emit `FileDispatchPortNotConnected`, throttled to 5 events, and send nothing when a matching entry's port is not connected|A match that cannot be delivered must be reported|Inspection|
 |FPRIME-FDISP-008|`ENABLE_DISPATCH` shall set the enabled state of every table entry whose port is `file_type` to `enable`|Defines the command arguments and their effect|Unit Test|
 |FPRIME-FDISP-009|File dispatcher shall emit `FileDispatchState` with `file_type` and `enable` and respond `OK` to every `ENABLE_DISPATCH` command|Defines the command response and event produced|Unit Test|
 

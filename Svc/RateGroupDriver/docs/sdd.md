@@ -14,7 +14,7 @@ Requirement | Description | Verification Method
 ----------- | ----------- | -------------------
 RGD-001 | The 'Svc::RateGroupDriver' component shall divide a primary system tick into the needed rate groups | Unit Test
 RGD-002 | The 'Svc::RateGroupDriver' component shall be able to run in ISR context | Inspection
-RGD-003 | The component shall count one tick per `CycleIn` call, from 0, wrapping at the least common multiple of the non-zero divisors. | Unit Test
+RGD-003 | The component shall count one tick per `CycleIn` call, from 0 at construction, wrapping at the least common multiple of the non-zero divisors. | Unit Test
 RGD-004 | The component shall call each connected `CycleOut` port on ticks where the tick modulo its `divisor` equals its `offset`. | Unit Test
 RGD-005 | The component shall never call a `CycleOut` port whose `divisor` is 0. | Inspection
 RGD-006 | `configure` shall assert on a non-zero `offset` that is not less than its `divisor`. | Inspection

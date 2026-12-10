@@ -34,6 +34,7 @@ AP-008 | The component shall call `PhaserMemberOut` no earlier than the register
 AP-009 | The component shall pass the registration's index among its port's registrations as `context` when `userContext` is `DONT_CARE`. | Unit Test
 AP-010 | The component shall otherwise pass as `context` the cycle count modulo the quotient of `userContext` by the cycle ticks. | Unit Test
 AP-011 | `MissedDeadline` shall report the port, registered start, registered length and overrun in ticks. | Unit Test
+AP-012 | `register_phased` shall assert unless `userContext` exceeds the cycle ticks. | Inspection
 
 ### 2.1. External References
 
@@ -58,7 +59,7 @@ The `Svc::ActivePhaser` component uses the following port types:
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
 | `CycleIn` | `async input` | [`Svc.Cycle`](../../Sched/docs/sdd.md) | Receive a call to run one cycle of the phaser. Scheduling input port for executing a phaser cycle | AP-001, AP-004 |
-| `PhaserMemberOut` | `output [ActiveRateGroupOutputPorts]` | [`Sched`](../../Sched/docs/sdd.md) | Phaser ports. Output ports for invoking downstream components | AP-002, AP-008, AP-009, AP-010 |
+| `PhaserMemberOut` | `output [ActiveRateGroupOutputPorts]` | [`Sched`](../../Sched/docs/sdd.md) | Phaser ports. Output ports for invoking downstream components | AP-002, AP-008, AP-009, AP-010, AP-012 |
 | `Tick` | `internal` | - | Run the phaser on the component thread; asynchronous (`drop` on overflow) | AP-001 |
 | `timeCaller` | `time get` | `Fw.Time` | Get time for event time tags. Port for requesting current time for telemetry timestamps | - |
 | `logTextOut` | `text event` | `Fw.LogText` | Emit text events. Text event port for logging messages | - |

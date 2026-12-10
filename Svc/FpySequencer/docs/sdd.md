@@ -45,7 +45,7 @@ The FpySequencer runs files compiled by `fprime-fpyc` (in the `fprime-gds` packa
 | FPY-SEQ-023 | The sequencer shall emit `SequenceDone` with the file path and send `OK` on `seqDoneOut` when a sequence completes. | Unit Test |
 | FPY-SEQ-024 | The sequencer shall send `EXECUTION_ERROR` on `seqDoneOut` when a sequence fails validation or execution. | Unit Test |
 | FPY-SEQ-025 | The sequencer shall emit `SequenceCancelled` and send `EXECUTION_ERROR` on `seqDoneOut` when a sequence is cancelled. | Unit Test |
-| FPY-SEQ-026 | The sequencer shall count completed, failed and cancelled sequences in `SequencesSucceeded`, `SequencesFailed` and `SequencesCancelled`. | Inspection |
+| FPY-SEQ-026 | The sequencer shall count completed, failed and cancelled sequences in `SequencesSucceeded`, `SequencesFailed` and `SequencesCancelled`. | Unit Test (succeeded and failed counts), Inspection (cancelled count, channel write) |
 | FPY-SEQ-027 | The sequencer shall write `State`, `SeqPath`, `StatementsDispatched` and `StatementsFailed` each time it processes a `tlmWrite` call. | Inspection |
 | FPY-SEQ-028 | The sequencer shall report the last directive error in `LastDirectiveError`, `DirectiveErrorIndex` and `DirectiveErrorId`. | Inspection |
 

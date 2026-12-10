@@ -13,7 +13,7 @@ Requirement | Description | Verification Method
 AF-001 | The `Svc::AssertFatalAdapter` component shall convert all calls to FW_ASSERT to FATAL events | Unit test
 AF-002 | The component shall emit `AF_ASSERT_<n>` for an assert with n arguments, n from 0 to 6. | Unit Test
 AF-003 | The component shall emit `AF_UNEXPECTED_ASSERT` with the argument count for more than 6 arguments. | Unit Test
-AF-004 | Each event shall carry the file, the line and every assert argument converted to `U32`. | Unit Test
+AF-004 | Each `AF_ASSERT_<n>` event shall carry the file, the line and every assert argument converted to `U32`. | Unit Test
 AF-005 | The component shall report at most the last `AssertFatalAdapterEventFileSize` characters of the file name. | Unit Test
 AF-006 | With `FW_FILEID_ASSERT`, the component shall report the file ID as `0x` and eight hexadecimal digits. | Inspection
 AF-007 | The component shall call C `assert(false)` and emit no event when `Log` is unconnected or more than `FW_ASSERT_COUNT_MAX` asserts are nested. | Inspection

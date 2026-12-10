@@ -19,12 +19,12 @@ ISF-CMDS-004 | The `Svc::CmdSequencer` component shall cancel the sequence upon 
 ISF-CMDS-005 | The `Svc::CmdSequencer` component shall provide a command to cancel the existing sequence | Unit Test | Operator should be able to cancel the sequence if it is hung or needs to be stopped.
 ISF-CMDS-006 | The `Svc::CmdSequencer` component shall provide a per-command timeout that restarts for each dispatched command. | Unit Test | Sequencer should quit if a component fails to send a command response
 ISF-CMDS-007 | The component shall send each record's command buffer on `comCmdOut` with context 0 once its time tag is reached. | Unit Test | Defines the command data sent for dispatch.
-ISF-CMDS-008 | The component shall emit `CS_CommandComplete` and increment `CS_CommandsExecuted` for each `OK` command response. | Unit Test | Operators track sequence progress.
+ISF-CMDS-008 | The component shall emit `CS_CommandComplete` and increment `CS_CommandsExecuted` for each `OK` command response received while a sequence runs. | Unit Test | Operators track sequence progress.
 ISF-CMDS-009 | The component shall emit `CS_SequenceComplete`, increment `CS_SequencesCompleted` and send `OK` on `seqDone` when the last command completes. | Unit Test | Callers and operators learn that the sequence succeeded.
 ISF-CMDS-010 | The component shall send `EXECUTION_ERROR` on `seqDone` when a sequence is cancelled, times out or has a failed command. | Unit Test | Callers learn that the sequence did not complete.
 ISF-CMDS-011 | The component shall emit `CS_SequenceLoaded` and increment `CS_LoadCommands` for each sequence file loaded. | Unit Test (event), Inspection (channel) | Operators confirm which file was loaded.
 ISF-CMDS-012 | The component shall increment `CS_CancelCommands` for each cancel request received while a sequence runs. | Inspection | Operators count cancellations.
-ISF-CMDS-013 | The component shall increment `CS_Errors` with each sequence file error event and each `CS_CommandError`. | Unit Test | Operators see a single error count.
+ISF-CMDS-013 | The component shall increment `CS_Errors` with each `CS_CommandError` and each sequence file event mapped to this requirement in the Events table. | Unit Test (`CS_CommandError`), Inspection (file events) | Operators see a single error count.
 ISF-CMDS-014 | The component shall report the running file in `CS_CurrentSequence` and `<no seq>` when the sequence completes. | Unit Test | Operators see which sequence is running.
 
 ### 2.1. External References
@@ -415,7 +415,7 @@ This component has no parameters.
 | `CS_SequenceComplete` | activity high | A command sequence successfully completed. | ISF-CMDS-009 |
 | `CS_CommandError` | warning high | The Command Sequencer issued a command and received an error status in return. | ISF-CMDS-004, ISF-CMDS-013 |
 | `CS_InvalidMode` | warning high | The Command Sequencer received a command that was invalid for its current mode. | - |
-| `CS_RecordMismatch` | warning high | Number of records in header doesn't match number in file | ISF-CMDS-013 |
+| `CS_RecordMismatch` | warning high | Number of records in header doesn't match number in file | - |
 | `CS_TimeBaseMismatch` | warning high | The running time base doesn't match the time base in the sequence files | ISF-CMDS-013 |
 | `CS_TimeContextMismatch` | warning high | The running time base doesn't match the time base in the sequence files | ISF-CMDS-013 |
 | `CS_PortSequenceStarted` | activity high | A local port request to run a sequence was started | - |

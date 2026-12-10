@@ -18,21 +18,21 @@ For more information on the ByteStreamModelDriver see: Drv::ByteStreamDriverMode
 | UDP-COMP-001 | The udp component shall implement the ByteStreamDriverModel  | inspection |
 | UDP-COMP-002 | The udp component shall provide a read thread | unit test |
 | UDP-COMP-003 | The udp component shall provide single and bidirectional communication across udp | unit test |
-| UDP-COMP-004 | The component shall send the bytes of each `send` buffer, including none, as a datagram. | Unit Test |
-| UDP-COMP-005 | The component shall return the Table 1 status from each `send` call. | Unit Test |
-| UDP-COMP-006 | The component shall output each received datagram, including an empty one, on `recv`. | Unit Test |
-| UDP-COMP-007 | The component shall output the Table 2 status and buffer size on each `recv` call. | Unit Test |
+| UDP-COMP-004 | The component shall send the bytes of each `send` buffer, including none, as a datagram. | Unit Test (`Drv/Ip/test/ut/TestUdp.cpp`) |
+| UDP-COMP-005 | The component shall return the Table 1 status from each `send` call. | Unit Test (`OP_OK`), Inspection (other statuses) |
+| UDP-COMP-006 | The component shall output each received datagram, including an empty one, on `recv`. | Unit Test (`Drv/Ip/test/ut/TestUdp.cpp`) |
+| UDP-COMP-007 | The component shall output the Table 2 status and buffer size on each `recv` call. | Unit Test (`OP_OK`), Inspection (other statuses) |
 | UDP-COMP-008 | The component shall call `ready` each time the socket opens. | Unit Test |
 | UDP-COMP-009 | The component shall pass each `recvReturnIn` buffer to `deallocate`. | Unit Test |
-| UDP-COMP-010 | The component shall request each receive buffer on `allocate` with the `configureRecv` `buffer_size`. | Unit Test |
+| UDP-COMP-010 | The component shall request each receive buffer on `allocate` with the `configureRecv` `buffer_size`. | Inspection |
 | UDP-COMP-011 | The component shall send datagrams to the IPv4 address and port passed to `configureSend`. | Unit Test |
-| UDP-COMP-012 | Without `configureSend`, the component shall send datagrams to the source of the first datagram received. | Unit Test |
+| UDP-COMP-012 | Without `configureSend`, the component shall send datagrams to the source of the first datagram received. | Inspection |
 | UDP-COMP-013 | The component shall receive datagrams on the IPv4 address and port passed to `configureRecv`. | Unit Test |
-| UDP-COMP-014 | The component shall report the operating-system-assigned port from `getRecvPort` when `configureRecv` passed port 0. | Unit Test |
-| UDP-COMP-015 | The component shall return `SOCK_INVALID_CALL` from `open` when neither `configureSend` nor `configureRecv` was called. | Unit Test |
-| UDP-COMP-016 | The component shall return `SOCK_INVALID_IP_ADDRESS` from `configureRecv` for an unparsable IPv4 address. | Unit Test |
-| UDP-COMP-017 | The component shall output at most `buffer_size` bytes of each received datagram. | Unit Test |
-| UDP-COMP-018 | The component shall retry a failed socket open after `SOCKET_RETRY_INTERVAL` while automatic open is enabled. | Unit Test |
+| UDP-COMP-014 | The component shall report the operating-system-assigned port from `getRecvPort` when `configureRecv` passed port 0. | Unit Test (`Drv/Ip/test/ut/TestUdp.cpp`) |
+| UDP-COMP-015 | The component shall return `SOCK_INVALID_CALL` from `open` when neither `configureSend` nor `configureRecv` was called. | Inspection |
+| UDP-COMP-016 | The component shall return `SOCK_INVALID_IP_ADDRESS` from `configureRecv` for an unparsable IPv4 address. | Inspection |
+| UDP-COMP-017 | The component shall output at most `buffer_size` bytes of each received datagram. | Inspection |
+| UDP-COMP-018 | The component shall retry a failed socket open after `SOCKET_RETRY_INTERVAL` while automatic open is enabled. | Inspection |
 
 Table 1: `send` return status
 
