@@ -11,6 +11,23 @@ For more information on the ByteStreamModelDriver see: [`Drv::ByteStreamDriverMo
 
 The TcpClient component implements the design specified by the [`Drv::ByteStreamDriverModel`](../../ByteStreamDriverModel/docs/sdd.md).
 
+### Component Diagram
+
+![Component Drv.TcpClient](img/TcpClient.svg)
+
+Special ports: none.
+
+### Ports
+
+| Name | Kind | Type | Use case |
+|---|---|---|---|
+| `ready` | output | `Drv.ByteStreamReady` | Signal that the socket has connected |
+| `recv` | output | `Drv.ByteStreamData` | Deliver received bytes with receive status |
+| `send` | guarded input | `Drv.ByteStreamSend` | Send bytes to the TCP server |
+| `recvReturnIn` | guarded input | `Fw.BufferSend` | Take back buffers sent on `recv` |
+| `allocate` | output | `Fw.BufferGet` | Allocate the buffer for received data |
+| `deallocate` | output | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` |
+
 ## Usage
 
 The Drv::TcpClientComponentImpl must be configured with the address of the remote connection using the `configure` method.
@@ -41,6 +58,31 @@ void exitTasks() {
     comm.stop();
     (void) comm.join();
 }
+```
+
+### Example Uses
+
+The receive thread opens the socket and delivers received data; the client sends data on its own thread.
+
+```mermaid
+sequenceDiagram
+    participant Client as Client component
+    participant TcpClient
+    participant Alloc as Buffer allocator
+    participant Server as TCP server
+    Note over TcpClient: receive thread opens the socket
+    TcpClient->>Client: ready()
+    loop while the receive thread runs
+        TcpClient->>Alloc: allocate(size)
+        Alloc-->>TcpClient: buffer
+        Server-->>TcpClient: bytes (socket recv)
+        TcpClient->>Client: recv(buffer, status)
+        Client->>TcpClient: recvReturnIn(buffer)
+        TcpClient->>Alloc: deallocate(buffer)
+    end
+    Client->>TcpClient: send(buffer)
+    TcpClient->>Server: bytes (socket send)
+    TcpClient-->>Client: ByteStreamStatus
 ```
 
 ## Requirements

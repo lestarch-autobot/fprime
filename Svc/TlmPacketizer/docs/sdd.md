@@ -146,6 +146,28 @@ Each successful `OVERRIDE_PACKET_SEND` or `OVERRIDE_PACKET_RATES` emits `PacketO
 
 **Query result.** The `GET_PACKET_CONFIG` result is emitted asynchronously as the `PacketConfigReport` event carrying the section, packet id, stored `PacketOverrideConfig`, and effective `TlmSendConfig`.
 
+#### 3.3.5 Telemetry Update and Packet Send
+
+The following diagram shows a channel update followed by a `Run` cycle that sends the packet containing it:
+
+```mermaid
+sequenceDiagram
+    participant Source as Telemetry source
+    participant Sched as Rate group
+    participant TlmPacketizer
+    participant Com as Packet receiver
+    Source->>TlmPacketizer: TlmRecv(id, timeTag, val)
+    Note over TlmPacketizer: copy value into its packets, mark them updated
+    Sched->>TlmPacketizer: Run(context)
+    loop each packet
+        Note over TlmPacketizer: evaluate send state and rate logic per section
+        opt a section needs to send
+            Note over TlmPacketizer: copy packet, write its time tag
+            TlmPacketizer->>Com: PktSend[port](packet, context)
+        end
+    end
+```
+
 ### 3.4 State
 
 `Svc::TlmPacketizer` has no state machines.

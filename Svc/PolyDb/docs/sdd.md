@@ -52,6 +52,17 @@ The following diagram shows how components can share a value by having one compo
 
 ![Read and Write Values](img/PolyDbReadWriteScenario.jpg) 
 
+```mermaid
+sequenceDiagram
+    participant Writer as Writing component
+    participant PolyDb
+    participant Reader as Reading component
+    Writer->>PolyDb: setValue(entry, status, time, val)
+    Note over PolyDb: store status, time and value at entry
+    Reader->>PolyDb: getValue(entry, status, time, val)
+    PolyDb-->>Reader: stored status, time and value
+```
+
 ### 3.4 State
 
 `Svc::PolyDb` has no state machines.
