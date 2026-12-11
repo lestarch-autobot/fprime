@@ -194,7 +194,13 @@ sequenceDiagram
     Prm->>Gnd: CmdStatus (OK)
 ```
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 
 To see unit test coverage run fprime-util check --coverage
 

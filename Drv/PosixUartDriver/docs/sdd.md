@@ -282,7 +282,13 @@ sequenceDiagram
     Note over Uart: telemetry BytesSent, BytesRecv
 ```
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 
 This component has no unit tests.
 

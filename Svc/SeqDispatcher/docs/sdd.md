@@ -133,7 +133,13 @@ sequenceDiagram
 * If any connected `CmdSequencer` is available, it will route the sequence to the first one it finds
 * `RUN` can be made blocking or non-blocking, just like `CmdSequencer`'s `RUN`
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 Add unit test descriptions in the chart below
 | Name | Description |
 |testDispatch|Tests the basic dispatch functionality of the `SeqDispatcher`|

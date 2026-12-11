@@ -150,7 +150,13 @@ sequenceDiagram
     H->>W: WdogStroke
 ```
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 
 ### Module Checklists
 
@@ -172,7 +178,7 @@ The Health unit tests are designed to test interfaces and functionality with the
 Off-nominal testing contains cases which deal with ping-related issues such as late responses and invalid entries. Every command is also tested with various inputs for thorough validation and code coverage.
 
 
-#### 6.1 Unit Test Descriptions
+#### 7.1 Unit Test Descriptions
 ##### 6.1.1 Nominal Telemetry Test
 When the Health component's schedIn handler is called, each ping entry in the user provided table is checked if it's enabled. If the entry is enabled and empty, a ping is sent out through its corresponding port. If the entry is awaiting a ping response, its counter is checked against a warning threshold and the counter is incremented. If the warning threshold is reached, an EVR and telemetry write are generated. If the fault threshold is reached, a fatal EVR is generated.
 
@@ -237,7 +243,7 @@ FATAL, preserving the previous behavior.
 
 Requirement verified: `HTH-003`, `HTH-006`
 
-#### 6.2 Unit Test Coverage
+#### 7.2 Unit Test Coverage
 
 To see unit test coverage run fprime-util check --coverage
 

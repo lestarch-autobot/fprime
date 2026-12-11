@@ -137,7 +137,13 @@ sequenceDiagram
     DpDemo->>DpManager: productSendOut
 ```
 
-## 7. Tests
+## 7. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 8. Tests
 
 This component has no unit tests. Integration tests are in [`test/int`](../test/int).
 
