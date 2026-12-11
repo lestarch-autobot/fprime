@@ -41,6 +41,13 @@ The FpySequencer runs files compiled by `fprime-fpyc` (in the `fprime-gds` packa
 | FPY-SEQ-018 | The sequencer shall support NO OP functionality.                                                                                                  | Unit Test                       |
 | FPY-SEQ-019 | The sequencer shall support working with complex modeled data structures (Arrays, Serializables).                                                 | Unit Test                       |
 | FPY-SEQ-021 | The sequencer shall support the directives described in the [Directives](#directives) section.                                                    | Unit Test                       |
+| FPY-SEQ-022 | The sequencer shall send the sequence file path and arguments on `seqStartOut` when it begins validating a sequence. | Unit Test |
+| FPY-SEQ-023 | The sequencer shall emit `SequenceDone` with the file path and send `OK` on `seqDoneOut` when a sequence completes. | Unit Test |
+| FPY-SEQ-024 | The sequencer shall send `EXECUTION_ERROR` on `seqDoneOut` when a sequence fails validation or execution. | Unit Test |
+| FPY-SEQ-025 | The sequencer shall emit `SequenceCancelled` and send `EXECUTION_ERROR` on `seqDoneOut` when a sequence is cancelled. | Unit Test |
+| FPY-SEQ-026 | The sequencer shall count completed, failed and cancelled sequences in `SequencesSucceeded`, `SequencesFailed` and `SequencesCancelled`. | Unit Test (succeeded and failed counts), Inspection (cancelled count, channel write) |
+| FPY-SEQ-027 | The sequencer shall write `State`, `SeqPath`, `StatementsDispatched` and `StatementsFailed` each time it processes a `tlmWrite` call. | Inspection |
+| FPY-SEQ-028 | The sequencer shall report the last directive error in `LastDirectiveError`, `DirectiveErrorIndex` and `DirectiveErrorId`. | Inspection |
 
 ### 2.1. External References
 
@@ -66,12 +73,12 @@ Special ports: `timeCaller` (time get), `cmdRegOut` (command registration), `cmd
 | `pingOut` | `output` | `Svc.Ping` | Answer health ping | - |
 | `checkTimers` | `sync input` | `Svc.Sched` | Trigger wake-up and timeout checks | FPY-SEQ-007, FPY-SEQ-008 |
 | `checkTimersInternal` | `internal` | - | Run the timer check on the component thread (priority 4, assert) | FPY-SEQ-007, FPY-SEQ-008 |
-| `tlmWrite` | `sync input` | `Svc.Sched` | Trigger a write of all telemetry | - |
+| `tlmWrite` | `sync input` | `Svc.Sched` | Trigger a write of all telemetry | FPY-SEQ-027 |
 | `tlmWriteInternal` | `internal` | - | Write telemetry on the component thread (priority 1, hook) | - |
 | `seqRunIn` | `async input` | `Svc.CmdSeqIn` | Request a sequence run from a component (priority 7, assert) | FPY-SEQ-011, FPY-SEQ-012, FPY-SEQ-014 |
 | `seqCancelIn` | `async input` | `Svc.CmdSeqCancel` | Request cancel of the current sequence (priority 8, assert) | - |
-| `seqStartOut` | `output` | `Svc.CmdSeqIn` | Notify that a sequence started | - |
-| `seqDoneOut` | `output` | `Fw.CmdResponse` | Notify that a sequence finished | - |
+| `seqStartOut` | `output` | `Svc.CmdSeqIn` | Notify that a sequence started | FPY-SEQ-022 |
+| `seqDoneOut` | `output` | `Fw.CmdResponse` | Notify that a sequence finished | FPY-SEQ-023, FPY-SEQ-024, FPY-SEQ-025 |
 | `getTlmChan` | `output` | `Fw.TlmGet` | Read a telemetry channel for a directive | FPY-SEQ-003 |
 | `getParam` | `output` | `Fw.PrmGet` | Read a parameter value for a directive | FPY-SEQ-004 |
 | `serialOut` | `output [Svc.Fpy.SerialPortIndex.MAX_SERIAL_PORTS]` | `serial` | Send serializable data popped from the stack | FPY-SEQ-019 |
@@ -250,16 +257,16 @@ The FpySequencer has a set of debugging commands which can be used to pause and 
 
 | Channel | Type | Description | Requirements |
 |---|---|---|---|
-| `State` | `FwEnumStoreType` | the current state of the sequencer | - |
-| `SequencesSucceeded` | `U64` | the number of sequences successfully completed | - |
-| `SequencesFailed` | `U64` | the number of sequences that failed to validate or execute | - |
-| `SequencesCancelled` | `U64` | the number of sequences that were cancelled | - |
-| `StatementsDispatched` | `U64` | the number of statements dispatched (successfully or otherwise) total. Note this is distinct from the number of statements executed. This number just tracks how many we've sent out | - |
-| `StatementsFailed` | `U64` | the number of statements that failed to execute | - |
-| `LastDirectiveError` | `Fpy.DirectiveErrorCode` | the error code of the last directive that ran | - |
-| `DirectiveErrorIndex` | `U64` | the index of the last directive to error | - |
-| `DirectiveErrorId` | `Fpy.DirectiveId` | the id of the last directive to error | - |
-| `SeqPath` | `string size FileNameStringSize` | the currently running sequence | - |
+| `State` | `FwEnumStoreType` | the current state of the sequencer | FPY-SEQ-027 |
+| `SequencesSucceeded` | `U64` | the number of sequences successfully completed | FPY-SEQ-026 |
+| `SequencesFailed` | `U64` | the number of sequences that failed to validate or execute | FPY-SEQ-026 |
+| `SequencesCancelled` | `U64` | the number of sequences that were cancelled | FPY-SEQ-026 |
+| `StatementsDispatched` | `U64` | the number of statements dispatched (successfully or otherwise) total. Note this is distinct from the number of statements executed. This number just tracks how many we've sent out | FPY-SEQ-027 |
+| `StatementsFailed` | `U64` | the number of statements that failed to execute | FPY-SEQ-027 |
+| `LastDirectiveError` | `Fpy.DirectiveErrorCode` | the error code of the last directive that ran | FPY-SEQ-028 |
+| `DirectiveErrorIndex` | `U64` | the index of the last directive to error | FPY-SEQ-028 |
+| `DirectiveErrorId` | `Fpy.DirectiveId` | the id of the last directive to error | FPY-SEQ-028 |
+| `SeqPath` | `string size FileNameStringSize` | the currently running sequence | FPY-SEQ-027 |
 | `Debug_ReachedEndOfFile` | `bool` | true if there are no statements remaining in the sequence file | - |
 | `Debug_NextStatementReadSuccess` | `bool` | true if we were able to deserialize the next statement successfully | - |
 | `Debug_NextStatementOpcode` | `U8` | the opcode of the next statement to dispatch. | - |
@@ -292,8 +299,8 @@ The FpySequencer has a set of debugging commands which can be used to pause and 
 | `FileApiError` | warning high | "File system API error encountered while operating on file {}: {}" | - |
 | `SequenceFilePathTooLong` | warning high | "Sequence file path was truncated: base directory {} and file name {} together exceed the maximum path length" | - |
 | `CommandFailed` | warning high | "Failed to execute command opcode {} index {} in sequence file {}: response was {}" | - |
-| `SequenceDone` | activity high | "Completed sequence file {}" | - |
-| `SequenceCancelled` | activity high | "Cancelled sequence file {}" | - |
+| `SequenceDone` | activity high | "Completed sequence file {}" | FPY-SEQ-023 |
+| `SequenceCancelled` | activity high | "Cancelled sequence file {}" | FPY-SEQ-025 |
 | `SequenceExitedWithError` | warning high | "Sequence {} exited with error code {}" | - |
 | `UnknownSequencerDirective` | warning high | "Unknown sequencer directive id {} at index {} in file {}" | - |
 | `CmdResponseWhileNotRunningSequence` | warning low | "Received a command response while not running a sequence (was in state {} opcode was {} response code {})" | - |

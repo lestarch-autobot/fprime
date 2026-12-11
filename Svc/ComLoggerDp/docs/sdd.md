@@ -11,10 +11,10 @@ The ComLoggerDp component logs `Fw::ComBuffer` buffers (e.g., framed telemetry, 
 | Name | Description | Validation |
 |---|---|---|
 | SVC-COMLOGGERDP-001 | The ComLoggerDp component shall log the contents of Com buffers received on its `comIn` port | unit test |
-| SVC-COMLOGGERDP-002 | The ComLoggerDp component shall have a command to start recording packets, specifying the number of packets per container|
-| SVC-COMLOGGERDP-003 | The ComLoggerDp component shall have a command to stop recording packets|
-| SVC-COMLOGGERDP-004 | The ComLoggerDp component shall have a command to modify the priority of existing data products|
-| SVC-COMLOGGERDP-005 | A public `configure` function will specify whether data product logging is initially enabled, and if enabled, the initial packets per container and priority|
+| SVC-COMLOGGERDP-002 | The ComLoggerDp component shall have a command to start recording packets, specifying the number of packets per container | Unit Test |
+| SVC-COMLOGGERDP-003 | The ComLoggerDp component shall have a command to stop recording packets | Unit Test |
+| SVC-COMLOGGERDP-004 | The ComLoggerDp component shall have a command to modify the priority of existing data products | Unit Test |
+| SVC-COMLOGGERDP-005 | A public `configure` function will specify whether data product logging is initially enabled, and if enabled, the initial packets per container and priority | Unit Test |
 
 ### 2.1. External References
 

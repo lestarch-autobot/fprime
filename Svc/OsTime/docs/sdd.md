@@ -11,6 +11,9 @@ The `Svc::OsTime` is a component that provides system time on any system that im
 |-----------------|--------------------------------------------------------------------------------------------------------------------|--------------|
 | SVC-OS-TIME-001 | `Svc::OsTime` shall return current system time as an `Fw::Time` objects in response to the `timeGetPort` port call | Unit Test    |
 | SVC-OS-TIME-002 | `Svc::OsTime` shall return ZERO_TIME as an `Fw::Time` object if the RawTime layer returns an error code            | Unit Test    |
+| SVC-OS-TIME-003 | `Svc::OsTime` shall use the `fw_time` and `os_time` pair received on `setEpoch` as its epoch. | Unit Test |
+| SVC-OS-TIME-004 | `Svc::OsTime` shall set its epoch to `seconds_now` seconds at the current raw time on `SetCurrentTime`. | Unit Test |
+| SVC-OS-TIME-005 | `Svc::OsTime` shall emit `SetCurrentTimeError` and respond `EXECUTION_ERROR` when `SetCurrentTime` cannot read the raw time. | Unit Test |
 
 ### 2.1. External References
 
@@ -31,11 +34,11 @@ The `Svc::OsTime` is a component that provides system time on any system that im
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
 | `timeGetPort` | `sync input` | `Fw.Time` | Port returning current system design | SVC-OS-TIME-001, SVC-OS-TIME-002 |
-| `setEpoch` | `sync input` | `OsTimeEpoch` | Port to set an epoch timestamp pair | - |
-| `CmdDisp` | `command recv` | `Fw.Cmd` | Receives the `SetCurrentTime` command | - |
+| `setEpoch` | `sync input` | `OsTimeEpoch` | Port to set an epoch timestamp pair | SVC-OS-TIME-003 |
+| `CmdDisp` | `command recv` | `Fw.Cmd` | Receives the `SetCurrentTime` command | SVC-OS-TIME-004 |
 | `CmdReg` | `command reg` | `Fw.CmdReg` | Registers commands with the dispatcher | - |
-| `CmdStatus` | `command resp` | `Fw.CmdResponse` | Sends command responses | - |
-| `EventOut` | `event` | `Fw.Log` | Sends the `SetCurrentTimeError` event | - |
+| `CmdStatus` | `command resp` | `Fw.CmdResponse` | Sends command responses | SVC-OS-TIME-005 |
+| `EventOut` | `event` | `Fw.Log` | Sends the `SetCurrentTimeError` event | SVC-OS-TIME-005 |
 | `LogText` | `text event` | `Fw.LogText` | Sends events as text | - |
 | `timeCaller` | `time get` | `Fw.Time` | Gets the time tag for events | - |
 
@@ -63,7 +66,7 @@ If at any point an error status is returned from the RawTime implementation then
 
 | Command | Kind | Description | Requirements |
 |---|---|---|---|
-| `SetCurrentTime` | sync | Set the epoch to `seconds_now` seconds paired with the current `Os::RawTime` | - |
+| `SetCurrentTime` | sync | Set the epoch to `seconds_now` seconds paired with the current `Os::RawTime` | SVC-OS-TIME-004, SVC-OS-TIME-005 |
 
 ### 4.2. Parameters
 
@@ -77,7 +80,7 @@ This component has no telemetry.
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `SetCurrentTimeError` | warning high | An error occurred while attempting to set the current time | - |
+| `SetCurrentTimeError` | warning high | An error occurred while attempting to set the current time | SVC-OS-TIME-005 |
 
 ## 5. Example Uses
 
