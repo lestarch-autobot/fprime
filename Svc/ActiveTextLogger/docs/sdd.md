@@ -60,6 +60,14 @@ void configure(const FwEventIdType* filteredIds, FwSizeType count);
 void setSeverityFilter(Fw::LogSeverity severity, bool enabled);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `set_log_file()` `fileName`, `maxSize` | Supplies the optional log file and its maximum size | ISF-ATL-005 |
+| `maxSize` | File writing stops when a write would exceed it | ISF-ATL-004 |
+| `maxBackups` | An existing file is not overwritten until the integer suffixes are used up | ISF-ATL-006 |
+
 ### 3.5. Port Handlers
 
 The `Svc::ActiveTextLogger` component provides a text logging function for the software that maintains consistent ordering by writing the logs from a thread.

@@ -78,6 +78,12 @@ The default map routes SA 1 to the `PLAINTEXT` port, matching the `SA_INDEX` par
 
 A deployment overriding the configuration module changes the table for every instance at once. To give the uplink and downlink instances different tables — which the simplex-SA rule requires whenever the two directions do not route identically — call `configure()` on each instance instead.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` | Replaces the SA-to-port map before any frame is routed | SVC-CCSDS-SDLS-SA-ROUTER-009 |
+
 ### 3.5. Port Handlers
 
 - Receives an SA index, iv/data buffer, and frame context on the guarded `dataIn` port.

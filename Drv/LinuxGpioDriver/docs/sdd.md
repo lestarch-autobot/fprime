@@ -111,6 +111,14 @@ Port handlers return `Drv::GpioStatus`:
 
 `open()` returns `Os::File::Status`, translated from the `errno` reported by the underlying system call. Note: in the current implementation, a request for a line number beyond the chip's line count logs `OpenPinError` but returns the preceding status (`OP_OK`); callers should not rely on `open()` returning an error in that case.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `open()` `configuration` | Selects output, input or one of the interrupt modes on the GPIO character device | LINUX-GPIO-COMP-002 |
+| `open()` `default_state` | Initial level of a line configured as output | LINUX-GPIO-COMP-003 |
+| `start()` | Starts the thread that waits for line events | LINUX-GPIO-COMP-006 |
+
 ### 3.5. Port Handlers
 
 #### Read and Write Operations

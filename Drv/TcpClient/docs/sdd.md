@@ -90,6 +90,17 @@ SocketIpStatus configure(const char* const ipv4_address,
                          FwSizeType buffer_size = 1024);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `start()` | Starts the receive thread | TCP-CLIENT-COMP-002 |
+| `configure()` `ipv4_address`, `port` | Remote address the socket connects to | TCP-CLIENT-COMP-011 |
+| `open()` | Returns `SOCK_INVALID_IP_ADDRESS` for an unparsable address | TCP-CLIENT-COMP-012 |
+| `configure()` send timeout | Applied to the socket, except on VxWorks | TCP-CLIENT-COMP-013 |
+| `setAutomaticOpen(true)` (default) | A failed open is retried after `SOCKET_RETRY_INTERVAL` | TCP-CLIENT-COMP-014 |
+| `setAutomaticOpen(false)` | The socket opens only through `open()` | TCP-CLIENT-COMP-015 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

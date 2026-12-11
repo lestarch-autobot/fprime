@@ -72,7 +72,7 @@ supplied in.
 
 The table holds `Svc::TimeConverterCfg::MAX_OFFSET_ENTRIES` entries in a fixed-capacity
 `Fw::ArrayMap`, so no memory is allocated after construction and every operation is
-bounded by the table size. An update naming a pair that is not stored while the table is
+bounded by the table size (REQ-TIMECONVERTER-014). An update naming a pair that is not stored while the table is
 full is discarded and reported with `OffsetTableFull`; replacing the offset of a pair
 already stored still succeeds when the table is full.
 

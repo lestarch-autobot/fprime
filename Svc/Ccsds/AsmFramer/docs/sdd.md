@@ -71,6 +71,12 @@ An enabled marker must be at least 4 bytes (the shortest standard pattern): a 1â
 
 Configuring a zero-length pattern (`Fw::ConstByteArray(nullptr, 0)`) disables the marker: frames are forwarded unchanged. This lets a topology keep the AsmFramer in place and select at initialization whether the downlink is sync-marked.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` | Asserts on a pattern longer than `Svc.AsmFramerCfg.AsmMaxSize` or a non-zero length under 4 bytes | SVC-CCSDS-ASM-FRAMER-011 |
+
 ### 3.5. Port Handlers
 
 The `Svc::Ccsds::AsmFramer` uses an internal (member) buffer sized to hold the largest supported ASM (`Svc.AsmFramerCfg.AsmMaxSize`) plus the largest accepted frame (`Svc.AsmFramerCfg.MaxFrameSize`, by default `ComCfg.AosMaxFrameFixedSize` so either upstream framer fits; TM-only projects may lower it to `ComCfg.TmFrameFixedSize`, which is also the compile-time minimum enforced by a `static_assert`). Input frames larger than that bound are rejected with an assertion. The buffer **must** be returned to the AsmFramer via the `dataReturnIn` port once it has been used or consumed. Should a component want to use the frame data past the time it is returned, the data should be copied before the buffer is returned via `dataReturnIn`.

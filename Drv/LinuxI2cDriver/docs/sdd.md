@@ -53,6 +53,12 @@ The device is opened with the setup function `open`:
 bool open(const char* device);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `open()` `device` | Opens the I2C device at the given path | LINUX-I2C-COMP-002 |
+
 ### 3.5. Port Handlers
 
 #### Transaction Handling

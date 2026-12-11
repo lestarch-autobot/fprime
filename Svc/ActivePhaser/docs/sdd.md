@@ -81,6 +81,14 @@ void configure(U32 cycle_ticks);
 void register_phased(FwIndexType port, U32 length, U32 start = DONT_CARE, U32 userContext = DONT_CARE);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `register_phased()` `length`, `start` | Asserts unless both lie within the cycle | AP-005 |
+| `register_phased()` `start` | Asserts unless it follows the previous registration | AP-006 |
+| `register_phased()` `start = DONT_CARE` | Replaced by the previous registration's end, or 0 | AP-007 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

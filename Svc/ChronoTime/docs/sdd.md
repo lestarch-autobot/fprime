@@ -12,7 +12,7 @@ support posix.
 The std::chrono library provided by C++11 is a language feature and as such can implement time without the need for
 posix.
 
-This is a C++11 implementation of the TimeInterface used to supply time to the various parts of the system.
+This is a C++11 implementation (SVC_CHRONO_TIME_001) of the TimeInterface used to supply time to the various parts of the system.
 
 ## 2. Requirements
 

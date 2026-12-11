@@ -83,6 +83,13 @@ aggregate is dropped rather than returned through `dataReturnOut` (its owner rec
 buffer, held-packet, and idle-fill state is reset. The aggregation state machine is not reset, so a subsequent
 `configure()` is allowed but data flow afterwards depends on the state the machine was left in.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` `spanningEnabled` | Packet spanning, off by default | Svc-ComAggregator-008 |
+| `configure()`, `cleanup()` | Per-instance aggregation size, spanning and storage; storage released at teardown | Svc-ComAggregator-013 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

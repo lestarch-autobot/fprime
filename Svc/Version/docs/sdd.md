@@ -62,6 +62,12 @@ State is held in the member variables declared in [`Version.hpp`](../Version.hpp
 
 The version component can emit versions on startup by calling `version.start();` during start tasks.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `config()` `enable` | Verbosity of custom versions at startup | SVC-VERSION-004 |
+
 ### 3.5. Port Handlers
 
 #### Periodically Re-Emitting Versions
