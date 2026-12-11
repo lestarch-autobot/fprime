@@ -76,6 +76,12 @@ The fields should be filled as follows:
 |`port`|The outgoing port number must be a member of the `FileDispatchPort` or it will cause an assert|
 |`enabled`|A boolean that indicates if the routing is initially enabled or not|Can be changed by `ENABLE_DISPATCH` command|
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` `table` | Maps file types to output ports | FPRIME-FDISP-002 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

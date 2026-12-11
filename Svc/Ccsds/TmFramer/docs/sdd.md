@@ -71,6 +71,14 @@ The `Svc::Ccsds::TmFramer` uses an internal (member) buffer to hold the fixed si
 
 The TM protocol specifies a fixed frame size. This can be configured in the `config/ComCfg.fpp` file.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `ComCfg.TmFrameFixedSize` | Fixed frame size, set by the project | SVC-Ccsds-TM-FRAMER-017 |
+| `ComCfg.SpacecraftId` | Spacecraft Identifier written to each frame | SVC-Ccsds-TM-FRAMER-010 |
+| Single Virtual Channel Frame Count | One Virtual Channel per instance | SVC-Ccsds-TM-FRAMER-008 |
+
 ### 3.5. Port Handlers
 
 The `Svc::Ccsds::TmFramer` is a pure frame layer: the data received on `dataIn` must fill the frame data field exactly (`Svc.Ccsds.TmDataFieldSize`, i.e. `ComCfg.TmFrameFixedSize` minus the 6-byte primary header and 2-byte trailer) and is copied into the frame unchanged. Any other size is rejected by assertion, deterministically on the first frame when the upstream stack is misconfigured. Idle filling of the data field (protocol 4.2.2.5) is the responsibility of the upstream [`Svc::ComAggregator`](../../../ComAggregator/docs/sdd.md), which emits aggregates of exactly its configured size; this keeps idle data upstream of any layer inserted between the aggregator and the framer, such as `Svc::Ccsds::CcsdsSdlsFramer`, whose added bytes (`Svc.Ccsds.SdlsSaIndexSize`) the project subtracts from the aggregation size.

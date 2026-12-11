@@ -94,6 +94,19 @@ SocketIpStatus configureSend(const char* const ipv4_address,
 SocketIpStatus configureRecv(const char* const ipv4_address, const U16 port, FwSizeType buffer_size = 1024);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `start()` | Starts the receive thread | UDP-COMP-002 |
+| `configureSend()` | Destination address and port of sent datagrams | UDP-COMP-011 |
+| No `configureSend()` | Datagrams go to the source of the first datagram received | UDP-COMP-012 |
+| `configureRecv()` | Address and port datagrams are received on | UDP-COMP-013 |
+| `getRecvPort()` | Reports the port assigned by the operating system when `port` is 0 | UDP-COMP-014 |
+| `open()` | Returns `SOCK_INVALID_CALL` when neither configure function was called | UDP-COMP-015 |
+| `configureRecv()` | Returns `SOCK_INVALID_IP_ADDRESS` for an unparsable address | UDP-COMP-016 |
+| `setAutomaticOpen(true)` (default) | A failed open is retried after `SOCKET_RETRY_INTERVAL` | UDP-COMP-018 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

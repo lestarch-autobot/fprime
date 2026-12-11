@@ -50,7 +50,9 @@ This component has no configuration constants and no setup function.
 
 ### 3.5. Port Handlers
 
-The Ports table states what each handler does.
+#### Commands
+
+Every command is admitted. The type commands write their argument to the telemetry channel and the event of the same type; the `_WITH_FRIENDS` forms write the channel `repeat` times, limited to `repeat_max`. `DUMP_TYPED_PARAMETERS` and `DUMP_FLOATS` report the parameter values and the special floating-point values, `SEND_SCALARS` reports its structure argument, and each handler responds `OK`.
 
 ## 4. Ground Interface
 

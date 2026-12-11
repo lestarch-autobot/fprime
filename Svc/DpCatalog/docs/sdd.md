@@ -134,7 +134,7 @@ The Ports table states what each handler does.
 
 #### 3.6.1 Data Product Sorting
 
-Overall priority is determined by comparing two entries' priority, timestamp, id, and directory index in that order with lower numerical values holding higher priority (see `DpCatalog::DpStateEntry::compareEntries`). The following logic is implemented:
+Overall priority is determined by comparing two entries' priority, timestamp, id, and directory index in that order (SVC-DPCAT-002, SVC-DPCAT-003, SVC-DPCAT-004) with lower numerical values holding higher priority (see `DpCatalog::DpStateEntry::compareEntries`). The following logic is implemented:
 
 1. Data Product Priority - Data products are generated with a priority, where the lower the number the higher the priority.
 2. Data Product Generation Time - If priorities are the same, the older data is prioritized over the newer.

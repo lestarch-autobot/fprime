@@ -109,6 +109,13 @@ bufferManager.setup(1, 0, allocator, bins);
 
 A real-world usage and configuration example can be found in the [`Svc.ComCcsds` subtopology](../../Subtopologies/ComCcsds/).
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `setup()` `bins` | Defines the buffer bins by size and count | FPRIME-BM-001 |
+| `setup()` `allocator` | `Fw::MemAllocator` that supplies the buffer memory | FPRIME-BM-005 |
+
 ### 3.5. Port Handlers
 
 #### bufferGetCallee

@@ -104,6 +104,15 @@ The receive thread can be configured with:
 | stackSize | Os::Task::ParamType | TASK_DEFAULT | Thread stack size |
 | cpuAffinity | Os::Task::ParamType | TASK_DEFAULT | CPU affinity mask |
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `open()` `baud` | Sets the baud rate from `UartBaudRate` | POSIX-UART-COMP-002 |
+| `open()` `fc` | Sets flow control from `UartFlowControl` | POSIX-UART-COMP-003 |
+| `open()` `parity` | Sets parity from `UartParity` | POSIX-UART-COMP-004 |
+| `start()` | Starts the receive thread | POSIX-UART-COMP-005 |
+
 ### 3.5. Port Handlers
 
 #### Send Operation

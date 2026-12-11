@@ -5,7 +5,7 @@
 `Svc::GenericHub` is a passive component.
 The [`Svc::GenericHub`](../GenericHub.fpp) component implements the F´ hub
 pattern. A hub makes logical F´ port connections span two deployments, address
-spaces, processors, or other transport boundaries. A pair of hubs multiplexes
+spaces, processors, or other transport boundaries. A pair of hubs (GENHUB-004) multiplexes
 many logical connections through a buffer-based transport:
 
 ```text

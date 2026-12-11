@@ -77,7 +77,7 @@ This component has no configuration constants and no setup function.
 1. `Svc::DpCompressProc` was unable to compress any chunks in the container. The original container is returned unmodified
 1. `Svc::DpCompressProc` was able to compress at least one chunk in the container. The container is modified to be a compressed data product
 
-`Svc::DpCompressProc` does this without allocating any additional buffers, which allows it to work effectively on low-memory systems. To do this each chunk is passed to the compressor with two pieces of metadata, a minimum necessary compression and a write offset
+`Svc::DpCompressProc` does this without allocating any additional buffers (SVC-DPCOMPRESSPROC-002), which allows it to work effectively on low-memory systems. To do this each chunk is passed to the compressor with two pieces of metadata, a minimum necessary compression and a write offset
 
 #### CompressChunk port
 

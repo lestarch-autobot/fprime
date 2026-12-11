@@ -127,7 +127,7 @@ Special ports: `timeCaller` (time get), `cmdRegOut` (command registration), `cmd
 
 #### States
 
-The following diagram represents the states of the `FpySequencer`.
+The following diagram represents the states of the `FpySequencer`, modeled as the state machine `SequencerStateMachine` in [`FpySequencerStateMachine.fppi`](../FpySequencerStateMachine.fppi).
 
 
 ```mermaid

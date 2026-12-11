@@ -60,6 +60,14 @@ bool open(FwIndexType device,
           SpiMode spiMode = SpiMode::SPI_MODE_CPOL_LOW_CPHA_LOW);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `open()` `device`, `select` | Opens the spidev device for the bus and chip select | LINUX-SPI-COMP-002 |
+| `open()` `clock` | Sets the clock frequency from `SpiFrequency` | LINUX-SPI-COMP-003 |
+| `open()` `spiMode` | Sets clock polarity and phase from `SpiMode` | LINUX-SPI-COMP-004 |
+
 ### 3.5. Port Handlers
 
 #### Transaction Handling

@@ -59,6 +59,12 @@ void configure(U32 num_retries  //!< Number of retries allowed
 );
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` `num_retries` | Maximum number of retries | SVC-COMRETRY-006 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

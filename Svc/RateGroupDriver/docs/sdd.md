@@ -60,6 +60,12 @@ The `configure()` function is passed a divider set that specifies the divisors a
     RateGroupDriver::configure(const DividerSet& dividerSet);
 ```    
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` `offset` | Asserts on a non-zero offset not less than its divisor | RGD-006 |
+
 ### 3.5. Port Handlers
 
 The Svc::RateGroupDriver component has one input port that receives a system tick. 
@@ -72,7 +78,7 @@ The Svc::RateGroupDriver component has one input port that receives a system tic
 * The `offset` must be `0` or less than the `divisor`; `configure()` asserts otherwise because such a port would never be called.
 * The tick counter rolls over at the least common multiple (LCM) of all non-zero divisors, so every port keeps its cadence across the rollover. `configure()` asserts if this value would overflow.
 
-The implementation will be ISR compliant by avoiding the following:
+The implementation will be ISR compliant (RGD-002) by avoiding the following:
 
 * Floating point calculations
 * Taking mutexes
