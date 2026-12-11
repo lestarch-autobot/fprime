@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @c919feb4309f by review | Driver owns no buffers; callers supply write and read buffers and the driver keeps only a file descriptor.<br>STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @c919feb4309f by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since c919feb4309f; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | Driver owns no buffers; callers supply write and read buffers and the driver keeps only a file descriptor. Re-read: the current SDD still states no memory requirement. |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @8b0bab515a37 by review | Runtime-performance requirements are not required for this core F Prime component (project direction, 2026-12-10); the timing-heavy components are tracked in lestarch-autobot/fprime#511. Re-read: the current SDD still states no timing or performance requirement. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @8b0bab515a37 | R8 pass (7 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @8b0bab515a37 | D9 pass (external references table: None (declared)) |
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @8b0bab515a37 | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @8b0bab515a37 | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @c919feb4309f by review | Single NominalTlm test; no limit or one-past-limit case.<br>STALE: the unit-test sources changed since c919feb4309f; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @8b0bab515a37 by review | Boundary.Device, Boundary.Select, Boundary.TransferSize cover the lines 51, 87, 88 asserts, but no test drives the __u32 transfer-size limit (LinuxSpiDriverComponentImpl.cpp:62) or the spiMode range assert (:126-128). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @8b0bab515a37 | U4 pass (1 unit-test executable(s) clean under LeakSanitizer) |
 | 4.5 | Is there sufficient code coverage? | 🟠 NO @8b0bab515a37 | U5: line coverage 30.10% is below the required threshold 80.00% |
 
@@ -131,18 +131,11 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (14 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (7 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.4** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.5** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.6** (re-review (inputs changed) [CL-6]) — ⚪ N/A
 - **2.16** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.36** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟠 NO
 - **4.5** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.2** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.3** (read the tool's finding; override only if it is wrong [HW-RUN]) — 🟠 NO

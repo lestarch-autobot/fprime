@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-11  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.15 for `Svc/BufferManager` at `8b0bab515a37`. 🟢 YES 59, 🟠 NO 4, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.15 for `Svc/BufferManager` at `8b0bab515a37`. 🟢 YES 60, 🟠 NO 3, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=89d720cbb774 2=a09a331834e7 3=c6aa8e5c44cb 4=be8ed5e16082 5=1da4b89ae6ff_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @c919feb4309f by review | STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @c919feb4309f by review | No hardware port or driver in the FPP model.<br>STALE: the SDD changed since c919feb4309f; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @c919feb4309f by review | No requirement bounds allocation search time under the guarded port lock; add one or state N/A in the SDD. Tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since c919feb4309f; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | No hardware port or driver in the FPP model (BufferManager.fpp ports are Fw.BufferSend, Fw.BufferGet, Svc.Sched and standard ports). |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @8b0bab515a37 by review | FPRIME-BM-001..007 do not bound allocation search time under the guarded port lock; add a requirement or state N/A with a reason in the SDD. Tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @8b0bab515a37 | R8 pass (7 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @8b0bab515a37 | D9 pass (external references table: None (declared)) |
 
@@ -124,23 +124,16 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | # | Item | Status | Notes |
 |---|------|--------|-------|
 | 5.1 | Verify no TBDs, TODOs or printfs in the code (no incomplete code). | 🟢 YES @8b0bab515a37 | `cpp/fprime/incomplete-code` 0 findings<br>`cpp/fprime/no-printf` 0 findings |
-| 5.2 | Verify that component can be instantiated, connected, and compiled along with the Topology for all applicable targets. | 🟠 NO @8b0bab515a37 | C1: component 'BufferManager' is not instantiated in any topology FPP under TestDeploymentsProject/Ref |
+| 5.2 | Verify that component can be instantiated, connected, and compiled along with the Topology for all applicable targets. | 🟢 YES @8b0bab515a37 overridden by reviewer | C1: component 'BufferManager' is not instantiated in any topology FPP under TestDeploymentsProject/Ref<br>Instantiated through an imported subtopology: the generated RefTopologyAc.hpp includes Svc/BufferManager/BufferManager.hpp; the TestDeploymentsProject/Ref native build passed at 8b0bab515a37. The tool only searches the topology FPP under Ref. |
 | 5.3 | Verify that the flight deployment with component instantiation/connections runs successfully on a hardware platform. Indicate hardware platform used for checkout in Notes. | 🟠 NO @8b0bab515a37 | Human: Run the flight deployment that instantiates this component on the target hardware and record platform, deployment, commit, date, result and tester in docs/hardware-run.md (check C2 validates the record).<br>C2: no docs/hardware-run.md: record the hardware run (Platform, Deployment, Commit, Date, Result, Tester) |
 | 5.4 | Update the SDD to accurately reflect the final state of the component. Add any additional design detail, including any known idiosyncrasies. | 🟢 YES @8b0bab515a37 | D7 pass (3 port(s) checked)<br>D8 pass (7 dictionary item(s) checked)<br>D9 pass (external references table: None (declared))<br>SDD pass (tier gold) |
 | 5.5 | Validate that CI passes. | ⚫ UNCHECKED @8b0bab515a37 | C3 not run: not done yet: CI status not consulted (needs the repository, the commit and GITHUB_TOKEN) |
 
 ## Hand-off
 
-Review queue for the **closeout** stage (11 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (4 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.4** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — 🟠 NO
 - **2.16** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **5.2** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.3** (read the tool's finding; override only if it is wrong [HW-RUN]) — 🟠 NO
 - **5.5** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED

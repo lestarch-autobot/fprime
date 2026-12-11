@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-11  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.15 for `Ref/TypeDemo` at `8b0bab515a37`. 🟢 YES 47, 🟠 NO 10, ⚪ N/A 13, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
+_Pre-filled by fprime-auto-checklist 0.2.15 for `Ref/TypeDemo` at `8b0bab515a37`. 🟢 YES 51, 🟠 NO 6, ⚪ N/A 13, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
 _Section fingerprints (inputs each section judges): 1=c2374863e7e4 2=fa10cb83ed7d 3=ceb80ad1ded0 4=acfde4e90081 5=066361cc6468_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟠 NO @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟠 NO @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟠 NO @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | Kept as N/A by project direction (2026-12-10): memory-usage requirements are not required for this demonstration component; REF-TYPEDEMO-001..005 state none (the carried reason, no SDD, no longer holds). |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | No hardware port or driver in TypeDemo.fpp; the component is passive with only command, event, telemetry and parameter ports. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @8b0bab515a37 by review | Kept as N/A by project direction (2026-12-10): runtime-performance requirements are not required for this demonstration component; REF-TYPEDEMO-001..005 state none (the carried reason, no SDD, no longer holds). |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @8b0bab515a37 | R8 pass (5 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @8b0bab515a37 | D9 pass (no failures concern this item) |
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @8b0bab515a37 | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @8b0bab515a37 | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @c919feb4309f by review | No unit tests exist (test/ut absent).<br>STALE: the unit-test sources changed since c919feb4309f; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @8b0bab515a37 by review |  |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @8b0bab515a37 | U4 pass (1 unit-test executable(s) clean under LeakSanitizer) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @8b0bab515a37 | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 
@@ -131,20 +131,13 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (15 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (8 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.4** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — ⚪ N/A
 - **2.1** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **2.2** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **2.13** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
 - **3.17** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟠 NO
 - **5.3** (read the tool's finding; override only if it is wrong [HW-RUN]) — 🟠 NO
 - **5.4** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.5** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
