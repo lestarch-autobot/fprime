@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-11  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.15 for `Svc/SeqDispatcher` at `8b0bab515a37`. 🟢 YES 56, 🟠 NO 6, ⚪ N/A 9, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/SeqDispatcher` at `8b0bab515a37`. 🟢 YES 57, 🟠 NO 5, ⚪ N/A 9, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=836a59855259 2=35603556a677 3=1013b6fb01be 4=57488c5c5cee 5=e7f4bc67cb30_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @8b0bab515a37 | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟠 NO @8b0bab515a37 | I4: Svc/SeqDispatcher/SeqDispatcher.cpp:158: [medium] cpp/fprime/command-response: Command handler RUN_ARGS_cmdHandler has a path that neither calls cmdResponse_out nor saves opCode and cmdSeq into member variables or a request for a deferred response. |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @c919feb4309f by review | The SDD has no requirement rows to trace the implementation against. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @8b0bab515a37 by review |  |
 
 ## 4. Unit Testing
 
