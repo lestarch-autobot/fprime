@@ -136,7 +136,7 @@ This component has no parameters.
 | `InvalidTfvn` | warning high | Invalid Transfer Frame Version Number | SVC-CCSDS-AOS-DEFRAMER-005 |
 | `DisabledPvn` | warning high | Packet version number invalid or disabled by configuration | SVC-CCSDS-AOS-DEFRAMER-012 |
 | `IdleFrame` | activity low | Frame contained only idle data | SVC-CCSDS-AOS-DEFRAMER-011 |
-| `SpanningPacketAllocFailed` | warning high | Buffer allocation for a spanning packet failed; packet dropped | SVC-CCSDS-AOS-DEFRAMER-013 |
+| `SpanningPacketAllocFailed` | warning high | Buffer allocation for a packet failed (the buffer is invalid or smaller than the packet), whether or not the packet spans frames; packet dropped | SVC-CCSDS-AOS-DEFRAMER-013 |
 | `VcFrameCountGap` | warning high | Discontinuity detected in the VC frame count sequence | SVC-CCSDS-AOS-DEFRAMER-008 |
 | `SpanningPacketAbandoned` | warning high | A spanning packet was abandoned before completion | SVC-CCSDS-AOS-DEFRAMER-018 |
 | `InvalidFhp` | warning high | First Header Pointer exceeds the data zone size | SVC-CCSDS-AOS-DEFRAMER-014 |

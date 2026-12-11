@@ -277,6 +277,10 @@ sequenceDiagram
 
 ## 6. Idiosyncrasies
 
+| Documented | Observed |
+|---|---|
+| None | None |
+
 ### Assumptions
 
 1. Incoming buffers to a given port are in priority order
