@@ -26,6 +26,15 @@ Requirement | Description | Verification Method
 AP-001 | The `Svc::ActivePhaser` component shall be active and will be woken up by an input asynchronous port call | Inspection, Unit test
 AP-002 | The `Svc::ActivePhaser` component shall invoke its output ports in the order of port call registrations | Unit Test
 AP-003 | The `Svc::ActivePhaser` component shall report a `MissedDeadline` warning event when a port call overruns its specified length  | Unit Test
+AP-004 | The component shall count one tick per `CycleIn` call, whatever the `cycleStart` value. | Unit Test
+AP-005 | `register_phased` shall assert unless `length` and `start` plus `length` are within the cycle ticks. | Inspection
+AP-006 | `register_phased` shall assert unless `start` is after the previous start and not before its end. | Inspection
+AP-007 | `register_phased` shall replace a `DONT_CARE` `start` with the previous registration's end, or 0 if none. | Unit Test
+AP-008 | The component shall call `PhaserMemberOut` no earlier than the registered `start` tick of each cycle. | Unit Test
+AP-009 | The component shall pass the registration's index among its port's registrations as `context` when `userContext` is `DONT_CARE`. | Unit Test
+AP-010 | The component shall otherwise pass as `context` the cycle count modulo the quotient of `userContext` by the cycle ticks. | Unit Test
+AP-011 | `MissedDeadline` shall report the port, registered start, registered length and overrun in ticks. | Unit Test
+AP-012 | `register_phased` shall assert unless `userContext` exceeds the cycle ticks. | Inspection
 
 ### 2.1. External References
 
@@ -49,12 +58,12 @@ The `Svc::ActivePhaser` component uses the following port types:
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `CycleIn` | `async input` | [`Svc.Cycle`](../../Sched/docs/sdd.md) | Receive a call to run one cycle of the phaser. Scheduling input port for executing a phaser cycle | AP-001 |
-| `PhaserMemberOut` | `output [ActiveRateGroupOutputPorts]` | [`Sched`](../../Sched/docs/sdd.md) | Phaser ports. Output ports for invoking downstream components | AP-002 |
+| `CycleIn` | `async input` | [`Svc.Cycle`](../../Sched/docs/sdd.md) | Receive a call to run one cycle of the phaser. Scheduling input port for executing a phaser cycle | AP-001, AP-004 |
+| `PhaserMemberOut` | `output [ActiveRateGroupOutputPorts]` | [`Sched`](../../Sched/docs/sdd.md) | Phaser ports. Output ports for invoking downstream components | AP-002, AP-008, AP-009, AP-010, AP-012 |
 | `Tick` | `internal` | - | Run the phaser on the component thread; asynchronous (`drop` on overflow) | AP-001 |
 | `timeCaller` | `time get` | `Fw.Time` | Get time for event time tags. Port for requesting current time for telemetry timestamps | - |
 | `logTextOut` | `text event` | `Fw.LogText` | Emit text events. Text event port for logging messages | - |
-| `logOut` | `event` | `Fw.Log` | Emit events. Event port for binary logs | AP-003 |
+| `logOut` | `event` | `Fw.Log` | Emit events. Event port for binary logs | AP-003, AP-011 |
 | `tlmOut` | `telemetry` | `Fw.Tlm` | Write telemetry channels (none defined). Port for sending telemetry channels to downlink | - |
 
 `PhaserMemberOut` is an array of `ActiveRateGroupOutputPorts` ports.
@@ -104,7 +113,7 @@ This component has no telemetry.
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `MissedDeadline` | warning high | Emitted when a port call overruns its specified length | AP-003 |
+| `MissedDeadline` | warning high | Emitted when a port call overruns its specified length | AP-003, AP-011 |
 
 ## 5. Example Uses
 

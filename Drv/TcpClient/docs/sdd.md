@@ -18,6 +18,34 @@ For more information on the ByteStreamModelDriver see: [`Drv::ByteStreamDriverMo
 | TCP-CLIENT-COMP-001 | The tcp client component shall implement the ByteStreamDriverModel  | inspection |
 | TCP-CLIENT-COMP-002 | The tcp client component shall provide a read thread | unit test |
 | TCP-CLIENT-COMP-003 | The tcp client component shall provide bidirectional communication with a tcp server | unit test |
+| TCP-CLIENT-COMP-004 | The component shall write the bytes of each `send` buffer to the socket in order until all are written or `send` returns a Table 1 status other than `OP_OK`. | Unit Test |
+| TCP-CLIENT-COMP-005 | The component shall return the Table 1 status from each `send` call. | Unit Test (`OP_OK`), Inspection (other statuses) |
+| TCP-CLIENT-COMP-006 | The component shall output the bytes of each socket read on `recv`. | Unit Test |
+| TCP-CLIENT-COMP-007 | The component shall output the Table 2 status and buffer size on each `recv` call. | Unit Test (`OP_OK`), Inspection (other statuses) |
+| TCP-CLIENT-COMP-008 | The component shall call `ready` each time the socket opens. | Unit Test |
+| TCP-CLIENT-COMP-009 | The component shall pass each `recvReturnIn` buffer to `deallocate`. | Unit Test |
+| TCP-CLIENT-COMP-010 | The component shall request each receive buffer on `allocate` with the `configure` `buffer_size`. | Inspection |
+| TCP-CLIENT-COMP-011 | The component shall connect to the IPv4 address and port passed to `configure`. | Unit Test |
+| TCP-CLIENT-COMP-012 | The component shall return `SOCK_INVALID_IP_ADDRESS` from `open` for an unparsable IPv4 address. | Inspection |
+| TCP-CLIENT-COMP-013 | The component shall set the `configure` send timeout on the socket, except on VxWorks. | Integration Test |
+| TCP-CLIENT-COMP-014 | The component shall retry a failed socket open after `SOCKET_RETRY_INTERVAL` while automatic open is enabled. | Inspection |
+| TCP-CLIENT-COMP-015 | The component shall open the socket only through `open` while automatic open is disabled. | Unit Test |
+
+Table 1: `send` return status
+
+| Status | Returned when |
+|---|---|
+| `OP_OK` | Every byte of the buffer was written to the socket, or the buffer size was 0 |
+| `SEND_RETRY` | The socket send reported `EAGAIN` or `EWOULDBLOCK`, or bytes remained unwritten after `SOCKET_MAX_ITERATIONS` attempts |
+| `OTHER_ERROR` | Every other outcome, including a socket that is not open and, with automatic open enabled, did not reopen within the 1 s reconnect wait |
+
+Table 2: `recv` status
+
+| Status | Sent when | Buffer size |
+|---|---|---|
+| `OP_OK` | The socket read succeeded | Number of bytes read |
+| `RECV_NO_DATA` | The socket read reported no data available (`EAGAIN` or `EWOULDBLOCK`) | 0 |
+| `OTHER_ERROR` | Every other read outcome | 0 |
 
 ### 2.1. External References
 
@@ -39,12 +67,12 @@ Special ports: none.
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `ready` | `output` | `Drv.ByteStreamReady` | Signal that the socket has connected | TCP-CLIENT-COMP-001 |
-| `recv` | `output` | `Drv.ByteStreamData` | Deliver received bytes with receive status | TCP-CLIENT-COMP-001, TCP-CLIENT-COMP-003 |
-| `send` | `guarded input` | `Drv.ByteStreamSend` | Send bytes to the TCP server | TCP-CLIENT-COMP-001, TCP-CLIENT-COMP-003 |
-| `recvReturnIn` | `guarded input` | `Fw.BufferSend` | Take back buffers sent on `recv` | TCP-CLIENT-COMP-001 |
-| `allocate` | `output` | `Fw.BufferGet` | Allocate the buffer for received data | - |
-| `deallocate` | `output` | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` | - |
+| `ready` | `output` | `Drv.ByteStreamReady` | Signal that the socket has connected | TCP-CLIENT-COMP-001, TCP-CLIENT-COMP-008 |
+| `recv` | `output` | `Drv.ByteStreamData` | Deliver received bytes with receive status | TCP-CLIENT-COMP-001, TCP-CLIENT-COMP-003, TCP-CLIENT-COMP-006, TCP-CLIENT-COMP-007 |
+| `send` | `guarded input` | `Drv.ByteStreamSend` | Send bytes to the TCP server | TCP-CLIENT-COMP-001, TCP-CLIENT-COMP-003, TCP-CLIENT-COMP-004, TCP-CLIENT-COMP-005 |
+| `recvReturnIn` | `guarded input` | `Fw.BufferSend` | Take back buffers sent on `recv` | TCP-CLIENT-COMP-001, TCP-CLIENT-COMP-009 |
+| `allocate` | `output` | `Fw.BufferGet` | Allocate the buffer for received data | TCP-CLIENT-COMP-010 |
+| `deallocate` | `output` | `Fw.BufferSend` | Free buffers returned on `recvReturnIn` | TCP-CLIENT-COMP-009 |
 
 ### 3.3. State
 

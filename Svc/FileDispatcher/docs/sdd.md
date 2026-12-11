@@ -13,6 +13,12 @@ Component to dispatch delivered files to various services. The user passes in a 
 |FPRIME-FDISP-001|File dispatcher will provide a way to dispatch files to other components|Need to have a way to supply a file name for a newly transferred file|Unit Test/System Test|
 |FPRIME-FDISP-002|File dispatcher will provide user configuration to map file types to output ports|Projects will want to customize the dispatching types|Unit Test/System Test|
 |FPRIME-FDISP-003|File dispatcher will dispatch to specified output ports based on the supplied table|Projects will want to connect the dispatch types to components for processing new files|Unit Test/System Test|
+|FPRIME-FDISP-004|File dispatcher shall compare the end of each `fileAnnounceRecv` file name with the `fileExt` of each enabled table entry|Defines the file-announce input and how it is matched|Unit Test|
+|FPRIME-FDISP-005|File dispatcher shall send the file name on the `fileDispatch` port of each matching entry|Defines the dispatch port data|Unit Test|
+|FPRIME-FDISP-006|File dispatcher shall emit `FileDispatched` with the file name and port for each file name sent|Operators need a record of each dispatch|Unit Test|
+|FPRIME-FDISP-007|File dispatcher shall emit `FileDispatchPortNotConnected`, throttled to 5 events, and send nothing when a matching entry's port is not connected|A match that cannot be delivered must be reported|Inspection|
+|FPRIME-FDISP-008|`ENABLE_DISPATCH` shall set the enabled state of every table entry whose port is `file_type` to `enable`|Defines the command arguments and their effect|Unit Test|
+|FPRIME-FDISP-009|File dispatcher shall emit `FileDispatchState` with `file_type` and `enable` and respond `OK` to every `ENABLE_DISPATCH` command|Defines the command response and event produced|Unit Test|
 
 ### 2.1. External References
 
@@ -34,14 +40,14 @@ Component to dispatch delivered files to various services. The user passes in a 
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `fileAnnounceRecv` | `async input` | `Svc.FileAnnounce` | Input port that receives file name of new file. Receive the name of a new file | FPRIME-FDISP-001 |
-| `fileDispatch` | `output [Svc.FileDispatcherCfg.FileDispatchPort.MAX_FILE_DISPATCH_PORTS]` | `Svc.FileDispatch` | Array of output ports that dispatch a new files based on a user supplied table. Send the file name to its handler (array of `MAX_FILE_DISPATCH_PORTS` (3)) | FPRIME-FDISP-001, FPRIME-FDISP-003 |
+| `fileAnnounceRecv` | `async input` | `Svc.FileAnnounce` | Input port that receives file name of new file. Receive the name of a new file | FPRIME-FDISP-001, FPRIME-FDISP-004 |
+| `fileDispatch` | `output [Svc.FileDispatcherCfg.FileDispatchPort.MAX_FILE_DISPATCH_PORTS]` | `Svc.FileDispatch` | Array of output ports that dispatch a new files based on a user supplied table. Send the file name to its handler (array of `MAX_FILE_DISPATCH_PORTS` (3)) | FPRIME-FDISP-001, FPRIME-FDISP-003, FPRIME-FDISP-005 |
 | `pingIn` | `async input` | `Svc.Ping` | Input port for Health pinging. Receive health pings | - |
 | `pingOut` | `output` | `Svc.Ping` | Output port for returning Health pings. Return health pings | - |
-| `cmdIn` | `command recv` | `Fw.Cmd` | Receive the `ENABLE_DISPATCH` command | - |
+| `cmdIn` | `command recv` | `Fw.Cmd` | Receive the `ENABLE_DISPATCH` command | FPRIME-FDISP-008 |
 | `cmdRegOut` | `command reg` | `Fw.CmdReg` | Register commands | - |
-| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Report command completion status | - |
-| `logOut` | `event` | `Fw.Log` | Send dispatch events | - |
+| `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Report command completion status | FPRIME-FDISP-009 |
+| `logOut` | `event` | `Fw.Log` | Send dispatch events | FPRIME-FDISP-006, FPRIME-FDISP-007, FPRIME-FDISP-009 |
 | `logTextOut` | `text event` | `Fw.LogText` | Send dispatch events as text | - |
 | `timeCaller` | `time get` | `Fw.Time` | Time-tag events | - |
 
@@ -80,7 +86,7 @@ The Ports table states what each handler does.
 
 | Command | Kind | Description | Requirements |
 |---|---|---|---|
-| `ENABLE_DISPATCH` | async | Enables or disables a particular dispatch type | - |
+| `ENABLE_DISPATCH` | async | Enables or disables a particular dispatch type | FPRIME-FDISP-008, FPRIME-FDISP-009 |
 
 ### 4.2. Parameters
 
@@ -94,9 +100,9 @@ This component has no telemetry.
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `FileDispatchState` | activity high | Sent when a dispatch type is enabled or disabled | - |
-| `FileDispatched` | activity high | Sent when a dispatch type is matched and dispatched | - |
-| `FileDispatchPortNotConnected` | warning low | Sent (throttled) when a file matches a dispatch entry whose output port is not connected | - |
+| `FileDispatchState` | activity high | Sent when a dispatch type is enabled or disabled | FPRIME-FDISP-009 |
+| `FileDispatched` | activity high | Sent when a dispatch type is matched and dispatched | FPRIME-FDISP-006 |
+| `FileDispatchPortNotConnected` | warning low | Sent (throttled) when a file matches a dispatch entry whose output port is not connected | FPRIME-FDISP-007 |
 
 ## 5. Example Uses
 

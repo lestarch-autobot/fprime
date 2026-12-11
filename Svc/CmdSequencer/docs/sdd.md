@@ -18,6 +18,14 @@ ISF-CMDS-003 | The `Svc::CmdSequencer` component shall provide a command to vali
 ISF-CMDS-004 | The `Svc::CmdSequencer` component shall cancel the sequence upon receiving a failed command status. | Unit Test | A sequence should not continue if a command fails since subsequent commands may depend on the outcome
 ISF-CMDS-005 | The `Svc::CmdSequencer` component shall provide a command to cancel the existing sequence | Unit Test | Operator should be able to cancel the sequence if it is hung or needs to be stopped.
 ISF-CMDS-006 | The `Svc::CmdSequencer` component shall provide a per-command timeout that restarts for each dispatched command. | Unit Test | Sequencer should quit if a component fails to send a command response
+ISF-CMDS-007 | The component shall send each record's command buffer on `comCmdOut` with context 0 once its time tag is reached. | Unit Test | Defines the command data sent for dispatch.
+ISF-CMDS-008 | The component shall emit `CS_CommandComplete` and increment `CS_CommandsExecuted` for each `OK` command response received while a sequence runs. | Unit Test | Operators track sequence progress.
+ISF-CMDS-009 | The component shall emit `CS_SequenceComplete`, increment `CS_SequencesCompleted` and send `OK` on `seqDone` when the last command completes. | Unit Test | Callers and operators learn that the sequence succeeded.
+ISF-CMDS-010 | The component shall send `EXECUTION_ERROR` on `seqDone` when a sequence is cancelled, times out or has a failed command. | Unit Test | Callers learn that the sequence did not complete.
+ISF-CMDS-011 | The component shall emit `CS_SequenceLoaded` and increment `CS_LoadCommands` for each sequence file loaded. | Unit Test (event), Inspection (channel) | Operators confirm which file was loaded.
+ISF-CMDS-012 | The component shall increment `CS_CancelCommands` for each cancel request received while a sequence runs. | Inspection | Operators count cancellations.
+ISF-CMDS-013 | The component shall increment `CS_Errors` with each `CS_CommandError` and each sequence file event mapped to this requirement in the Events table. | Unit Test (`CS_CommandError`), Inspection (file events) | Operators see a single error count.
+ISF-CMDS-014 | The component shall report the running file in `CS_CurrentSequence` and `<no seq>` when the sequence completes. | Unit Test | Operators see which sequence is running.
 
 ### 2.1. External References
 
@@ -46,20 +54,20 @@ ISF-CMDS-006 | The `Svc::CmdSequencer` component shall provide a per-command tim
 | `cmdRegOut` | `command reg` | `Fw.CmdReg` | Framework command registration | - |
 | `cmdIn` | `command recv` | `Fw.Cmd` | Framework command input port | ISF-CMDS-001, ISF-CMDS-002, ISF-CMDS-003, ISF-CMDS-005 |
 | `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Framework command status port | ISF-CMDS-001, ISF-CMDS-002, ISF-CMDS-003, ISF-CMDS-005 |
-| `logOut` | `event` | `Fw.Log` | Framework binary log output port | ISF-CMDS-002, ISF-CMDS-003, ISF-CMDS-004, ISF-CMDS-005, ISF-CMDS-006 |
+| `logOut` | `event` | `Fw.Log` | Framework binary log output port | ISF-CMDS-002, ISF-CMDS-003, ISF-CMDS-004, ISF-CMDS-005, ISF-CMDS-006, ISF-CMDS-008, ISF-CMDS-009, ISF-CMDS-011 |
 | `LogText` | `text event` | `Fw.LogText` | Framework text log output port | - |
-| `tlmOut` | `telemetry` | `Fw.Tlm` | Framework telemetry port | - |
+| `tlmOut` | `telemetry` | `Fw.Tlm` | Framework telemetry port | ISF-CMDS-008, ISF-CMDS-009, ISF-CMDS-011, ISF-CMDS-012, ISF-CMDS-013, ISF-CMDS-014 |
 | `timeCaller` | `time get` | `Fw.Time` | Framework time port | - |
 | `pingIn` | `async input` | `Svc.Ping` | Input ping call | - |
 | `pingOut` | `output` | `Svc.Ping` | Reply for ping | - |
 | `schedIn` | `async input` | `Svc.Sched` | Scheduler input - timed commands will be checked | ISF-CMDS-006 |
-| `comCmdOut` | `output` | `Fw.Com` | Sends command buffers for each command in sequence | - |
+| `comCmdOut` | `output` | `Fw.Com` | Sends command buffers for each command in sequence | ISF-CMDS-007 |
 | `cmdResponseIn` | `async input` | `Fw.CmdResponse` | Received status of last dispatched command | ISF-CMDS-004 |
 | `seqRunIn` | `async input` | `Svc.CmdSeqIn` | Receives requests for running sequences from other components | ISF-CMDS-001, ISF-CMDS-002 |
 | `seqDispatchIn` | `async input` | `Svc.FileDispatch` | Receives file dispatches to run sequences | ISF-CMDS-001, ISF-CMDS-002 |
 | `seqCancelIn` | `async input` | `Svc.CmdSeqCancel` | Receives requests to cancel the running sequence | - |
 | `seqStartOut` | `output` | `Svc.CmdSeqIn` | Notifies that a sequence has started running | - |
-| `seqDone` | `output` | `Fw.CmdResponse` | outputs status of sequence run; meant to be used with `seqRunIn` | - |
+| `seqDone` | `output` | `Fw.CmdResponse` | outputs status of sequence run; meant to be used with `seqRunIn` | ISF-CMDS-009, ISF-CMDS-010 |
 
 ### 3.3. State
 
@@ -384,32 +392,32 @@ This component has no parameters.
 
 | Channel | Type | Description | Requirements |
 |---|---|---|---|
-| `CS_LoadCommands` | U32 | The number of Load commands executed | - |
-| `CS_CancelCommands` | U32 | The number of Cancel commands executed | - |
-| `CS_Errors` | U32 | The number of errors that have occurred | - |
-| `CS_CommandsExecuted` | U32 | The number of commands executed across all sequences. | - |
-| `CS_SequencesCompleted` | U32 | The number of sequences completed. | - |
-| `CS_CurrentSequence` | string size FileNameStringSize | The sequence file currently executing | - |
+| `CS_LoadCommands` | U32 | The number of Load commands executed | ISF-CMDS-011 |
+| `CS_CancelCommands` | U32 | The number of Cancel commands executed | ISF-CMDS-012 |
+| `CS_Errors` | U32 | The number of errors that have occurred | ISF-CMDS-013 |
+| `CS_CommandsExecuted` | U32 | The number of commands executed across all sequences. | ISF-CMDS-008 |
+| `CS_SequencesCompleted` | U32 | The number of sequences completed. | ISF-CMDS-009 |
+| `CS_CurrentSequence` | string size FileNameStringSize | The sequence file currently executing | ISF-CMDS-014 |
 
 ### 4.4. Events
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `CS_SequenceLoaded` | activity low | Sequence file was successfully loaded. | - |
+| `CS_SequenceLoaded` | activity low | Sequence file was successfully loaded. | ISF-CMDS-011 |
 | `CS_SequenceCanceled` | activity high | A command sequence was successfully canceled. | ISF-CMDS-005 |
-| `CS_FileReadError` | warning high | The Sequence File Loader could not read the sequence file. | - |
-| `CS_FileInvalid` | warning high | The sequence file format was invalid. | - |
-| `CS_RecordInvalid` | warning high | The format of a command record was invalid. | - |
-| `CS_FileSizeError` | warning high | The sequence file was too large. | - |
-| `CS_FileNotFound` | warning high | The sequence file was not found | - |
-| `CS_FileCrcFailure` | warning high | The sequence file validation failed | ISF-CMDS-002 |
-| `CS_CommandComplete` | activity low | The Command Sequencer issued a command and received a success status in return. | - |
-| `CS_SequenceComplete` | activity high | A command sequence successfully completed. | - |
-| `CS_CommandError` | warning high | The Command Sequencer issued a command and received an error status in return. | ISF-CMDS-004 |
+| `CS_FileReadError` | warning high | The Sequence File Loader could not read the sequence file. | ISF-CMDS-013 |
+| `CS_FileInvalid` | warning high | The sequence file format was invalid. | ISF-CMDS-013 |
+| `CS_RecordInvalid` | warning high | The format of a command record was invalid. | ISF-CMDS-013 |
+| `CS_FileSizeError` | warning high | The sequence file was too large. | ISF-CMDS-013 |
+| `CS_FileNotFound` | warning high | The sequence file was not found | ISF-CMDS-013 |
+| `CS_FileCrcFailure` | warning high | The sequence file validation failed | ISF-CMDS-002, ISF-CMDS-013 |
+| `CS_CommandComplete` | activity low | The Command Sequencer issued a command and received a success status in return. | ISF-CMDS-008 |
+| `CS_SequenceComplete` | activity high | A command sequence successfully completed. | ISF-CMDS-009 |
+| `CS_CommandError` | warning high | The Command Sequencer issued a command and received an error status in return. | ISF-CMDS-004, ISF-CMDS-013 |
 | `CS_InvalidMode` | warning high | The Command Sequencer received a command that was invalid for its current mode. | - |
 | `CS_RecordMismatch` | warning high | Number of records in header doesn't match number in file | - |
-| `CS_TimeBaseMismatch` | warning high | The running time base doesn't match the time base in the sequence files | - |
-| `CS_TimeContextMismatch` | warning high | The running time base doesn't match the time base in the sequence files | - |
+| `CS_TimeBaseMismatch` | warning high | The running time base doesn't match the time base in the sequence files | ISF-CMDS-013 |
+| `CS_TimeContextMismatch` | warning high | The running time base doesn't match the time base in the sequence files | ISF-CMDS-013 |
 | `CS_PortSequenceStarted` | activity high | A local port request to run a sequence was started | - |
 | `CS_UnexpectedCompletion` | warning high | A command status came back when no sequence was running | - |
 | `CS_ModeSwitched` | activity high | Switched step mode | - |
@@ -420,9 +428,9 @@ This component has no parameters.
 | `CS_CmdStarted` | activity high | A manual sequence was started | - |
 | `CS_JoinWaiting` | activity high | Wait for the current running sequence file complete | - |
 | `CS_JoinWaitingNotComplete` | warning high | Cannot run new sequence when current sequence file is still running. | - |
-| `CS_NoRecords` | warning low | The sequence file contains no command records. | - |
+| `CS_NoRecords` | warning low | The sequence file contains no command records. | ISF-CMDS-013 |
 | `CS_StepRecordPending` | warning low | CS_STEP was rejected because the previously stepped command is still waiting for its time tag; the step can be retried once schedIn has dispatched that command | - |
-| `CS_FileOutsideSandbox` | warning high | A sequence file name resolved outside the directory set with configureSandbox | - |
+| `CS_FileOutsideSandbox` | warning high | A sequence file name resolved outside the directory set with configureSandbox | ISF-CMDS-013 |
 
 ## 5. Example Uses
 

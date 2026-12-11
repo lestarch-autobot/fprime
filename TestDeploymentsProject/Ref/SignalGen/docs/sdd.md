@@ -12,6 +12,12 @@ Requirement | Description | Verification Method
 ----------- | ----------- | -------------------
 REF-SGN-001 | The `Ref::SignalGen` component shall generate telemetry with tunable waveforms | Unit Test, System test
 REF-SGN-002 | The `Ref::SignalGen` component shall store waveform data using data products | Unit Test, System test
+REF-SGN-003 | The component shall respond `VALIDATION_ERROR` to `Settings` when `Frequency` is 0 or above 12. | Inspection
+REF-SGN-004 | The component shall generate the waveform from the `Frequency`, `Amplitude`, `Phase` and `SigType` of each accepted `Settings` command and report them in `SettingsChanged`. | Inspection
+REF-SGN-005 | The component shall emit `InSufficientDpRecords` and respond `VALIDATION_ERROR` to `Dp` when `records` is 0. | Inspection
+REF-SGN-006 | The component shall request `records` times the `DataRecord` size in bytes for each accepted `Dp`. | Inspection
+REF-SGN-007 | The component shall set the container priority to the `Dp` `priority` argument. | Inspection
+REF-SGN-008 | The component shall use `productGetOut` for `IMMEDIATE` and `productRequestOut` for `ASYNC` `Dp` requests. | Unit Test (`IMMEDIATE`), Inspection (`ASYNC`)
 
 ### 2.1. External References
 
@@ -43,8 +49,8 @@ The `Ref::SignalGen` component has the following ports:
 | `logTextOut` | `text event` | `Fw.LogText` | Emits text events | - |
 | `tlmOut` | `telemetry` | `Fw.Tlm` | Writes telemetry channels | REF-SGN-001 |
 | `timeCaller` | `time get` | `Fw.Time` | Gets time for time tags | - |
-| `productGetOut` | `product get` | `Fw.DpGet` | Gets a container buffer synchronously | REF-SGN-002 |
-| `productRequestOut` | `product request` | `Fw.DpRequest` | Requests a container buffer asynchronously | REF-SGN-002 |
+| `productGetOut` | `product get` | `Fw.DpGet` | Gets a container buffer synchronously | REF-SGN-002, REF-SGN-008 |
+| `productRequestOut` | `product request` | `Fw.DpRequest` | Requests a container buffer asynchronously | REF-SGN-002, REF-SGN-008 |
 | `productRecvIn` | `async product recv` | `Fw.DpResponse` | Receives the requested container buffer | REF-SGN-002 |
 | `productSendOut` | `product send` | `Fw.DpSend` | Sends the filled container | REF-SGN-002 |
 
@@ -80,10 +86,10 @@ a data product based on storing a commanded number of
 
 | Command | Kind | Description | Requirements |
 |---|---|---|---|
-| `Settings` | async | Signal Generator Settings | REF-SGN-001 |
+| `Settings` | async | Signal Generator Settings | REF-SGN-001, REF-SGN-003, REF-SGN-004 |
 | `Toggle` | async | Toggle Signal Generator On/Off. | REF-SGN-001 |
 | `Skip` | async | Skip next sample | - |
-| `Dp` | async | Signal Generator Settings | REF-SGN-002 |
+| `Dp` | async | Signal Generator Settings | REF-SGN-002, REF-SGN-005, REF-SGN-006, REF-SGN-007, REF-SGN-008 |
 
 ### 5.2. Parameters
 
@@ -106,14 +112,14 @@ This component has no parameters.
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `SettingsChanged` | activity low | Signal Generator Settings Changed | - |
+| `SettingsChanged` | activity low | Signal Generator Settings Changed | REF-SGN-004 |
 | `DpStarted` | activity low | Data product started with the reported number of records to write | - |
 | `DpComplete` | activity low | Commanded number of records written, with the total bytes | - |
 | `DpRecordFull` | warning low | Container full before the commanded number of records, data product closed | - |
 | `DpsNotConnected` | warning high | `Dp` command received while `productGetOut` is not connected | - |
 | `DpMemoryFail` | warning high | Failed to acquire a data product buffer | - |
-| `InSufficientDpRecords` | warning high | `Dp` command requested zero records | - |
-| `DpMemRequested` | activity low | Requesting the reported number of bytes for the data product | - |
+| `InSufficientDpRecords` | warning high | `Dp` command requested zero records | REF-SGN-005 |
+| `DpMemRequested` | activity low | Requesting the reported number of bytes for the data product | REF-SGN-006 |
 | `DpMemReceived` | activity low | Received a data product buffer of the reported size | - |
 
 ## 6. Example Uses

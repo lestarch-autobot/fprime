@@ -5,7 +5,7 @@
 `Svc::SeqDispatcher` is an active component. Dispatches command sequences to available command sequencers, allowing the spacecraft controllers to run multiple sequences at once without having to manually manage which `CmdSequencer`s those sequences run on.
 
 ## 2. Requirements
-Add requirements in the chart below
+
 | Name | Description | Validation |
 |---|---|---|
 | SVC-SEQ-DISPATCHER-001 | On a `RUN` or `RUN_ARGS` command, `Svc::SeqDispatcher` shall send the sequence file name and arguments on `seqRunOut` to the lowest-indexed connected sequencer that is available. | Unit Test |
