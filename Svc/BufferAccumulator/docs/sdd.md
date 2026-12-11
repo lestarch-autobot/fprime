@@ -81,7 +81,7 @@ Admits every buffer. It enqueues the buffer, or returns it on `bufferSendOutRetu
 
 #### bufferSendInReturn
 
-Admits the buffer last sent on `bufferSendOutDrain`. It passes the buffer on `bufferSendOutReturn` and sends the next queued buffer while a drain is in progress.
+Admits every buffer; the sender is expected to return the buffer last sent on `bufferSendOutDrain`. It passes the buffer on `bufferSendOutReturn` and sends the next queued buffer while a drain is in progress.
 
 #### pingIn
 
@@ -89,7 +89,7 @@ Admits every ping. It returns the key on `pingOut`.
 
 #### Commands
 
-`BA_SetMode` ends any partial drain, sets the mode, and starts sending when the mode is `DRAIN`. `BA_DrainBuffers` is rejected during a drain; otherwise it sends the commanded number of buffers and responds when the last one is sent.
+`BA_SetMode` ends any partial drain, sets the mode, and starts sending when the mode is `DRAIN`. `BA_DrainBuffers` is rejected during a drain; otherwise it sends the commanded number of buffers (with `NOBLOCK`, at most the number queued) and responds when the last one is sent, or at once when that number is 0.
 
 ## 4. Ground Interface
 

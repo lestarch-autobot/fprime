@@ -64,7 +64,7 @@ The setup behavior traces to the requirements as follows:
 
 | Setup item | Behavior | Requirements |
 |---|---|---|
-| `configure()` `offset` | Asserts on a non-zero offset not less than its divisor | RGD-006 |
+| `configure()` `dividersSet` | Asserts on a divider whose non-zero `offset` is not less than its `divisor` | RGD-006 |
 
 ### 3.5. Port Handlers
 

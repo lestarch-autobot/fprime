@@ -117,7 +117,7 @@ The setup behavior traces to the requirements as follows:
 |---|---|---|
 | `open()` `configuration` | Selects output, input or one of the interrupt modes on the GPIO character device | LINUX-GPIO-COMP-002 |
 | `open()` `default_state` | Initial level of a line configured as output | LINUX-GPIO-COMP-003 |
-| `start()` | Starts the thread that waits for line events | LINUX-GPIO-COMP-006 |
+| `start()` | Starts the thread that waits for line events when the line is configured for interrupts; returns `INVALID_MODE` otherwise | LINUX-GPIO-COMP-006 |
 
 ### 3.5. Port Handlers
 

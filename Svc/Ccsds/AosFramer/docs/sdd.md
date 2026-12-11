@@ -76,7 +76,7 @@ The setup behavior traces to the requirements as follows:
 
 | Setup item | Behavior | Requirements |
 |---|---|---|
-| `configure()` | Asserts on a frame size, Spacecraft Identifier, Virtual Channel Identifier or frame count setting outside its limits | SVC-CCSDS-AOS-FRAMER-014 |
+| `configure()` | Asserts on a frame size, Spacecraft Identifier or Virtual Channel Identifier outside its limits, or when Space Packet Protocol idle packets are not selected | SVC-CCSDS-AOS-FRAMER-014 |
 
 ### 3.5. Port Handlers
 
