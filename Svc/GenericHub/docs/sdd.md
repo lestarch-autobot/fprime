@@ -357,7 +357,7 @@ The following diagrams show progressively more detail:
 
 | Documented | Observed |
 |---|---|
-| GENHUB-005: command responses are forwarded between deployments | GenericHub serializes and forwards the response, but on the standard CCSDS routing path `Svc::FprimeRouter::cmdResponseIn_handler` is a no-op, so the response does not reach the origin deployment's GDS (see Known limitation) |
+| None | None |
 
 The buffer driver can report send and receive errors, but GenericHub currently
 drops those errors. Projects that need to monitor transport failures must add
