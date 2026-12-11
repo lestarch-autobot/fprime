@@ -42,6 +42,12 @@ State is held in the member variables declared in [`LinuxTimer.hpp`](../LinuxTim
 
 The LinuxTimer is a passive component with no thread of its own. The caller's thread — typically the deployment's main thread after topology startup — is donated to the timer by calling `startTimer()`, which blocks in the timer loop until `quit()` is called from another thread.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `quit()` | Ends the timer loop; no further ticks | SVC-LINUXTIMER-004 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

@@ -142,5 +142,6 @@ Add unit test descriptions in the chart below
 |testCancelNameNotFound|Tests that CANCEL_NAME with an unmatched file name errors and cancels nothing|
 |testCancelAll|Tests that CANCEL_ALL cancels every running sequencer and clears state on seqDoneIn|
 |testCancelAllNoneRunning|Tests that CANCEL_ALL with no running sequences succeeds and cancels nothing|
+|testRunArgsOnePastMaxSize|Tests that RUN_ARGS with an argument size one past `SequenceArgumentsMaxSize` is forwarded to the sequencer unchanged|
 
 Component Development Checklist: [checklist.md](checklist.md)

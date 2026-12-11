@@ -96,6 +96,12 @@ The component requires calling `configure(bool enabled, FwSizeType packetsPerCon
 
 If `enabled` is `true`, the function validates `packetsPerContainer` exactly as `StartComDp` does (`> 0` and the resulting container size fits in a `U32`) and enables logging with the specified configuration; an invalid value is a programming error and triggers `FW_ASSERT` (no `StartRecordingFailed` event is emitted). If `enabled` is `false`, the `packetsPerContainer` and `priority` parameters are ignored but `flushTimeout` is still stored. Typically `enabled` is set to `false`, and logging is started later via command or port.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` | Initial enable state, packets per container and priority | SVC-COMLOGGERDP-005 |
+
 ### 3.5. Port Handlers
 
 #### Operational Flow

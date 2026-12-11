@@ -2,7 +2,7 @@
 
 ## 1. Introduction
 
-`Svc::Ccsds::Cfdp::CfdpManager` is an active component.
+`Svc::Ccsds::Cfdp::CfdpManager` is an active component. It implements the CCSDS File Delivery Protocol (CFDP) for F Prime: it sends and receives files as CFDP Protocol Data Units in Class 1 (unacknowledged) and Class 2 (acknowledged) modes, on commands, on the `fileIn` port, and from directory playback and polling.
 
 #### CFDP Introduction
 
@@ -343,7 +343,9 @@ Polling continues until stopped with the `StopPollDirectory` command. Stopping i
 | `FileInDefaultPriority` | `U8` | Priority (0-255, where 0 is highest) for file transfers initiated via the `fileIn` port interface | - |
 | `ChannelConfig` | `ChannelArrayParams` | Parameter configuration for an array CFDP channels | CFDP-005, CFDP-008, CFDP-009, CFDP-010, CFDP-015 |
 
-| `ChannelConfig` field | Description |
+The fields of `ChannelConfig`:
+
+| Field | Description |
 |---|---|
 | ChannelConfig.ack_limit | Maximum number of ACK retransmission attempts before abandoning a transaction. Applies when waiting for ACK(EOF) or ACK(FIN) acknowledgments |
 | ChannelConfig.nack_limit | Maximum number of NAK retransmission attempts before abandoning a transaction. Applies when waiting for retransmitted file data after sending NAK |

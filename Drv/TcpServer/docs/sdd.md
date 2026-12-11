@@ -91,6 +91,19 @@ SocketIpStatus configure(const char* const ipv4_address,
                          FwSizeType buffer_size = 1024);
 ```
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `start()` | Starts the receive thread | TCP-SERVER-COMP-002 |
+| `configure()` `ipv4_address`, `port` | Address the server listens on | TCP-SERVER-COMP-011 |
+| `getListenPort()` | Reports the port assigned by the operating system when `port` is 0 | TCP-SERVER-COMP-012 |
+| `configure()` | Returns `SOCK_INVALID_IP_ADDRESS` for an unparsable address | TCP-SERVER-COMP-013 |
+| Client connection | At most one accepted client at a time | TCP-SERVER-COMP-014 |
+| `configure()` send timeout | Applied to each client socket, except on VxWorks | TCP-SERVER-COMP-015 |
+| `setAutomaticOpen(true)` (default) | A failed listen or accept is retried after `SOCKET_RETRY_INTERVAL` | TCP-SERVER-COMP-016 |
+| `setAutomaticOpen(false)` | A client is accepted only through `open()` | TCP-SERVER-COMP-017 |
+
 ### 3.5. Port Handlers
 
 The Ports table states what each handler does.

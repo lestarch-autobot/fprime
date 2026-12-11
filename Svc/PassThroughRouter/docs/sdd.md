@@ -9,7 +9,7 @@ The `Svc::PassThroughRouter` component receives F´ packets (as [Fw::Buffer](../
 All buffers sent by `Svc::PassThroughRouter` on the `allPacketsOut` port are expected to be returned through the `allPacketsReturnIn` port. To satisfy the `dataReturnOut` port interface, the default context value is used when returning the buffer.
 
 ## 2. Requirements
-Add requirements in the chart below
+
 | Name | Description | Validation |
 |---|---|---|
 | SVC-PASS_THROUGH_ROUTER-001 | `Svc::PassThroughRouter` shall route packets received on `dataIn` to the `allPacketsOut` output port. | Unit test |
@@ -51,7 +51,13 @@ This component has no configuration constants and no setup function.
 
 ### 3.5. Port Handlers
 
-The Ports table states what each handler does.
+#### dataIn
+
+Admits every packet buffer. It sends the buffer on `allPacketsOut`; the context is not forwarded.
+
+#### allPacketsReturnIn
+
+Admits every buffer returned by the consumer of `allPacketsOut`. It returns the buffer on `dataReturnOut` with a default context.
 
 ## 4. Ground Interface
 

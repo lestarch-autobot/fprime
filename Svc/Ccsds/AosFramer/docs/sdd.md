@@ -72,6 +72,12 @@ State is held in the member variables declared in [`AosFramer.hpp`](../AosFramer
 
 The AOS protocol specifies a fixed frame size. The maximum for all AOS framers can be configured in the `config/ComCfg.fpp` file. Individual AOS Framer instances can have their frame size overridden via the `configure` function.
 
+The setup behavior traces to the requirements as follows:
+
+| Setup item | Behavior | Requirements |
+|---|---|---|
+| `configure()` | Asserts on a frame size, Spacecraft Identifier or Virtual Channel Identifier outside its limits, or when Space Packet Protocol idle packets are not selected | SVC-CCSDS-AOS-FRAMER-014 |
+
 ### 3.5. Port Handlers
 
 The `Svc::Ccsds::AosFramer` uses an internal (member) buffer to hold the fixed size frame. The buffer **must** be returned to the AosFramer via the `dataReturnIn` port once it has been used or consumed. When the buffer returns to the AosFramer it will reuse the buffer for the next frame. Should a component want to use the frame data past the time it is returned to the AosFramer, data should be copied before the original buffer is returned to the AosFramer via the `dataReturnIn` port.

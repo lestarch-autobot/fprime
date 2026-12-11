@@ -24,14 +24,7 @@
 
 ### 3.1. Component Diagram
 
-```text
-                                 +------------------------+
-                                 |  Ref::DpDemo (active)  |
-productRecvIn : Fw.DpResponse -->|                        |
-              run : Svc.Sched -->|                        |
-                                 +------------------------+
-Special ports: cmdIn (command recv), cmdRegOut (command reg), cmdResponseOut (command resp), logOut (event), logTextOut (text event), prmGetOut (param get), prmSetOut (param set), productGetOut (product get), productRequestOut (product request), productSendOut (product send), timeCaller (time get), tlmOut (telemetry)
-```
+![Component Ref.DpDemo](img/DpDemo.svg)
 
 ### 3.2. Ports
 

@@ -2,7 +2,7 @@
 
 ## 1. Introduction
 
-`Svc::BufferAccumulator` is an active component.
+`Svc::BufferAccumulator` is an active component. It holds the buffers it receives in a first-in first-out queue and sends them downstream one at a time, waiting for each to be returned before it sends the next. Ground commands switch it between accumulating and draining, or drain a set number of buffers.
 
 ## 2. Requirements
 
@@ -75,7 +75,21 @@ void deallocateQueue(Fw::MemAllocator& allocator);
 
 ### 3.5. Port Handlers
 
-The Ports table states what each handler does.
+#### bufferSendInFill
+
+Admits every buffer. It enqueues the buffer, or returns it on `bufferSendOutReturn` when the queue is full, then sends the next queued buffer if draining and updates `BA_NumQueuedBuffers`.
+
+#### bufferSendInReturn
+
+Admits every buffer; the sender is expected to return the buffer last sent on `bufferSendOutDrain`. It passes the buffer on `bufferSendOutReturn` and sends the next queued buffer while a drain is in progress.
+
+#### pingIn
+
+Admits every ping. It returns the key on `pingOut`.
+
+#### Commands
+
+`BA_SetMode` ends any partial drain, sets the mode, and starts sending when the mode is `DRAIN`. `BA_DrainBuffers` is rejected during a drain; otherwise it sends the commanded number of buffers (with `NOBLOCK`, at most the number queued) and responds when the last one is sent, or at once when that number is 0.
 
 ## 4. Ground Interface
 
