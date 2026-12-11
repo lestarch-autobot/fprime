@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-11  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.15 for `Ref/DpDemo` at `8b0bab515a37`. 🟢 YES 53, 🟠 NO 11, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.15 for `Ref/DpDemo` at `8b0bab515a37`. 🟢 YES 58, 🟠 NO 7, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=4f547c91f902 2=57126a369333 3=1a4ed92d7bf7 4=321a4e741b1c 5=2ba87d77c121_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟠 NO @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟠 NO @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟠 NO @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @8c6b59f85f2c by review | No SDD exists for this component<br>STALE: the SDD changed since 8c6b59f85f2c; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @8b0bab515a37 by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | Kept as N/A by project direction (2026-12-10): memory-usage requirements are not required for this demonstration component; REF-DPDEMO-001..005 state none (the carried reason, no SDD, no longer holds). |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | No hardware port or driver in DpDemo.fpp; ports are run, the data product ports and the standard command, event, telemetry and parameter ports. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | ⚪ N/A @8b0bab515a37 by review | Kept as N/A by project direction (2026-12-10): runtime-performance requirements are not required for this demonstration component; REF-DPDEMO-001..005 state none (the carried reason, no SDD, no longer holds). |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @8b0bab515a37 | R8 pass (5 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @8b0bab515a37 | D9 pass (no failures concern this item) |
 
@@ -90,9 +90,9 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @8b0bab515a37 | `cpp/fprime/assert-on-untrusted-input` 0 findings |
 | 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-float-in-isr` 0 findings |
 | 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @8b0bab515a37 | `cpp/fprime/isr-complexity` 0 findings |
-| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @c919feb4309f by review | No ISR-named function and no interrupt enable/mask operation exists in the component source.<br>STALE: the implementation sources changed since c919feb4309f; re-review. |
+| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @8b0bab515a37 by review | No ISR-named function and no interrupt enable/mask operation in DpDemo.cpp/.hpp. |
 | 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-blocking-in-isr` 0 findings |
-| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @c919feb4309f by review | No ISR-named function and no interrupt enable/mask operation exists in the component source.<br>STALE: the implementation sources changed since c919feb4309f; re-review. |
+| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @8b0bab515a37 by review | No interrupt enable or mask operation; the constructor (DpDemo.cpp:15-20) only sets members. |
 | 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
 | 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-file-access-in-critical` 0 findings |
 | 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @8b0bab515a37 | `cpp/fprime/compound-statements` 0 findings |
@@ -102,12 +102,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @8b0bab515a37 | `cpp/fprime/for-header-flow-control` 0 findings |
 | 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @8b0bab515a37 | `cpp/fprime/signed-overflow` 0 findings |
 | 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @8b0bab515a37 | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
-| 3.33 | Verify units are incorporated into variable name, where applicable | ⚪ N/A @c919feb4309f by review | Demonstration types only; no member, argument or channel carries a physical quantity beyond byte/record counts, which are named as such.<br>STALE: the implementation sources changed since c919feb4309f; re-review. |
+| 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @8b0bab515a37 by review | Events DpMemRequested and DpMemReceived carry a byte count in an argument named size with no unit in the name or annotation (DpDemo.fpp:94,99; bytes appears only in the format string). DpRecordFull names its bytes argument. |
 | 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟠 NO @8b0bab515a37 | `cpp/fprime/magic-numbers` Ref/DpDemo/DpDemo.cpp:34 Magic number 1.25; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Ref/DpDemo/DpDemo.cpp:35 Magic number 5; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Ref/DpDemo/DpDemo.cpp:36 Magic number 1.1f; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Ref/DpDemo/DpDemo.cpp:36 Magic number 2.2f; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Ref/DpDemo/DpDemo.cpp:36 Magic number 3.3f; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Ref/DpDemo/DpDemo.cpp:87 Magic number 2.5; consider a named constant (enum, static constexpr, or #define).<br>... 1 more |
 | 3.35 | Verify no use of printf | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @8b0bab515a37 | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @8b0bab515a37 | I4 pass (6 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @c919feb4309f by review | No requirements or SDD exist to trace the implementation against.<br>STALE: the implementation sources changed since c919feb4309f; re-review. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @8b0bab515a37 by review |  |
 
 ## 4. Unit Testing
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @8b0bab515a37 | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @8b0bab515a37 | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @c919feb4309f by review | No unit tests exist (test/ut absent).<br>STALE: the unit-test sources changed since c919feb4309f; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @8b0bab515a37 by review |  |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟠 NO @8b0bab515a37 | U4: unit-test executable not found after 'fprime-util build --ut' |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @8b0bab515a37 | U5 pass (line coverage 99.23% (threshold 80.00%)) |
 
@@ -131,23 +131,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (19 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (8 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.4** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — ⚪ N/A
 - **2.2** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.12** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.21** (re-review (inputs changed) [CL-1]) — ⚪ N/A
-- **3.23** (re-review (inputs changed) [CL-2]) — ⚪ N/A
-- **3.33** (re-review (inputs changed) [CL-3]) — ⚪ N/A
 - **3.34** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.38** (re-review (inputs changed) [CL-4]) — 🟠 NO
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟠 NO
 - **4.4** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.3** (read the tool's finding; override only if it is wrong [HW-RUN]) — 🟠 NO
 - **5.4** (read the tool's finding; override only if it is wrong) — 🟠 NO
