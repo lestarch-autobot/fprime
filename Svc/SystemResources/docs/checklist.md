@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-11  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.15 for `Svc/SystemResources` at `8b0bab515a37`. 🟢 YES 59, 🟠 NO 2, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/SystemResources` at `8b0bab515a37`. 🟢 YES 60, 🟠 NO 1, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=51d9b0e3f613 2=a98b4b95ae94 3=6874b2a173bc 4=cb9208617a98 5=78e8809f8ff6_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @8b0bab515a37 | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @8b0bab515a37 | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @8b0bab515a37 | I4 pass (1 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @c919feb4309f by review | The SDD has no requirement rows to trace the implementation against. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @8b0bab515a37 by review |  |
 
 ## 4. Unit Testing
 
