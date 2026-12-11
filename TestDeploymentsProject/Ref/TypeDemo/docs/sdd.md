@@ -24,13 +24,7 @@
 
 ### 3.1. Component Diagram
 
-```text
-    +---------------------------+
-    |  Ref::TypeDemo (passive)  |
-    |                           |
-    +---------------------------+
-Special ports: cmdIn (command recv), cmdRegOut (command reg), cmdResponseOut (command resp), logOut (event), logTextOut (text event), prmGetOut (param get), prmSetOut (param set), timeCaller (time get), tlmOut (telemetry)
-```
+![Component Ref.TypeDemo](img/TypeDemo.svg)
 
 ### 3.2. Ports
 
