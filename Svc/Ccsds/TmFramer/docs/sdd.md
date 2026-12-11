@@ -77,7 +77,7 @@ The setup behavior traces to the requirements as follows:
 |---|---|---|
 | `ComCfg.TmFrameFixedSize` | Fixed frame size, set by the project | SVC-Ccsds-TM-FRAMER-017 |
 | `ComCfg.SpacecraftId` | Spacecraft Identifier written to each frame | SVC-Ccsds-TM-FRAMER-010 |
-| Single Virtual Channel Frame Count | One Virtual Channel per instance | SVC-Ccsds-TM-FRAMER-008 |
+| `m_virtualFrameCount` | One Virtual Channel Frame Count per instance; the Virtual Channel ID comes from the frame context and is not checked | SVC-Ccsds-TM-FRAMER-008 |
 
 ### 3.5. Port Handlers
 
