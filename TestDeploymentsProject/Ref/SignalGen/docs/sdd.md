@@ -182,7 +182,13 @@ sequenceDiagram
     end
 ```
 
-## 7. Tests
+## 7. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 8. Tests
 
 Unit tests are in [`test/ut`](../test/ut).
 

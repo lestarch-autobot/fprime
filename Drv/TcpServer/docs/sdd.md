@@ -201,7 +201,13 @@ sequenceDiagram
     TcpServer-->>Client: OP_OK, SEND_RETRY or OTHER_ERROR
 ```
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 
 Unit tests are in [`test/ut`](../test/ut).
 

@@ -54,13 +54,22 @@ The `Svc::ActiveRateGroup` component uses the following port types:
 
 ### 3.4. Configuration and Setup
 
-A set of context values are passed in as an array to the configure function:
+The context values are passed to the `configure` function, which must be called before the first `CycleIn` call (the handler asserts otherwise):
 
-```
-void configure(U32 contexts[], FwIndexType numContexts);
+```cpp
+using ContextArray = Fw::Array<U32, CONNECTION_COUNT_MAX>;
+void configure(const ContextArray& contexts);
 ```
 
-A context value can be used by a component to discriminate between more than one call in the rate group.
+`ContextArray` holds one context value per `RateGroupMemberOut` port, indexed by port number; `configure` copies all of them. A context value can be used by a component to discriminate between more than one call in the rate group.
+
+The overload `configure(const U32 contexts[], FwIndexType numContexts)` is deprecated; it asserts that `numContexts` equals the number of `RateGroupMemberOut` ports and forwards to the function above.
+
+The compile-time configuration constant in `ActiveRateGroupCfg.hpp` sets the overrun throttle:
+
+```cpp
+ACTIVE_RATE_GROUP_OVERRUN_THROTTLE = 5,  // Number of overruns allowed before the overrun event is throttled
+```
 
 ### 3.5. Port Handlers
 
@@ -71,8 +80,13 @@ The task of the component calls the output ports in order, passing the context f
 The component sets a flag when the cycle port is invoked. The flag is atomic because it is set on the thread of the cycle 
 port caller and cleared and checked on the component thread. At the beginning of the rate group execution, the component clears 
 the flag. 
-If it detects that it has been set again at the end of the rate group cycle, it will declare a cycle slip, send an 
-event, and increase the cycle slip counters. 
+If it detects that it has been set again at the end of the rate group cycle, it will declare a cycle slip, increase
+the cycle slip count and report it on `RgCycleSlips`.
+
+The `RateGroupCycleSlip` event is throttled by an overrun counter. A cycle slip emits the event and increments the counter
+only while the counter is below `ACTIVE_RATE_GROUP_OVERRUN_THROTTLE`; a cycle without a slip decrements the counter by one
+down to zero. Once the counter reaches the limit, further slips are counted in `RgCycleSlips` but emit no event until
+cycles without a slip have lowered the counter.
 
 ### 3.6. Algorithms
 
@@ -125,7 +139,13 @@ sequenceDiagram
     deactivate  Caller 
 ```
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| ARG-004: a warning event is reported when a rate group cycle starts before the previous one completes | `RateGroupCycleSlip` is suppressed while the overrun counter is at `ACTIVE_RATE_GROUP_OVERRUN_THROTTLE`; every slip is still counted in `RgCycleSlips` |
+
+## 7. Tests
 
 To see unit test coverage run fprime-util check --coverage
 

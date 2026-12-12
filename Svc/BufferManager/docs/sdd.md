@@ -211,6 +211,10 @@ sequenceDiagram
 
 ## 6. Idiosyncrasies
 
+| Documented | Observed |
+|---|---|
+| None | None |
+
 ### Assumptions
 
 The design of `BufferManager` assumes the following:

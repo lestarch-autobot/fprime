@@ -138,7 +138,13 @@ The `Svc::FrameAccumulator` component is used in the uplink stack of many refere
 
 ![./img/deframer_uplink_stack.png](../../FprimeDeframer/docs/img/deframer_uplink_stack.png)
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 
 Unit tests are in [`test/ut`](../test/ut).
 

@@ -80,6 +80,10 @@ The initial value is IDLE.
 The downlink packet size is the compile-time configuration constant `FILEDOWNLINK_INTERNAL_BUFFER_SIZE`;
 packets are stored in an internal memory store.
 
+The compile-time configuration constant `FILEDOWNLINK_COMMAND_FAILURES_DISABLED` (default `true`)
+makes a failed downlink answer its command with `OK` so that it does not abort a sequence; see
+[SendFile/SendPartial](#sendfilesendpartial).
+
 `FileDownlink` has the following values, set via `configure()` at initialization time:
 
 * *cooldownMs*: The amount of time in ms to wait in a cooldown state before starting next downlink.
@@ -117,8 +121,25 @@ SendPartial also includes the following fields:
 3. *offset*: Position in file to start reading from.
 4. *length*: Amount of data to read. A length of 0 reads until the end of file.
 
-When the downlink completes or fails, a CmdResponse packet will be sent indicating success or
-failure.
+The command response is sent when the downlink of the file ends, not when the file is enqueued.
+The table gives the response for each outcome. Under the default configuration
+(`FILEDOWNLINK_COMMAND_FAILURES_DISABLED = true` in `FileDownlinkCfg.hpp`) a failure met while
+downlinking the file answers the command with `OK`; the failure is reported only by its event.
+
+| Outcome | Event | Response, failures disabled (default) | Response, failures enabled |
+|---|---|---|---|
+| File sent | `FileSent` | `OK` | `OK` |
+| Downlink canceled | `DownlinkCanceled` | `OK` | `OK` |
+| Source file cannot be opened | `FileOpenError` or `SourceOutOfSandbox` | `OK` | `EXECUTION_ERROR` |
+| Source file has zero size | `DownlinkZeroSizeFile` | `OK` | `VALIDATION_ERROR` |
+| `SendPartial` offset at or beyond the file size | `DownlinkPartialFail` | `OK` | `VALIDATION_ERROR` |
+| Data packet cannot be read from the file | `FileReadError` and `SendDataFail` | `OK` | `EXECUTION_ERROR` |
+| File name too long for the queue entry | `FilenameSourceOverflow` or `FilenameDestinationOverflow` | `VALIDATION_ERROR` | `VALIDATION_ERROR` |
+| File queue full | - | `EXECUTION_ERROR` | `EXECUTION_ERROR` |
+
+The last two rows are answered by the command handler and do not depend on the configuration. For a
+file enqueued on the `SendFile` port, the same setting makes `FileComplete` report `STATUS_OK` for
+the four failures it masks.
 
 #### Cancel
 
@@ -189,6 +210,10 @@ sequenceDiagram
 ```
 
 ## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
 
 ### Assumptions
 

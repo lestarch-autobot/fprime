@@ -179,6 +179,10 @@ sequenceDiagram
 
 ## 6. Idiosyncrasies
 
+| Documented | Observed |
+|---|---|
+| None | None |
+
 ### Assumptions
 
 Using `Svc::ComStub` assumes that the driver layer (e.g. `Drv::TcpClient`) provides all capability needed to establish

@@ -477,7 +477,13 @@ sequenceDiagram
     S->>T: tlmOut (CS_CurrentSequence)
 ```
 
-## 6. Tests
+## 6. Idiosyncrasies
+
+| Documented | Observed |
+|---|---|
+| None | None |
+
+## 7. Tests
 
 ### Module Checklists
 
