@@ -118,7 +118,7 @@ Where the platform provides genuine boot-time entropy (a high-resolution clock t
 
 Command | Kind | Arguments | Description | Requirements
 ------- | ---- | --------- | ----------- | ------------
-`CLEAR_EVENT_THROTTLE` | Asynchronous | none | Clears the throttle of the `TlmChanBucketPoolExhausted` event and emits `TlmChanEventThrottleCleared`. | -
+`CLEAR_EVENT_THROTTLE` | Asynchronous | none | Clears the throttles of the `TlmChanBucketPoolExhausted` and `TlmChanEpochProcessingCapReached` events and emits `TlmChanEventThrottleCleared`. | -
 
 ### 4.2. Parameters
 
@@ -132,7 +132,7 @@ This component has no telemetry.
 
 Event | Severity | Arguments | Description | Requirements
 ----- | -------- | --------- | ----------- | ------------
-`TlmChanEpochProcessingCapReached` | WARNING_HI | `numDeferred: U32`, `numTimesDeferredCountReached: U32` | Emitted when `Run_handler` reaches `TLMCHAN_MAX_ENTRIES_PER_RUN` before processing all updated entries. `numDeferred` is the count of entries dropped this cycle; `numTimesDeferredCountReached` is the cumulative count of invocations where the cap was reached. | TLC-006
+`TlmChanEpochProcessingCapReached` | WARNING_HI | `numDeferred: U32`, `numTimesDeferredCountReached: U32` | Emitted when `Run_handler` reaches `TLMCHAN_MAX_ENTRIES_PER_RUN` before processing all updated entries. `numDeferred` is the count of entries dropped this cycle; `numTimesDeferredCountReached` is the cumulative count of invocations where the cap was reached. Throttled after 5 events until the throttle is cleared by the `CLEAR_EVENT_THROTTLE` command. | TLC-006
 `TlmChanBucketPoolExhausted` | WARNING_HI | `Id: FwChanIdType` | Emitted when the hash bucket pool is exhausted and a new telemetry channel is dropped. Throttled after 10 events until the throttle is cleared by the `CLEAR_EVENT_THROTTLE` command. | -
 `TlmChanEventThrottleCleared` | ACTIVITY_HI | none | Emitted when the `CLEAR_EVENT_THROTTLE` command clears event throttling. | -
 

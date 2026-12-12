@@ -106,7 +106,7 @@ This component has no telemetry.
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `InvalidPacket` | `warning low` | Invalid packet received that will be dropped | - |
+| `InvalidPacket` | `warning low` | Received buffer is no larger than a TC header plus trailer, so it cannot hold a frame; the buffer is returned and `TC_INVALID_LENGTH` is sent on `errorNotify` | - |
 | `InvalidSpacecraftId` | `warning low` | Deframing received an invalid SCID | SVC-CCSDS-TC-DEFRAMER-005 |
 | `InvalidFrameLength` | `warning high` | Deframing received an invalid frame length | SVC-CCSDS-TC-DEFRAMER-006 |
 | `InvalidVcId` | `activity low` | Deframing received an invalid VCID | SVC-CCSDS-TC-DEFRAMER-007 |

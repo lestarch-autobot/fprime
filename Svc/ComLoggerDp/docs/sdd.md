@@ -179,7 +179,7 @@ The component uses a stateful design that:
 2. Serializes incoming Com buffers as records into the container
 3. Sends the container when it reaches the configured packet count
 4. Flushes any partial container when recording is stopped
-5. Flushes any partial container after `flushTimeout` consecutive `schedIn` calls with no packet received (`flushTimeout` is the last argument of `configure()`, 0 disables auto-flush; with the 1 Hz rate group of [Port Connections](#port-connections), `flushTimeout = 10` is a 10 s inactivity flush). A continuous stream never idles, so its containers close only at `packetsPerContainer`; a sparse stream with gaps longer than the timeout produces one data product per burst regardless of `packetsPerContainer`, each occupying a full `ComLoggerDpBuffSize(packetsPerContainer)` buffer and one `DpCatalog` file slot.
+5. Flushes any partial container after `flushTimeoutTicks` consecutive `schedIn` calls with no packet received (`flushTimeoutTicks` is the last argument of `configure()`, 0 disables auto-flush; with the 1 Hz rate group of [Port Connections](#port-connections), `flushTimeoutTicks = 10` is a 10 s inactivity flush). A continuous stream never idles, so its containers close only at `packetsPerContainer`; a sparse stream with gaps longer than the timeout produces one data product per burst regardless of `packetsPerContainer`, each occupying a full `ComLoggerDpBuffSize(packetsPerContainer)` buffer and one `DpCatalog` file slot.
 
 ### 3.7. Internal Helper Functions
 
@@ -237,7 +237,7 @@ This component has no parameters.
 
 Telemetry is written periodically when the `schedIn` port is invoked (typically connected to a rate group).
 
-**Note on Auto-Flush**: If `flushTimeout` is configured > 0, the `schedIn` handler also checks for auto-flush conditions. When logging is enabled with a partial container and no packets have arrived for `flushTimeout` consecutive schedIn calls, the partial container is automatically flushed. This prevents stale data from sitting indefinitely in memory.
+**Note on Auto-Flush**: If `flushTimeoutTicks` is configured > 0, the `schedIn` handler also checks for auto-flush conditions. When logging is enabled with a partial container and no packets have arrived for `flushTimeoutTicks` consecutive schedIn calls, the partial container is automatically flushed. This prevents stale data from sitting indefinitely in memory.
 
 ### 5.4. Events
 

@@ -77,12 +77,12 @@ The design of this component is tightly coupled with the [spacewasm](https://git
 | `cmdIn` | `command recv` | `Fw.Cmd` | Receives the sequencer commands. | WASM-SEQ-001, WASM-SEQ-002, WASM-SEQ-006, WASM-SEQ-007, WASM-SEQ-009, WASM-SEQ-010, WASM-SEQ-023, WASM-SEQ-024 |
 | `cmdRegOut` | `command reg` | `Fw.CmdReg` | Registers the sequencer commands. | - |
 | `cmdResponseOut` | `command resp` | `Fw.CmdResponse` | Reports status of the sequencer commands. | WASM-SEQ-001, WASM-SEQ-002, WASM-SEQ-006, WASM-SEQ-007, WASM-SEQ-009, WASM-SEQ-010, WASM-SEQ-023, WASM-SEQ-024 |
-| `logOut` | `event` | `Fw.Log` | Emits events. | WASM-SEQ-014, WASM-SEQ-018, WASM-SEQ-019, WASM-SEQ-022, WASM-SEQ-023, WASM-SEQ-024, WASM-SEQ-026 |
+| `logOut` | `event` | `Fw.Log` | Emits events. | WASM-SEQ-014, WASM-SEQ-018, WASM-SEQ-019, WASM-SEQ-022, WASM-SEQ-023, WASM-SEQ-024, WASM-SEQ-026, WASM-SEQ-027 |
 | `logTextOut` | `text event` | `Fw.LogText` | Emits text events. | - |
 | `tlmOut` | `telemetry` | `Fw.Tlm` | Emits telemetry channels. | WASM-SEQ-020, WASM-SEQ-021 |
 | `timeCaller` | `time get` | `Fw.Time` | Gets the current time. | WASM-SEQ-012 |
-| `prmGet` | `param get` | `Fw.PrmGet` | Loads the sequencer's own parameters. | WASM-SEQ-004, WASM-SEQ-008, WASM-SEQ-011, WASM-SEQ-026 |
-| `prmSet` | `param set` | `Fw.PrmSet` | Saves the sequencer's own parameters. | WASM-SEQ-004, WASM-SEQ-008, WASM-SEQ-011, WASM-SEQ-026 |
+| `prmGet` | `param get` | `Fw.PrmGet` | Loads the sequencer's own parameters. | WASM-SEQ-004, WASM-SEQ-008, WASM-SEQ-011, WASM-SEQ-026, WASM-SEQ-027 |
+| `prmSet` | `param set` | `Fw.PrmSet` | Saves the sequencer's own parameters. | WASM-SEQ-004, WASM-SEQ-008, WASM-SEQ-011, WASM-SEQ-026, WASM-SEQ-027 |
 
 **Run-reporting.**
 
@@ -310,6 +310,7 @@ FPP dictionary constants and the serial-port index enums:
 | `GLOBAL_NAME_STRING_SIZE`  | `16`   | Buffer size (bytes) for a WebAssembly global export name (`GLOBAL_SET_*`/`GLOBAL_GET` and their events).                                 |
 | `GUEST_EVENT_MESSAGE_SIZE` | `128`  | Maximum length (bytes) of a guest-emitted event message (`event` host function).                                                         |
 | `DEFAULT_INSTRUCTION_FUEL` | `1000` | Default value of the `INSTRUCTION_FUEL` parameter: number of Wasm instructions to execute per interpreter cycle.                         |
+| `DEFAULT_REQUIRE_CRC`      | `true` | Default value of the `REQUIRE_CRC` parameter: whether a module must begin with an [`fp1`](#fp1) CRC32 section to load.                   |
 | `BACKTRACE_DEPTH`          | `4`    | Maximum call-stack frames (interpreter PCs, innermost first) carried by `CommandComplete`, `CommandError`, `SequenceBacktrace`, `SequenceTrapped`, `SequencePanic` and `SequenceHostFailure`; deeper stacks are truncated. |
 | `MAX_SERIAL_OUT_PORTS`     | `5`    | Number of `serialOut` port indices per instance. Each port index can map to other input ports in a project's topology.                   |
 | `MAX_SERIAL_IN_PORTS`      | `5`    | Number of `serialIn` port indices per instance. Each port index includes it's own serial queue which can be polled/read by the sequence. |
@@ -376,6 +377,8 @@ This document focuses on a subset of these members.
 > [!TIP]
 > Exports can name/re-export a definition listed as an _import_.
 
+ - **Custom Sections**: An unspecified set of data. Custom sections can be placed between other sections. Every custom section has a UTF-8 name. WasmSequencer specifies it's own custom section in the [custom section section](#custom-sections).
+
 #### Store
 
 Holds the set of loaded modules. As a module is loaded, it is _linked_ against the store and the imports are resolved against exports of previously loaded modules.
@@ -399,6 +402,20 @@ The Wasm guest refers to the execution context _inside_ of the Wasm runtime. Whe
 #### Host
 
 The Wasm host refers to the context that surrounds the Wasm engine and provides access outside of the guest. WasmSequencer is the host. The host can provide special modules to the store called _host modules_. Host modules can bind native C++ functions (and other definitions) as Wasm exports. Guest modules can import host functions to interact with curated FSW behaviors. See [host functions](#313-host-functions) for a full description of the built-in `fprime_v1` host module.
+
+#### Custom Sections
+WasmSequencer defines a single custom section `fp1`.
+
+##### `fp1`
+
+The `fp1` section is a custom section that holds a 32-bit cyclic redunancy check (CRC32). This section must be the _first_ section before any other section. The CRC32 checksum is computed over the entire file _after_ the checksum. It is computed using the IEEE 802.3 CRC32 with a `0x82608EDB` polynomial when expressed as a reverse reciprocal form. The checksum is encoded in big-endian form. When loading a module, the WasmSequencer computes a checksum from the bytes in the module after the `fp1` section. If the checksum that is embedded into the `fp1` section does not match the computed checksum, the WasmSequencer will fail to load the module and report an error (`ModuleChecksumMismatch`).
+
+The checksum is computed over the whole file even when the load fails part way through it.
+
+The `REQUIRE_CRC` parameter will control the behavior of the WasmSequencer on module load when this section does _not_ exist. When this parameter is `true`, the engine will _fail_ to load the module if the `fp1` section is not the first section or does not exist in the module. When this parameter is `false`, a missing `fp1` section will simply report an event. The parameter's default comes from `DEFAULT_REQUIRE_CRC` in [`config/WasmSequencerCfg.fpp`](#configwasmsequencercfgfpp) (`true`).
+
+> [!NOTE]
+> If this section exists as the first section. The `REQUIRE_CRC` will not change the behavior of the WasmSequencer. A failing checksum match will fail the module load regardless of the `REQUIRE_CRC` parameter value.
 
 ### 3.7. WebAssembly Engine
 
@@ -757,6 +774,7 @@ All commands are asynchronous except `CANCEL`, which is synchronous.
 | `INSTRUCTION_FUEL`           | `FwSizeType` | `1000`  | IR instructions executed per interpreter cycle. Larger values run faster but respond to `PAUSE` and `CANCEL` less quickly. | WASM-SEQ-008 |
 | `HOST_FUNCTION_TIMEOUT_SECS` | `F32`        | `60`    | Timeout in seconds for a blocking host function. See [timeouts](#314-timeouts). `<= 0` disables it.                            | WASM-SEQ-011 |
 | `READ_BACKTRACE_ENABLED`     | `bool`       | `false` | Emit `SequenceBacktrace` (the guest call stack) at each telemetry and parameter read. Off by default: a sequence polling a channel would emit one event per read. Command and failure events carry their call stack regardless. | WASM-SEQ-026 |
+| `REQUIRE_CRC`                | `bool`       | `true`  | Whether a module must begin with the [`fp1`](#fp1) CRC32 section to load. A module that has the section is checked against it and refused on a mismatch either way. Defaults to `Wasm.DEFAULT_REQUIRE_CRC`. | WASM-SEQ-027 |
 
 ### 4.3. Telemetry
 
@@ -785,7 +803,7 @@ In summary, the component reports telemetry for (WASM-SEQ-020, WASM-SEQ-021):
 
 Events cover:
 
-- Module-load and file errors
+- Module-load and file errors, including a missing or mismatched [`fp1`](#fp1) checksum (`ModuleChecksumMismatch`, `ModuleMissingChecksumIgnored`, WASM-SEQ-027)
 - The sequence lifecycle (`SequenceStarting` carries the sequence name) and its per-branch completion outcomes
 - Each command a sequence sends, when its response returns (`CommandComplete` / `CommandError`)
 - The guest call stack at telemetry and parameter reads (`SequenceBacktrace`, WASM-SEQ-026), when the `READ_BACKTRACE_ENABLED` parameter is set. The failure events carry the call stack where the sequence failed
@@ -830,6 +848,8 @@ Events cover:
 | `CommandComplete` | activity low | A command sent by the sequence completed successfully. `pcs` is the guest call stack at the command, innermost first, padded with zeros past the outermost frame. | WASM-SEQ-026 |
 | `CommandError` | warning high | A command sent by the sequence completed with an error. `pcs` is the guest call stack at the command, innermost first, padded with zeros past the outermost frame. | WASM-SEQ-026 |
 | `SequenceBacktrace` | diagnostic | The guest call stack at a telemetry or parameter host call, for tracing a sequence's reads. `depth` is the full stack depth; only the innermost BACKTRACE_DEPTH PCs are carried in `pcs` and the rest of the array is zero. Faults carry their call stack in their own event (SequenceTrapped, SequencePanic, SequenceHostFailure) instead. Emitted only while the READ_BACKTRACE_ENABLED parameter is set, once per read. | WASM-SEQ-026 |
+| `ModuleMissingChecksumIgnored` | warning low | The module has no `fp1` checksum section and loading continued because `REQUIRE_CRC` is false. | WASM-SEQ-027 |
+| `ModuleChecksumMismatch` | warning high | The module's stored `fp1` CRC32 does not match the checksum computed over the file; the module is refused. | WASM-SEQ-027 |
 | `SequencePaused` | activity high | Execution was paused at a breakpoint | - |
 | `SequenceNotRunning` | warning low | No sequence is running so we cannot continue from a pause | - |
 | `SleepDurationTooLarge` | warning high | The guest requested a sleep whose duration (in microseconds) does not fit the host timer representation (its whole-seconds part overflows U32) | WASM-SEQ-019 |
@@ -857,7 +877,7 @@ To add a new fixture, write a `.wat` file in `test/wasm/src/`, then regenerate a
 python3 test/wasm/build_wasm.py
 ```
 
-This requires [`wat2wasm`](https://github.com/WebAssembly/wabt) (from WABT) on `PATH`, built with custom-page-size support. The `.wasm` binaries are committed alongside their `.wat` sources so the unit tests don't depend on WABT being installed to build or run.
+This requires [`wat2wasm`](https://github.com/WebAssembly/wabt) (from WABT) on `PATH`, built with custom-page-size support, and [`fprime-wasm`](https://github.com/fprime-community/fprime-wasm) on `PATH`: the script gives every module the [`fp1`](#fp1) header with `fprime-wasm transform --only header`, as a flight sequence would carry, so the fixtures load under the default `REQUIRE_CRC`. The `crc_*.wasm` fixtures, derived from `empty.wasm`, exercise the checksum paths (missing, misplaced, short and corrupted headers, and an intact and a corrupted module the decoder refuses long before the end of the file). The `.wasm` binaries are committed alongside their `.wat` sources so the unit tests don't depend on WABT or `fprime-wasm` being installed to build or run.
 
 These tests are meant to test the WasmSequencer rather than every instruction and Wasm behavior. The SpaceWasm engine includes it's own set of unit and integration [tests](https://github.com/nasa/spacewasm).
 

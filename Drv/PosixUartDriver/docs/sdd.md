@@ -179,13 +179,24 @@ The component generates the following events:
 
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
-| `OpenError` | warning high | UART device open failures | POSIX-UART-COMP-007 |
-| `ConfigError` | warning high | UART configuration failures | - |
+| `OpenError` | warning high | The device could not be opened | POSIX-UART-COMP-007 |
+| `ConfigError` | warning high | The device was opened but a step of its configuration failed (reading or writing the terminal attributes, setting flow control, or setting the baud rate). The event carries the device, the step that failed (`ConfigStep`, below) and the `errno` of the failed call; the device is closed again and `open` returns `false`. | - |
 | `WriteError` | warning high | Data transmission errors | POSIX-UART-COMP-007 |
 | `ReadError` | warning high | Data reception errors | POSIX-UART-COMP-007 |
 | `PortOpened` | activity high | Successful device configuration | - |
 | `NoBuffers` | warning high | Buffer allocation failures | POSIX-UART-COMP-007 |
-| `BufferTooSmall` | warning high | Insufficient buffer size | - |
+| `BufferTooSmall` | warning high | Declared in the model but never emitted. The driver reads at most the size of the buffer it allocated, so no buffer can be too small. The event is kept so that the dictionary does not change. | - |
+
+| `ConfigStep` | Failed call |
+|---|---|
+| `GET_ATTRIBUTES` | `tcgetattr` on the opened device |
+| `SET_READ_TIMEOUT` | `tcsetattr` writing the read timeout |
+| `GET_FLOW_CONTROL` | `tcgetattr` before enabling hardware flow control |
+| `SET_FLOW_CONTROL` | `tcsetattr` writing hardware flow control |
+| `GET_LINE_SETTINGS` | `tcgetattr` before setting data bits, parity and baud rate |
+| `SET_INPUT_BAUD` | `cfsetispeed` |
+| `SET_OUTPUT_BAUD` | `cfsetospeed` |
+| `SET_LINE_SETTINGS` | `tcsetattr` writing data bits, parity and baud rate |
 
 ## 5. Example Uses
 

@@ -66,6 +66,28 @@ This component has no configuration constants and no setup function.
 
 The Ports table states what each handler does.
 
+### 3.6. Signal Frequency
+
+The component produces one sample per `schedIn` call and computes the waveform for a fixed sample
+frequency of 25 Hz. The `Frequency` argument of the `Settings` command, also reported by the
+`SettingsChanged` event, is therefore the frequency in Hz of the `SINE` waveform only when `schedIn`
+is scheduled at 25 Hz. At any other schedule rate the produced frequency is `Frequency` x schedule
+rate / 25; for example, an instance scheduled at 1 Hz with `Frequency` set to 5 produces a 0.2 Hz
+sine. The `Ref` topology schedules its `SignalGen` instances at 1 Hz, 1/2 Hz and 1/4 Hz, so no
+instance there produces `Frequency` in Hz.
+
+`Frequency` is valid from 1 to 12: the `Settings` command is rejected with a validation error for 0
+and for any value that leaves fewer than two samples per period (13 and above).
+
+The other waveforms do not follow the formula exactly:
+
+| Waveform | Use of `Frequency` | Use of `Phase` |
+|---|---|---|
+| `SINE` | Exact: 25 / `Frequency` samples per period | Offset as a fraction of a cycle (1.0 is one full period) |
+| `TRIANGLE` | A ramp that repeats every half period, rounded down to whole samples, so it repeats at about twice `Frequency` | Not used |
+| `SQUARE` | Period rounded down to whole samples (`Frequency` 2 gives 12 samples, 2.08 Hz) | Not used |
+| `NOISE` | Not used | Not used |
+
 ## 4. Data Product Format
 
 The `Ref::SignalGen` component will generate data products using the `Dp` command.
