@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | THROTTLE-ONLY (Events.fppi:34-64): FileWriteError, InvalidReceiveMode, PacketOutOfBounds (throttle 5) and PacketOutOfOrder (throttle 20) are asserted once (test/ut/Rules/Uplink.cpp:146,156,305); only PacketDuplicate is driven past its throttle (FileUplinkTester.cpp:358) |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | THROTTLE-ONLY (Events.fppi:34-64): FileWriteError throttle 5 is asserted once (FileUplinkTester.cpp:191); InvalidReceiveMode, PacketOutOfBounds and PacketOutOfOrder throttles are modeled in the random rule (test/ut/Rules/Uplink.cpp:129-156,305) but not guaranteed to pass the count; only PacketDuplicate is driven past its throttle (FileUplinkTester.cpp:358) |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_FileUplink_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 97.17% (threshold 80.00%)) |
 

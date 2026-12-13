@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FpySequencer` at `d9a99225831d`. 🟢 YES 57, 🟠 NO 9, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FpySequencer` at `d9a99225831d`. 🟢 YES 56, 🟠 NO 10, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=52693eefb3e0 2=dc5aeb9e72ea 3=7a7d0eba0f53 4=21e3ef48b95a 5=6b3e1934200f_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟠 NO @d9a99225831d | I4: Svc/FpySequencer/FpySequencerRunState.cpp:66: [medium] cpp/fprime/switch-default: This switch statement does not have a default case.<br>I4: Svc/FpySequencer/FpySequencerRunState.cpp:501: [medium] cpp/fprime/switch-default: This switch statement does not have a default case. |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @d9a99225831d by review |  |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | docs/directives.md:953 CALL short stack -> STACK_ACCESS_OUT_OF_BOUNDS, FpySequencerDirectives.cpp:1740 returns STACK_UNDERFLOW (same mismatch directives.md:765,917,998,1054,1078 vs storeHelper :1443) |
 
 ## 4. Unit Testing
 
