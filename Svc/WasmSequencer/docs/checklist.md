@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/WasmSequencer` at `d9a99225831d`. 🟢 YES 53, 🟠 NO 13, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/WasmSequencer` at `d9a99225831d`. 🟢 YES 51, 🟠 NO 15, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=1cc94767373e 2=cd49b58f38c5 3=b61e5ad251b1 4=0ab8d3ee1255 5=c62140650faf_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | No hardware port or driver in WasmSequencer.fpp; serialIn and serialOut are serial component ports, not device I/O.<br>STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @d9a99225831d by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @d9a99225831d by review | No hardware port or driver in the FPP model; serialIn and serialOut are serial component ports, not device I/O. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟢 YES @d9a99225831d by review |  |
 | 1.7 | Does every requirement specify a verification method? | 🟠 NO @d9a99225831d | R8: requirement 'WASM-SEQ-005' (Svc/WasmSequencer/docs/sdd.md:21) has no verification method (expected one of Test/Analysis/Inspection/Demonstration, got: 'Not Implemented') |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @d9a99225831d | D9 pass (external references table: Standard -: [WebAssembly](https://webassembly.org/); Software library -: [spacewasm](https://github.com/nasa/spacewasm)) |
 
@@ -90,9 +90,9 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @d9a99225831d | `cpp/fprime/assert-on-untrusted-input` 0 findings |
 | 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @d9a99225831d | `cpp/fprime/no-float-in-isr` 0 findings |
 | 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @d9a99225831d | `cpp/fprime/isr-complexity` 0 findings |
-| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @8b0bab515a37 by review | No ISR-named function and no interrupt enable/mask operation in the WasmSequencer*.cpp sources (grep for isr, interrupt, irq finds none).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @d9a99225831d by review | No ISR-named function and no interrupt enable or mask operation in the component sources (grep isr, interrupt, irq on this branch finds none). |
 | 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-isr` 0 findings |
-| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @8b0bab515a37 by review | No interrupt enable or mask operation in the constructor or configure().<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @d9a99225831d by review | No interrupt enable or mask operation in the constructor or setup code; nothing to clear or re-enable. |
 | 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
 | 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @d9a99225831d | `cpp/fprime/no-file-access-in-critical` 0 findings |
 | 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @d9a99225831d | `cpp/fprime/compound-statements` 0 findings |
@@ -102,12 +102,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @d9a99225831d | `cpp/fprime/for-header-flow-control` 0 findings |
 | 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟠 NO @d9a99225831d | `cpp/fprime/signed-overflow` Svc/WasmSequencer/WasmSequencerHelpers.cpp:96 Signed long - may overflow; its operands are not range-checked beforehand. |
 | 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
-| 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @8b0bab515a37 by review | Byte sizes lack a unit in the name or annotation: events BufferTooLarge and BufferTooSmall (size, maxSize, valueSize; WasmSequencerEvents.fppi:153,158), SerialInFrameTooLarge (fppi:188), config guestMemorySize (WasmSequencer.hpp:94). Time items are named (HOST_FUNCTION_TIMEOUT_SECS, micros).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @d9a99225831d by review | Byte sizes are exempt and time items are named (HOST_FUNCTION_TIMEOUT_SECS, micros, us), but Config::stackSize (WasmSequencer.hpp:101) is in 32-bit words, not bytes, and only its comment says so. |
 | 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟠 NO @d9a99225831d | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` Svc/WasmSequencer/spacewasm_include/spacewasm.h:31 Numeric constant CustomSection_MAX_NAME_LENGTH is defined with #define; use a typed constant. |
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟠 NO @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` Svc/WasmSequencer/WasmSequencerInterpreter.cpp:46 fuel uses the basic integral type unsigned long rather than a typedef with size and signedness. |
 | 3.37 | Does the component pass static analysis? | 🟠 NO @d9a99225831d | I4: Svc/WasmSequencer/WasmSequencerHelpers.cpp:96: [medium] cpp/fprime/checking-parameter-values: Parameter ptr is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>I4: Svc/WasmSequencer/WasmSequencerHelpers.cpp:481: [medium] cpp/fprime/global-mutable-variable: Function-static variable s_globalAllocatorLock is mutable; declare it local or as a member.<br>I4: Svc/WasmSequencer/WasmSequencerInterpreter.cpp:709: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/WasmSequencer/WasmSequencerController.cpp:337: [medium] cpp/fprime/jpl-c/no-boolean-side-effects: This Boolean expression is not side-effect free.<br>I4: Svc/WasmSequencer/WasmSequencerController.cpp:375: [medium] cpp/fprime/jpl-c/no-boolean-side-effects: This Boolean expression is not side-effect free.<br>I4: Svc/WasmSequencer/WasmSequencerHelpers.cpp:96: [medium] cpp/fprime/signed-overflow: Signed long - may overflow; its operands are not range-checked beforehand.<br>... 1 more |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @8b0bab515a37 by review | STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | WASM-SEQ-005 (docs/sdd.md:21, validation Not Implemented) has no implementing code: seqRunIn_handler ignores args (WasmSequencer.cpp:321) and the args host function always returns 0 (WasmSequencerHost.cpp:194-196). |
 
 ## 4. Unit Testing
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @8b0bab515a37 by review | STALE: the FPP model or unit-test sources changed since 8b0bab515a37; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | No test loads maxGuestModules modules and one more (WasmSequencer.hpp:117), reaches MAX_BACKPATCH_ITERATIONS (WasmSequencerConfig.hpp:31) or registers WASM_SEQ_MAX_SEQUENCERS + 1 instances (WasmSequencerSpacewasmConfig.h:26). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_WasmSequencer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 96.63% (threshold 80.00%)) |
 
@@ -131,30 +131,19 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (25 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (14 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.4** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — 🟢 YES
 - **1.7** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **2.16** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.3** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.7** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.16** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.17** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.21** (re-review (inputs changed) [CL-1]) — ⚪ N/A
-- **3.23** (re-review (inputs changed) [CL-2]) — ⚪ N/A
 - **3.28** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.31** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.33** (re-review (inputs changed) [CL-3]) — 🟠 NO
 - **3.34** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.36** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.37** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.38** (re-review (inputs changed) [CL-4]) — 🟢 YES
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟢 YES
 - **5.3** (read the tool's finding; override only if it is wrong [HW-RUN]) — 🟠 NO
 - **5.5** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED

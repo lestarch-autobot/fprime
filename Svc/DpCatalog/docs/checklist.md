@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpCatalog` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 7, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpCatalog` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 4, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=525b979617d0 2=2f471075036d 3=551d333fb6b7 4=844516c78aa5 5=c7c67a8e3d3b_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @29eb80340aa4 by review | STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @29eb80340aa4 by review | STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @29eb80340aa4 by review | STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @29eb80340aa4 by review | No requirement bounds the number of catalog entries or directories or the allocator memory taken at configure() (sdd.md §3.4 memId/allocator); not declared not applicable. Tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @29eb80340aa4 by review | DpCatalog.fpp has no driver or hardware port; storage is reached through Os file APIs.<br>STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @29eb80340aa4 by review | No requirement bounds BUILD_CATALOG time (DpCatalog.fpp:117 Will block until complete) or work per dispatch; not declared not applicable. Tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since 29eb80340aa4; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @d9a99225831d by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @d9a99225831d by review | No requirement bounds the number of catalog entries or directories (DP_MAX_FILES, DP_MAX_DIRECTORIES, DpCatalog.cpp:35, :43) or the allocator memory taken at configure; sdd.md:31-58 has none. Tracked in lestarch-autobot/fprime#511. |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @d9a99225831d by review | DpCatalog.fpp:35-72 has no driver or hardware port; storage is reached through the Os file APIs. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @d9a99225831d by review | No requirement bounds BUILD_CATALOG time (DpCatalog.fpp:118) or the work per dispatch; sdd.md:31-58 states no timing requirement. Tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @d9a99225831d | R8 pass (26 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @d9a99225831d | D9 pass (external references table: None (declared)) |
 
@@ -72,7 +72,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 3.1 | Are all component source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | I1 pass (0 dependency module(s) checked; 5 provided by FPP/implicit framework dependencies) |
 | 3.2 | Does the component compile without warnings for all required targets? | 🟢 YES @d9a99225831d | I2 pass (1 target(s) built) |
-| 3.3 | Are all loops properly terminated/bounded? | 🟠 NO @d9a99225831d | `cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1448 This loop does not have a fixed bound.<br>`cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1461 This loop does not have a fixed bound. |
+| 3.3 | Are all loops properly terminated/bounded? | 🟢 YES @d9a99225831d overridden by reviewer | `cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1448 This loop does not have a fixed bound.<br>`cpp/fprime/jpl-c/loop-bounds` Svc/DpCatalog/DpCatalog.cpp:1461 This loop does not have a fixed bound.<br>Reviewed: the loops at DpCatalog.cpp:1448 and :1461 iterate Fw::RedBlackTreeSet<DpStateEntry, DP_MAX_FILES> from begin() to end() with ++iter only; the walk is bounded by the fixed capacity DP_MAX_FILES. The tool does not accept iterator loops. |
 | 3.4 | Has gating been provided for any potential cyclic error/status messages (e.g. log messages, events)? | 🟢 YES @d9a99225831d | `cpp/fprime/unthrottled-cyclic-event` 0 findings |
 | 3.5 | Do all switch statements have a break after each case and terminate with a default case? | 🟢 YES @d9a99225831d | `cpp/fprime/switch-default` 0 findings<br>`cpp/fprime/switch-case-fallthrough` 0 findings |
 | 3.6 | Verify all non-empty case statements that fall through to the following case statement are explicitly commented as such | 🟢 YES @d9a99225831d | `cpp/fprime/switch-case-fallthrough` 0 findings |
@@ -90,9 +90,9 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @d9a99225831d | `cpp/fprime/assert-on-untrusted-input` 0 findings |
 | 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @d9a99225831d | `cpp/fprime/no-float-in-isr` 0 findings |
 | 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @d9a99225831d | `cpp/fprime/isr-complexity` 0 findings |
-| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @8b0bab515a37 by review | No ISR, interrupt handler or interrupt enable/mask operation in DpCatalog.cpp or DpCatalog.hpp (grep for isr, interrupt, irq is empty).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @d9a99225831d by review | No ISR or interrupt handler in the component .cpp/.hpp (grep for isr, interrupt, irq, intLock, sigaction is empty on this branch); handlers run on port or task context. |
 | 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-isr` 0 findings |
-| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @8b0bab515a37 by review | No interrupt enable or clear operation in DpCatalog.cpp or DpCatalog.hpp (grep for isr, interrupt, irq is empty).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @d9a99225831d by review | No interrupt enable, mask or clear operation in the component .cpp/.hpp (grep for isr, interrupt, irq, intLock is empty on this branch). |
 | 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
 | 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @d9a99225831d | `cpp/fprime/no-file-access-in-critical` 0 findings |
 | 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @d9a99225831d | `cpp/fprime/compound-statements` 0 findings |
@@ -102,12 +102,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @d9a99225831d | `cpp/fprime/for-header-flow-control` 0 findings |
 | 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @d9a99225831d | `cpp/fprime/signed-overflow` 0 findings |
 | 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
-| 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @8b0bab515a37 by review | DpCatalog.fpp:23 size: U64 has no unit in name or @ annotation, :420 StateFileTruncated size: I32 and :411/:419 offset: I32 likewise; :21 tSub says subseconds while commands (:150) say microseconds. Others use bytes/pending_bytes.<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.33 | Verify units are incorporated into variable name, where applicable | 🟢 YES @d9a99225831d by review |  |
 | 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟢 YES @d9a99225831d | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` 0 findings |
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
-| 3.37 | Does the component pass static analysis? | 🟠 NO @d9a99225831d | I4: Svc/DpCatalog/DpCatalog.cpp:1448: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/DpCatalog/DpCatalog.cpp:1461: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound. |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @8b0bab515a37 by review | SVC-DPCAT-006/-007 require a command and a port to build and to start transmit, but DpCatalog.fpp has only commands (:118, :123); SVC-DPCAT-008 container-ID and data-size filters have no code (only the priority range, :130). Other rows trace to handlers.<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.37 | Does the component pass static analysis? | 🟢 YES @d9a99225831d overridden by reviewer | I4: Svc/DpCatalog/DpCatalog.cpp:1448: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>I4: Svc/DpCatalog/DpCatalog.cpp:1461: [medium] cpp/fprime/jpl-c/loop-bounds: This loop does not have a fixed bound.<br>Reviewed: the only findings are the 3.3 loop reports at DpCatalog.cpp:1448 and :1461, iterator walks of a container of fixed capacity DP_MAX_FILES. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | SVC-DPCAT-006/-007 (sdd.md:37-38) require a command and a port to build and to start transmit but DpCatalog.fpp:35-47 has no such port, only commands (:118, :123); SVC-DPCAT-008 (sdd.md:39) container-ID and data-size filters have no code, only the priority range (:130). |
 
 ## 4. Unit Testing
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @c919feb4309f by review | STALE: the FPP model or unit-test sources changed since c919feb4309f; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_DpCatalog_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 96.25% (threshold 80.00%)) |
 
@@ -131,21 +131,8 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (16 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (3 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.4** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **3.3** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.17** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.21** (re-review (inputs changed) [CL-1]) — ⚪ N/A
-- **3.23** (re-review (inputs changed) [CL-2]) — ⚪ N/A
-- **3.33** (re-review (inputs changed) [CL-3]) — 🟠 NO
-- **3.37** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.38** (re-review (inputs changed) [CL-4]) — 🟠 NO
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟢 YES
 - **5.5** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED

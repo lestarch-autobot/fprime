@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/CfdpManager` at `d9a99225831d`. 🟢 YES 50, 🟠 NO 15, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/CfdpManager` at `d9a99225831d`. 🟢 YES 49, 🟠 NO 16, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=425682d094ec 2=f8713cbb49ed 3=4e1e5f4ae38c 4=19de7ff9bd69 5=050a700f68a2_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @29eb80340aa4 by review | STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @29eb80340aa4 by review | STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @29eb80340aa4 by review | STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @29eb80340aa4 by review | CFDP-005/CFDP-014 name configurable channels and path size but no requirement bounds transaction, chunk or PDU buffer memory; the pool sizes in sdd.md §3.4 are design text. Tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @29eb80340aa4 by review | No hardware port or driver in the FPP model (CfdpManager.fpp has no Drv port); files are reached through Os::File and PDUs through buffer ports.<br>STALE: the SDD changed since 29eb80340aa4; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @29eb80340aa4 by review | CFDP-015 fixes the 1 Hz timer cycle but no requirement bounds work per cycle or PDU throughput; add one or state N/A with a reason in the SDD. Tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since 29eb80340aa4; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @d9a99225831d by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟠 NO @d9a99225831d by review | CFDP-001..017 (sdd.md:54-70) bound no transaction, chunk or PDU buffer memory; pool sizes are design text only (sdd.md:161, Resource Pool Configuration). Tracked in lestarch-autobot/fprime#511. |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @d9a99225831d by review | No hardware port or driver in the FPP model (CfdpManager.fpp: Fw.BufferSend, Fw.BufferGet, Svc.Ping, Svc.SendFileRequest, Svc.SendFileComplete; files go through Os::File); no Drv port type is used. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @d9a99225831d by review | CFDP-015 (sdd.md:68) fixes the 1 Hz timer cycle but no requirement bounds work per cycle or PDU throughput; throttling is design text (sdd.md:276-296). Tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @d9a99225831d | R8 pass (17 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @d9a99225831d | D9 pass (external references table: Standard CCSDS 727.0-B-5, Issue 5, July 2020 (with Editorial Change 1): [CCSDS File Delivery Protocol (CFDP)](https://ccsds.org/Pubs/727x0b5e1.pdf)) |
 
@@ -90,9 +90,9 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @d9a99225831d | `cpp/fprime/assert-on-untrusted-input` 0 findings |
 | 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @d9a99225831d | `cpp/fprime/no-float-in-isr` 0 findings |
 | 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @d9a99225831d | `cpp/fprime/isr-complexity` 0 findings |
-| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @8b0bab515a37 by review | No ISR-named function and no interrupt enable/mask operation exists in the CfdpManager sources or Types/ (grep on this branch).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @d9a99225831d by review | No ISR-named function and no interrupt enable or mask operation in the component .cpp/.hpp/.fpp sources (case-insensitive grep for isr, interrupt, irq on this branch returned nothing). |
 | 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-isr` 0 findings |
-| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @8b0bab515a37 by review | No ISR-named function and no interrupt enable/mask operation exists in the CfdpManager sources or Types/ (grep on this branch).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @d9a99225831d by review | No ISR-named function and no interrupt enable or mask operation in the component .cpp/.hpp/.fpp sources (case-insensitive grep for isr, interrupt, irq on this branch returned nothing). |
 | 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
 | 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @d9a99225831d | `cpp/fprime/no-file-access-in-critical` 0 findings |
 | 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟠 NO @d9a99225831d | `cpp/fprime/compound-statements` Svc/Ccsds/CfdpManager/Utils.cpp:52 The body of this else clause is not a compound statement (missing braces). |
@@ -102,12 +102,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟠 NO @d9a99225831d | `cpp/fprime/for-header-flow-control` Svc/Ccsds/CfdpManager/Channel.cpp:182 This for-statement header expression modifies the non-loop-control variable cw. |
 | 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @d9a99225831d | `cpp/fprime/signed-overflow` 0 findings |
 | 3.32 | Verify return values are used or voided otherwise. | 🟠 NO @d9a99225831d | `cpp/fprime/jpl-c/checking-return-values` Svc/Ccsds/CfdpManager/Chunk.cpp:60 The return value of non-void function memset is not checked.<br>`cpp/fprime/jpl-c/checking-return-values` Svc/Ccsds/CfdpManager/Chunk.cpp:167 The return value of non-void function memmove is not checked.<br>`cpp/fprime/jpl-c/checking-return-values` Svc/Ccsds/CfdpManager/Chunk.cpp:169 The return value of non-void function memcpy is not checked.<br>`cpp/fprime/jpl-c/checking-return-values` Svc/Ccsds/CfdpManager/Chunk.cpp:179 The return value of non-void function memmove is not checked.<br>`cpp/fprime/jpl-c/checking-return-values` Svc/Ccsds/CfdpManager/Chunk.cpp:188 The return value of non-void function memmove is not checked.<br>`cpp/fprime/jpl-c/checking-return-values` Svc/Ccsds/CfdpManager/Engine.cpp:256 The return value of non-void function appendTlv is not checked.<br>... 31 more |
-| 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @8b0bab515a37 by review | Durations in seconds lack a unit in the name: interval (CfdpManager.cpp:385, 571; Commands.fppi:30), timerDuration (Timer.cpp:25, Engine.cpp:111), ack_timer and inactivity_timer (Types/Types.fpp:82-83, unit only in the annotation). Rename, e.g. intervalSec as in Engine.cpp:1001.<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.33 | Verify units are incorporated into variable name, where applicable | 🟠 NO @d9a99225831d by review | Durations in seconds without a unit in the name: timerDuration (Timer.hpp:42, Timer.cpp:25, Engine.cpp:111) and interval (CfdpManager.cpp:571, CfdpManager.hpp:429). FPP interval (Commands.fppi:30) and ack_timer, inactivity_timer (Types/Types.fpp:82-83) carry it in the annotation. |
 | 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟠 NO @d9a99225831d | `cpp/fprime/magic-numbers` Svc/Ccsds/CfdpManager/Types/MetadataPdu.cpp:124 Magic number 6; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Svc/Ccsds/CfdpManager/Types/MetadataPdu.cpp:181 Magic number 6; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Svc/Ccsds/CfdpManager/Types/PduHeader.cpp:126 Magic number 5; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/magic-numbers` Svc/Ccsds/CfdpManager/Types/PduHeader.cpp:189 Magic number 5; consider a named constant (enum, static constexpr, or #define).<br>`cpp/fprime/define-constant` 0 findings |
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟠 NO @d9a99225831d | I4: Svc/Ccsds/CfdpManager/Channel.cpp:527: [medium] cpp/fprime/checking-parameter-values: Parameter history is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>I4: Svc/Ccsds/CfdpManager/Channel.cpp:528: [medium] cpp/fprime/checking-parameter-values: Parameter history is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>I4: Svc/Ccsds/CfdpManager/Channel.cpp:636: [medium] cpp/fprime/checking-parameter-values: Parameter txn is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>I4: Svc/Ccsds/CfdpManager/Channel.cpp:639: [medium] cpp/fprime/checking-parameter-values: Parameter txn is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>I4: Svc/Ccsds/CfdpManager/Channel.cpp:640: [medium] cpp/fprime/checking-parameter-values: Parameter txn is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>I4: Svc/Ccsds/CfdpManager/Channel.cpp:649: [medium] cpp/fprime/checking-parameter-values: Parameter txn is dereferenced without first being checked (e.g. with FW_ASSERT or a condition).<br>... 150 more |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @8b0bab515a37 by review | STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @d9a99225831d by review |  |
 
 ## 4. Unit Testing
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @c919feb4309f by review | STALE: the FPP model or unit-test sources changed since c919feb4309f; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | MaxFilePathSize (CFDP-014, Channel.cpp:822-835) is not tested at the limit or one past: CfdpManagerEventTests.cpp:3833 builds a source path 9 over and :3841 a destination 6 over with the passing entry 4 under. NAK segments, FileSize max and NumChannels are covered. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (2 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_CfdpManager_Types_ut_exe, Svc_Ccsds_CfdpManager_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 93.17% (threshold 80.00%)) |
 
@@ -131,29 +131,18 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (25 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (14 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.4** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — 🟠 NO
 - **3.3** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.16** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.17** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.21** (re-review (inputs changed) [CL-1]) — ⚪ N/A
-- **3.23** (re-review (inputs changed) [CL-2]) — ⚪ N/A
 - **3.26** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.28** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.30** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.32** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.33** (re-review (inputs changed) [CL-3]) — 🟠 NO
 - **3.34** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **3.37** (read the tool's finding; override only if it is wrong) — 🟠 NO
-- **3.38** (re-review (inputs changed) [CL-4]) — 🟢 YES
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟢 YES
 - **5.1** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.2** (read the tool's finding; override only if it is wrong) — 🟠 NO
 - **5.3** (read the tool's finding; override only if it is wrong [HW-RUN]) — 🟠 NO

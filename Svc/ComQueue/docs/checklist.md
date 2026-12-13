@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ComQueue` at `d9a99225831d`. 🟢 YES 63, 🟠 NO 1, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ComQueue` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=984b9b037dec 2=c5ed578f86c1 3=b6c362be9f17 4=f9f3f24b7142 5=96fac5fd7f74_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -35,12 +35,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @8b0bab515a37 by review | STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @8b0bab515a37 by review | No hardware port or driver in ComQueue.fpp.<br>STALE: the SDD changed since 8b0bab515a37; re-review. |
-| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @8b0bab515a37 by review | SVC-COMQUEUE-006 reports depth on each run call but no requirement bounds dequeue latency or the run period; add one or state N/A. Tracked in lestarch-autobot/fprime#511.<br>STALE: the SDD changed since 8b0bab515a37; re-review. |
+| 1.1 | Do requirements exist in the component SDD that define the component's expected operational behaviors? | 🟢 YES @d9a99225831d by review |  |
+| 1.2 | Do requirements exist in the component SDD that define input data expected to be received and handled by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.3 | Do requirements exist in the component SDD that define output data expected to be produced by the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.4 | Do requirements exist in the component SDD for all relevant memory usage constraints for the component? | 🟢 YES @d9a99225831d by review |  |
+| 1.5 | Do requirements exist in the component SDD for all relevant hardware I/O usage constraints for the component? | ⚪ N/A @d9a99225831d by review | No hardware port or driver in ComQueue.fpp. |
+| 1.6 | Do requirements exist in the component SDD for all relevant runtime performance constraints for the component? | 🟠 NO @d9a99225831d by review | SVC-COMQUEUE-006 (sdd.md:24) reports depth on each run call but no requirement in sdd.md:19-31 bounds dequeue latency or the work per status callback. Tracked in lestarch-autobot/fprime#511. |
 | 1.7 | Does every requirement specify a verification method? | 🟢 YES @d9a99225831d | R8 pass (13 requirement(s) checked) |
 | 1.8 | Are there any relevant external interface or functional requirements documented elsewhere such as ICDs/FDDs? If so, please specify in notes. | 🟢 YES @d9a99225831d | D9 pass (external references table: None (declared)) |
 
@@ -90,9 +90,9 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.18 | Assertions shall not be used to validate state that could be dependent on hardware or user input. | 🟢 YES @d9a99225831d | `cpp/fprime/assert-on-untrusted-input` 0 findings |
 | 3.19 | Verify all ISR code is free of floating point operations | 🟢 YES @d9a99225831d | `cpp/fprime/no-float-in-isr` 0 findings |
 | 3.20 | Has the ISR code been optimized to minimize length/execution time? | 🟢 YES @d9a99225831d | `cpp/fprime/isr-complexity` 0 findings |
-| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @8b0bab515a37 by review | No ISR-named function and no interrupt enable/mask operation in ComQueue.cpp, ComQueue.hpp or ComQueue.fpp (grep of the component sources, 0 hits).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.21 | Verify any software state that's expected upon receive of an interrupt is configured prior to enabling/setting conditions that would allow the interrupt to trigger. | ⚪ N/A @d9a99225831d by review | No ISR and no interrupt enable/mask operation in ComQueue.cpp/.hpp/.fpp/.fppi (case-insensitive grep for isr, interrupt, irq: 0 hits). |
 | 3.22 | Verify there are no blocking operations in ISRs | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-isr` 0 findings |
-| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @8b0bab515a37 by review | No ISR-named function and no interrupt enable/mask operation in ComQueue.cpp, ComQueue.hpp or ComQueue.fpp (grep of the component sources, 0 hits).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.23 | Verify any relevant interrupt enables and interrupts are cleared during initialization and re-enabled selectively as needed. | ⚪ N/A @d9a99225831d by review | No ISR and no interrupt enable/mask operation in ComQueue.cpp/.hpp/.fpp/.fppi (case-insensitive grep for isr, interrupt, irq: 0 hits). |
 | 3.24 | Are RateGroup schedule calls non-blocking? | 🟢 YES @d9a99225831d | `cpp/fprime/no-blocking-in-sched-handler` 0 findings |
 | 3.25 | Verify no synchronous file access is done within a critical region (e.g. SchedIn) | 🟢 YES @d9a99225831d | `cpp/fprime/no-file-access-in-critical` 0 findings |
 | 3.26 | Verify that all loops and if/else statements are compound statements (i.e. always use brackets {}) | 🟢 YES @d9a99225831d | `cpp/fprime/compound-statements` 0 findings |
@@ -102,12 +102,12 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.30 | Verify that the three expressions in all for statements only concern flow control | 🟢 YES @d9a99225831d | `cpp/fprime/for-header-flow-control` 0 findings |
 | 3.31 | Verify that there are no dependencies on signed integer overflow behavior | 🟢 YES @d9a99225831d | `cpp/fprime/signed-overflow` 0 findings |
 | 3.32 | Verify return values are used or voided otherwise. | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/checking-return-values` 0 findings |
-| 3.33 | Verify units are incorporated into variable name, where applicable | ⚪ N/A @8b0bab515a37 by review | No member, command argument or channel carries a physical quantity; depths, drop counts, priorities and indices are named as such (ComQueue.fpp, ComQueue.hpp).<br>STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.33 | Verify units are incorporated into variable name, where applicable | ⚪ N/A @d9a99225831d by review | No member, command argument or channel carries a physical quantity; depths, drop counts, priorities and indices only (grep of ComQueue.hpp/.fpp/.fppi for seconds, ticks, timeout, F32, F64: 0 hits). |
 | 3.34 | Verify that all invariant numbers are in enums, static constexpr or #defines. Enums or static constexpr must be used unless #define is only way to specify constant. | 🟢 YES @d9a99225831d | `cpp/fprime/magic-numbers` 0 findings<br>`cpp/fprime/define-constant` 0 findings |
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @d9a99225831d | I4 pass (0 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @8b0bab515a37 by review | STALE: the FPP model or implementation sources changed since 8b0bab515a37; re-review. |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @d9a99225831d by review |  |
 
 ## 4. Unit Testing
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @c919feb4309f by review | STALE: the FPP model or unit-test sources changed since c919feb4309f; re-review. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Depth and queue index are tested at and past the limit (ExternalQueueOverflow, FlushInvalidIndex) but the priority bound at ComQueue.cpp:200 is not: ComQueueTester.cpp:1395 sends TOTAL_PORT_COUNT+1, never TOTAL_PORT_COUNT or TOTAL_PORT_COUNT-1; the configure() assert at ComQueue.cpp:90 is untested. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_ComQueue_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 98.40% (threshold 80.00%)) |
 
@@ -131,18 +131,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 
 ## Hand-off
 
-Review queue for the **closeout** stage (13 row(s)); record each with `fprime-auto-checklist decide`:
+Review queue for the **closeout** stage (2 row(s)); record each with `fprime-auto-checklist decide`:
 
-- **1.1** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.2** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.3** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.4** (re-review (inputs changed) [CL-6]) — 🟢 YES
-- **1.5** (re-review (inputs changed) [CL-6]) — ⚪ N/A
-- **1.6** (re-review (inputs changed) [CL-6]) — 🟠 NO
-- **3.21** (re-review (inputs changed) [CL-1]) — ⚪ N/A
-- **3.23** (re-review (inputs changed) [CL-2]) — ⚪ N/A
-- **3.33** (re-review (inputs changed) [CL-3]) — ⚪ N/A
-- **3.38** (re-review (inputs changed) [CL-4]) — 🟢 YES
 - **4.1** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
-- **4.3** (re-review (inputs changed) [CL-5]) — 🟢 YES
 - **5.5** (read the tool's finding; override only if it is wrong) — ⚫ UNCHECKED
