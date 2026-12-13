@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpCompressProc` at `d9a99225831d`. 🟢 YES 59, 🟠 NO 5, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpCompressProc` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 5, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=3fee6c654e34 2=3bc9ea4646cf 3=b7761c81f477 4=04d92f6e22f8 5=6aa806e2ecb0_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -81,7 +81,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.9 | Verify that no floating point expressions are tested for equality/inequality | 🟢 YES @d9a99225831d | `cpp/fprime/float-equality` 0 findings |
 | 3.10 | Is the precision of floating point numbers sufficient to ensure accuracy and floating-point equivalence is evaluated with margin (i.e. safe floating-point usage), and is not used in a loop control? | 🟢 YES @d9a99225831d | `cpp/fprime/float-narrowing` 0 findings<br>`cpp/fprime/float-loop-control` 0 findings<br>`cpp/fprime/float-equality` 0 findings |
 | 3.11 | Are all variables initialized before use? | 🟢 YES @d9a99225831d | `cpp/fprime/uninitialized-member` 0 findings<br>`cpp/uninitialized-local` 0 findings |
-| 3.12 | Are the priorities of all data products produced by the component configurable via command(s) or parameter(s)? | 🟢 YES @d9a99225831d by review |  |
+| 3.12 | Are the priorities of all data products produced by the component configurable via command(s) or parameter(s)? | ⚪ N/A @d9a99225831d by review | The only container is Dummy with fixed default priority 0 (DpCompressProc.fpp:54-56), declared because a record ID exists; the component has no product request/send call (DpCompressProc.cpp:63 only wraps the incoming buffer), so it produces no data product and there is no priority to configure. No command or parameter sets a priority (parameters are CHUNK_SIZE and ENABLE). |
 | 3.13 | Are all commands acknowledged with success/failure? | 🟢 YES @d9a99225831d | `cpp/fprime/command-response` 0 findings |
 | 3.14 | Do all validation failure cases for port and command handlers include a return statement to avoid unintended code execution beyond validation failures? | 🟢 YES @d9a99225831d | `cpp/fprime/validation-failure-return` 0 findings |
 | 3.15 | Are all internal port interfaces invoked via the auto-coded internal port invoke() function? | 🟢 YES @d9a99225831d | `cpp/fprime/internal-port-invoke` 0 findings |
