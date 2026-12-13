@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/TlmChan` at `d9a99225831d`. 🟢 YES 63, 🟠 NO 1, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/TlmChan` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=088f2bc7553c 2=0b5fd0208f20 3=b084c99ac883 4=9a6b5e201696 5=add9a46a7e6c_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @d9a99225831d | I4 pass (0 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @d9a99225831d by review |  |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | sdd.md:51 says timeCaller retrieves time "for hash seed initialization"; TlmChan.cpp:72 seeds from Os::RawTime (as sdd.md:111 says) and never uses timeCaller for the seed |
 
 ## 4. Unit Testing
 

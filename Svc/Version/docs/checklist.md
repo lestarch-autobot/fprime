@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Version` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 1, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Version` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 2, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=534c3e47e64f 2=503f1f109d8d 3=55e8fae4f75d 4=5ef5277e545f 5=7f438f3e87c6_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @d9a99225831d overridden by reviewer | I4: Svc/Version/Version.cpp:55: [medium] cpp/fprime/unchecked-array-index: Index version_slot is not checked against the array bounds before this access.<br>I4: Svc/Version/Version.cpp:56: [medium] cpp/fprime/unchecked-array-index: Index version_slot is not checked against the array bounds before this access.<br>Reviewed: the only findings are the 3.28 index reports at Version.cpp:55-56, false positives (version_id.e is asserted below NUM_CONSTANTS at :50-52). |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @d9a99225831d by review |  |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | SVC-VERSION-015 (sdd.md:25) says the get interface "Also generates Events/TLM based on verbosity configuration"; getVersion_handler (Version.cpp:46-57) only returns the stored value and emits no event or telemetry |
 
 ## 4. Unit Testing
 

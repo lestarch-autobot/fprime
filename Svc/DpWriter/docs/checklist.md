@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-13  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpWriter` at `d9a99225831d`. 🟢 YES 63, 🟠 NO 2, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpWriter` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 3, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=ff0a59442512 2=e0c9591a233a 3=5b78458f6ddb 4=d40e752f61d4 5=060308e21436_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @d9a99225831d | I4 pass (0 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟢 YES @d9a99225831d by review |  |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | sdd.md:166-168 says file-name time stamp comes from timeGetOut, but DpWriter.cpp:85 uses container.getTimeTag(); sdd.md:140-146 orders header deserialize before hash check, DpWriter.cpp:59,67 does the reverse |
 
 ## 4. Unit Testing
 
