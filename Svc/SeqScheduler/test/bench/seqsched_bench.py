@@ -34,8 +34,13 @@ YEAR_2100 = 4102444800  # 2100-01-01T00:00:00Z
 
 def start_ref(port):
     out = open(WORK / "ref.out", "a")
-    proc = subprocess.Popen(["./Ref", "-a", "127.0.0.1", "-p", str(port)], cwd=WORK, stdout=out,
-                            stderr=subprocess.STDOUT, start_new_session=True)
+    proc = subprocess.Popen(
+        ["./Ref", "-a", "127.0.0.1", "-p", str(port)],
+        cwd=WORK,
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
     PID_FILE.write_text(f"{proc.pid}\n")
     START_FILE.write_text(f"{time.time():.3f}\n")
     print(f"bench: Ref started pid={proc.pid}", flush=True)
@@ -79,8 +84,18 @@ def dump(args):
 
 def gds(args):
     """Ground system first, then Ref; stays in the foreground until terminated."""
-    cmd = ["fprime-gds", "-n", "--gui", "none", "--dictionary", args.dictionary, "--logs", args.logs,
-           "--ip-port", str(args.port)]
+    cmd = [
+        "fprime-gds",
+        "-n",
+        "--gui",
+        "none",
+        "--dictionary",
+        args.dictionary,
+        "--logs",
+        args.logs,
+        "--ip-port",
+        str(args.port),
+    ]
     ground = subprocess.Popen(cmd)
 
     def stop(*_):
@@ -112,14 +127,30 @@ def recorder(args):
     processor late in a run, and then writes event.log minutes after the events arrive."""
     from fprime_gds.executables.cli import ParserBase, StandardPipelineParser
 
-    parsed = ParserBase.parse_args([StandardPipelineParser], "recorder", ["--dictionary", args.dictionary, "--logs",
-                                   args.logs, "--log-prefix", "fprime-cli"], client=True)
+    parsed = ParserBase.parse_args(
+        [StandardPipelineParser],
+        "recorder",
+        [
+            "--dictionary",
+            args.dictionary,
+            "--logs",
+            args.logs,
+            "--log-prefix",
+            "fprime-cli",
+        ],
+        client=True,
+    )
     pipeline = StandardPipelineParser.pipeline_factory(parsed[0])
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
     signal.signal(signal.SIGINT, lambda *_: stopping.append(True))
     try:
-        log, held = open(Path(parsed[0].logs) / "event.log", encoding="utf-8", errors="replace"), ""
+        log, held = (
+            open(
+                Path(parsed[0].logs) / "event.log", encoding="utf-8", errors="replace"
+            ),
+            "",
+        )
         with open(Path(args.logs) / "event-recv.log", "w", buffering=1) as out:
             while True:
                 ending = bool(stopping)
@@ -162,8 +193,13 @@ def last_row(logs, log_name, channel=None):
     if found is None:
         return None
     m, line = found
-    return {"base": int(m.group(1)), "sec": int(m.group(3)), "usec": int(m.group(4)),
-            "age_s": round(time.time() - files[-1].stat().st_mtime, 3), "value": m.group(6)}
+    return {
+        "base": int(m.group(1)),
+        "sec": int(m.group(3)),
+        "usec": int(m.group(4)),
+        "age_s": round(time.time() - files[-1].stat().st_mtime, 3),
+        "value": m.group(6),
+    }
 
 
 def fsw_now(args):
@@ -188,6 +224,7 @@ def stored_params(args):
     from fprime_gds.common.loaders.prm_json_loader import PrmJsonLoader
     from fprime_gds.common.models.dictionaries import Dictionaries
     from fprime_gds.common.tools.params import decode_dat_to_params
+
     Dictionaries.load_dictionaries_into_config(args.dictionary)
     by_id = PrmJsonLoader(args.dictionary).construct_dicts(args.dictionary)[0]
     try:
@@ -195,7 +232,9 @@ def stored_params(args):
     except (OSError, RuntimeError) as error:
         evidence({"stored": None, "error": str(error)})
         return
-    evidence({"stored": {template.get_full_name(): value for template, value in stored}})
+    evidence(
+        {"stored": {template.get_full_name(): value for template, value in stored}}
+    )
 
 
 def manifest_versions(args):
@@ -207,13 +246,28 @@ def manifest_versions(args):
     with open(path, encoding="utf-8") as manifest:
         pinned = json.load(manifest)
     # a harness the manifest declares a test tool only (harness_in_image false) is not compiled into Ref
-    repos = [r for r in pinned.get("repos", []) if pinned.get("harness_in_image", True) or r.get("name") != "harness"]
-    evidence({"describe": sorted({str(r["describe"]) for r in repos if r.get("describe")})})
+    repos = [
+        r
+        for r in pinned.get("repos", [])
+        if pinned.get("harness_in_image", True) or r.get("name") != "harness"
+    ]
+    evidence(
+        {"describe": sorted({str(r["describe"]) for r in repos if r.get("describe")})}
+    )
 
 
 def base_rows(file_name="short.bin"):
-    return [{"timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "mode": "ABSOLUTE", "fileName": file_name,
-             "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED"} for _ in range(16)]
+    return [
+        {
+            "timeBase": "TB_WORKSTATION_TIME",
+            "seconds": YEAR_2100,
+            "mode": "ABSOLUTE",
+            "fileName": file_name,
+            "busyPolicy": "WAIT_FOR_RUNNING",
+            "enabled": "DISABLED",
+        }
+        for _ in range(16)
+    ]
 
 
 def tables():
@@ -221,10 +275,22 @@ def tables():
     t_base_b = base_rows()
     t_base_b[0]["fileName"] = "short2.bin"
     t_fields = base_rows()
-    t_fields[14] = {"timeBase": "TB_SC_TIME", "seconds": YEAR_2100, "mode": "ABSOLUTE", "fileName": "short2.bin",
-                    "busyPolicy": "CANCEL_RUNNING", "enabled": "ENABLED"}
-    t_fields[15] = {"timeBase": "TB_NONE", "seconds": 1000000, "mode": "START_RELATIVE", "fileName": "short.bin",
-                    "busyPolicy": "SKIP_WHEN_RUNNING", "enabled": "DISABLED"}
+    t_fields[14] = {
+        "timeBase": "TB_SC_TIME",
+        "seconds": YEAR_2100,
+        "mode": "ABSOLUTE",
+        "fileName": "short2.bin",
+        "busyPolicy": "CANCEL_RUNNING",
+        "enabled": "ENABLED",
+    }
+    t_fields[15] = {
+        "timeBase": "TB_NONE",
+        "seconds": 1000000,
+        "mode": "START_RELATIVE",
+        "fileName": "short.bin",
+        "busyPolicy": "SKIP_WHEN_RUNNING",
+        "enabled": "DISABLED",
+    }
     t_other = base_rows()
     t_other[5]["fileName"] = "short2.bin"
     t_noseq = base_rows()
@@ -233,36 +299,64 @@ def tables():
     t_noseq[1]["enabled"] = "ENABLED"
     t_noseq[6] = {}
     t_notional = base_rows()
-    t_notional[0].update({"fileName": "notional.bin", "enabled": "ENABLED"})  # its time is set when written
-    return {"T-BASE": ("seq_sched.tbl", t_base), "T-BASE-B": ("seq_sched_b.tbl", t_base_b),
-            "T-FIELDS": ("seq_sched.tbl", t_fields),
-            "T-TRUNC": ("t_trunc.tbl", base_rows()), "T-BADCRC": ("t_badcrc.tbl", base_rows()),
-            "T-ZERO": ("t_zero.tbl", base_rows()), "T-OTHER": ("t_other.tbl", t_other),
-            "T-OVER": ("t_over.tbl", base_rows("short2.bin") + base_rows("short2.bin")[:1]),
-            "T-BADSUM": ("t_badsum.tbl", base_rows()), "T-NOSEQ": ("t_noseq.tbl", t_noseq),
-            "T-NOTIONAL": ("seq_sched.tbl", t_notional)}
+    t_notional[0].update(
+        {"fileName": "notional.bin", "enabled": "ENABLED"}
+    )  # its time is set when written
+    return {
+        "T-BASE": ("seq_sched.tbl", t_base),
+        "T-BASE-B": ("seq_sched_b.tbl", t_base_b),
+        "T-FIELDS": ("seq_sched.tbl", t_fields),
+        "T-TRUNC": ("t_trunc.tbl", base_rows()),
+        "T-BADCRC": ("t_badcrc.tbl", base_rows()),
+        "T-ZERO": ("t_zero.tbl", base_rows()),
+        "T-OTHER": ("t_other.tbl", t_other),
+        "T-OVER": ("t_over.tbl", base_rows("short2.bin") + base_rows("short2.bin")[:1]),
+        "T-BADSUM": ("t_badsum.tbl", base_rows()),
+        "T-NOSEQ": ("t_noseq.tbl", t_noseq),
+        "T-NOTIONAL": ("seq_sched.tbl", t_notional),
+    }
 
 
 # Table files written as T-BASE and then changed: its last byte removed, one byte of row 0 or of row 3 inverted,
 # or every byte removed
-DAMAGED = {"T-TRUNC": "truncate", "T-BADCRC": "invert", "T-BADSUM": "invert3", "T-ZERO": "empty"}
+DAMAGED = {
+    "T-TRUNC": "truncate",
+    "T-BADCRC": "invert",
+    "T-BADSUM": "invert3",
+    "T-ZERO": "empty",
+}
 # Table files written as T-BASE, one thing changed, and the checksum then computed over the changed bytes
-RESEALED = {"T-LONGNAME": "t_longname.tbl", "T-BADMODE": "t_badmode.tbl", "T-BADENABLED": "t_badenabled.tbl",
-            "T-EXTRA": "t_extra.tbl", "T-V1": "t_v1.tbl"}
+RESEALED = {
+    "T-LONGNAME": "t_longname.tbl",
+    "T-BADMODE": "t_badmode.tbl",
+    "T-BADENABLED": "t_badenabled.tbl",
+    "T-EXTRA": "t_extra.tbl",
+    "T-V1": "t_v1.tbl",
+}
 DIGEST_SIZE = 4
 V1_NAME_SIZE = 241  # file version 1: FileNameStringSize + 1 bytes of name, NUL padded
-V1_ROW_HEAD = struct.Struct(">HBIIBBB")  # time base, context, seconds, microseconds, mode, busy policy, enabled
-V1_TIME_BASES = {"TB_NONE": 0, "TB_PROC_TIME": 1, "TB_WORKSTATION_TIME": 2, "TB_SC_TIME": 3}
+V1_ROW_HEAD = struct.Struct(
+    ">HBIIBBB"
+)  # time base, context, seconds, microseconds, mode, busy policy, enabled
+V1_TIME_BASES = {
+    "TB_NONE": 0,
+    "TB_PROC_TIME": 1,
+    "TB_WORKSTATION_TIME": 2,
+    "TB_SC_TIME": 3,
+}
 V1_MODES = ("ABSOLUTE", "START_RELATIVE", "TIME_BASE_RELATIVE")
 V1_POLICIES = ("WAIT_FOR_RUNNING", "CANCEL_RUNNING", "SKIP_WHEN_RUNNING")
 # Files a test needs absent: the bench removes them before the opening marker
-ABSENT = ("missing.tbl", "notional.bin", "seq_sched.after_clear") + tuple(f"nosuch{row}.bin" for row in range(6))
+ABSENT = ("missing.tbl", "notional.bin", "seq_sched.after_clear") + tuple(
+    f"nosuch{row}.bin" for row in range(6)
+)
 
 
 def table_script():
     """The table script as a module: the bench writes and reads table files with its functions."""
     sys.path.insert(0, str(TABLE_SCRIPT.parent))
     import seq_schedule_table  # pylint: disable=import-outside-toplevel
+
     return seq_schedule_table
 
 
@@ -280,10 +374,15 @@ def version_1_file(rows):
     """The rows in the format of table file version 1: fixed 255-byte rows, version byte 1."""
     body = bytearray(struct.pack(">BH", 1, len(rows)))
     for row in rows:
-        body += V1_ROW_HEAD.pack(V1_TIME_BASES[row.get("timeBase", "TB_NONE")], 0, row["seconds"],
-                                 row.get("useconds", 0), V1_MODES.index(row["mode"]),
-                                 V1_POLICIES.index(row["busyPolicy"]),
-                                 1 if row["enabled"] == "ENABLED" else 0)
+        body += V1_ROW_HEAD.pack(
+            V1_TIME_BASES[row.get("timeBase", "TB_NONE")],
+            0,
+            row["seconds"],
+            row.get("useconds", 0),
+            V1_MODES.index(row["mode"]),
+            V1_POLICIES.index(row["busyPolicy"]),
+            1 if row["enabled"] == "ENABLED" else 0,
+        )
         body += row["fileName"].encode("ascii").ljust(V1_NAME_SIZE, b"\0")
     return seal(body)
 
@@ -301,11 +400,15 @@ def resealed_bytes(table, dictionary):
     name = rows[3]["fileName"].encode("ascii")
     name_at = len(packed[3]) - 2 - len(name)
     length_size = name_at - model.row.MEMBER_LIST[0][1]().getMaxSize() - 1
-    assert packed[3][name_at - length_size: name_at] == len(name).to_bytes(length_size, "big"), "row layout"
+    assert packed[3][name_at - length_size : name_at] == len(name).to_bytes(
+        length_size, "big"
+    ), "row layout"
     row = bytearray(packed[3])
     extra = b""
     if table == "T-LONGNAME":
-        row[name_at - length_size: name_at + len(name)] = (241).to_bytes(length_size, "big") + b"n" * 241
+        row[name_at - length_size : name_at + len(name)] = (241).to_bytes(
+            length_size, "big"
+        ) + b"n" * 241
     elif table == "T-BADMODE":
         row[name_at - length_size - 1] = 3
     elif table == "T-BADENABLED":
@@ -334,7 +437,9 @@ def table_bytes(table, dictionary, rows=None):
     elif damage == "invert":
         data[model.header().getMaxSize()] ^= 0xFF  # first byte of row 0
     elif damage == "invert3":
-        before = sum(len(script.pack_row(model, row, i)) for i, row in enumerate(authored[:3]))
+        before = sum(
+            len(script.pack_row(model, row, i)) for i, row in enumerate(authored[:3])
+        )
         at = model.header().getMaxSize() + before
         data[at] ^= 0xFF  # first byte of row 3
     elif damage == "empty":
@@ -365,7 +470,14 @@ def compare_tables(args):
         default, want = table_bytes(table, args.dictionary)
         path = WORK / (name or default)
         got = path.read_bytes() if path.is_file() else None
-        evidence({"table": table, "name": path.name, "same": got == want, "size": None if got is None else len(got)})
+        evidence(
+            {
+                "table": table,
+                "name": path.name,
+                "same": got == want,
+                "size": None if got is None else len(got),
+            }
+        )
 
 
 def remove_files(args):
@@ -399,8 +511,16 @@ def read_table(args):
         repacked = script.pack_table(model, rows) == data
     except (script.TableError, OSError) as failure:
         error = str(failure)
-    evidence({"name": args.name, "valid": rows is not None, "rows": rows, "error": error, "repacked": repacked,
-              "size": path.stat().st_size if path.is_file() else None})
+    evidence(
+        {
+            "name": args.name,
+            "valid": rows is not None,
+            "rows": rows,
+            "error": error,
+            "repacked": repacked,
+            "size": path.stat().st_size if path.is_file() else None,
+        }
+    )
 
 
 def check_sealed(args):
@@ -408,8 +528,15 @@ def check_sealed(args):
     for table, name in sorted(RESEALED.items()):
         path = WORK / name
         data = path.read_bytes() if path.is_file() else b""
-        evidence({"table": table, "name": name, "checksum_ok": sealed(data), "size": len(data),
-                  "same": data == resealed_bytes(table, args.dictionary)})
+        evidence(
+            {
+                "table": table,
+                "name": name,
+                "checksum_ok": sealed(data),
+                "size": len(data),
+                "same": data == resealed_bytes(table, args.dictionary),
+            }
+        )
 
 
 def read_dp(args):
@@ -419,21 +546,47 @@ def read_dp(args):
         evidence(None)
         return
     out = WORK / "dp-decoded.json"
-    done = subprocess.run(["fprime-dp", "decode", "-b", str(files[-1]), "-d", args.dictionary, "-o", str(out)],
-                          capture_output=True, text=True, check=False)
-    decoded = json.loads(out.read_text()) if done.returncode == 0 and out.is_file() else None
+    done = subprocess.run(
+        [
+            "fprime-dp",
+            "decode",
+            "-b",
+            str(files[-1]),
+            "-d",
+            args.dictionary,
+            "-o",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    decoded = (
+        json.loads(out.read_text()) if done.returncode == 0 and out.is_file() else None
+    )
     rows = None
     if decoded is not None:
         rows = [product_row(record) for record in decoded["Records"]]
     container = plain(decoded["Header"]["Id"]) if decoded else None
-    evidence({"file": files[-1].name, "files": len(files), "container": container,
-              "rows": rows, "error": done.stderr.strip()[-300:]})
+    evidence(
+        {
+            "file": files[-1].name,
+            "files": len(files),
+            "container": container,
+            "rows": rows,
+            "error": done.stderr.strip()[-300:],
+        }
+    )
 
 
 def product_row(record):
     """One decoded record of the data product, as one flat row."""
     data = record["Data"]
-    held = {key: value for key, value in data["row"].items() if key not in ("format", "description")}
+    held = {
+        key: value
+        for key, value in data["row"].items()
+        if key not in ("format", "description")
+    }
     row = {key: plain(value) for key, value in held.items() if key != "time"}
     for key in ("timeBase", "seconds", "useconds"):
         row[key] = plain(held["time"][key])
@@ -455,8 +608,14 @@ def count_dp(args):
 def hash_file(args):
     """Size and digest of a file of the bench file system."""
     data = (WORK / args.name).read_bytes() if (WORK / args.name).is_file() else b""
-    evidence({"name": args.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-              "exists": (WORK / args.name).exists()})
+    evidence(
+        {
+            "name": args.name,
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "exists": (WORK / args.name).exists(),
+        }
+    )
 
 
 def main():

@@ -23,7 +23,9 @@ def test_L0_2(window, send, bench, check, require):
             send("Ref.timeBaseSetter.SET_TIME_BASE", ["TB_SC_TIME"])
             bench.wait(3)
         finally:
-            send("Ref.timeBaseSetter.CLEAR_TIME_BASE")  # also after a failed procedure: the override must not reach the next test
+            send(
+                "Ref.timeBaseSetter.CLEAR_TIME_BASE"
+            )  # also after a failed procedure: the override must not reach the next test
         bracket(bench)
         check("event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) count == 2")
         check("event timeBaseSetter.TimeBaseCleared count == 1")
@@ -32,5 +34,8 @@ def test_L0_2(window, send, bench, check, require):
         check(SPAN_SECONDS, span_seconds)
         require(SPAN_STAMPED, span_stamped)
         check(SPAN_RECEIVE, span_receive)
-        check("the time tag of the second timeBaseSetter.TimeBaseSet event carries TB_SC_TIME", second_set_base)
+        check(
+            "the time tag of the second timeBaseSetter.TimeBaseSet event carries TB_SC_TIME",
+            second_set_base,
+        )
         check("event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1")

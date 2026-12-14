@@ -14,11 +14,22 @@ def test_L5_4(window, send, bench, check, require):
         send("Ref.schedSeqB.CS_RUN", ["short.bin", "NO_BLOCK"])
         bench.wait(4)
         send("Ref.seqSchedB.SET_ROW_ENABLED", [0, "ENABLED"])
-        send("Ref.seqSchedB.SET_ROW", [0, abs_time(bench, 12), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [0, abs_time(bench, 12), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
+        )
         bench.wait(16)
         send("Ref.seqSchedB.SET_ROW_ENABLED", [0, "DISABLED"])
-        send("Ref.seqSchedB.SET_ROW", [0, time_value("TB_WORKSTATION_TIME", YEAR_2100), "ABSOLUTE", "short2.bin",
-                              "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [
+                0,
+                time_value("TB_WORKSTATION_TIME", YEAR_2100),
+                "ABSOLUTE",
+                "short2.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
         bench.wait(24)
         bracket_both(bench)
         require(SET_AHEAD, rows_set_ahead)
@@ -29,10 +40,16 @@ def test_L5_4(window, send, bench, check, require):
         check("event schedSeqB.CS_SequenceCanceled count == 0")
         check("event seqSchedB.SeqCompleted(row=0, response=OK) count == 1")
         check("event seqSchedB.SeqCompleted count == 1")
-        check("event seqSchedB.SeqDoneUnexpected precedes event seqSchedB.SeqRun(row=0)")
-        check("event seqSchedB.SeqRun(row=0) precedes event seqSchedB.RowSet(row=0, fileName=short2.bin)")
-        check("event seqSchedB.RowSet(row=0, fileName=short2.bin) precedes "
-              "event schedSeqB.CS_SequenceComplete(fileName=long.bin)")
+        check(
+            "event seqSchedB.SeqDoneUnexpected precedes event seqSchedB.SeqRun(row=0)"
+        )
+        check(
+            "event seqSchedB.SeqRun(row=0) precedes event seqSchedB.RowSet(row=0, fileName=short2.bin)"
+        )
+        check(
+            "event seqSchedB.RowSet(row=0, fileName=short2.bin) precedes "
+            "event schedSeqB.CS_SequenceComplete(fileName=long.bin)"
+        )
         check("last(seqSchedB.RunningRow) == 16")
         check("last(seqSchedB.RowsExecuted) == 0")
         check("event seqSched.SeqDoneUnexpected count == 0")

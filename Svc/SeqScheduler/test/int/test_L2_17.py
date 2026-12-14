@@ -16,8 +16,14 @@ def test_L2_17(window, send, bench, check, require):
             send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
             send("Ref.seqSched.SET_ROW_ENABLED", [1, "ENABLED"])
             due = time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 12)
-            send("Ref.seqSched.SET_ROW", [1, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-            send("Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSched.SET_ROW",
+                [1, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
+            send(
+                "Ref.seqSched.SET_ROW",
+                [0, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
+            )
             bench.wait(17)
             send("Ref.seqSched.SET_ENABLED", ["DISABLED"])
             send("Ref.seqSched.SET_ENABLED", ["ENABLED"])
@@ -30,8 +36,12 @@ def test_L2_17(window, send, bench, check, require):
             check("event seqSched.EnabledSet(enabled=ENABLED) count == 1")
             require(RUNNING_AT_ENABLES, enables_while_running(0))
             check("event seqSched.RowSkippedDisabled(row=1) count == 1")
-            check("event seqSched.RowSkippedDisabled(row=1, cause=WAITING_AT_DISABLE) count == 1")
-            check("event seqSched.RowSkippedDisabled(row=1) precedes event seqSched.EnabledSet(enabled=DISABLED)")
+            check(
+                "event seqSched.RowSkippedDisabled(row=1, cause=WAITING_AT_DISABLE) count == 1"
+            )
+            check(
+                "event seqSched.RowSkippedDisabled(row=1) precedes event seqSched.EnabledSet(enabled=DISABLED)"
+            )
             check("event seqSched.RowSkippedDisabled count == 1")
             check("event seqSched.SeqRun(row=1) count == 0")
             check("event seqSched.SeqRun count == 1")

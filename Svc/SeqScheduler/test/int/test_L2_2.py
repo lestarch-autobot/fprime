@@ -12,8 +12,16 @@ def test_L2_2(window, send, bench, check, require):
         bench.action("write_T_BASE")
         send("Ref.seqSched.LOAD_TABLE")
         send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [0, time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 10), "ABSOLUTE", "short.bin",
-                              "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                0,
+                time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 10),
+                "ABSOLUTE",
+                "short.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
         bench.wait(16)
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
@@ -22,7 +30,15 @@ def test_L2_2(window, send, bench, check, require):
         check("event schedSeq.CS_SequenceLoaded(fileName=short.bin) count == 1")
         check("event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1")
         check("event seqSched.SeqCompleted(row=0, response=OK) count == 1")
-        check("event seqSched.SeqRun(row=0) precedes event seqSched.SeqCompleted(row=0)")
+        check(
+            "event seqSched.SeqRun(row=0) precedes event seqSched.SeqCompleted(row=0)"
+        )
         check("last(seqSched.RowsExecuted) == 1")
-        check("row 0 run no earlier than the time set in the row", run_not_before_row_time(0))
-        check("row 0 run no later than 3 s after the time set in the row", run_within_row_time(0, 3))
+        check(
+            "row 0 run no earlier than the time set in the row",
+            run_not_before_row_time(0),
+        )
+        check(
+            "row 0 run no later than 3 s after the time set in the row",
+            run_within_row_time(0, 3),
+        )

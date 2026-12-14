@@ -21,23 +21,35 @@ def test_L5_6(window, send, bench, check, require):
             check("event seqSched.TableLoaded(rows=16) count == 1")
             check("event seqSched.TableLoadFailed count == 0")
             check("event seqSched.TableFileRowsDropped count == 0")
-            check("no event of seqSched of severity WARNING_LO or WARNING_HI lies between the opening marker and "
-                  "the first event seqSched.TableValidationSeqFileNotOpened",
-                  no_warning("seqSched", "seqSched.TableValidationSeqFileNotOpened"))
-            check("event seqSched.TableLoaded precedes event seqSched.TableValidationSeqFileNotOpened")
-            check("event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=notional.bin, status=DOESNT_EXIST) "
-                  "count == 1")
+            check(
+                "no event of seqSched of severity WARNING_LO or WARNING_HI lies between the opening marker and "
+                "the first event seqSched.TableValidationSeqFileNotOpened",
+                no_warning("seqSched", "seqSched.TableValidationSeqFileNotOpened"),
+            )
+            check(
+                "event seqSched.TableLoaded precedes event seqSched.TableValidationSeqFileNotOpened"
+            )
+            check(
+                "event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=notional.bin, status=DOESNT_EXIST) "
+                "count == 1"
+            )
             check("event seqSched.TableValidationSeqFileNotOpened count == 1")
             check("event seqSched.TableValidated count == 0")
             check("event seqSched.SeqRun(row=0, fileName=notional.bin) count == 1")
             check("event seqSched.SeqRun count == 1")
             check("event seqSched.RowSet count == 0")
-            check("row 0 run no earlier than the time written in the table file and no later than 3 s after it",
-                  run_at_file_time(0, 3))
+            check(
+                "row 0 run no earlier than the time written in the table file and no later than 3 s after it",
+                run_at_file_time(0, 3),
+            )
             check("event schedSeq.CS_FileNotFound(fileName=notional.bin) count == 1")
             check("event schedSeq.CS_SequenceLoaded count == 0")
-            check("event seqSched.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1")
-            check("event seqSched.SeqRun(row=0) precedes event seqSched.SeqCompleted(row=0)")
+            check(
+                "event seqSched.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1"
+            )
+            check(
+                "event seqSched.SeqRun(row=0) precedes event seqSched.SeqCompleted(row=0)"
+            )
             check("event seqSched.SeqDoneUnexpected count == 0")
             check("event seqSched.RowLate count == 0")
             check("last(seqSched.RowsExecuted) == 1")

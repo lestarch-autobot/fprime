@@ -15,12 +15,28 @@ def test_L2_9(window, send, bench, check, require):
         send("Ref.seqSched.SET_ROW_ENABLED", [1, "ENABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [2, "ENABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [3, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [2, time_value("TB_WORKSTATION_TIME", YEAR_2100), "ABSOLUTE", "long.bin",
-                              "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                2,
+                time_value("TB_WORKSTATION_TIME", YEAR_2100),
+                "ABSOLUTE",
+                "long.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
         due = time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 16)
-        send("Ref.seqSched.SET_ROW", [3, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW", [1, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [3, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSched.SET_ROW", [1, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"]
+        )
+        send(
+            "Ref.seqSched.SET_ROW",
+            [0, due, "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"],
+        )
         send("Ref.seqSched.SET_SEQ_ENABLED", ["long.bin", "DISABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [3, "DISABLED"])
         bench.wait(22)
@@ -29,7 +45,9 @@ def test_L2_9(window, send, bench, check, require):
         check("ABS")
         check("event seqSched.RowSet(row=0, fileName=short2.bin) count == 1")
         check("event seqSched.RowSet count == 4")
-        check("event seqSched.SeqEnabledSet(fileName=long.bin, enabled=DISABLED, rows=2) count == 1")
+        check(
+            "event seqSched.SeqEnabledSet(fileName=long.bin, enabled=DISABLED, rows=2) count == 1"
+        )
         check("event seqSched.RowEnabledSet(row=3, enabled=DISABLED) count == 1")
         check("event seqSched.SeqRun(row=0, fileName=short2.bin) count == 1")
         check("event schedSeq.CS_SequenceComplete(fileName=short2.bin) count == 1")

@@ -30,7 +30,15 @@ HEADER_TYPE = "Svc.SeqScheduler.TableFileHeader"
 ROW_TYPE = "Svc.SeqScheduler.Row"
 VERSION_CONSTANT = "Svc.SeqScheduler.TableFileVersion"
 DIGEST = struct.Struct(">I")
-FIELDS = {"timeBase", "seconds", "useconds", "mode", "busyPolicy", "enabled", "fileName"}
+FIELDS = {
+    "timeBase",
+    "seconds",
+    "useconds",
+    "mode",
+    "busyPolicy",
+    "enabled",
+    "fileName",
+}
 
 
 class TableError(Exception):
@@ -100,7 +108,9 @@ def pack_table(model, rows):
     if not isinstance(rows, list):
         raise TableError("the input must be a JSON list of rows")
     try:
-        header = model.header({"version": model.version, "rowCount": len(rows)}).serialize()
+        header = model.header(
+            {"version": model.version, "rowCount": len(rows)}
+        ).serialize()
     except TypeException as error:
         raise TableError(f"{len(rows)} rows: {error}") from None
     body = header + b"".join(pack_row(model, row, i) for i, row in enumerate(rows))
@@ -148,11 +158,21 @@ def unpack_table(model, data):
 
 def main(argv=None):
     """Command line"""
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("input", help="JSON list of rows, or the table file with --read")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "input", help="JSON list of rows, or the table file with --read"
+    )
     parser.add_argument("output", nargs="?", help="table file to write")
-    parser.add_argument("--read", action="store_true", help="print the rows of a table file as JSON")
-    parser.add_argument("--dictionary", required=True, help="JSON dictionary of the deployment the file is for")
+    parser.add_argument(
+        "--read", action="store_true", help="print the rows of a table file as JSON"
+    )
+    parser.add_argument(
+        "--dictionary",
+        required=True,
+        help="JSON dictionary of the deployment the file is for",
+    )
     args = parser.parse_args(argv)
     try:
         model = Model(args.dictionary)

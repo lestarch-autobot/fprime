@@ -318,7 +318,9 @@ def seq_file_present(test_id, command_name, args):
 # Completeness helpers of the STD and STD-ERR groups
 # ----------------------------------------------------------------------
 
-NO_OP_OPCODE = 0x1000000  # CdhCore.cmdDisp.CMD_NO_OP: the only command the sequence files hold
+NO_OP_OPCODE = (
+    0x1000000  # CdhCore.cmdDisp.CMD_NO_OP: the only command the sequence files hold
+)
 
 
 @planted_fault(
@@ -419,15 +421,25 @@ def commands_dispatched(ctx):
     # the one before the START marker event to the END marker event
     rows = ctx.record.events
     first, last = rows.index(ctx.window.start_marker), rows.index(ctx.window.end_marker)
-    for row in rows[max(first - 1, 0):last]:
-        if row.short != "cmdDisp.OpCodeDispatched" or row.epoch != ctx.window.start_marker.epoch:
+    for row in rows[max(first - 1, 0) : last]:
+        if (
+            row.short != "cmdDisp.OpCodeDispatched"
+            or row.epoch != ctx.window.start_marker.epoch
+        ):
             continue
         found = re.search(r"0x([0-9a-fA-F]+)", row.text)
         opcode = int(found.group(1), 16) if found else -1
         seen[opcode] = seen.get(opcode, 0) + 1
-    wrong = [f"0x{op:x}: sent {sent.get(op, 0)}, dispatched {seen.get(op, 0)}" for op in sorted(set(sent) | set(seen))
-             if (seen.get(op, 0) < sent.get(op, 0)) or (op != NO_OP_OPCODE and seen.get(op, 0) != sent.get(op, 0))]
-    return (bool(sent) and not wrong, f"{sum(sent.values())} sent, {sum(seen.values())} dispatched; {wrong}")
+    wrong = [
+        f"0x{op:x}: sent {sent.get(op, 0)}, dispatched {seen.get(op, 0)}"
+        for op in sorted(set(sent) | set(seen))
+        if (seen.get(op, 0) < sent.get(op, 0))
+        or (op != NO_OP_OPCODE and seen.get(op, 0) != sent.get(op, 0))
+    ]
+    return (
+        bool(sent) and not wrong,
+        f"{sum(sent.values())} sent, {sum(seen.values())} dispatched; {wrong}",
+    )
 
 
 def _steady(ctx, names):
@@ -435,7 +447,11 @@ def _steady(ctx, names):
     wrong = []
     start = ctx.window.start_marker
     for name in names:
-        before = [c for c in ctx.record.channels if c.short == name and c.epoch == start.epoch and c.t < start.t]
+        before = [
+            c
+            for c in ctx.record.channels
+            if c.short == name and c.epoch == start.epoch and c.t < start.t
+        ]
         last = before[-1].raw if before else None
         for row in ctx.window.channel(name):
             zero = not any(ch.isdigit() and ch != "0" for ch in str(row.raw))
@@ -459,8 +475,11 @@ def telemetry_not_stalled(ctx):
     most on the records kept); the window's markers are the ends of the series. A shorter stop is not seen here:
     `rows_set_ahead` covers a row that such a stop made late.
     seqsched_common.not_stalled is the same rule for the windows without STD: this file cannot import it."""
-    times = ([ctx.window.start_marker.fsw] + [c.fsw for c in ctx.window.channel("seqSched.RowsPending")] +
-             [ctx.window.end_marker.fsw])
+    times = (
+        [ctx.window.start_marker.fsw]
+        + [c.fsw for c in ctx.window.channel("seqSched.RowsPending")]
+        + [ctx.window.end_marker.fsw]
+    )
     worst = max(b - a for a, b in zip(times, times[1:]))
     return (worst <= STALL_S, f"{len(times) - 2} samples, largest gap {worst:.3f} s")
 
@@ -475,11 +494,15 @@ def events_received_in_time(ctx):
     seqsched_common.received_in_time is the same rule for the windows without STD: this file cannot import it."""
     rows = [ctx.window.start_marker, ctx.window.end_marker] + list(ctx.window.ev)
     unstamped = [e.line for e in rows if e.recv is None]
-    late = [e.line for e in rows if e.recv is not None and e.recv - e.fsw > RECEIVE_LAG_S]
+    late = [
+        e.line for e in rows if e.recv is not None and e.recv - e.fsw > RECEIVE_LAG_S
+    ]
     worst = max((e.recv - e.fsw for e in rows if e.recv is not None), default=0.0)
-    return (not unstamped and not late,
-            f"{len(rows)} events, {len(unstamped)} without a receive time, {len(late)} over {RECEIVE_LAG_S:g} s, "
-            f"largest {worst:.3f} s")
+    return (
+        not unstamped and not late,
+        f"{len(rows)} events, {len(unstamped)} without a receive time, {len(late)} over {RECEIVE_LAG_S:g} s, "
+        f"largest {worst:.3f} s",
+    )
 
 
 @helper("com_dropped_steady")
