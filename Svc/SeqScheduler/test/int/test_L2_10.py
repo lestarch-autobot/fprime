@@ -18,13 +18,30 @@ def test_L2_10(window, send, bench, check, require):
             send("Ref.seqSchedB.SET_ROW_ENABLED", [0, "ENABLED"])
             send("Ref.seqSchedB.SET_ROW_ENABLED", [1, "ENABLED"])
             send("Ref.seqSchedB.SET_ROW_ENABLED", [16, "ENABLED"])
-            send("Ref.seqSchedB.SET_ROW", [1, time_value("TB_SC_TIME", fsw_now(bench) + 10), "ABSOLUTE", "short.bin",
-                                  "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSchedB.SET_ROW",
+                [
+                    1,
+                    time_value("TB_SC_TIME", fsw_now(bench) + 10),
+                    "ABSOLUTE",
+                    "short.bin",
+                    "WAIT_FOR_RUNNING",
+                ],
+            )
             due = time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 16)
-            send("Ref.seqSchedB.SET_ROW", [2, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSchedB.SET_ROW",
+                [2, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
             send("Ref.seqSchedB.SET_ROW_ENABLED", [2, "DISABLED"])
-            send("Ref.seqSchedB.SET_ROW", [0, due, "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"])
-            send("Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSchedB.SET_ROW",
+                [0, due, "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"],
+            )
+            send(
+                "Ref.seqSched.SET_ROW",
+                [0, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
             bench.wait(26)
             bracket(bench)
             bench.wait_samples(SAMPLE_B, 2)
@@ -39,7 +56,9 @@ def test_L2_10(window, send, bench, check, require):
             check("event schedSeqB.CS_SequenceLoaded(fileName=short.bin) count == 0")
             check("event seqSched.SeqCompleted(row=0, response=OK) count == 1")
             check("event seqSchedB.SeqCompleted(row=0, response=OK) count == 1")
-            check("event seqSched.SeqEnabledSet(fileName=short.bin, enabled=ENABLED, rows=16) count == 1")
+            check(
+                "event seqSched.SeqEnabledSet(fileName=short.bin, enabled=ENABLED, rows=16) count == 1"
+            )
             check("event seqSched.SeqRun count == 1")
             check("event seqSchedB.SeqRun count == 1")
             check("event seqSchedB.CmdRejected(reason=ROW_INDEX) count == 1")

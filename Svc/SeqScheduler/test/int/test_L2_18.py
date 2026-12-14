@@ -14,8 +14,14 @@ def test_L2_18(window, send, bench, check, require):
             bench.action("write_T_BASE")
             send("Ref.seqSched.LOAD_TABLE")
             bench.action("count_dp")
-            send("Ref.seqSched.SET_ROW", [1, abs_time(bench, 45), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-            send("Ref.seqSched.SET_ROW", [0, abs_time(bench, 12), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSched.SET_ROW",
+                [1, abs_time(bench, 45), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
+            send(
+                "Ref.seqSched.SET_ROW",
+                [0, abs_time(bench, 12), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
+            )
             bench.wait(17)
             send("Ref.seqSched.CLEAR_TABLE")
             send("Ref.seqSched.DUMP_TABLE")
@@ -26,7 +32,10 @@ def test_L2_18(window, send, bench, check, require):
             bench.wait(35)
             send("Ref.seqSched.SAVE_TABLE")
             bench.action("read_table")
-            send("Ref.seqSched.SET_ROW", [3, abs_time(bench, 10), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSched.SET_ROW",
+                [3, abs_time(bench, 10), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
             send("Ref.seqSched.LOAD_TABLE")
             bench.wait(14)
             send("Ref.seqSched.DUMP_TABLE")
@@ -42,30 +51,55 @@ def test_L2_18(window, send, bench, check, require):
             check("event schedSeq.CS_SequenceCanceled count == 0")
             check("event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1")
             check("event seqSched.SeqCompleted(row=0, response=OK) count == 1")
-            check("event seqSched.TableCleared precedes event seqSched.SeqCompleted(row=0)")
+            check(
+                "event seqSched.TableCleared precedes event seqSched.SeqCompleted(row=0)"
+            )
             check("event seqSched.SeqDoneUnexpected count == 0")
-            check("every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between "
-                  "event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie "
-                  "between them",
-                  samples_between(("seqSched.RowsPending", "seqSched.RowsExecuted", "seqSched.RowsSkipped"),
-                                  ("seqSched.SeqCompleted", {"row": 0}), ("seqSched.TableSaved", {}), 0, 5))
+            check(
+                "every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between "
+                "event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie "
+                "between them",
+                samples_between(
+                    (
+                        "seqSched.RowsPending",
+                        "seqSched.RowsExecuted",
+                        "seqSched.RowsSkipped",
+                    ),
+                    ("seqSched.SeqCompleted", {"row": 0}),
+                    ("seqSched.TableSaved", {}),
+                    0,
+                    5,
+                ),
+            )
             require(NEW_PRODUCTS, new_products(2))
-            check("first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero "
-                  "time, ABSOLUTE, WAIT_FOR_RUNNING", product_n(0, 2, empty_rows(), ALL_PENDING))
-            check("file seq_sched.after_clear == T-BASE, byte for byte", compared("compare_after_clear", ["T-BASE"]))
+            check(
+                "first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero "
+                "time, ABSOLUTE, WAIT_FOR_RUNNING",
+                product_n(0, 2, empty_rows(), ALL_PENDING),
+            )
+            check(
+                "file seq_sched.after_clear == T-BASE, byte for byte",
+                compared("compare_after_clear", ["T-BASE"]),
+            )
             check("event seqSched.SeqRun(row=1) count == 0")
             check("event seqSched.SeqRun count == 1")
             check("event seqSched.RowLate count == 0")
             check("event seqSched.RowSkippedDisabled count == 0")
             check("event seqSched.TableSaved(rows=0) count == 1")
             check("event seqSched.TableSaved count == 1")
-            check("table file on the bench file system after SAVE_TABLE: valid checksum, zero rows",
-                  table_file_rows("read_table", 0))
+            check(
+                "table file on the bench file system after SAVE_TABLE: valid checksum, zero rows",
+                table_file_rows("read_table", 0),
+            )
             check("event seqSched.TableLoaded(rows=0) count == 1")
-            check("event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0)")
+            check(
+                "event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0)"
+            )
             check("event seqSched.SeqRun(row=3) count == 0")
-            check("second data product file decodes to 16 empty rows, all PENDING",
-                  product_n(1, 2, empty_rows(), ALL_PENDING))
+            check(
+                "second data product file decodes to 16 empty rows, all PENDING",
+                product_n(1, 2, empty_rows(), ALL_PENDING),
+            )
             check("event seqSched.TableDumped count == 2")
             check("event seqSched.TableLoaded count == 2")
             check("event seqSched.TableLoadFailed count == 0")
