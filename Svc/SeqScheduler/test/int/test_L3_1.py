@@ -15,8 +15,20 @@ def test_L3_1(window, send, bench, check, require):
         send("Ref.seqSched.LOAD_TABLE")
         send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [1, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [1, time_value("TB_NONE", 1), "START_RELATIVE", "short.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW", [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                1,
+                time_value("TB_NONE", 1),
+                "START_RELATIVE",
+                "short.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
+        send(
+            "Ref.seqSched.SET_ROW",
+            [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
         bench.wait(18)
         send("Ref.seqSched.LOAD_TABLE")
         bracket(bench)
@@ -31,13 +43,33 @@ def test_L3_1(window, send, bench, check, require):
         standard_requires(require, fresh=True)
         require("Ref process up >= 70 s at marker 301", up_at_marker(70))
         send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
         bench.wait(18)
         send("Ref.seqSched.SET_ROW_ENABLED", [1, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [1, time_value("TB_NONE", 60), "START_RELATIVE", "short.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                1,
+                time_value("TB_NONE", 60),
+                "START_RELATIVE",
+                "short.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
         bench.wait(3)
-        send("Ref.seqSched.SET_ROW", [2, time_value("TB_WORKSTATION_TIME", YEAR_2100), "ABSOLUTE", "notional.bin",
-                              "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                2,
+                time_value("TB_WORKSTATION_TIME", YEAR_2100),
+                "ABSOLUTE",
+                "notional.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
         send("Ref.seqSched.SAVE_TABLE")
         bracket(bench)
         bench.action("read_table")
@@ -45,8 +77,11 @@ def test_L3_1(window, send, bench, check, require):
         require(SET_AHEAD, rows_set_ahead)
         check("event seqSched.SeqRun(row=0, fileName=short.bin) count == 1")
         check("event seqSched.TableSaved count == 1")
-        check("table file on the bench file system after SAVE_TABLE holds row 2 naming notional.bin, and no file "
-              "notional.bin exists on the bench", table_names_notional)
+        check(
+            "table file on the bench file system after SAVE_TABLE holds row 2 naming notional.bin, and no file "
+            "notional.bin exists on the bench",
+            table_names_notional,
+        )
         check("event seqSched.RowLate(row=1) count == 1")
         check("last(seqSched.RowsSkipped) == 1")
         check("last(seqSched.RowsExecuted) == 1")
@@ -57,7 +92,10 @@ def test_L3_1(window, send, bench, check, require):
         require(RECEIVED, received_in_time)
         check("event seqSched.TableLoaded count == 1")
         check("event seqSched.TableLoaded(rows=16) count == 1")
-        check("no event of seqSched of severity WARNING_LO or WARNING_HI lies in the window", no_warning("seqSched"))
+        check(
+            "no event of seqSched of severity WARNING_LO or WARNING_HI lies in the window",
+            no_warning("seqSched"),
+        )
     with window(303, 304):
         require("STD")
         bench.wait(70)
@@ -71,5 +109,7 @@ def test_L3_1(window, send, bench, check, require):
         check("last(seqSched.RowsPending) == 14")
         check("first(seqSched.Enabled) == ENABLED")
         check("event seqSched.RowSkippedDisabled count == 0")
-        check("row 1 run between 57 and 66 s after the bench-recorded start of the Ref process",
-              run_after_restart(1, 57, 66))
+        check(
+            "row 1 run between 57 and 66 s after the bench-recorded start of the Ref process",
+            run_after_restart(1, 57, 66),
+        )

@@ -15,9 +15,17 @@ def test_L2_6(window, send, bench, check, require):
         send("Ref.seqSched.SET_ROW_ENABLED", [1, "ENABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [2, "ENABLED"])
         due = time_value("TB_WORKSTATION_TIME", fsw_now(bench) + 16)
-        send("Ref.seqSched.SET_ROW", [2, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW", [1, due, "ABSOLUTE", "missing.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [2, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSched.SET_ROW",
+            [1, due, "ABSOLUTE", "missing.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"]
+        )
         bench.wait(21)
         send("CdhCore.cmdDisp.CMD_NO_OP_STRING", [252])
         bench.wait(23)
@@ -29,18 +37,33 @@ def test_L2_6(window, send, bench, check, require):
         check("event seqSched.SeqCompleted(row=0, response=OK) count == 1")
         check("event seqSched.SeqCompleted(row=1, response=EXECUTION_ERROR) count == 1")
         check("event seqSched.SeqCompleted(row=2, response=OK) count == 1")
-        check("last(seqSched.RowsExecuted) before marker 252 == 0", last_before_marker("seqSched.RowsExecuted", 252, 0))
-        check("last(seqSched.RunningRow) before marker 252 == 0", last_before_marker("seqSched.RunningRow", 252, 0))
-        check("event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1)")
-        check("event seqSched.SeqCompleted(row=1) precedes event seqSched.SeqRun(row=2)")
+        check(
+            "last(seqSched.RowsExecuted) before marker 252 == 0",
+            last_before_marker("seqSched.RowsExecuted", 252, 0),
+        )
+        check(
+            "last(seqSched.RunningRow) before marker 252 == 0",
+            last_before_marker("seqSched.RunningRow", 252, 0),
+        )
+        check(
+            "event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1)"
+        )
+        check(
+            "event seqSched.SeqCompleted(row=1) precedes event seqSched.SeqRun(row=2)"
+        )
         check("event seqSched.RowLate count == 0")
         check("event seqSched.SeqCancelled count == 0")
         check("event seqSched.RowSkippedBusy count == 0")
         check("event schedSeq.CS_FileNotFound(fileName=missing.bin) count == 1")
-        check("event schedSeq.CS_SequenceComplete(fileName=long.bin) precedes "
-              "event schedSeq.CS_FileNotFound(fileName=missing.bin)")
+        check(
+            "event schedSeq.CS_SequenceComplete(fileName=long.bin) precedes "
+            "event schedSeq.CS_FileNotFound(fileName=missing.bin)"
+        )
         check("row 1 run at least 15 s after row 0", run_gap(0, 1, 15))
         check("last(seqSched.RowsExecuted) == 3")
         check("last(seqSched.RowsWaiting) == 0")
-        check("a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 2 "
-              "and RunningRow == 0", sample_while_running(0, 2))
+        check(
+            "a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 2 "
+            "and RunningRow == 0",
+            sample_while_running(0, 2),
+        )

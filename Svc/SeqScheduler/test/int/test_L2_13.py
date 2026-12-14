@@ -16,12 +16,29 @@ def test_L2_13(window, send, bench, check, require):
         send("Ref.seqSchedB.SET_ROW_ENABLED", [2, "ENABLED"])
         send("Ref.seqSchedB.SET_ROW_ENABLED", [3, "ENABLED"])
         send("Ref.seqSchedB.SET_ROW_ENABLED", [4, "ENABLED"])
-        base = fsw_now(bench)  # one reading for the five rows: their spacing does not depend on the commands
-        send("Ref.seqSchedB.SET_ROW", [4, row_time(base, 30), "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSchedB.SET_ROW", [2, row_time(base, 26), "ABSOLUTE", "short.bin", "CANCEL_RUNNING"])
-        send("Ref.seqSchedB.SET_ROW", [3, row_time(base, 23), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSchedB.SET_ROW", [1, row_time(base, 21), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSchedB.SET_ROW", [0, row_time(base, 18), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"])
+        base = fsw_now(
+            bench
+        )  # one reading for the five rows: their spacing does not depend on the commands
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [4, row_time(base, 30), "ABSOLUTE", "short2.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [2, row_time(base, 26), "ABSOLUTE", "short.bin", "CANCEL_RUNNING"],
+        )
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [3, row_time(base, 23), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [1, row_time(base, 21), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSchedB.SET_ROW",
+            [0, row_time(base, 18), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
+        )
         bench.wait(31)
         bracket_both(bench)
         require(SET_AHEAD, rows_set_ahead)
@@ -38,16 +55,24 @@ def test_L2_13(window, send, bench, check, require):
         check("event seqSchedB.SeqRun(row=4, fileName=short2.bin) count == 1")
         check("event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1")
         check("event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1")
-        check("event seqSchedB.SeqCancelled(row=2) precedes event seqSchedB.SeqRun(row=2)")
-        check("event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4)")
+        check(
+            "event seqSchedB.SeqCancelled(row=2) precedes event seqSchedB.SeqRun(row=2)"
+        )
+        check(
+            "event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4)"
+        )
         check("event seqSchedB.SeqCompleted(row=2, response=OK) count == 1")
         check("event seqSchedB.SeqCompleted(row=4, response=OK) count == 1")
         check("event seqSchedB.SeqCancelled count == 1")
         check("last(seqSchedB.RowsSkipped) == 2")
         check("last(seqSchedB.RowsExecuted) == 3")
         check("last(seqSchedB.RowsWaiting) == 0")
-        check("event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1")
-        check("event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2)")
+        check(
+            "event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1"
+        )
+        check(
+            "event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2)"
+        )
         check("event seqSched.SeqRun count == 0")
         check("event seqSched.SeqCancelled count == 0")
         check("event seqSched.RowSkippedByCancel count == 0")

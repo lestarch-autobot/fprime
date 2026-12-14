@@ -15,7 +15,10 @@ def test_L5_1(window, send, bench, check, require):
             bench.action("write_T_ZERO")
             send("Ref.seqSched.LOAD_TABLE")
             send("Ref.seqSched.SET_ROW_ENABLED", [0, "ENABLED"])
-            send("Ref.seqSched.SET_ROW", [0, abs_time(bench, 15), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSched.SET_ROW",
+                [0, abs_time(bench, 15), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
             send("Ref.seqSched.TABLE_FILE_PRM_SET", ["missing.tbl"])
             send("Ref.seqSched.LOAD_TABLE")
             send("Ref.seqSched.TABLE_FILE_PRM_SET", ["t_trunc.tbl"])
@@ -28,8 +31,12 @@ def test_L5_1(window, send, bench, check, require):
             check("event cmdDisp.OpCodeError count == 3")
             check("event seqSched.TableLoadFailed(reason=OPEN) count == 1")
             check("event seqSched.TableFileMissing count == 0")
-            check("event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1")
-            check("event seqSched.TableLoadFailed(fileName=t_zero.tbl, reason=SIZE) count == 1")
+            check(
+                "event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1"
+            )
+            check(
+                "event seqSched.TableLoadFailed(fileName=t_zero.tbl, reason=SIZE) count == 1"
+            )
             check("event seqSched.TableLoadFailed count == 3")
             check("event seqSched.TableLoaded count == 1")
             check("event seqSched.CmdRejected count == 0")
@@ -47,4 +54,6 @@ def test_L5_1(window, send, bench, check, require):
             send("Ref.seqSched.TABLE_FILE_PRM_SET", ["seq_sched.tbl"])
             send("Ref.seqSched.LOAD_TABLE")
             bracket(bench)
-            check("event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1")
+            check(
+                "event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1"
+            )

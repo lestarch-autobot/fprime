@@ -15,12 +15,18 @@ def test_L2_16(window, send, bench, check, require):
             send("Ref.seqSchedB.LOAD_TABLE")
             send("Ref.seqSchedB.SET_ROW_ENABLED", [0, "ENABLED"])
             send("Ref.seqSchedB.SET_ROW_ENABLED", [1, "ENABLED"])
-            send("Ref.seqSchedB.SET_ROW", [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSchedB.SET_ROW",
+                [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
             send("Ref.seqSchedB.SET_ENABLED", ["DISABLED"])
             send("Ref.seqSchedB.REPORT_ACTIVE_ROW")
             bench.wait(18)
             send("Ref.seqSchedB.SET_ENABLED", ["ENABLED"])
-            send("Ref.seqSchedB.SET_ROW", [1, abs_time(bench, 10), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+            send(
+                "Ref.seqSchedB.SET_ROW",
+                [1, abs_time(bench, 10), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            )
             send("Ref.seqSchedB.REPORT_ACTIVE_ROW")
             bench.wait(16)
             bracket_both(bench)
@@ -30,14 +36,19 @@ def test_L2_16(window, send, bench, check, require):
             check("event seqSchedB.NoActiveRow count == 1")
             check("event seqSchedB.ActiveRow(row=1) count == 1")
             check("event seqSchedB.ActiveRow count == 1")
-            check(ACTIVE_ROW.format("seqSchedB"), active_row_is("seqSchedB", 1, "short.bin"))
+            check(
+                ACTIVE_ROW.format("seqSchedB"),
+                active_row_is("seqSchedB", 1, "short.bin"),
+            )
             check("event seqSchedB.RowSkippedDisabled(row=0) count == 1")
             check("event seqSchedB.SeqRun(row=0) count == 0")
             check("event seqSchedB.SeqRun(row=1) count == 1")
             check("event seqSchedB.SeqRun count == 1")
             check("event schedSeqB.CS_SequenceComplete count == 1")
             check("event seqSchedB.RowLate count == 0")
-            check("event seqSchedB.NoActiveRow precedes event seqSchedB.RowSkippedDisabled(row=0)")
+            check(
+                "event seqSchedB.NoActiveRow precedes event seqSchedB.RowSkippedDisabled(row=0)"
+            )
             check("last(seqSchedB.Enabled) == ENABLED")
             check("last(seqSchedB.RowsSkipped) == 1")
             check("last(seqSchedB.RowsExecuted) == 1")

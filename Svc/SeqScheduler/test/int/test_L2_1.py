@@ -21,7 +21,9 @@ def test_L2_1(window, send, bench, check, require):
             bench.action("read_dp")
             check("ABS")
             check("event seqSched.TableLoaded count == 1")
-            check("event seqSched.TableValidated(fileName=seq_sched.tbl, rows=16) count == 1")
+            check(
+                "event seqSched.TableValidated(fileName=seq_sched.tbl, rows=16) count == 1"
+            )
             check("event seqSched.TableValidated count == 1")
             check("event seqSched.TableValidationSeqFileNotOpened count == 0")
             check("event seqSched.TableDumped count == 1")
@@ -32,9 +34,13 @@ def test_L2_1(window, send, bench, check, require):
             check("last(seqSched.RowsWaiting) == 0")
             check("last(seqSched.NextRow) == 16")
             check("last(seqSched.RunningRow) == 16")
-            require("the data product file decoded was written in this test", new_product)
-            check("data product file decodes to table T-FIELDS, every field of every row as authored",
-                  product_is(t_fields()))
+            require(
+                "the data product file decoded was written in this test", new_product
+            )
+            check(
+                "data product file decodes to table T-FIELDS, every field of every row as authored",
+                product_is(t_fields()),
+            )
     finally:
         with window(201, 202):
             require("both markers present")
