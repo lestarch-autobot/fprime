@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/TmFramer` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 0, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/TmFramer` at `d9a99225831d`. 🟢 YES 59, 🟠 NO 1, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=35f387ddbf9b 2=556b22094e72 3=5cf71bce6fb0 4=10674a804cc7 5=38c99fe21d01_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Returned frame-buffer start address is bounded below and above by m_frameBuffer (Svc/Ccsds/TmFramer/TmFramer.cpp:109 lower, :110 upper; array Svc/Ccsds/TmFramer/TmFramer.hpp:89 m_frameBuffer[ComCfg::TmFrameFixedSize]). testDataReturn (Svc/Ccsds/TmFramer/test/ut/TmFramerTester.cpp:124-136) passes one unrelated stack buffer (:125-129, death regex "TmFramer.cpp" matches either assert), so only one of the two bounds is violated and which one depends on stack layout; the other bound has no past-value test. The accepted case (:133-134) is the array base only, so the upper limit (last address inside m_frameBuffer) is never exercised. vcId and firstHeaderPointer limits remain tested (:169, :177, :200, :209). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_TmFramer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

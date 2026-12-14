@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/AsmFramer` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 2, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/AsmFramer` at `d9a99225831d`. 🟢 YES 57, 🟠 NO 3, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=6402f594ccf5 2=d985d4be3c07 3=af7483db9253 4=509f861773e8 5=f460112bc493_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | dataReturnIn start address must lie in [&m_frameBuffer[0], &m_frameBuffer[0]+sizeof(m_frameBuffer)) (AsmFramer.cpp:104-105). Lower bound: limit at AsmFramerTester.cpp:185 (base), past at :173-174. Upper bound: past at :176-177 (base+sizeof), but the limit value (base+sizeof-1, last accepted address) is never exercised; every accepted return uses the base address (AsmFramerTester.cpp:158/185, :226-227, :244-245, :302, :377). ASM size [4,AsmMaxSize] (AsmFramer.cpp:42-43) and frame size (AsmFramer.cpp:61) are covered: limit 4 at :100, max at :132-142, past at :106, :112, :145-146 (the recorded ":116 (4)" is a death test for the OWNED assert, not the size-4 limit). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_AsmFramer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 
