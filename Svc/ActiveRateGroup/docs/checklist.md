@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ActiveRateGroup` at `d9a99225831d`. 🟢 YES 64, 🟠 NO 0, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ActiveRateGroup` at `d9a99225831d`. 🟢 YES 63, 🟠 NO 1, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=8ff58c9380b2 2=169d1940f9ee 3=57e6818250af 4=d1214301af63 5=4d5d77608b93_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Queue depth (CycleIn/PingIn drop, ActiveRateGroup.fpp) is reached only by rule Group__Overflow (test/ut/Rules/Group.cpp:216-233), which is one of 7 rules picked by STest::RandomScenario (Rules/Group.cpp:150-154) in RandomAllConnected/RandomSparselyConnected (ActiveRateGroupTestMain.cpp:127-155) with a time-derived seed (STest/STest/Random/Random.cpp:71-84); the pick is not guaranteed, and no deterministic test fills the queue (the other four tests, ActiveRateGroupTestMain.cpp:52-125, init depth 10 and never send past it). numContexts==port count (ActiveRateGroup.cpp:49) is a fixed-value check and the overrun throttle is out of scope. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_ActiveRateGroup_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 98.18% (threshold 80.00%)) |
 
