@@ -3,10 +3,10 @@
 **Component Name:** ComSplitter  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ComSplitter` at `d9a99225831d`. 🟢 YES 55, 🟠 NO 4, ⚪ N/A 12, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ComSplitter` at `d9a99225831d`. 🟢 YES 55, 🟠 NO 3, ⚪ N/A 13, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=e12a44383549 2=2f0f8591cacf 3=6b4d465c0784 4=a54c6c325d55 5=ce15c75847c7_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Carried N/A is wrong: comOut is an array of 5 ports (ComSplitter.fpp:10, loop ComSplitter.cpp:30); the test connects 3 of 5 (ComSplitterTester.cpp:79-81), the limit of 5 is never exercised |
+| 4.3 | Have input data ranges been tested for boundary conditions? | ⚪ N/A @d9a99225831d by review | Only inputs are comIn data/context, unbounded; the [5] comOut array (ComSplitter.fpp:10) is an output fan-out that bounds no input quantity, so the old 3-of-5 gap (ComSplitterTester.cpp:75-81) is out of scope. Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_ComSplitter_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

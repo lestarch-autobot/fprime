@@ -3,7 +3,7 @@
 **Component Name:** TlmPacketizer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/TlmPacketizer` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 4, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Packet, membership, level and com-buffer limits are tested at and past the limit (9 death tests), but OversizedChannel throttle 10 (TlmPacketizer.fpp:263) is asserted once (TlmPacketizerTester.cpp:2377) and explicitly not counted in the rule (Rules/Packets.cpp:323-324), and ConfigMirrorAllocFailed throttle 10 (TlmPacketizer.fpp:286) has no test. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | packet level <= MAX_CONFIGURABLE_TLMPACKETIZER_GROUP in setPacketList (TlmPacketizer.cpp:150): limit level 3 (packet4, TlmPacketizerTester.cpp:58,:1060) but no test past it; SET_LEVEL (TlmPacketizer.cpp:482): past in setLevelInvalidTest (:1821-1836) but limit value 3 only by random pick (Rules/Packets.cpp:434); packets, memberships, channels and com-buffer size have both (TlmPacketizerTester.cpp:1941-1950/:2091, :2054/:2076, :2104/:2111, :1991-2017/:2307-2312); throttle gaps of the old note are out of scope. Test bodies: targeted read, not full. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_TlmPacketizer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 96.43% (threshold 80.00%)) |
 

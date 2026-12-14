@@ -3,7 +3,7 @@
 **Component Name:** BufferAccumulator  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/BufferAccumulator` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 2, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | TestErrors.QueueFull fills the queue to MAX_NUM_BUFFERS and sends one past, but allocateQueue is never called with the limit maxNumBuffers of 1 or with 0, so the asserts at BufferAccumulator.cpp:52-53 are untested. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Queue capacity: TestErrors.QueueFull fills MAX_NUM_BUFFERS then sends one more (test/ut/Errors.cpp:75-87); untested: allocateQueue maxNumBuffers > 0 and its multiply-overflow limit (BufferAccumulator.cpp:52-53) - every test passes 10 (BufferAccumulatorTester.cpp:41, Drain.cpp:56). Errors.cpp fully read; Drain.cpp partially read, Accumulate.cpp scanned. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_BufferAccumulator_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 93.51% (threshold 80.00%)) |
 

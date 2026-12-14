@@ -3,7 +3,7 @@
 **Component Name:** WasmSequencer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/WasmSequencer` at `d9a99225831d`. 🟢 YES 51, 🟠 NO 15, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | No test loads maxGuestModules modules and one more (WasmSequencer.hpp:117), reaches MAX_BACKPATCH_ITERATIONS (WasmSequencerConfig.hpp:31) or registers WASM_SEQ_MAX_SEQUENCERS + 1 instances (WasmSequencerSpacewasmConfig.h:26). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | heapPages <= SPACEWASM_MAX_PAGES (WasmSequencer.cpp:87-89): past death-tested (WasmSequencerTestMain.cpp:4575-4576) but no test configures exactly SPACEWASM_MAX_PAGES (standard config uses 4, WasmSequencerTester.cpp:68); command payload <= FW_COM_BUFFER_MAX_SIZE - descriptor (WasmSequencerHost.cpp:361-363): past only (600 bytes, WasmSequencerTestMain.cpp:2040-2044); maxGuestModules (WasmSequencer.hpp:117) never loaded to or past the limit; wait queue MAX_CONCURRENT_WAIT_COMMANDS has both (:3687). Test bodies: targeted read, not full (5571-line test file). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_WasmSequencer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 96.63% (threshold 80.00%)) |
 

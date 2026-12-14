@@ -3,7 +3,7 @@
 **Component Name:** DpZLibCompressor  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpZLibCompressor` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 3, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | CompressionLevel is documented as 0..9 (sdd.md:69) but tests use only 6 and 9 (DpZLibCompressorTestMain.cpp:22, :32), never 0 or 10; the uInt size limit (DpZLibCompressor.cpp:102) has no test. InsufficientZLibMem tests one byte below the needed pool (:106). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Param CompressionLevel range [0,9] (DpZLibCompressor.fpp:78, sdd.md:69, cpp:95): 9 tested (TestMain.cpp:25 Zeros_L9) but 0 (lower limit) and 10 or -1 (past) never; uInt size bound (cpp:102) has no test. Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_DpZLibCompressor_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 93.83% (threshold 80.00%)) |
 

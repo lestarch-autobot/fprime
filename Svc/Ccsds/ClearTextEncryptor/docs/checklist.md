@@ -3,10 +3,10 @@
 **Component Name:** ClearTextEncryptor  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/ClearTextEncryptor` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 3, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/ClearTextEncryptor` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 2, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=9164d5b5007f 2=26c556126fc3 3=16ce6245cfe5 4=cd35f4a42eec 5=e5a1a7137b4c_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Carried N/A is wrong: the model has a bound, throttle 5 on NullCipherInUse (ClearTextEncryptor.fpp:14, req -005). EncryptPassThrough sends one frame and asserts one event (ClearTextEncryptorTester.cpp:55-57); the 5th and 6th frames are never sent. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | ⚪ N/A @d9a99225831d by review | No in-scope bounded input: encryptIn forwards any U16 SA index and any buffer unchecked (ClearTextEncryptor.cpp:25-32); the only bound is the NullCipherInUse event throttle (ClearTextEncryptor.fpp:12-14), out of scope. Test bodies read: fully. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_ClearTextEncryptor_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

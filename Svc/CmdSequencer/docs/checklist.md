@@ -3,7 +3,7 @@
 **Component Name:** CmdSequencer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/CmdSequencer` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 3, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | OTHER: record-size bound FPrimeSequence.cpp:290 tested only at FW_COM_BUFFER_MAX_SIZE+8 (test/ut/Rules/Support.cpp:53), never at the limit or one past; useconds bound FPrimeSequence.cpp:273 tested at 1000000 only (SequenceFiles/BadUSecFile.cpp:36), 999999 never |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | useconds < 1000000 (FPrimeSequence.cpp:273): past at SequenceFiles/BadUSecFile.cpp:36, limit 999999 never; record size vs FW_COM_BUFFER_MAX_SIZE (FPrimeSequence.cpp:290, formats/AMPCSSequence.cpp:319): past at Rules/Support.cpp:53 (max+8), limit never. Test bodies read: partially (searched for each bound, InvalidFiles.cpp read around :167-272). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_CmdSequencer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 97.42% (threshold 80.00%)) |
 

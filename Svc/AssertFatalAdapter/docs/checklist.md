@@ -3,7 +3,7 @@
 **Component Name:** AssertFatalAdapter  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/AssertFatalAdapter` at `d9a99225831d`. 🟢 YES 55, 🟠 NO 1, ⚪ N/A 14, 🔵 REVIEW 0, ⚫ UNCHECKED 3._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Nominal.FilePathTruncation covers the file-name limit, but nothing tests FW_ASSERT_COUNT_MAX at and past the limit (AssertFatalAdapterComponentImpl.cpp:118), and the argument-count limit is tested at 6 and at 10, not at 7 (test/ut/AssertFatalAdapterTester.cpp:146). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | File path length: exact and longer in Nominal.FilePathTruncation (test/ut/AssertFatalAdapterTester.cpp:173, :202); numArgs: 6 and 10 in Nominal.NominalInit (:131, :146); untested: FW_ASSERT_COUNT_MAX bound on asserts in progress (AssertFatalAdapterComponentImpl.cpp:118, requirement AF-007) has neither limit nor past test. testAsserts read, testTruncation partially read. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_AssertFatalAdapter_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 93.10% (threshold 80.00%)) |
 

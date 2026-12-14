@@ -3,7 +3,7 @@
 **Component Name:** CfdpManager  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/CfdpManager` at `d9a99225831d`. 🟢 YES 49, 🟠 NO 16, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | MaxFilePathSize (CFDP-014, Channel.cpp:822-835) is not tested at the limit or one past: CfdpManagerEventTests.cpp:3833 builds a source path 9 over and :3841 a destination 6 over with the passing entry 4 under. NAK segments, FileSize max and NumChannels are covered. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | MaxFilePathSize (Channel.cpp:822-826, Engine.cpp:437): past tested (testRxDestPath TOO_LONG CfdpManagerEventTests.cpp:341-350; testPlaybackDirEntrySourcePathTooLong :3833), but no test accepts a path of exactly MaxFilePathSize. channelId >= NumChannels (CfdpManager.cpp:116) past at CfdpManagerCommandTests.cpp:428; pollId (CfdpManager.cpp:563) past at Rules/Cfdp.cpp:178. Test bodies read: partially (14k lines, targeted by bound). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (2 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_CfdpManager_Types_ut_exe, Svc_Ccsds_CfdpManager_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 93.17% (threshold 80.00%)) |
 

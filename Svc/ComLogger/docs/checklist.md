@@ -3,7 +3,7 @@
 **Component Name:** ComLogger  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ComLogger` at `d9a99225831d`. 🟢 YES 59, 🟠 NO 3, ⚪ N/A 9, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Rotation is tested at exactly MAX_BYTES_PER_FILE and one entry past (ComLoggerTester.cpp:113-196), but the configuration limit FW_ASSERT(maxFileSize > sizeof(U16)) at ComLogger.cpp:51 has no test at 2 or 3 bytes (no death test in test/ut). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | init arg maxFileSize > sizeof(U16) (ComLogger.cpp:51) has no test at 3 (limit) or 2 (past); no death test in test/ut. Rotation bound :98 is covered by testLogging (ComLoggerTester.cpp:113-196); size < 65536 (:89) is unreachable through Fw::ComBuffer (out of scope). Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_ComLogger_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 97.44% (threshold 80.00%)) |
 

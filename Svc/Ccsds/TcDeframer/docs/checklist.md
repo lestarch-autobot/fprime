@@ -3,7 +3,7 @@
 **Component Name:** TcDeframer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/TcDeframer` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 1, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | TcDeframer.cpp:53 rejects size <= header+trailer; testFrameTooShort covers 0, 1, limit-1 and limit, but the first accepted size (limit+1, one payload byte) is hit only by chance: TcDeframerTester.cpp:50 draws the payload length at random from 1..200. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Frame-length field minimum (TcDeframer.cpp:78, total_frame_length < header+trailer) has no limit and no past test (testInvalidLengthToken TcDeframerTester.cpp:123 only sets length+1; testFrameTooShort :149 stops at cpp:53). Buffer minimum size (TcDeframer.cpp:53): past testFrameTooShort :149-170, limit (8 bytes) only at random in testNominalDeframing :50. Test bodies read: fully. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_TcDeframer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

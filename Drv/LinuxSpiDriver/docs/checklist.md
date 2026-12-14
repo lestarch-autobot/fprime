@@ -3,7 +3,7 @@
 **Component Name:** LinuxSpiDriver  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Drv/LinuxSpiDriver` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 2, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Boundary.Device, Select and TransferSize cover the asserts at :51, :87, :88, but no test drives the __u32 transfer-size limit (LinuxSpiDriverComponentImpl.cpp:62) or the spiMode range assert (LinuxSpiDriverComponentImpl.cpp:126-128). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | device>=0 and select>=0 have limit+past (Boundary.Device, Boundary.Select, test/ut/LinuxSpiDriverTester.cpp:57-90); untested: transfer size __u32 limit (LinuxSpiDriverComponentImpl.cpp:62) has neither limit nor past test (Boundary.TransferSize, Tester.cpp:92-113, only checks 16-byte equal/unequal sizes), and SpiMode range (cpp:113-128) has no past-limit test. Test bodies fully read. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Drv_LinuxSpiDriver_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟠 NO @d9a99225831d | U5: line coverage 30.10% is below the required threshold 80.00% |
 

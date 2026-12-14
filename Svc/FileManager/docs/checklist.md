@@ -3,10 +3,10 @@
 **Component Name:** FileManager  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FileManager` at `d9a99225831d`. 🟢 YES 67, 🟠 NO 0, ⚪ N/A 4, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FileManager` at `d9a99225831d`. 🟢 YES 66, 🟠 NO 1, ⚪ N/A 4, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=ae9232ed32f4 2=c97f51b8ec00 3=8e51cbdc04ac 4=259ea2203ebb 5=5584a63d3e21_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | GenerateDp endOffset clamp to file size (FileManager.cpp:362): no deterministic test with endOffset == fileSize or beyond (fixed tests use 0,20,57,60,3; FileManagerTester.cpp:561-732); only random rule (Rules:554). Covered: chunkSize :333 (Tester.cpp:621 MAX, MAX+1), beginOffset :367 (:661-702), sandbox path lengths :68,:70 (:1289,:1338). Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_FileManager_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 95.17% (threshold 80.00%)) |
 

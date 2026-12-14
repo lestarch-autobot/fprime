@@ -3,7 +3,7 @@
 **Component Name:** BufferLogger  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/BufferLogger` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 4, ⚪ N/A 9, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Max file size is tested at the limit and one past (SendBuffersTester, Logging.cpp:124-135), but init limits BufferLoggerFile.cpp:54-55 (sizeOfSize, maxFileSize) and the size-field overflow at BufferLoggerFile.cpp:148 have no test; only sizeof(U32) is configured (BufferLoggerTester.cpp:42). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Max file size: logs exactly MAX_BYTES_PER_FILE (TestLogging.OnOff, test/ut/Logging.cpp:228-246); untested: sizeOfSize <= sizeof(FwSizeType) and maxFileSize > sizeOfSize (BufferLoggerFile.cpp:54-55) and a buffer size that does not fit the size field (BufferLoggerFile.cpp:148) - initLog is only called with sizeof(U32) (BufferLoggerTester.cpp:42), no past-limit test. Test bodies partially read (Logging.cpp, Errors.cpp scanned). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_BufferLogger_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 94.97% (threshold 80.00%)) |
 

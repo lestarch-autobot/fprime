@@ -3,7 +3,7 @@
 **Component Name:** Udp  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Drv/Udp` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 3, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Boundary.UdpSendTimeoutMicroseconds, UdpReceiveSize and UdpSendSize (65507 and 65508) cover three limits, but the IPv4 address length asserts (Drv/Ip/UdpSocket.cpp:56, Drv/Ip/IpSocket.cpp:38) and SOCKET_MAX_ITERATIONS (Drv/Ip/IpSocket.cpp:148) have no test. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | timeout: Boundary.UdpSendTimeoutMicroseconds 999999/1000000 (test/ut/UdpTester.cpp:190-225); receive size: Boundary.UdpReceiveSize (:255-279); datagram size: Boundary.UdpSendSize 65507/65508 (:285-320); untested: configureSend/configureRecv ipv4_address length < SOCKET_MAX_IPV4_ADDRESS_SIZE (Drv/Ip/UdpSocket.cpp:56-57, IpSocket.cpp:38-39) has neither limit nor past test. Boundary test bodies fully read, nominal/reconnect bodies scanned. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Drv_Udp_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 91.67% (threshold 80.00%)) |
 

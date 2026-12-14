@@ -3,7 +3,7 @@
 **Component Name:** Health  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Health` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 3, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | FW_ASSERT(numPingEntries <= NUM_PINGSEND_OUTPUT_PORTS) at HealthComponentImpl.cpp:49 is tested at the limit (HealthTester.cpp:108) but not one past; the warnCycles <= fatalCycles assert at :56 is tested only at equality (HealthTester.cpp:262-265). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | setPingEntries numPingEntries <= NUM_PINGSEND_OUTPUT_PORTS (HealthComponentImpl.cpp:49): limit in initComponents (HealthTester.cpp:108-119), no test past it; setPingEntries warnCycles <= fatalCycles (:56): limit in equalWarnFatalCycles (HealthTester.cpp:257-265), no warn > fatal test; HLTH_CHNG_PING warn <= fatal has both (limit 0,0 HealthTester.cpp:528; past 10,9 :730-737). Test bodies: targeted read, not full. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Health_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

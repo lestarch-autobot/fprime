@@ -3,7 +3,7 @@
 **Component Name:** FpySequencer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FpySequencer` at `d9a99225831d`. 🟢 YES 56, 🟠 NO 10, ⚪ N/A 5, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | OTHER: MAX_DIRECTIVE_SIZE checks at FpySequencerRunState.cpp:168 and :302 have no test; MAX_DIRECTIVE_SIZE is not referenced in test/ut |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | lvar address <= MAX_STACK_SIZE (FpySequencerDirectives.cpp:1482,:1491): past MAX+1 tested (FpySequencerTestMain.cpp:5489-5490,:5563-5565) but address == MAX_STACK_SIZE never. Old MAX_DIRECTIVE_SIZE gap (RunState.cpp:168,:302) is unreachable: arg buffer capacity < 2048 (out of scope). Tests read: partial (6877-line file sampled). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_FpySequencer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 97.49% (threshold 80.00%)) |
 

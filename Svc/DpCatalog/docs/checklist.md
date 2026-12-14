@@ -3,7 +3,7 @@
 **Component Name:** DpCatalog  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpCatalog` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 5, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | THROTTLE-ONLY: of the throttle 10 events (DpCatalog.fpp:286-670) only ComponentNotInitialized (DpCatalogTester.cpp:4340), StaleFileDone (:993) and StateFileDirectoryInvalid (:2816-2826) are driven to and past the count |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | File size >= MIN_PACKET_SIZE (DpCatalog.cpp:591): past (header-only file) at DpCatalogTester.cpp:1224-1260 but a file of exactly MIN_PACKET_SIZE (dataSize 0) only via random pick (:726). Covered: numDirs :35 (:1179,:1201), DP_MAX_FILES (:1308-1332,:1508-1533), path length :578 (:4291), priority range :1041 (:1894-1927), state dir :203 (:2783). Old throttle gap out of scope. Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_DpCatalog_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 96.25% (threshold 80.00%)) |
 

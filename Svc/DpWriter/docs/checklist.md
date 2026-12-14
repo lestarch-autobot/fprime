@@ -3,7 +3,7 @@
 **Component Name:** DpWriter  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpWriter` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 4, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (4 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | DpWriter.cpp:72 (bufferSize < packetSize) never tested one byte short: test/ut/Rules/BufferSendIn.cpp:336 picks dataSize at random from MAX_DATA_SIZE+1 up; DpWriter.cpp:46 MIN_PACKET_SIZE limit only by random pick (BufferSendIn.cpp:199, AbstractState.hpp:66); 6 of 8 throttle 10 events (DpWriter.fpp:81-126) only in Scenarios/Random.cpp |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | bufferSize >= MIN_PACKET_SIZE (DpWriter.cpp:46): past guaranteed (Rules/BufferSendIn.cpp:197-208, all picks < min) but the exact limit only by random dataSize pick (AbstractState.hpp:66). Packet-size bound :72 past is guaranteed (BufferSendIn.cpp:332-345). Throttle gaps out of scope. Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_DpWriter_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 97.79% (threshold 80.00%)) |
 

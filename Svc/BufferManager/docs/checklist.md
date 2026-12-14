@@ -3,7 +3,7 @@
 **Component Name:** BufferManager  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/BufferManager` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 2, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Count limit is tested (N then N+1 requests, BufferManagerTester.cpp:174-186) but no request one byte over a bin size (only size-1, :473), no test of return limits at BufferManagerComponentImpl.cpp:84, 95, of the U16 total at :157, or with all BUFFERMGR_MAX_NUM_BINS bins. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Buffer count: Nominal.OneSize takes all 4 then one more (test/ut/BufferManagerTester.cpp:174-186); setup size overflow past-limit in OffNominal.SetupSizeOverflowAsserts (:484-511); untested: request size larger than the largest bin (BufferManagerComponentImpl.cpp:108, only exact and smaller sizes requested), returned buffer id/size limits (cpp:84, :95), U16 total buffer count (cpp:157) and BUFFERMGR_MAX_NUM_BINS filled. bufferSizeTrimmed and setupSizeOverflowAsserts fully read, other bodies scanned. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_BufferManager_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 99.10% (threshold 80.00%)) |
 

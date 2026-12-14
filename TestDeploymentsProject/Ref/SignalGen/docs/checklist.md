@@ -3,7 +3,7 @@
 **Component Name:** SignalGen  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Ref/SignalGen` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 5, ⚪ N/A 6, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | container-full bound SignalGen.cpp:147-148 (DpRecordFull) and 4-entry history shift SignalGen.cpp:123-128 have no test; test/ut has no DpRecordFull or History assertion |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | received DP buffer capacity (DpRecordFull branch, SignalGen.cpp:147-149) has no test at or past capacity: test_dp_record_bounds always supplies the requested size (SignalGenTester.cpp:127-168); Settings frequency has both (0, 1, 12, 13 in test_settings_frequency_bounds, :51-70) and Dp records has both (0 and 1, :130-137); 4-entry history shift is not an input bound. Test bodies fully read. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Ref_SignalGen_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 91.88% (threshold 80.00%)) |
 

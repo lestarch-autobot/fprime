@@ -3,7 +3,7 @@
 **Component Name:** SystemResources  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/SystemResources` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 1, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | The 16-core limit (SystemResources.hpp:70, clamp at SystemResources.cpp:40) is tested only with the core count of the host (SystemResourcesTester.cpp:37-39); 16 and 17 cores, query failures and decreasing counters are never forced. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | CPU count clamp to CPU_COUNT=16 (SystemResources.hpp:70, SystemResources.cpp:40): tests use the host CPU count (SystemResourcesTester.cpp:35-115); neither 16 nor a value past it is forced. Test bodies fully read. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_SystemResources_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 96.25% (threshold 80.00%)) |
 

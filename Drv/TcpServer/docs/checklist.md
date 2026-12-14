@@ -3,7 +3,7 @@
 **Component Name:** TcpServer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Drv/TcpServer` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 2, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Boundary.TcpServerSendTimeoutMicroseconds and TcpServerReceiveSize cover two limits, but the IPv4 address length assert reached through configure() (Drv/Ip/IpSocket.cpp:38) and SOCKET_MAX_ITERATIONS (Drv/Ip/IpSocket.cpp:148, :189) have no limit or one-past test. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | timeout_microseconds <1000000 (Drv/Ip/IpSocket.cpp:34): Boundary.TcpServerSendTimeoutMicroseconds 999999/1000000 (test/ut/TcpServerTester.cpp:248-287); receive buffer_size: Boundary.TcpServerReceiveSize 64/65 (:324-349); untested: configure() ipv4_address length < SOCKET_MAX_IPV4_ADDRESS_SIZE (IpSocket.cpp:38-39) has neither limit nor past test; SOCKET_MAX_ITERATIONS judged an internal retry bound, not an input. Boundary test bodies fully read, nominal/reconnect bodies scanned. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Drv_TcpServer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 85.14% (threshold 80.00%)) |
 

@@ -3,7 +3,7 @@
 **Component Name:** ApidManager  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/ApidManager` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 1, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | The 14-bit wrap 16383 to 0 (ApidManager.cpp:58-60) is never reached: no test sets a count near the limit; Rules/ValidateSeqCount.cpp:50 only uses correct+1 and RandomizedTesting spreads 10000 steps across APIDs (ApidManagerTestMain.cpp:48-56). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | 14-bit sequence-count bound on port arg receivedSeqCount/stored count (ApidManager.cpp:31, :59) has no test at 16383 and none past it: Rules/ValidateSeqCount.cpp:50 only sends correct+1, RandomizedTesting (ApidManagerTestMain.cpp:48-56) is not guaranteed to reach it. Test bodies read: fully. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_ApidManager_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

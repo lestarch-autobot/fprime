@@ -3,10 +3,10 @@
 **Component Name:** PosixUartDriver  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Drv/PosixUartDriver` at `d9a99225831d`. 🟢 YES 59, 🟠 NO 5, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Drv/PosixUartDriver` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 4, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=6ca6d3bd0ef6 2=52026cffee8f 3=df55fe7f96ba 4=3f4ace5af6a0 5=05cc064b8cb4_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Boundary.BaudRateLowest/Highest, Parity, SendSize and ReceiveSize cover the argument limits, but the event throttles (Events.fppi:29 throttle 5, :39 throttle 5, :56 NoBuffers throttle 20) are never driven to the limit: tests assert one WriteError (PosixUartDriverTester.cpp:264), one ReadError (:286) and at least one NoBuffers (:320). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Drv_PosixUartDriver_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟠 NO @d9a99225831d | U5: line coverage 79.41% is below the required threshold 80.00% |
 

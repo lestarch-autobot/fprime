@@ -3,7 +3,7 @@
 **Component Name:** DpCompressProc  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/DpCompressProc` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 5, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | BufferSmallerThanMinPacketSize and BufferTooLargeForRecordSize cover the size limits, but CHUNK_SIZE of zero (DpCompressProc.cpp:93, sdd.md:244) has no test; every test sets CHUNK_SIZE to 512 or 4096 (DpCompressProcTestMain.cpp:26-175, DpCompressProcTester.cpp:281, :319). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Param CHUNK_SIZE lower bound > 0 (DpCompressProc.fpp:10, DpCompressProc.cpp:93): no test at 1 (limit) or 0 (past); tests set only 4096 or a nominal chunk_size (DpCompressProcTester.cpp:175,:281). Buffer size bounds :58,:73 have past tests (Tester.cpp:285-337). Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_DpCompressProc_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 88.57% (threshold 80.00%)) |
 

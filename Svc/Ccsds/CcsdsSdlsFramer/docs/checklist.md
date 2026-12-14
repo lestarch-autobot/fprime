@@ -3,7 +3,7 @@
 **Component Name:** CcsdsSdlsFramer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/CcsdsSdlsFramer` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 3, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | OTHER: FW_ASSERT(data.getSize() <= max - sizeof(U16)) at CcsdsSdlsFramer.cpp:80 has no limit or one-past test (no death test in test/ut) |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | encryptIn data size <= max(FwSizeType)-sizeof(U16) (CcsdsSdlsFramer.cpp:80) has no limit and no past-limit test: rules use sizes 1..TEST_BUFFER_SIZE only (Rules/DataFlow.cpp, CcsdsSdlsFramerTester.cpp), no death test in test/ut. Throttle tests (CcsdsSdlsFramerTestMain.cpp:115-214) out of scope. Test bodies read: fully. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_CcsdsSdlsFramer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

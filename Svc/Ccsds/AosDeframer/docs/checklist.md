@@ -3,7 +3,7 @@
 **Component Name:** AosDeframer  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/Ccsds/AosDeframer` at `d9a99225831d`. 🟢 YES 58, 🟠 NO 3, ⚪ N/A 10, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (1 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | No test at fixed frame size - 1 (testInvalidFrameLength uses 50 bytes, AosDeframerTester.cpp:141); no VC frame-count wrap test for AosDeframer.cpp:226-245; configure limits AosDeframer.cpp:44-61 untested (no death test). FHP one-past is tested (Tester.cpp:1082-1096). |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Short frame (testInvalidFrameLength, test/ut/AosDeframerTester.cpp:140-143) and FHP past data zone (testUntrustedFhp, :1082-1094) are tested; untested: configure() limits fixedFrameSize <= AosMaxFrameFixedSize and > minSize, spacecraftId 10 bits, vcId 6 bits, pvnMask (AosDeframer.cpp:44-61) - no test calls configure with a past-limit value (no death test in test/ut). Test bodies partially read (1204-line tester scanned for configure/boundary cases). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_Ccsds_AosDeframer_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 98.95% (threshold 80.00%)) |
 

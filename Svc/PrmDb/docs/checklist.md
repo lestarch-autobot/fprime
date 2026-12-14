@@ -3,7 +3,7 @@
 **Component Name:** PrmDb  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/PrmDb` at `d9a99225831d`. 🟢 YES 61, 🟠 NO 3, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | record-size bound PrmDbImpl.cpp:520 has no one-past test: test/ut/Rules/Prm.cpp:355 picks at random from limit+1..0xFFFFFFFF and PrmDbTester.cpp:482 corrupts by 1<<24; limit itself only by random pick (Rules/Prm.cpp:329) |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | file record size bounds (PrmDbImpl.cpp:520): past value deterministic (runFileReadError, PrmDbTester.cpp:482-484) but the limits FW_PARAM_BUFFER_MAX_SIZE+sizeof(FwPrmIdType) and sizeof(FwPrmIdType) are reached only by random picks (Rules/Prm.cpp:329, :354), not guaranteed; PRMDB_NUM_DB_ENTRIES has both for set (runMissingExtraParams, PrmDbTester.cpp:201-211) and for file load (runPrmFileLoadTooManyRecords, :1572-1638). Test bodies: targeted read, not full. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_PrmDb_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 98.60% (threshold 80.00%)) |
 

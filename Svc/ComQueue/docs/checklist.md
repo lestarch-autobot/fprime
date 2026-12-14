@@ -3,7 +3,7 @@
 **Component Name:** ComQueue  
 **Component Owner:** _[Owner Name]_  
 **Component Contributors:** _[Contributor Names]_  
-**Review Date:** 2026-12-13  
+**Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
 _Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/ComQueue` at `d9a99225831d`. 🟢 YES 62, 🟠 NO 2, ⚪ N/A 7, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (0 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Depth and queue index are tested at and past the limit (ExternalQueueOverflow, FlushInvalidIndex) but the priority bound at ComQueue.cpp:200 is not: ComQueueTester.cpp:1395 sends TOTAL_PORT_COUNT+1, never TOTAL_PORT_COUNT or TOTAL_PORT_COUNT-1; the configure() assert at ComQueue.cpp:90 is untested. |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | configure() priority < TOTAL_PORT_COUNT (ComQueue.cpp:90): limit TOTAL-1 used (ComQueueTester.cpp:41) but no past-limit test (only death test is all-depths-zero, :438). Command priority :200 now passes (limit 2 at :1259, past TOTAL+1 at :1395); queue index :168,:194 covered (:1290,:1301,:1326,:1354). Tests read: partial. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_ComQueue_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 98.40% (threshold 80.00%)) |
 
