@@ -107,7 +107,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 | 3.35 | Verify no use of printf | 🟢 YES @d9a99225831d | `cpp/fprime/no-printf` 0 findings |
 | 3.36 | Does the component use platform independent standard data types (e.g. I32, F32 etc.) rather than primitive data types (e.g. int, float etc.)? | 🟢 YES @d9a99225831d | `cpp/fprime/jpl-c/basic-int-types` 0 findings |
 | 3.37 | Does the component pass static analysis? | 🟢 YES @d9a99225831d | I4 pass (0 finding(s) in module; threshold medium) |
-| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | HTH-007 (sdd.md:20) strokes only "while all ping replies are within their limit and health checks pass", sdd.md:6 "optional platform-specific checks"; HealthComponentImpl.cpp:142-144 strokes unconditionally whenever connected and no health-check code exists |
+| 3.38 | Does the implementation address all component requirements and remains consistent with the documented design? | 🟠 NO @d9a99225831d by review | HTH-007 (sdd.md:20) strokes only "while all ping replies are within their limit and health checks pass", sdd.md:6 "optional platform-specific checks"; HealthComponentImpl.cpp:142-144 strokes unconditionally whenever connected and no health-check code exists Tracked in nasa/fprime#6566. |
 
 ## 4. Unit Testing
 
