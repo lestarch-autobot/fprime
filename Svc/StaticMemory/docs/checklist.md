@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/StaticMemory` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 0, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/StaticMemory` at `d9a99225831d`. 🟢 YES 59, 🟠 NO 1, ⚪ N/A 11, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=f3d4749e1211 2=8cccf16cb80a 3=5d384cd713e3 4=efd3f1bdf5b4 5=010c4dd26df1_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (2 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | bufferDeallocate buffer start is bounded below by the block start (StaticMemoryComponentImpl.cpp:45, SDD STAMEM-006 docs/sdd.md:26) and no test returns a buffer starting before its block: the only non-default starts are advance(1) inside the block (StaticMemoryTester.cpp:47-49) and the block start itself with size limit+1 (StaticMemoryTester.cpp:71-72), which trips the upper check at StaticMemoryComponentImpl.cpp:46 only. Covered: allocation size limit and limit+1 (StaticMemoryTester.cpp:61,65), buffer end limit and limit+1 (:71-73), block pool (:82-93). |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (1 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_StaticMemory_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 100.00% (threshold 80.00%)) |
 

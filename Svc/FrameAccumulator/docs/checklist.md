@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-14  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FrameAccumulator` at `d9a99225831d`. 🟢 YES 60, 🟠 NO 3, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/FrameAccumulator` at `d9a99225831d`. 🟢 YES 59, 🟠 NO 4, ⚪ N/A 8, 🔵 REVIEW 0, ⚫ UNCHECKED 2._
 _Section fingerprints (inputs each section judges): 1=b7f550149887 2=8df22554a1d5 3=b1f7f9fa1c88 4=5d6c4153f4bb 5=c0fb5077cb1e_
 _Stage: **closeout** (close-out); sections due: 1, 2, 3, 4, 5_
 
@@ -115,7 +115,7 @@ _clang-tidy: 45 rules run; 0 finding(s) in autocoded files were set aside (autoc
 |---|------|--------|-------|
 | 4.1 | Have all test output/results been published? | ⚫ UNCHECKED @d9a99225831d | U1 not run: not done yet: no published unit-test artifacts given (--artifacts-dir) |
 | 4.2 | Are all component unit test source dependencies listed in the CMakeLists.txt file for the component? | 🟢 YES @d9a99225831d | U3 pass (3 dependency module(s) checked) |
-| 4.3 | Have input data ranges been tested for boundary conditions? | 🟢 YES @d9a99225831d by review |  |
+| 4.3 | Have input data ranges been tested for boundary conditions? | 🟠 NO @d9a99225831d by review | Detected frame size vs ring capacity is covered (FrameAccumulator.cpp:120; limit FrameAccumulatorTester.cpp:164-176, past :186-202). Untested: CcsdsTcFrameDetector::configure spacecraftId <= SpacecraftIdMask (FrameDetector/CcsdsTcFrameDetector.cpp:20) - the only configure call passes (SpacecraftId+1)&mask = 0x45 (test/ut/detectors/CcsdsTcFrameDetectorTestMain.cpp:219-222), no test at the mask or past it; configure store_size > 0 (FrameAccumulator.cpp:33 -> Utils/Types/CircularBuffer.cpp:30) - every test configures 2048 (FrameAccumulatorTester.cpp:21), no test passes 1 or 0. Test bodies read: FrameAccumulatorTester.cpp cited tests fully, detector tests scanned for configure/death tests. |
 | 4.4 | Do the unit tests pass a memory leak check? | 🟢 YES @d9a99225831d | U4 pass (3 unit test executable(s) rebuilt and run directly, clean under LeakSanitizer: Svc_FrameAccumulator_CcsdsTcFrameDetector_test, Svc_FrameAccumulator_FprimeFrameDetector_test, Svc_FrameAccumulator_ut_exe) |
 | 4.5 | Is there sufficient code coverage? | 🟢 YES @d9a99225831d | U5 pass (line coverage 95.90% (threshold 80.00%)) |
 
