@@ -42,7 +42,9 @@ def test_every_named_argument_is_a_group_of_its_pattern():
     named = set()
     for source in sources:
         text = source.read_text(encoding="utf-8")
-        named |= named_arguments(text.replace('\\"', '"') if source.suffix == ".json" else text)
+        named |= named_arguments(
+            text.replace('\\"', '"') if source.suffix == ".json" else text
+        )
     assert len(named) > 40  # the scan reads the harness, not nothing
     missing = sorted((name, arg) for name, arg in named if arg not in groups(name))
     assert missing == []

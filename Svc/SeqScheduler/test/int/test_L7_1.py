@@ -13,20 +13,47 @@ def test_L7_1(window, send, bench, check, require):
         send("Ref.seqSched.LOAD_TABLE")
         bench.action("count_dp")
         send("Ref.seqSched.SET_ROW_ENABLED", [5, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [5, time_value("TB_WORKSTATION_TIME", YEAR_2100), "ABSOLUTE", "short2.bin",
-                              "SKIP_WHEN_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                5,
+                time_value("TB_WORKSTATION_TIME", YEAR_2100),
+                "ABSOLUTE",
+                "short2.bin",
+                "SKIP_WHEN_RUNNING",
+            ],
+        )
         send("Ref.seqSched.SET_ROW_ENABLED", [6, "ENABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [7, "ENABLED"])
-        base = fsw_now(bench)  # one reading for the rows below: their spacing does not depend on the commands
-        send("Ref.seqSched.SET_ROW", [8, row_time(base, 14), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+        base = fsw_now(
+            bench
+        )  # one reading for the rows below: their spacing does not depend on the commands
+        send(
+            "Ref.seqSched.SET_ROW",
+            [8, row_time(base, 14), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
         send("Ref.seqSched.SET_ROW_ENABLED", [8, "DISABLED"])
-        send("Ref.seqSched.SET_ROW", [6, row_time(base, 14), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
-        send("Ref.seqSched.SET_ROW", [7, row_time(base, 17), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [6, row_time(base, 14), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
+        send(
+            "Ref.seqSched.SET_ROW",
+            [7, row_time(base, 17), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+        )
         bench.wait(22)
         send("Ref.seqSched.SET_ROW_ENABLED", [6, "DISABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [6, "ENABLED"])
-        send("Ref.seqSched.SET_ROW", [7, time_value("TB_WORKSTATION_TIME", YEAR_2100), "ABSOLUTE", "short.bin",
-                              "WAIT_FOR_RUNNING"])
+        send(
+            "Ref.seqSched.SET_ROW",
+            [
+                7,
+                time_value("TB_WORKSTATION_TIME", YEAR_2100),
+                "ABSOLUTE",
+                "short.bin",
+                "WAIT_FOR_RUNNING",
+            ],
+        )
         send("Ref.seqSched.SAVE_TABLE")
         send("Ref.seqSched.SET_ROW_ENABLED", [4, "ENABLED"])
         send("Ref.seqSched.LOAD_TABLE")
@@ -50,14 +77,21 @@ def test_L7_1(window, send, bench, check, require):
         check("last(seqSched.RowsExecuted) == 0")
         check("last(seqSched.RowsSkipped) == 2")
         check("last(seqSched.RowsPending) == 14")
-        check("table file on the bench file system reads as T-FINAL with the table script and the bench's dictionary, "
-              "the script writes the rows read as the bytes of the file, and the file has the size of 16 rows "
-              "without padding", table_is_script_final)
-        check("table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING "
-              "enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state",
-              table_is_final)
+        check(
+            "table file on the bench file system reads as T-FINAL with the table script and the bench's dictionary, "
+            "the script writes the rows read as the bytes of the file, and the file has the size of 16 rows "
+            "without padding",
+            table_is_script_final,
+        )
+        check(
+            "table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING "
+            "enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state",
+            table_is_final,
+        )
         require("the data product file decoded was written in this test", new_product)
         states = ["PENDING"] * 16
         states[6] = states[8] = "SKIPPED"
-        check("data product file decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING",
-              product_is(t_final(), states, PAST_TIMES))
+        check(
+            "data product file decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING",
+            product_is(t_final(), states, PAST_TIMES),
+        )

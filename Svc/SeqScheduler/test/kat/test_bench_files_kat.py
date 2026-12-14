@@ -15,7 +15,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "Svc" / "SeqScheduler" / "test" / "bench"))
 import seqsched_bench as bench  # noqa: E402
 
-DICTIONARY = ROOT / "TestDeploymentsProject" / "build-artifacts" / "Linux" / "Ref" / "dict" / "RefTopologyDictionary.json"
+DICTIONARY = (
+    ROOT
+    / "TestDeploymentsProject"
+    / "build-artifacts"
+    / "Linux"
+    / "Ref"
+    / "dict"
+    / "RefTopologyDictionary.json"
+)
 YEAR_2100 = 4102444800
 # A row of T-BASE: time base 2, context 0, seconds, microseconds 0, mode 0, name length 9, name, policy 0, false
 ROW = struct.pack(">HBIIBQ", 2, 0, YEAR_2100, 0, 0, 9) + b"short.bin" + bytes([0, 0])
@@ -72,7 +80,11 @@ def test_extra_byte_file(dictionary):
 
 
 def test_version_1_file(dictionary):
-    row = struct.pack(">HBIIBBB", 2, 0, YEAR_2100, 0, 0, 0, 0) + b"short.bin" + bytes(241 - 9)
+    row = (
+        struct.pack(">HBIIBBB", 2, 0, YEAR_2100, 0, 0, 0, 0)
+        + b"short.bin"
+        + bytes(241 - 9)
+    )
     assert len(row) == 255
     got = bench.resealed_bytes("T-V1", dictionary)
     assert got == seal(struct.pack(">BH", 1, 16) + row * 16)
@@ -87,17 +99,40 @@ def test_sealed():
 
 def test_product_row_is_flat():
     """A record as fprime-dp decodes it (struct RowStatus: the row, then its state) becomes one flat row."""
+
     def field(value):
         return {"format": "{}", "description": "text", "value": value, "type": "T"}
-    record = {"Record": {"record_name": "Ref.seqSched.RowRecord"},
-              "Data": {"row": {"format": "{}", "description": "text",
-                               "time": {"format": "{}", "description": "text",
-                                        "timeBase": field("TB_WORKSTATION_TIME"), "timeContext": field(0),
-                                        "seconds": field(YEAR_2100), "useconds": field(7)},
-                               "mode": field("ABSOLUTE"), "fileName": field("short.bin"),
-                               "busyPolicy": field("WAIT_FOR_RUNNING"), "enabled": field("DISABLED")},
-                       "state": field("PENDING")}}
+
+    record = {
+        "Record": {"record_name": "Ref.seqSched.RowRecord"},
+        "Data": {
+            "row": {
+                "format": "{}",
+                "description": "text",
+                "time": {
+                    "format": "{}",
+                    "description": "text",
+                    "timeBase": field("TB_WORKSTATION_TIME"),
+                    "timeContext": field(0),
+                    "seconds": field(YEAR_2100),
+                    "useconds": field(7),
+                },
+                "mode": field("ABSOLUTE"),
+                "fileName": field("short.bin"),
+                "busyPolicy": field("WAIT_FOR_RUNNING"),
+                "enabled": field("DISABLED"),
+            },
+            "state": field("PENDING"),
+        },
+    }
     assert bench.product_row(record) == {
-        "mode": "ABSOLUTE", "fileName": "short.bin", "busyPolicy": "WAIT_FOR_RUNNING", "enabled": "DISABLED",
-        "timeBase": "TB_WORKSTATION_TIME", "seconds": YEAR_2100, "useconds": 7, "state": "PENDING",
-        "record": "Ref.seqSched.RowRecord"}
+        "mode": "ABSOLUTE",
+        "fileName": "short.bin",
+        "busyPolicy": "WAIT_FOR_RUNNING",
+        "enabled": "DISABLED",
+        "timeBase": "TB_WORKSTATION_TIME",
+        "seconds": YEAR_2100,
+        "useconds": 7,
+        "state": "PENDING",
+        "record": "Ref.seqSched.RowRecord",
+    }
