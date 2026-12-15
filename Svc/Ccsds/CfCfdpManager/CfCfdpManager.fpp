@@ -43,7 +43,7 @@ module Svc {
         # ----------------------------------------------------------------------
 
         @ Port for input PDU data. The handler only queues the buffer for the component thread, which
-        @ returns it instead when received PDUs already hold their share of the component queue
+        @ returns it instead when the component queue already holds its depth less the reserve, counting every port
         guarded input port dataIn: [NumChannels] Fw.BufferSend
 
         @ A received PDU buffer on its way to the component thread

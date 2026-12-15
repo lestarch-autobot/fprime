@@ -1502,12 +1502,13 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
         // '/' between directory and entry
         const FwSizeType srcLength = srcDirLength + 1 + entryLength;
         const FwSizeType dstLength = dstDirLength + 1 + entryLength;
+        // The engine holds a path in MaxFilePathSize octets, its terminator included.
         // The second term is defensive: the engine's name buffer is as long as the entry read here
         if ((srcLength >= MaxFilePathSize) || (entryLength >= nameSize)) {
-            this->log_WARNING_LO_PlaybackSourcePathTooLong(srcLength, MaxFilePathSize, printable(srcDir),
+            this->log_WARNING_LO_PlaybackSourcePathTooLong(srcLength, MaxFilePathSize - 1, printable(srcDir),
                                                            printable(entry));
         } else if (dstLength >= MaxFilePathSize) {
-            this->log_WARNING_LO_PlaybackDestinationPathTooLong(dstLength, MaxFilePathSize, printable(dstDir),
+            this->log_WARNING_LO_PlaybackDestinationPathTooLong(dstLength, MaxFilePathSize - 1, printable(dstDir),
                                                                 printable(entry));
         } else {
             Fw::String path;

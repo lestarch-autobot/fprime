@@ -192,7 +192,7 @@ event RxFileTransferFailed(
 @ is read into a MaxFilePathSize buffer, so length is a lower bound for longer names.
 event PlaybackSourcePathTooLong(
     length: FwSizeType @< Length of the combined <directory>/<entry> source path
-    maxLength: FwSizeType @< Maximum file path length (MaxFilePathSize)
+    maxLength: FwSizeType @< Maximum file path length (MaxFilePathSize - 1)
     directory: string size MaxFilePathSize @< Playback source directory
     $entry: string size MaxFilePathSize @< Directory entry that was skipped
 ) \
@@ -205,7 +205,7 @@ event PlaybackSourcePathTooLong(
 @ is read into a MaxFilePathSize buffer, so length is a lower bound for longer names.
 event PlaybackDestinationPathTooLong(
     length: FwSizeType @< Length of the combined <directory>/<entry> destination path
-    maxLength: FwSizeType @< Maximum file path length (MaxFilePathSize)
+    maxLength: FwSizeType @< Maximum file path length (MaxFilePathSize - 1)
     directory: string size MaxFilePathSize @< Playback destination directory
     $entry: string size MaxFilePathSize @< Directory entry that was skipped
 ) \

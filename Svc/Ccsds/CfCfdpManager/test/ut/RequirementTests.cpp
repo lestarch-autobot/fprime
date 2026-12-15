@@ -208,14 +208,15 @@ TEST(Directories, OverLongEntriesAreSkippedAndReported) {
             EXPECT_GT(pair.unit->ev_PlaybackDestinationPathTooLong().size(), 10U);
         }
         EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).length, static_cast<FwSizeType>(MaxFilePathSize));
-        EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).maxLength, static_cast<FwSizeType>(MaxFilePathSize));
+        EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).maxLength,
+                  static_cast<FwSizeType>(MaxFilePathSize - 1));
         EXPECT_STREQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).directory.toChar(), srcDir.c_str());
         EXPECT_STREQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).entry.toChar(), longForSource.c_str());
         ASSERT_GE(pair.unit->ev_PlaybackDestinationPathTooLong().size(), 1U);
         EXPECT_EQ(pair.unit->ev_PlaybackDestinationPathTooLong().at(0).length,
                   static_cast<FwSizeType>(MaxFilePathSize));
         EXPECT_EQ(pair.unit->ev_PlaybackDestinationPathTooLong().at(0).maxLength,
-                  static_cast<FwSizeType>(MaxFilePathSize));
+                  static_cast<FwSizeType>(MaxFilePathSize - 1));
         EXPECT_STREQ(pair.unit->ev_PlaybackDestinationPathTooLong().at(0).directory.toChar(), dstDir.c_str());
         EXPECT_STREQ(pair.unit->ev_PlaybackDestinationPathTooLong().at(0).entry.toChar(), longForDestination.c_str());
         // the longest entry that fits is sent
