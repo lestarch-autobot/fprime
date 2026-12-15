@@ -1,0 +1,1222 @@
+// ======================================================================
+// \title  CfCfdpManager.cpp
+// \brief  cpp file for CfCfdpManager component implementation class
+// ======================================================================
+
+#include <Fw/Com/ComPacket.hpp>
+#include <Fw/Prm/ParamValid.hpp>
+#include <Fw/Types/Assert.hpp>
+#include <Fw/Types/StringUtils.hpp>
+#include <Os/FilePathUtils.hpp>
+#include <Os/FileSystem.hpp>
+#include <Os/QueueString.hpp>
+#include <Svc/Ccsds/CfCfdpManager/CfCfdpManager.hpp>
+#include <Svc/Ccsds/CfCfdpManager/FppConstantsAc.hpp>
+#include <cstring>
+#include <limits>
+
+namespace Svc {
+namespace Ccsds {
+namespace Cfdp {
+
+// The engine sizes of Shim/CfEngineCfg.h must equal the CfdpCfg.fpp constants of the same meaning
+static_assert(CFCFDP_NUM_CHANNELS == NumChannels, "CFCFDP_NUM_CHANNELS must equal NumChannels");
+static_assert(CFCFDP_MAX_FILE_PATH_SIZE == MaxFilePathSize, "CFCFDP_MAX_FILE_PATH_SIZE must equal MaxFilePathSize");
+static_assert(CFCFDP_MAX_PDU_SIZE == MaxPduSize, "CFCFDP_MAX_PDU_SIZE must equal MaxPduSize");
+static_assert(CFCFDP_NAK_MAX_SEGMENTS == NakMaxSegments, "CFCFDP_NAK_MAX_SEGMENTS must equal NakMaxSegments");
+static_assert(CFCFDP_R2_CRC_CHUNK_SIZE == R2CrcChunkSize, "CFCFDP_R2_CRC_CHUNK_SIZE must equal R2CrcChunkSize");
+static_assert(CFCFDP_MAX_SIMULTANEOUS_RX == MaxSimultaneousRx,
+              "CFCFDP_MAX_SIMULTANEOUS_RX must equal MaxSimultaneousRx");
+static_assert(CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN == MaxCommandedPlaybackFilesPerChan,
+              "CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN must equal MaxCommandedPlaybackFilesPerChan");
+static_assert(CFCFDP_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN == MaxCommandedPlaybackDirectoriesPerChan,
+              "CFCFDP_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN must equal MaxCommandedPlaybackDirectoriesPerChan");
+static_assert(CFCFDP_MAX_POLLING_DIR_PER_CHAN == MaxPollingDirPerChan,
+              "CFCFDP_MAX_POLLING_DIR_PER_CHAN must equal MaxPollingDirPerChan");
+static_assert(CFCFDP_NUM_TRANSACTIONS_PER_PLAYBACK == NumTransactionsPerPlayback,
+              "CFCFDP_NUM_TRANSACTIONS_PER_PLAYBACK must equal NumTransactionsPerPlayback");
+static_assert(CFCFDP_NUM_HISTORIES_PER_CHANNEL == NumHistoriesPerChannel,
+              "CFCFDP_NUM_HISTORIES_PER_CHANNEL must equal NumHistoriesPerChannel");
+static_assert(CFCFDP_PACKET_DESCRIPTOR_SIZE == sizeof(FwPacketDescriptorType),
+              "CFCFDP_PACKET_DESCRIPTOR_SIZE must equal the packet descriptor size");
+static_assert(sizeof(EntityId) == sizeof(U32), "the CF engine is configured for 32-bit entity IDs");
+static_assert(sizeof(TransactionSeq) == sizeof(U32), "the CF engine is configured for 32-bit sequence numbers");
+static_assert(CFCFDP_EVENT_TEXT_SIZE <= FW_FIXED_LENGTH_STRING_SIZE, "engine event text must fit Fw::String");
+
+namespace {
+
+// Status values the engine's OSAL calls return (Shim/cfe.h)
+constexpr I32 SHIM_SUCCESS = 0;
+constexpr I32 SHIM_ERROR = -1;
+
+// OS_lseek whence values (Shim/cfe.h)
+constexpr U32 SHIM_SEEK_SET = 0;
+constexpr U32 SHIM_SEEK_CUR = 1;
+constexpr U32 SHIM_SEEK_END = 2;
+
+// CFE_EVS event types (Shim/cfe.h)
+constexpr U16 SHIM_EVENT_DEBUG = 1;
+constexpr U16 SHIM_EVENT_INFORMATION = 2;
+
+// Largest file offset the engine handles: its offsets and OS_lseek results are signed 32-bit
+constexpr U32 MAX_ENGINE_FILE_SIZE = 0x7FFFFFFF;
+
+// CCSDS 727.0-B-5 condition codes used by the wrapper
+constexpr U8 CONDITION_FILESTORE_REJECTION = 4;
+constexpr U8 CONDITION_CANCEL_REQUEST_RECEIVED = 15;
+
+// Octets of the fixed part of a PDU header
+constexpr FwSizeType FIXED_HEADER_SIZE = 4;
+
+// Default of PostInactivitySendRetries and of tmp_dir (Parameters.fppi)
+constexpr U8 DEFAULT_POST_INACTIVITY_SEND_RETRIES = 3;
+const char* const DEFAULT_TMP_DIR = "/tmp";
+
+// Octets CF_CFDP_GetTempName appends to tmp_dir: '/', two 32-bit decimals, '_', ".tmp" and the terminator
+constexpr FwSizeType TEMP_NAME_SUFFIX_SIZE = 32;
+
+constexpr U8 ALL_CHANNELS = 0xFF;
+
+//! Largest received file accepted
+constexpr U32 rxFileSizeLimit(U64 configured) {
+    return (configured < MAX_ENGINE_FILE_SIZE) ? static_cast<U32>(configured) : MAX_ENGINE_FILE_SIZE;
+}
+
+//! Copy a string into a fixed array, always terminated
+void copyString(char* destination, const char* source, FwSizeType size) {
+    (void)Fw::StringUtils::string_copy(destination, source, size);
+}
+
+}  // namespace
+
+CfCfdpManager* CfCfdpManager::s_instance = nullptr;
+
+// ----------------------------------------------------------------------
+// Component construction, configuration and destruction
+// ----------------------------------------------------------------------
+
+CfCfdpManager ::CfCfdpManager(const char* const compName)
+    : CfCfdpManagerComponentBase(compName),
+      m_storage(nullptr),
+      m_allocator(nullptr),
+      m_allocatorId(0),
+      m_engineReady(false),
+      m_paramsDirty(false),
+      m_fileInQueueDepth(0),
+      m_txBufferHeld(false),
+      m_txChannel(0),
+      m_engineEventCount(0) {
+    for (FwSizeType i = 0; i < NUM_FILE_IN_TRANSACTIONS; i++) {
+        this->m_fileInTransactions[i].active = false;
+        this->m_fileInTransactions[i].channel = 0;
+        this->m_fileInTransactions[i].seqNum = 0;
+    }
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_unsupported); i++) {
+        this->m_unsupported[i] = 0;
+    }
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
+        this->m_files[i].used = false;
+        this->m_files[i].readOnly = false;
+        this->m_files[i].writing = false;
+        this->m_files[i].limited = false;
+        this->m_files[i].position = 0;
+        this->m_files[i].path[0] = 0;
+    }
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_directories); i++) {
+        this->m_directories[i].used = false;
+    }
+}
+
+CfCfdpManager ::~CfCfdpManager() {
+    this->deinit();
+    this->cleanup();
+}
+
+void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueueDepth, FwEnumStoreType memId) {
+    // The shim and the engine's CF_AppData serve one instance
+    FW_ASSERT(s_instance == nullptr);
+    FW_ASSERT(this->m_storage == nullptr);
+
+    const FwSizeType required = static_cast<FwSizeType>(CfBridge_StorageSize());
+    FwSizeType actual = required;
+    bool recoverable = false;
+    void* const storage = allocator.allocate(memId, actual, recoverable);
+    FW_ASSERT(storage != nullptr);
+    FW_ASSERT(actual >= required, static_cast<FwAssertArgType>(actual), static_cast<FwAssertArgType>(required));
+    (void)::memset(storage, 0, static_cast<size_t>(required));
+
+    this->m_storage = storage;
+    this->m_allocator = &allocator;
+    this->m_allocatorId = memId;
+    s_instance = this;
+    CfBridge_Attach(storage);
+
+    this->m_fileInQueueDepth = fileQueueDepth;
+    const Os::Queue::Status queueStatus =
+        this->m_fileInQueue.create(this->getInstance(), Os::QueueString("cfCfdpFileInQueue"), fileQueueDepth,
+                                   static_cast<FwSizeType>(sizeof(FileInRequest)));
+    FW_ASSERT(queueStatus == Os::Queue::OP_OK, static_cast<FwAssertArgType>(queueStatus));
+
+    this->writeEngineConfig(true);
+}
+
+void CfCfdpManager ::deinit() {
+    this->m_fileInQueue.teardown();
+    CfCfdpManagerComponentBase::deinit();
+}
+
+void CfCfdpManager ::cleanup() {
+    if (this->m_storage == nullptr) {
+        return;
+    }
+    FW_ASSERT(s_instance == this);
+    FW_ASSERT(this->m_allocator != nullptr);
+    if (this->m_engineReady) {
+        CfBridge_DisableEngine();
+        this->m_engineReady = false;
+    }
+    // Close whatever the engine left open
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
+        if (this->m_files[i].used) {
+            this->m_files[i].file.close();
+            this->m_files[i].used = false;
+        }
+    }
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_directories); i++) {
+        if (this->m_directories[i].used) {
+            this->m_directories[i].directory.close();
+            this->m_directories[i].used = false;
+        }
+    }
+    this->shimTxBufferRelease();
+    CfBridge_Attach(nullptr);
+    s_instance = nullptr;
+    this->m_allocator->deallocate(this->m_allocatorId, this->m_storage);
+    this->m_storage = nullptr;
+    this->m_allocator = nullptr;
+}
+
+CfCfdpManager* CfCfdpManager ::shimInstance() {
+    return s_instance;
+}
+
+// ----------------------------------------------------------------------
+// Handler implementations for typed input ports
+// ----------------------------------------------------------------------
+
+void CfCfdpManager ::run1Hz_handler(FwIndexType portNum, U32 context) {
+    if (!this->m_engineReady) {
+        return;
+    }
+    this->m_engineEventCount = 0;
+
+    if (this->m_paramsDirty) {
+        this->writeEngineConfig(false);
+    }
+    this->drainFileInQueue();
+    CfBridge_Cycle();
+
+    if (this->m_engineEventCount > EngineEventsPerCycle) {
+        this->log_WARNING_LO_EngineEventsSuppressed(this->m_engineEventCount - EngineEventsPerCycle);
+    }
+    this->writeTelemetry();
+}
+
+void CfCfdpManager ::pingIn_handler(FwIndexType portNum, U32 key) {
+    this->pingOut_out(0, key);
+}
+
+void CfCfdpManager ::dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
+    // Port mapping is the same from bufferAllocate -> dataOut -> dataReturnIn -> bufferDeallocate
+    FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
+    this->bufferDeallocate_out(portNum, fwBuffer);
+}
+
+void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
+    FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
+    const U8 channel = static_cast<U8>(portNum);
+    const FwSizeType bufferSize = fwBuffer.getSize();
+    const U8* const data = fwBuffer.getData();
+    constexpr FwSizeType descriptorSize = sizeof(FwPacketDescriptorType);
+
+    bool admitted = false;
+    CfRxDropReason::T reason = CfRxDropReason::TOO_SHORT;
+    const U8* pdu = nullptr;
+    FwSizeType pduSize = 0;
+    U32 srcEid = 0;
+    U32 seqNum = 0;
+
+    if (!this->m_engineReady) {
+        this->log_WARNING_LO_EngineNotReady();
+        this->dataInReturn_out(portNum, fwBuffer);
+        return;
+    }
+
+    if ((data == nullptr) || (bufferSize < (descriptorSize + FIXED_HEADER_SIZE))) {
+        reason = CfRxDropReason::TOO_SHORT;
+    } else {
+        FwPacketDescriptorType packetType = 0;
+        const Fw::SerializeStatus status = fwBuffer.getDeserializer().deserializeTo(packetType);
+        pdu = &data[descriptorSize];
+        const FwSizeType available = bufferSize - descriptorSize;
+        // CCSDS 727.0-B-5 5.1: version in bits 7-5 and CRC flag in bit 1 of octet 0, large-file flag in bit 0,
+        // data field length in octets 1-2, entity ID and sequence number lengths minus one in octet 3
+        const U8 version = static_cast<U8>((pdu[0] >> 5) & 0x7);
+        const bool crcFlag = (pdu[0] & 0x02) != 0;
+        const bool largeFile = (pdu[0] & 0x01) != 0;
+        const FwSizeType dataLength = (static_cast<FwSizeType>(pdu[1]) << 8) | pdu[2];
+        const FwSizeType headerSize = FIXED_HEADER_SIZE + (2 * (static_cast<FwSizeType>((pdu[3] >> 4) & 0x7) + 1)) +
+                                      (static_cast<FwSizeType>(pdu[3] & 0x7) + 1);
+        pduSize = headerSize + dataLength;
+        if ((status != Fw::FW_SERIALIZE_OK) || (packetType != Fw::ComPacketType::FW_PACKET_FILE)) {
+            reason = CfRxDropReason::NOT_FILE_PACKET;
+        } else if (version != 1) {
+            reason = CfRxDropReason::BAD_VERSION;
+        } else if (crcFlag) {
+            reason = CfRxDropReason::CRC_FLAG;
+        } else if (largeFile) {
+            reason = CfRxDropReason::LARGE_FILE_FLAG;
+        } else if (pduSize > available) {
+            reason = CfRxDropReason::LENGTH_MISMATCH;
+        } else if (pduSize > MaxPduSize) {
+            reason = CfRxDropReason::TOO_LONG;
+        } else if (CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum) &&
+                   CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
+            reason = CfRxDropReason::DUPLICATE_TRANSACTION;
+        } else {
+            admitted = true;
+        }
+    }
+
+    if (admitted) {
+        CfBridge_RxResult result;
+        result.metadataNew = false;
+        // Octets after the declared PDU length are fill and are not given to the engine
+        CfBridge_ReceivePdu(channel, pdu, static_cast<size_t>(pduSize), &result);
+        if (result.metadataNew) {
+            this->applyMetadataPolicy(result);
+        }
+    } else {
+        this->log_WARNING_LO_RxBufferDropped(channel, reason, bufferSize);
+    }
+
+    this->dataInReturn_out(portNum, fwBuffer);
+}
+
+Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
+                                                     const Fw::StringBase& sourceFileName,
+                                                     const Fw::StringBase& destFileName,
+                                                     U32 offset,
+                                                     U32 length) {
+    // This handler runs on the caller's thread: it only queues. The engine is entered on the
+    // component thread, when run1Hz drains the queue; the result arrives on fileDoneOut.
+    Svc::SendFileResponse response;
+    response.set_context(static_cast<U32>(portNum));
+
+    if ((offset > 0) || (length > 0)) {
+        // The engine sends whole files
+        response.set_status(Svc::SendFileStatus::STATUS_INVALID);
+        this->log_WARNING_LO_UnsupportedSendFileArguments(offset, length);
+        return response;
+    }
+
+    FileInRequest request;
+    if ((sourceFileName.length() >= sizeof(request.sourceFileName)) ||
+        (destFileName.length() >= sizeof(request.destFileName))) {
+        response.set_status(Svc::SendFileStatus::STATUS_INVALID);
+        this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
+        return response;
+    }
+    (void)::memset(&request, 0, sizeof(request));
+    copyString(request.sourceFileName, sourceFileName.toChar(), sizeof(request.sourceFileName));
+    copyString(request.destFileName, destFileName.toChar(), sizeof(request.destFileName));
+
+    const Os::Queue::Status status =
+        this->m_fileInQueue.send(reinterpret_cast<const U8*>(&request), static_cast<FwSizeType>(sizeof(request)), 0,
+                                 Os::Queue::BlockingType::NONBLOCKING);
+    if (status != Os::Queue::Status::OP_OK) {
+        // Not configured or full: the caller may retry
+        response.set_status(Svc::SendFileStatus::STATUS_BUSY);
+        this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
+    } else {
+        response.set_status(Svc::SendFileStatus::STATUS_OK);
+    }
+    return response;
+}
+
+// ----------------------------------------------------------------------
+// Handler implementations for commands
+// ----------------------------------------------------------------------
+
+bool CfCfdpManager ::admitCommand(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) {
+    if (!this->m_engineReady) {
+        this->log_WARNING_LO_EngineNotReady();
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);
+        return false;
+    }
+    if (channelId >= NumChannels) {
+        this->log_WARNING_LO_InvalidChannel(channelId, NumChannels);
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+        return false;
+    }
+    return true;
+}
+
+void CfCfdpManager ::SendFile_cmdHandler(FwOpcodeType opCode,
+                                         U32 cmdSeq,
+                                         U8 channelId,
+                                         EntityId destId,
+                                         const Class& cfdpClass,
+                                         const Keep& keep,
+                                         U8 priority,
+                                         const Fw::CmdStringArg& sourceFileName,
+                                         const Fw::CmdStringArg& destFileName) {
+    if (!this->admitCommand(opCode, cmdSeq, channelId)) {
+        return;
+    }
+    Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    U32 seqNum = 0;
+    const I32 status = CfBridge_TxFile(channelId, sourceFileName.toChar(), destFileName.toChar(),
+                                       cfdpClass == Class::CLASS_2, keep == Keep::KEEP, priority, destId, &seqNum);
+    if (status == SHIM_SUCCESS) {
+        this->log_ACTIVITY_LO_TxFileQueued(sourceFileName, seqNum);
+    } else {
+        this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
+        response = Fw::CmdResponse::EXECUTION_ERROR;
+    }
+    this->cmdResponse_out(opCode, cmdSeq, response);
+}
+
+void CfCfdpManager ::PlaybackDirectory_cmdHandler(FwOpcodeType opCode,
+                                                  U32 cmdSeq,
+                                                  U8 channelId,
+                                                  EntityId destId,
+                                                  const Class& cfdpClass,
+                                                  const Keep& keep,
+                                                  U8 priority,
+                                                  const Fw::CmdStringArg& sourceDirectory,
+                                                  const Fw::CmdStringArg& destDirectory) {
+    if (!this->admitCommand(opCode, cmdSeq, channelId)) {
+        return;
+    }
+    Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    const I32 status = CfBridge_PlaybackDir(channelId, sourceDirectory.toChar(), destDirectory.toChar(),
+                                            cfdpClass == Class::CLASS_2, keep == Keep::KEEP, priority, destId);
+    if (status == SHIM_SUCCESS) {
+        this->log_ACTIVITY_LO_PlaybackInitiated(sourceDirectory);
+    } else {
+        this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
+        response = Fw::CmdResponse::EXECUTION_ERROR;
+    }
+    this->cmdResponse_out(opCode, cmdSeq, response);
+}
+
+void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
+                                              U32 cmdSeq,
+                                              U8 channelId,
+                                              U8 pollId,
+                                              EntityId destId,
+                                              const Class& cfdpClass,
+                                              U8 priority,
+                                              U32 interval,
+                                              const Fw::CmdStringArg& sourceDirectory,
+                                              const Fw::CmdStringArg& destDirectory) {
+    if (!this->admitCommand(opCode, cmdSeq, channelId)) {
+        return;
+    }
+    Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    if (pollId >= MaxPollingDirPerChan) {
+        this->log_WARNING_LO_InvalidChannelPoll(pollId, MaxPollingDirPerChan);
+        response = Fw::CmdResponse::VALIDATION_ERROR;
+    } else if (interval == 0) {
+        this->log_WARNING_LO_InvalidPollInterval(interval);
+        response = Fw::CmdResponse::VALIDATION_ERROR;
+    } else if (CfBridge_PollStart(channelId, pollId, sourceDirectory.toChar(), destDirectory.toChar(),
+                                  cfdpClass == Class::CLASS_2, priority, destId, interval)) {
+        this->log_ACTIVITY_LO_PollDirInitiated(sourceDirectory, pollId);
+    } else {
+        this->log_WARNING_LO_PollDirBusy(channelId, pollId);
+        response = Fw::CmdResponse::EXECUTION_ERROR;
+    }
+    this->cmdResponse_out(opCode, cmdSeq, response);
+}
+
+void CfCfdpManager ::StopPollDirectory_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId, U8 pollId) {
+    if (!this->admitCommand(opCode, cmdSeq, channelId)) {
+        return;
+    }
+    Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    if (pollId >= MaxPollingDirPerChan) {
+        this->log_WARNING_LO_InvalidChannelPoll(pollId, MaxPollingDirPerChan);
+        response = Fw::CmdResponse::VALIDATION_ERROR;
+    } else if (CfBridge_PollStop(channelId, pollId)) {
+        this->log_ACTIVITY_LO_PollDirStopped(channelId, pollId);
+    } else {
+        this->log_WARNING_LO_PollDirNotActive(channelId, pollId);
+        response = Fw::CmdResponse::EXECUTION_ERROR;
+    }
+    this->cmdResponse_out(opCode, cmdSeq, response);
+}
+
+void CfCfdpManager ::SetChannelFlow_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId, const Flow& freeze) {
+    if (!this->admitCommand(opCode, cmdSeq, channelId)) {
+        return;
+    }
+    CfBridge_SetFrozen(channelId, freeze == Flow::FROZEN);
+    this->log_ACTIVITY_LO_SetFlowState(channelId, freeze);
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+void CfCfdpManager ::transactionCommand(FwOpcodeType opCode,
+                                        U32 cmdSeq,
+                                        U8 channelId,
+                                        TransactionSeq transactionSeq,
+                                        EntityId entityId,
+                                        CfBridge_Action action) {
+    if (!this->admitCommand(opCode, cmdSeq, channelId)) {
+        return;
+    }
+    Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    if (CfBridge_TxnAction(channelId, transactionSeq, entityId, action)) {
+        switch (action) {
+            case CFBRIDGE_ACTION_SUSPEND:
+                this->log_ACTIVITY_LO_TransactionSuspended(transactionSeq, entityId);
+                break;
+            case CFBRIDGE_ACTION_RESUME:
+                this->log_ACTIVITY_LO_TransactionResumed(transactionSeq, entityId);
+                break;
+            case CFBRIDGE_ACTION_CANCEL:
+                this->log_ACTIVITY_HI_TransactionCanceled(transactionSeq, entityId);
+                break;
+            case CFBRIDGE_ACTION_ABANDON:
+                this->log_ACTIVITY_HI_TransactionAbandoned(transactionSeq, entityId);
+                break;
+            default:
+                FW_ASSERT(0, static_cast<FwAssertArgType>(action));
+                break;
+        }
+    } else {
+        this->log_WARNING_LO_TransactionNotFound(transactionSeq, entityId);
+        response = Fw::CmdResponse::EXECUTION_ERROR;
+    }
+    this->cmdResponse_out(opCode, cmdSeq, response);
+}
+
+void CfCfdpManager ::SuspendResumeTransaction_cmdHandler(FwOpcodeType opCode,
+                                                         U32 cmdSeq,
+                                                         U8 channelId,
+                                                         TransactionSeq transactionSeq,
+                                                         EntityId entityId,
+                                                         const SuspendResume& action) {
+    this->transactionCommand(opCode, cmdSeq, channelId, transactionSeq, entityId,
+                             (action == SuspendResume::SUSPEND) ? CFBRIDGE_ACTION_SUSPEND : CFBRIDGE_ACTION_RESUME);
+}
+
+void CfCfdpManager ::CancelTransaction_cmdHandler(FwOpcodeType opCode,
+                                                  U32 cmdSeq,
+                                                  U8 channelId,
+                                                  TransactionSeq transactionSeq,
+                                                  EntityId entityId) {
+    this->transactionCommand(opCode, cmdSeq, channelId, transactionSeq, entityId, CFBRIDGE_ACTION_CANCEL);
+}
+
+void CfCfdpManager ::AbandonTransaction_cmdHandler(FwOpcodeType opCode,
+                                                   U32 cmdSeq,
+                                                   U8 channelId,
+                                                   TransactionSeq transactionSeq,
+                                                   EntityId entityId) {
+    this->transactionCommand(opCode, cmdSeq, channelId, transactionSeq, entityId, CFBRIDGE_ACTION_ABANDON);
+}
+
+void CfCfdpManager ::ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) {
+    if (!this->m_engineReady) {
+        this->log_WARNING_LO_EngineNotReady();
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);
+        return;
+    }
+    if (channelId == ALL_CHANNELS) {
+        for (U8 i = 0; i < NumChannels; i++) {
+            CfBridge_ResetCounters(i);
+        }
+    } else if (channelId < NumChannels) {
+        CfBridge_ResetCounters(channelId);
+    } else {
+        this->log_WARNING_LO_InvalidChannel(channelId, NumChannels - 1);
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+        return;
+    }
+    this->log_ACTIVITY_HI_ResetCounters(channelId);
+    this->writeTelemetry();
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+// ----------------------------------------------------------------------
+// Parameters and telemetry
+// ----------------------------------------------------------------------
+
+void CfCfdpManager ::parameterUpdated(FwPrmIdType id) {
+    Fw::ParamValid valid;
+    switch (id) {
+        case PARAMID_LOCALEID:
+            this->tlmWrite_PRM_LOCAL_EID(this->paramGet_LocalEid(valid));
+            break;
+        case PARAMID_OUTGOINGFILECHUNKSIZE:
+            this->tlmWrite_PRM_OUTGOING_FILE_CHUNK_SIZE(this->paramGet_OutgoingFileChunkSize(valid));
+            break;
+        case PARAMID_RXCRCCALCBYTESPERCYCLE:
+            this->tlmWrite_PRM_RX_CRC_CALC_BYTES_PER_CYCLE(this->paramGet_RxCrcCalcBytesPerCycle(valid));
+            break;
+        case PARAMID_POSTINACTIVITYSENDRETRIES:
+            this->tlmWrite_PRM_POST_INACTIVITY_SEND_RETRIES(this->paramGet_PostInactivitySendRetries(valid));
+            break;
+        case PARAMID_FILEINDEFAULTCHANNEL:
+            this->tlmWrite_PRM_FILE_IN_DEFAULT_CHANNEL(this->paramGet_FileInDefaultChannel(valid));
+            break;
+        case PARAMID_FILEINDEFAULTDESTENTITYID:
+            this->tlmWrite_PRM_FILE_IN_DEFAULT_DEST_ENTITY_ID(this->paramGet_FileInDefaultDestEntityId(valid));
+            break;
+        case PARAMID_FILEINDEFAULTCLASS:
+            this->tlmWrite_PRM_FILE_IN_DEFAULT_CLASS(this->paramGet_FileInDefaultClass(valid));
+            break;
+        case PARAMID_FILEINDEFAULTKEEP:
+            this->tlmWrite_PRM_FILE_IN_DEFAULT_KEEP(this->paramGet_FileInDefaultKeep(valid));
+            break;
+        case PARAMID_FILEINDEFAULTPRIORITY:
+            this->tlmWrite_PRM_FILE_IN_DEFAULT_PRIORITY(this->paramGet_FileInDefaultPriority(valid));
+            break;
+        case PARAMID_CHANNELCONFIG:
+            this->tlmWrite_PRM_CHANNEL_CONFIG(this->paramGet_ChannelConfig(valid));
+            break;
+        default:
+            FW_ASSERT(0, static_cast<FwAssertArgType>(id));
+            break;
+    }
+    // Runs on the thread that sets the parameter; the engine is written on the component
+    // thread at the start of the next cycle
+    this->m_paramsDirty = true;
+}
+
+void CfCfdpManager ::reportUnsupported(U8 channel, CfUnsupportedConfig::T field, bool offending) {
+    FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
+    const U32 bit = static_cast<U32>(1) << static_cast<U32>(field);
+    if (!offending) {
+        this->m_unsupported[channel] &= ~bit;
+    } else if ((this->m_unsupported[channel] & bit) == 0) {
+        this->m_unsupported[channel] |= bit;
+        this->log_WARNING_HI_ConfigUnsupported(channel, field);
+    } else {
+        // already reported
+    }
+}
+
+void CfCfdpManager ::writeEngineConfig(bool initialize) {
+    Fw::ParamValid valid;
+    CfBridge_EngineConfig engineConfig;
+    CfBridge_ChannelConfig channelConfigs[NumChannels];
+    const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
+
+    // The engine has one temporary and one failed-poll directory: those of channel 0
+    Fw::String tmpDir = channels[0].get_tmp_dir();
+    const Fw::String failDir = channels[0].get_fail_dir();
+    const bool tmpDirTooLong = tmpDir.length() > (static_cast<FwSizeType>(MaxFilePathSize) - TEMP_NAME_SUFFIX_SIZE);
+    if (tmpDirTooLong) {
+        tmpDir = DEFAULT_TMP_DIR;
+    }
+
+    engineConfig.localEid = this->paramGet_LocalEid(valid);
+    // Zero would send File Data PDUs without data, or never finish a checksum
+    const U32 chunkSize = this->paramGet_OutgoingFileChunkSize(valid);
+    const U32 maxChunkSize = MaxPduSize;
+    engineConfig.outgoingFileChunkSize =
+        static_cast<U16>((chunkSize == 0) ? 1 : ((chunkSize > maxChunkSize) ? maxChunkSize : chunkSize));
+    const U32 crcBytes = this->paramGet_RxCrcCalcBytesPerCycle(valid);
+    const U32 defaultCrcBytes = R2CrcChunkSize;
+    engineConfig.rxCrcCalcBytesPerCycle = (crcBytes == 0) ? defaultCrcBytes : crcBytes;
+    engineConfig.tmpDir = tmpDir.toChar();
+    engineConfig.failDir = failDir.toChar();
+
+    this->reportUnsupported(0, CfUnsupportedConfig::POST_INACTIVITY_SEND_RETRIES,
+                            this->paramGet_PostInactivitySendRetries(valid) != DEFAULT_POST_INACTIVITY_SEND_RETRIES);
+
+    Fw::String moveDirs[NumChannels];
+    for (U8 i = 0; i < NumChannels; i++) {
+        const ChannelParams& channel = channels[i];
+        moveDirs[i] = channel.get_move_dir();
+        channelConfigs[i].ackTimerSec = channel.get_ack_timer();
+        channelConfigs[i].inactivityTimerSec = channel.get_inactivity_timer();
+        channelConfigs[i].ackLimit = channel.get_ack_limit();
+        channelConfigs[i].maxOutgoingPdusPerCycle = channel.get_max_outgoing_pdus_per_cycle();
+        channelConfigs[i].moveDir = moveDirs[i].toChar();
+
+        this->reportUnsupported(i, CfUnsupportedConfig::TMP_DIR,
+                                (channel.get_tmp_dir() != channels[0].get_tmp_dir()) || ((i == 0) && tmpDirTooLong));
+        this->reportUnsupported(i, CfUnsupportedConfig::FAIL_DIR, channel.get_fail_dir() != failDir);
+        this->reportUnsupported(i, CfUnsupportedConfig::NACK_LIMIT,
+                                channel.get_nack_limit() != channel.get_ack_limit());
+        this->reportUnsupported(i, CfUnsupportedConfig::DEQUEUE_ENABLED,
+                                channel.get_dequeue_enabled() != Fw::Enabled::ENABLED);
+    }
+
+    if (initialize) {
+        const I32 status = CfBridge_InitEngine(&engineConfig, channelConfigs);
+        this->m_engineReady = (status == SHIM_SUCCESS);
+        if (!this->m_engineReady) {
+            this->log_WARNING_HI_EngineInitFailed(status);
+        }
+        this->m_paramsDirty = false;
+    } else {
+        // tmp_dir waits until no reception is active; try again next cycle
+        this->m_paramsDirty = !CfBridge_SetConfig(&engineConfig, channelConfigs);
+    }
+}
+
+void CfCfdpManager ::writeTelemetry() {
+    ChannelTelemetryArray telemetry;
+    for (U8 i = 0; i < NumChannels; i++) {
+        CfBridge_ChannelStats stats;
+        CfBridge_GetChannelStats(i, &stats);
+        ChannelTelemetry& channel = telemetry[i];
+        channel.set_recvErrors(stats.recvErrors);
+        channel.set_recvDropped(stats.recvDropped);
+        channel.set_recvSpurious(stats.recvSpurious);
+        channel.set_recvFileDataBytes(stats.recvFileDataBytes);
+        channel.set_recvNakSegmentRequests(stats.recvNakSegmentRequests);
+        channel.set_recvPdu(stats.recvPdu);
+        channel.set_recvEofCanceled(stats.recvEofCanceled);
+        channel.set_sentNakSegmentRequests(stats.sentNakSegmentRequests);
+        channel.set_sentFileDataBytes(stats.sentFileDataBytes);
+        channel.set_sentPdu(stats.sentPdu);
+        channel.set_sentEofCanceled(stats.sentEofCanceled);
+        channel.set_faultAckLimit(stats.faultAckLimit);
+        // The engine bounds NAK rounds with ack_limit and counts their exhaustion there
+        channel.set_faultNakLimit(0);
+        channel.set_faultInactivityTimer(stats.faultInactivityTimer);
+        channel.set_faultCrcMismatch(stats.faultCrcMismatch);
+        channel.set_faultFileSizeMismatch(stats.faultFileSizeMismatch);
+        channel.set_faultFileOpen(stats.faultFileOpen);
+        channel.set_faultFileRead(stats.faultFileRead);
+        channel.set_faultFileWrite(stats.faultFileWrite);
+        channel.set_faultFileSeek(stats.faultFileSeek);
+        channel.set_faultFileRename(stats.faultFileRename);
+        channel.set_faultDirectoryRead(stats.faultDirectoryRead);
+        channel.set_faultRxEofError(stats.faultRxEofError);
+        channel.set_faultTxEofError(stats.faultTxEofError);
+        channel.set_queueFree(stats.queueFree);
+        channel.set_queueTxActive(stats.queueTxActive);
+        channel.set_queueTxWaiting(stats.queueTxWaiting);
+        channel.set_queueRx(stats.queueRx);
+        channel.set_queueHistory(stats.queueHistory);
+        channel.set_playbackCounter(stats.playbackCounter);
+        channel.set_pollCounter(stats.pollCounter);
+    }
+    this->tlmWrite_ChannelTelemetry(telemetry);
+}
+
+// ----------------------------------------------------------------------
+// fileIn
+// ----------------------------------------------------------------------
+
+void CfCfdpManager ::drainFileInQueue() {
+    // The depth bounds the loop
+    for (FwSizeType drained = 0; drained < this->m_fileInQueueDepth; drained++) {
+        FileInRequest request;
+        FwSizeType actualSize = 0;
+        FwQueuePriorityType queuePriority = 0;
+        const Os::Queue::Status status =
+            this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
+                                        Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
+        if ((status != Os::Queue::Status::OP_OK) || (actualSize != sizeof(request))) {
+            break;
+        }
+        request.sourceFileName[sizeof(request.sourceFileName) - 1] = 0;
+        request.destFileName[sizeof(request.destFileName) - 1] = 0;
+
+        Fw::ParamValid valid;
+        const U8 channel = this->paramGet_FileInDefaultChannel(valid);
+        const EntityId destEid = this->paramGet_FileInDefaultDestEntityId(valid);
+        const Class cfdpClass = this->paramGet_FileInDefaultClass(valid);
+        const Keep keep = this->paramGet_FileInDefaultKeep(valid);
+        const U8 priority = this->paramGet_FileInDefaultPriority(valid);
+
+        // A free record always exists when the engine accepts: it accepts at most
+        // MaxCommandedPlaybackFilesPerChan commanded sends per channel
+        FileInTransaction* record = nullptr;
+        for (FwSizeType i = 0; (i < NUM_FILE_IN_TRANSACTIONS) && (record == nullptr); i++) {
+            if (!this->m_fileInTransactions[i].active) {
+                record = &this->m_fileInTransactions[i];
+            }
+        }
+
+        bool started = false;
+        if (channel >= NumChannels) {
+            this->log_WARNING_LO_InvalidChannel(channel, NumChannels);
+        } else if (record != nullptr) {
+            U32 seqNum = 0;
+            const I32 txStatus =
+                CfBridge_TxFile(channel, request.sourceFileName, request.destFileName, cfdpClass == Class::CLASS_2,
+                                keep == Keep::KEEP, priority, destEid, &seqNum);
+            if (txStatus == SHIM_SUCCESS) {
+                record->active = true;
+                record->channel = channel;
+                record->seqNum = seqNum;
+                started = true;
+            }
+        } else {
+            // no record: refuse
+        }
+
+        if (!started) {
+            // The caller was told the request was accepted; report that it did not start
+            this->log_WARNING_LO_SendFileInitiateFail(Fw::String(request.sourceFileName));
+            Svc::SendFileResponse response;
+            response.set_status((channel >= NumChannels) ? Svc::SendFileStatus::STATUS_INVALID
+                                                         : Svc::SendFileStatus::STATUS_ERROR);
+            response.set_context(0);
+            this->fileDoneOut_out(0, response);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// Transfer results
+// ----------------------------------------------------------------------
+
+void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool success, U8 conditionCode, U32 fileSize) {
+    Fw::ParamValid valid;
+    const EntityId localEid = this->paramGet_LocalEid(valid);
+    const Class cfdpClass = info.isClass2 ? Class::CLASS_2 : Class::CLASS_1;
+    const Fw::String srcFile(info.srcFile);
+    const Fw::String dstFile(info.dstFile);
+
+    if (info.isTx) {
+        if (success) {
+            this->log_ACTIVITY_HI_TxFileTransferCompleted(cfdpClass, info.seqNum, info.srcEid, srcFile, info.peerEid,
+                                                          dstFile, fileSize);
+        } else {
+            this->log_WARNING_LO_TxFileTransferFailed(cfdpClass, info.seqNum, info.srcEid, srcFile, info.peerEid,
+                                                      dstFile, conditionCode);
+        }
+        for (FwSizeType i = 0; i < NUM_FILE_IN_TRANSACTIONS; i++) {
+            FileInTransaction& record = this->m_fileInTransactions[i];
+            if (record.active && (record.channel == info.channel) && (record.seqNum == info.seqNum)) {
+                record.active = false;
+                Svc::SendFileResponse response;
+                response.set_status(success ? Svc::SendFileStatus::STATUS_OK : Svc::SendFileStatus::STATUS_ERROR);
+                response.set_context(0);
+                this->fileDoneOut_out(0, response);
+            }
+        }
+    } else if (success) {
+        this->log_ACTIVITY_HI_RxFileTransferCompleted(cfdpClass, info.seqNum, info.srcEid, srcFile, localEid, dstFile,
+                                                      fileSize);
+    } else {
+        this->log_WARNING_LO_RxFileTransferFailed(cfdpClass, info.seqNum, info.srcEid, srcFile, localEid, dstFile,
+                                                  conditionCode);
+    }
+}
+
+void CfCfdpManager ::shimEot(const CfBridge_Eot& eot) {
+    bool success = (eot.status == 0);
+    U8 conditionCode = static_cast<U8>(eot.status);
+    if (eot.abandoned && success) {
+        // An abandoned transaction did not complete, whatever its status was
+        success = false;
+        conditionCode = CONDITION_CANCEL_REQUEST_RECEIVED;
+    }
+    this->reportTransferEnd(eot.txn, success, conditionCode, eot.fileSize);
+}
+
+void CfCfdpManager ::shimSetupFailed(const CfBridge_TxnInfo& info) {
+    this->reportTransferEnd(info, false, CONDITION_FILESTORE_REJECTION, 0);
+}
+
+void CfCfdpManager ::shimEvent(U16 eventId, U16 eventType, const char* text) {
+    this->m_engineEventCount++;
+    if (this->m_engineEventCount > EngineEventsPerCycle) {
+        return;
+    }
+    const Fw::String message(text);
+    if (eventType == SHIM_EVENT_DEBUG) {
+        this->log_DIAGNOSTIC_EngineDebug(eventId, message);
+    } else if (eventType == SHIM_EVENT_INFORMATION) {
+        this->log_ACTIVITY_LO_EngineInfo(eventId, message);
+    } else {
+        this->log_WARNING_LO_EngineError(eventId, message);
+    }
+}
+
+// ----------------------------------------------------------------------
+// Outgoing PDU buffers
+// ----------------------------------------------------------------------
+
+U8* CfCfdpManager ::shimTxBufferGet(U8 channel, FwSizeType size) {
+    FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
+    FW_ASSERT(!this->m_txBufferHeld);
+    const FwSizeType total = size + sizeof(FwPacketDescriptorType);
+    Fw::Buffer buffer = this->bufferAllocate_out(channel, total);
+    if ((buffer.getData() == nullptr) || (buffer.getSize() < total)) {
+        if (buffer.getData() != nullptr) {
+            this->bufferDeallocate_out(channel, buffer);
+        }
+        this->log_WARNING_LO_BuffersExhausted();
+        return nullptr;
+    }
+    this->log_WARNING_LO_BuffersExhausted_ThrottleClear();
+    this->m_txBuffer = buffer;
+    this->m_txBufferHeld = true;
+    this->m_txChannel = channel;
+    return &buffer.getData()[sizeof(FwPacketDescriptorType)];
+}
+
+void CfCfdpManager ::shimTxBufferSend(U8 channel, FwSizeType size) {
+    FW_ASSERT(this->m_txBufferHeld);
+    FW_ASSERT(channel == this->m_txChannel, static_cast<FwAssertArgType>(channel));
+    const FwSizeType total = size + sizeof(FwPacketDescriptorType);
+    FW_ASSERT(total <= this->m_txBuffer.getSize(), static_cast<FwAssertArgType>(total));
+
+    // The framer expects the FW_PACKET_FILE descriptor, big-endian, before the PDU
+    U8* const data = this->m_txBuffer.getData();
+    const FwPacketDescriptorType descriptor = static_cast<FwPacketDescriptorType>(Fw::ComPacketType::FW_PACKET_FILE);
+    data[0] = static_cast<U8>((descriptor >> 8) & 0xFF);
+    data[1] = static_cast<U8>(descriptor & 0xFF);
+    this->m_txBuffer.setSize(total);
+    this->m_txBufferHeld = false;
+    this->dataOut_out(channel, this->m_txBuffer);
+}
+
+void CfCfdpManager ::shimTxBufferRelease() {
+    if (this->m_txBufferHeld) {
+        this->m_txBufferHeld = false;
+        this->bufferDeallocate_out(this->m_txChannel, this->m_txBuffer);
+    }
+}
+
+// ----------------------------------------------------------------------
+// Receive policy
+// ----------------------------------------------------------------------
+
+bool CfCfdpManager ::resolveRxDestination(U8 channel, Fw::StringBase& path, RxDestPathRejectReason& reason) {
+    FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
+    Fw::ParamValid valid;
+    const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
+    const Fw::String rxDir = channels[channel].get_rx_dir();
+    if (rxDir.length() == 0) {
+        // No receive directory configured: the path is accepted as received
+        return true;
+    }
+    char root[Os::FilePathUtils::MAX_PATH_LENGTH];
+    if (Os::FilePathUtils::resolveDirectoryFromCwd(rxDir.toChar(), root, sizeof(root)) != Os::FilePathUtils::VALID) {
+        reason = RxDestPathRejectReason::RX_DIR_UNRESOLVABLE;
+        return false;
+    }
+    // Relative paths land inside the receive directory; ".." is collapsed textually
+    char resolved[Os::FilePathUtils::MAX_PATH_LENGTH];
+    if (Os::FilePathUtils::resolvePath(path.toChar(), root, resolved, sizeof(resolved)) != Os::FilePathUtils::VALID) {
+        reason = RxDestPathRejectReason::PATH_UNRESOLVABLE;
+        return false;
+    }
+    if (Os::FilePathUtils::checkContainment(resolved, root) != Os::FilePathUtils::VALID) {
+        reason = RxDestPathRejectReason::OUTSIDE_RX_DIR;
+        return false;
+    }
+    if (Fw::StringUtils::string_length(resolved, sizeof(resolved)) >= MaxFilePathSize) {
+        reason = RxDestPathRejectReason::TOO_LONG;
+        return false;
+    }
+    path = resolved;
+    return true;
+}
+
+void CfCfdpManager ::applyMetadataPolicy(const CfBridge_RxResult& result) {
+    const CfBridge_TxnInfo& info = result.txn;
+    Fw::String destination(info.dstFile);
+    RxDestPathRejectReason reason = RxDestPathRejectReason::OUTSIDE_RX_DIR;
+    const U32 limit = rxFileSizeLimit(MaxRxFileSize);
+
+    if (!this->resolveRxDestination(info.channel, destination, reason)) {
+        Fw::ParamValid valid;
+        const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
+        this->log_WARNING_HI_RxDestPathRejected(info.channel, info.srcEid, info.seqNum, Fw::String(info.dstFile),
+                                                channels[info.channel].get_rx_dir(), reason);
+        CfBridge_RejectRx(info.channel, info.srcEid, info.seqNum, false);
+    } else if (result.fileSize > limit) {
+        this->log_WARNING_LO_RxFileTooLarge(info.channel, info.srcEid, info.seqNum, result.fileSize, limit);
+        CfBridge_RejectRx(info.channel, info.srcEid, info.seqNum, true);
+    } else {
+        // The engine moves the file to the resolved path
+        CfBridge_SetRxDestination(info.channel, info.srcEid, info.seqNum, destination.toChar());
+    }
+}
+
+// ----------------------------------------------------------------------
+// Files of the engine
+// ----------------------------------------------------------------------
+
+CfCfdpManager::FileSlot* CfCfdpManager ::fileSlot(U32 id) {
+    // An ID is the slot index plus one
+    if ((id == 0) || (id > FW_NUM_ARRAY_ELEMENTS(this->m_files)) || !this->m_files[id - 1].used) {
+        return nullptr;
+    }
+    return &this->m_files[id - 1];
+}
+
+CfCfdpManager::DirectorySlot* CfCfdpManager ::directorySlot(U32 id) {
+    if ((id == 0) || (id > FW_NUM_ARRAY_ELEMENTS(this->m_directories)) || !this->m_directories[id - 1].used) {
+        return nullptr;
+    }
+    return &this->m_directories[id - 1];
+}
+
+bool CfCfdpManager ::reopen(FileSlot& slot, bool writing) {
+    // Os::File opens for reading or for writing, and the engine reads back what it received
+    slot.file.close();
+    Os::File::Status status = slot.file.open(slot.path, writing ? Os::File::OPEN_WRITE : Os::File::OPEN_READ);
+    if (status == Os::File::OP_OK) {
+        status = slot.file.seek(static_cast<FwSignedSizeType>(slot.position), Os::File::SeekType::ABSOLUTE);
+    }
+    slot.writing = writing;
+    return status == Os::File::OP_OK;
+}
+
+I32 CfCfdpManager ::shimFileOpen(U32& id, const char* path, bool create, bool readOnly) {
+    FileSlot* slot = nullptr;
+    U32 index = 0;
+    for (U32 i = 0; (i < FW_NUM_ARRAY_ELEMENTS(this->m_files)) && (slot == nullptr); i++) {
+        if (!this->m_files[i].used) {
+            slot = &this->m_files[i];
+            index = i;
+        }
+    }
+    if ((slot == nullptr) || (Fw::StringUtils::string_length(path, sizeof(slot->path)) >= sizeof(slot->path))) {
+        return SHIM_ERROR;
+    }
+    if (readOnly && (Os::FileSystem::getPathType(path) != Os::FileSystem::PathType::FILE)) {
+        // A directory can be opened for reading and has no usable size
+        return SHIM_ERROR;
+    }
+    const Os::File::Status status =
+        readOnly ? slot->file.open(path, Os::File::OPEN_READ)
+                 : slot->file.open(path, create ? Os::File::OPEN_CREATE : Os::File::OPEN_WRITE, Os::File::OVERWRITE);
+    if (status != Os::File::OP_OK) {
+        return SHIM_ERROR;
+    }
+    slot->used = true;
+    slot->readOnly = readOnly;
+    slot->writing = !readOnly;
+    // The engine creates only the temporary file of a reception
+    slot->limited = create;
+    slot->position = 0;
+    copyString(slot->path, path, sizeof(slot->path));
+    id = index + 1;
+    return SHIM_SUCCESS;
+}
+
+I32 CfCfdpManager ::shimFileClose(U32 id) {
+    FileSlot* const slot = this->fileSlot(id);
+    if (slot == nullptr) {
+        return SHIM_ERROR;
+    }
+    slot->file.close();
+    slot->used = false;
+    slot->path[0] = 0;
+    return SHIM_SUCCESS;
+}
+
+I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
+    FileSlot* const slot = this->fileSlot(id);
+    if ((slot == nullptr) || (size > MAX_ENGINE_FILE_SIZE)) {
+        return SHIM_ERROR;
+    }
+    if (slot->writing && !this->reopen(*slot, false)) {
+        return SHIM_ERROR;
+    }
+    FwSizeType actual = size;
+    if (slot->file.read(buffer, actual, Os::File::WaitType::WAIT) != Os::File::OP_OK) {
+        return SHIM_ERROR;
+    }
+    slot->position += static_cast<U32>(actual);
+    return static_cast<I32>(actual);
+}
+
+I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
+    FileSlot* const slot = this->fileSlot(id);
+    if ((slot == nullptr) || slot->readOnly || (size > MAX_ENGINE_FILE_SIZE)) {
+        return SHIM_ERROR;
+    }
+    if (slot->limited && ((static_cast<U64>(slot->position) + size) > rxFileSizeLimit(MaxRxFileSize))) {
+        // A reception may not grow its temporary file past the receive limit
+        return SHIM_ERROR;
+    }
+    if (!slot->writing && !this->reopen(*slot, true)) {
+        return SHIM_ERROR;
+    }
+    FwSizeType actual = size;
+    if (slot->file.write(buffer, actual, Os::File::WaitType::WAIT) != Os::File::OP_OK) {
+        return SHIM_ERROR;
+    }
+    slot->position += static_cast<U32>(actual);
+    return static_cast<I32>(actual);
+}
+
+I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
+    FileSlot* const slot = this->fileSlot(id);
+    if (slot == nullptr) {
+        return SHIM_ERROR;
+    }
+    U64 target = 0;
+    if (whence == SHIM_SEEK_SET) {
+        if (offset < 0) {
+            return SHIM_ERROR;
+        }
+        target = static_cast<U64>(offset);
+    } else if (whence == SHIM_SEEK_CUR) {
+        const I64 sum = static_cast<I64>(slot->position) + offset;
+        if (sum < 0) {
+            return SHIM_ERROR;
+        }
+        target = static_cast<U64>(sum);
+    } else if ((whence == SHIM_SEEK_END) && (offset == 0)) {
+        FwSizeType fileSize = 0;
+        if (slot->file.size(fileSize) != Os::File::OP_OK) {
+            return SHIM_ERROR;
+        }
+        if (fileSize > MAX_ENGINE_FILE_SIZE) {
+            // The engine measures a source file this way before sending it
+            CfBridge_TxnInfo info;
+            if (slot->readOnly && CfBridge_CurrentPendingSend(&info)) {
+                this->log_WARNING_HI_TxFileTooLarge(info.isClass2 ? Class::CLASS_2 : Class::CLASS_1, info.srcEid,
+                                                    info.seqNum, Fw::String(slot->path), fileSize,
+                                                    MAX_ENGINE_FILE_SIZE);
+            }
+            return SHIM_ERROR;
+        }
+        target = fileSize;
+    } else {
+        return SHIM_ERROR;
+    }
+    const U64 limit = slot->limited ? rxFileSizeLimit(MaxRxFileSize) : MAX_ENGINE_FILE_SIZE;
+    if (target > limit) {
+        return SHIM_ERROR;
+    }
+    if (slot->file.seek(static_cast<FwSignedSizeType>(target), Os::File::SeekType::ABSOLUTE) != Os::File::OP_OK) {
+        return SHIM_ERROR;
+    }
+    slot->position = static_cast<U32>(target);
+    return static_cast<I32>(target);
+}
+
+I32 CfCfdpManager ::shimFileIsOpen(const char* path) {
+    // OS_FileOpenCheck: success means the file is open
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
+        const FileSlot& slot = this->m_files[i];
+        if (slot.used && (::strncmp(slot.path, path, sizeof(slot.path)) == 0)) {
+            return SHIM_SUCCESS;
+        }
+    }
+    return SHIM_ERROR;
+}
+
+I32 CfCfdpManager ::shimFileRemove(const char* path) {
+    CfBridge_TxnInfo info;
+    if (CfBridge_FindRxByTempName(path, &info)) {
+        Fw::ParamValid valid;
+        const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
+        if (channels[info.channel].get_rx_keep_incomplete() == Keep::KEEP) {
+            this->log_ACTIVITY_LO_RxIncompleteFileKept(info.channel, Fw::String(path));
+            return SHIM_SUCCESS;
+        }
+    }
+    return (Os::FileSystem::removeFile(path) == Os::FileSystem::OP_OK) ? SHIM_SUCCESS : SHIM_ERROR;
+}
+
+I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
+    CfBridge_TxnInfo info;
+    if (CfBridge_FindRxByTempName(source, &info)) {
+        // Repeats the check made when the Metadata PDU arrived, for one that arrived last
+        Fw::String resolved(destination);
+        RxDestPathRejectReason reason = RxDestPathRejectReason::OUTSIDE_RX_DIR;
+        if (!this->resolveRxDestination(info.channel, resolved, reason) || (resolved != destination)) {
+            return SHIM_ERROR;
+        }
+    }
+    return (Os::FileSystem::moveFile(source, destination) == Os::FileSystem::OP_OK) ? SHIM_SUCCESS : SHIM_ERROR;
+}
+
+// ----------------------------------------------------------------------
+// Directories of the engine
+// ----------------------------------------------------------------------
+
+I32 CfCfdpManager ::shimDirectoryCreate(const char* path) {
+    return (Os::FileSystem::createDirectory(path, false) == Os::FileSystem::OP_OK) ? SHIM_SUCCESS : SHIM_ERROR;
+}
+
+I32 CfCfdpManager ::shimDirectoryOpen(U32& id, const char* path) {
+    for (U32 i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_directories); i++) {
+        DirectorySlot& slot = this->m_directories[i];
+        if (!slot.used) {
+            if (slot.directory.open(path, Os::Directory::OpenMode::READ) != Os::Directory::OP_OK) {
+                return SHIM_ERROR;
+            }
+            slot.used = true;
+            id = i + 1;
+            return SHIM_SUCCESS;
+        }
+    }
+    return SHIM_ERROR;
+}
+
+I32 CfCfdpManager ::shimDirectoryClose(U32 id) {
+    DirectorySlot* const slot = this->directorySlot(id);
+    if (slot == nullptr) {
+        return SHIM_ERROR;
+    }
+    slot->directory.close();
+    slot->used = false;
+    return SHIM_SUCCESS;
+}
+
+I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
+    DirectorySlot* const slot = this->directorySlot(id);
+    const char* srcDir = nullptr;
+    const char* dstDir = nullptr;
+    if ((slot == nullptr) || !CfBridge_FindPlaybackByDir(id, &srcDir, &dstDir)) {
+        return SHIM_ERROR;
+    }
+    const FwSizeType srcDirLength = Fw::StringUtils::string_length(srcDir, MaxFilePathSize);
+    const FwSizeType dstDirLength = Fw::StringUtils::string_length(dstDir, MaxFilePathSize);
+
+    // Return the next entry the engine can send: a regular file whose source and destination
+    // paths fit. The bound keeps one call from scanning a directory of any size.
+    for (U32 i = 0; i < DirectoryEntriesPerRead; i++) {
+        char entry[MaxFilePathSize];
+        if (slot->directory.read(entry, sizeof(entry)) != Os::Directory::OP_OK) {
+            return SHIM_ERROR;
+        }
+        entry[sizeof(entry) - 1] = 0;
+        const FwSizeType entryLength = Fw::StringUtils::string_length(entry, sizeof(entry));
+        // '/' between directory and entry
+        const FwSizeType srcLength = srcDirLength + 1 + entryLength;
+        const FwSizeType dstLength = dstDirLength + 1 + entryLength;
+        if ((srcLength >= MaxFilePathSize) || (entryLength >= nameSize)) {
+            this->log_WARNING_LO_PlaybackSourcePathTooLong(srcLength, MaxFilePathSize, Fw::String(srcDir),
+                                                           Fw::String(entry));
+        } else if (dstLength >= MaxFilePathSize) {
+            this->log_WARNING_LO_PlaybackDestinationPathTooLong(dstLength, MaxFilePathSize, Fw::String(dstDir),
+                                                                Fw::String(entry));
+        } else {
+            Fw::String path;
+            path.format("%s/%s", srcDir, entry);
+            if (Os::FileSystem::getPathType(path.toChar()) == Os::FileSystem::PathType::FILE) {
+                copyString(name, entry, nameSize);
+                return SHIM_SUCCESS;
+            }
+        }
+    }
+    // Not the end of the directory: "." is an entry the engine skips before it reads again
+    copyString(name, ".", nameSize);
+    return SHIM_SUCCESS;
+}
+
+}  // namespace Cfdp
+}  // namespace Ccsds
+}  // namespace Svc

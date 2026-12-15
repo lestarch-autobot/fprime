@@ -4,6 +4,8 @@ module Cfdp {
 
     @ Largest number of CF engine events forwarded as F Prime events in one run1Hz cycle
     constant EngineEventsPerCycle = 8
+    @ Largest number of directory entries examined in one directory read of the CF engine
+    constant DirectoryEntriesPerRead = 64
 
     @ Configuration values that CfCfdpManager accepts and the CF engine cannot honor
     enum CfUnsupportedConfig: U8 {

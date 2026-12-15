@@ -1,0 +1,93 @@
+####
+# F Prime CMakeLists.txt:
+#
+# SOURCES: list of source files (to be compiled)
+# AUTOCODER_INPUTS: list of files to be passed to the autocoders
+# DEPENDS: list of libraries that this module depends on
+#
+# The files under cf/ are the NASA cFS CF engine at tag v7.0.2-rc2-oss, byte-identical to the
+# tag (cf/SHA256SUMS). They are compiled as C with the definitions below and are never edited.
+####
+set(CF_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/cf/fsw/src")
+set(CF_ENGINE_SOURCES
+    "${CF_ENGINE_DIR}/cf_cfdp.c"
+    "${CF_ENGINE_DIR}/cf_cfdp_dispatch.c"
+    "${CF_ENGINE_DIR}/cf_cfdp_r.c"
+    "${CF_ENGINE_DIR}/cf_cfdp_s.c"
+    "${CF_ENGINE_DIR}/cf_chunk.c"
+    "${CF_ENGINE_DIR}/cf_clist.c"
+    "${CF_ENGINE_DIR}/cf_codec.c"
+    "${CF_ENGINE_DIR}/cf_crc.c"
+    "${CF_ENGINE_DIR}/cf_timer.c"
+    "${CF_ENGINE_DIR}/cf_utils.c"
+)
+
+register_fprime_library(
+    AUTOCODER_INPUTS
+        "${CMAKE_CURRENT_LIST_DIR}/CfCfdpManager.fpp"
+        "${CMAKE_CURRENT_LIST_DIR}/Types.fpp"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/CfCfdpManager.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/Shim/CfShim.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/Shim/CfBridge.c"
+        ${CF_ENGINE_SOURCES}
+    DEPENDS
+        Svc_Ccsds_CfdpManager_Types
+        Os
+)
+
+# The engine reaches its state through the one name CF_AppData; redirect it to the allocator's
+# storage. CF_DEBUG_BUILD enables CF_Assert, which Shim/assert.h maps to FW_CASSERT.
+set(CF_ENGINE_DEFINITIONS "CF_AppData=(*CfCfdp_Shim_AppData())" CF_DEBUG_BUILD)
+target_compile_definitions(Svc_Ccsds_CfCfdpManager PRIVATE ${CF_ENGINE_DEFINITIONS})
+# Shim/ comes first so that its cfe.h, assert.h and cf_*.h configuration headers are the ones
+# the engine includes by name.
+set(CF_ENGINE_INCLUDES
+    "${CMAKE_CURRENT_LIST_DIR}/Shim"
+    "${CF_ENGINE_DIR}"
+    "${CMAKE_CURRENT_LIST_DIR}/cf/fsw/inc"
+    "${CMAKE_CURRENT_LIST_DIR}/cf/config"
+)
+target_include_directories(Svc_Ccsds_CfCfdpManager BEFORE PRIVATE ${CF_ENGINE_INCLUDES})
+# The engine files may not be edited, so they are compiled with their own warning set
+set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+
+### Unit Tests ###
+# The tests run the existing CfdpManager beside CfCfdpManager, as reference and as peer. Its tester
+# base classes are autocoded by its own unit test module; they are compiled into this test too.
+set(CFDPMANAGER_UT_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/../CfdpManager")
+set(CFDPMANAGER_UT_GENERATED
+    "${CFDPMANAGER_UT_BINARY_DIR}/CfdpManagerGTestBase.cpp"
+    "${CFDPMANAGER_UT_BINARY_DIR}/CfdpManagerTesterBase.cpp"
+    "${CFDPMANAGER_UT_BINARY_DIR}/CfdpManagerTesterHelpers.cpp"
+)
+
+register_fprime_ut(
+    AUTOCODER_INPUTS
+        "${CMAKE_CURRENT_LIST_DIR}/CfCfdpManager.fpp"
+        "${CMAKE_CURRENT_LIST_DIR}/Types.fpp"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/CfCfdpManagerTestMain.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/CfCfdpManagerTester.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/CfdpManagerTester.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/EngineAccess.c"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/Link.cpp"
+    DEPENDS
+        STest
+        Svc_Ccsds_CfdpManager
+    UT_AUTO_HELPERS
+)
+# register_fprime_ut requires its SOURCES to exist when the build is generated, so these are added here
+if (TARGET Svc_Ccsds_CfCfdpManager_ut_exe)
+    # EngineAccess.c reads the engine headers, as the engine files do
+    set_source_files_properties(
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/EngineAccess.c"
+        PROPERTIES
+            COMPILE_DEFINITIONS "${CF_ENGINE_DEFINITIONS}"
+            INCLUDE_DIRECTORIES "${CF_ENGINE_INCLUDES}"
+            COMPILE_OPTIONS "-w"
+    )
+    set_source_files_properties(${CFDPMANAGER_UT_GENERATED} PROPERTIES GENERATED TRUE)
+    target_sources(Svc_Ccsds_CfCfdpManager_ut_exe PRIVATE ${CFDPMANAGER_UT_GENERATED})
+    add_dependencies(Svc_Ccsds_CfCfdpManager_ut_exe Svc_Ccsds_CfdpManager_ut_exe)
+endif()

@@ -397,6 +397,8 @@ The table is provisional until those tests have run: a difference they find is a
 | Metadata, Class 2 | Closure requested | 1 | 0 | 0 in acknowledged mode |
 | FIN after a checksum failure with all data received | Delivery code | 1 (incomplete) | 0 (complete) | not constrained for a failed transaction |
 | EOF and FIN with an error condition | Fault-location entity ID TLV length | `sizeof(EntityId)` | smallest that holds the ID | either |
+| ACK of FIN | Transaction status | 2 (terminated) | 1 (active) while the engine has not closed the transaction, 2 after | 1 or 2 by the state of the transaction |
+| ACK of FIN sent after the engine closed the transaction | Header transmission mode | 0 (acknowledged) | 1 (unacknowledged) | 0 |
 
 **Other differences a deployment can observe**
 
@@ -407,6 +409,7 @@ The table is provisional until those tests have run: a difference they find is a
 | `rx_keep_incomplete = KEEP` | Incomplete file kept at the destination or temporary path | Kept at `<tmp_dir>/<source EID>_<sequence>.tmp`; a later reception with the same source and sequence number overwrites it |
 | Temporary names | Per channel | One `tmp_dir`; a reception whose source EID and sequence number are active on another channel is dropped |
 | FIN for a transaction no longer held | Acknowledged with status unrecognized | Acknowledged while the engine holds the finished transaction; dropped after it is recycled, so a peer that lost every ACK of FIN ends at its ACK limit |
+| Cancel of a Class 2 send before its EOF | EOF with condition code cancel request received | No EOF: the engine stops sending and closes the transaction. The receiving peer ends the reception at its own NAK or inactivity limit, and its FIN is acknowledged (reference transfer R4) |
 | Too-large polled file | Refused each interval | Refused each interval, with `TxFileTooLarge` and `TxFileTransferFailed` each time |
 | Received PDU with the CRC flag or a version other than 1 | Dropped | Dropped by the wrapper, Table 5 |
 | `tmp_dir`, `fail_dir` | Per channel | Channel 0 value for all channels |
@@ -442,25 +445,25 @@ Unit tests are in `test/ut`; system tests are in `test/int`.
 
 **Table 7 - Reference transfers**
 
-Each is run on `CfdpManager` and on `CfCfdpManager` with the same parameters, local entity 42, peer 43, first sequence number, and the same scripted peer PDUs.
+Each is run on `CfdpManager` and on `CfCfdpManager` with the same parameters, local entity 42, peer 43 and first sequence number. The peer is a `CfdpManager` instance behind a link that withholds or alters the PDUs named in the last column.
 `OutgoingFileChunkSize` is 981, `max_outgoing_pdus_per_cycle` is 1, `ack_timer` is 3, `ack_limit` is 2 and `inactivity_timer` is 10, so each implementation emits at most one PDU per cycle.
-The emitted PDUs of each transaction are compared octet by octet in order; the cycle on which each is emitted is not compared.
+The emitted PDUs of each transaction are compared octet by octet in order after the Table 6 fields are set aside; the cycle on which each is emitted and the number of times a PDU is repeated in a row are not compared. Separate unit tests pin each Table 6 value on both implementations.
 
 | # | Role | Class | File | Scripted peer behavior |
 |---|---|---|---|---|
 | R1 | Sender | 1 | 3000 octets | none |
 | R2 | Sender | 2 | 3000 octets | ACK of EOF, FIN, complete |
-| R3 | Sender | 2 | 3000 octets | NAK of two segments, then ACK of EOF and FIN |
-| R4 | Sender | 2 | 3000 octets | cancel command after the first File Data PDU |
+| R3 | Sender | 2 | 5000 octets | NAK of two segments, then ACK of EOF and FIN |
+| R4 | Sender | 2 | 3000 octets | cancel command after the second File Data PDU; compared up to the cancel, see the cancel row of the other differences |
 | R5 | Receiver | 1 | 3000 octets | Metadata, File Data, EOF |
 | R6 | Receiver | 2 | 3000 octets | Metadata, File Data, EOF, ACK of FIN |
 | R7 | Receiver | 2 | 3000 octets | second File Data PDU withheld until NAK |
 | R8 | Receiver | 2 | 3000 octets | EOF with a wrong checksum |
-| R9 | Sender, Receiver | 2 | 100 octets | entity IDs 255, 256, 65535, 65536; sequence numbers 255, 256, 65535, 65536 |
+| R9 | Sender, Receiver | 2 | 100 octets | entity IDs and sequence numbers 255, 256, 65535, 65536, 2^24 - 1 and 2^24 |
 | R10 | Sender | 2 | 3000 octets | no response, until the ACK limit ends the transaction |
 | R11 | Receiver | 2 | 3000 octets | Metadata and one File Data PDU, then silence until inactivity ends the transaction |
 | R12 | Receiver | 2 | 3000 octets | File Data and EOF first, Metadata after the NAK |
-| R13 | Sender | 2 | 3000 octets | as R2, then the FIN repeated on the next cycle |
+| R13 | Sender | 2 | 3000 octets | as R2, with the first ACK of FIN withheld so that the FIN is repeated |
 
 **Table 8 - System tests**
 

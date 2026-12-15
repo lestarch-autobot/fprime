@@ -1,0 +1,260 @@
+// ======================================================================
+// \title  CfCfdpManager.hpp
+// \brief  hpp file for CfCfdpManager component implementation class
+//
+// CFDP file transfer built on the unmodified NASA cFS CF engine vendored
+// in cf/. Drop-in replacement for Svc::Ccsds::Cfdp::CfdpManager.
+// ======================================================================
+
+#ifndef Svc_Ccsds_Cfdp_CfCfdpManager_HPP
+#define Svc_Ccsds_Cfdp_CfCfdpManager_HPP
+
+#include <Svc/Ccsds/CfCfdpManager/Shim/CfBridge.h>
+#include <Fw/Types/MemAllocator.hpp>
+#include <Os/Directory.hpp>
+#include <Os/File.hpp>
+#include <Os/Queue.hpp>
+#include <Svc/Ccsds/CfCfdpManager/CfCfdpManagerComponentAc.hpp>
+
+namespace Svc {
+namespace Ccsds {
+namespace Cfdp {
+
+class CfCfdpManager final : public CfCfdpManagerComponentBase {
+    friend class CfCfdpManagerTester;
+
+  public:
+    // ----------------------------------------------------------------------
+    // Component construction, configuration and destruction
+    // ----------------------------------------------------------------------
+
+    //! Construct CfCfdpManager object
+    explicit CfCfdpManager(const char* const compName  //!< The component name
+    );
+
+    //! Destroy CfCfdpManager object
+    ~CfCfdpManager();
+
+    //! Allocate the engine storage and the fileIn request queue, and initialize the engine.
+    //! One configured instance may exist per process. Call after the parameters are loaded.
+    void configure(Fw::MemAllocator& allocator,  //!< Allocator of the engine storage
+                   FwSizeType fileQueueDepth,    //!< Depth of the fileIn request queue
+                   FwEnumStoreType memId = 0     //!< Memory ID passed to the allocator
+    );
+
+    //! Disable the engine and release the engine storage
+    void cleanup();
+
+    //! Release the queues
+    void deinit();
+
+  public:
+    // ----------------------------------------------------------------------
+    // Calls made by the shim on behalf of the CF engine, on the component thread
+    // ----------------------------------------------------------------------
+
+    //! The configured instance, or nullptr
+    static CfCfdpManager* shimInstance();
+
+    U8* shimTxBufferGet(U8 channel, FwSizeType size);
+    void shimTxBufferSend(U8 channel, FwSizeType size);
+    void shimTxBufferRelease();
+    void shimEot(const CfBridge_Eot& eot);
+    void shimSetupFailed(const CfBridge_TxnInfo& info);
+    void shimEvent(U16 eventId, U16 eventType, const char* text);
+
+    I32 shimFileOpen(U32& id, const char* path, bool create, bool readOnly);
+    I32 shimFileClose(U32 id);
+    I32 shimFileRead(U32 id, U8* buffer, FwSizeType size);
+    I32 shimFileWrite(U32 id, const U8* buffer, FwSizeType size);
+    I32 shimFileSeek(U32 id, I32 offset, U32 whence);
+    I32 shimFileIsOpen(const char* path);
+    I32 shimFileRemove(const char* path);
+    I32 shimFileMove(const char* source, const char* destination);
+    I32 shimDirectoryCreate(const char* path);
+    I32 shimDirectoryOpen(U32& id, const char* path);
+    I32 shimDirectoryClose(U32 id);
+    I32 shimDirectoryRead(U32 id, char* name, FwSizeType nameSize);
+
+  private:
+    // ----------------------------------------------------------------------
+    // Types
+    // ----------------------------------------------------------------------
+
+    //! A fileIn request waiting for the component thread
+    struct FileInRequest {
+        char sourceFileName[CFCFDP_MAX_FILE_PATH_SIZE];
+        char destFileName[CFCFDP_MAX_FILE_PATH_SIZE];
+    };
+
+    //! A transaction started from fileIn
+    struct FileInTransaction {
+        bool active;
+        U8 channel;
+        U32 seqNum;
+    };
+
+    //! A file the engine has open
+    struct FileSlot {
+        Os::File file;
+        bool used;
+        bool readOnly;  //!< Opened by the engine for reading only
+        bool writing;   //!< The Os::File is open for writing
+        bool limited;   //!< Subject to the receive size limit
+        U32 position;   //!< Position of the next read or write
+        char path[CFCFDP_MAX_FILE_PATH_SIZE];
+    };
+
+    //! A directory the engine has open
+    struct DirectorySlot {
+        Os::Directory directory;
+        bool used;
+    };
+
+    static constexpr FwSizeType NUM_FILE_IN_TRANSACTIONS =
+        static_cast<FwSizeType>(CFCFDP_NUM_CHANNELS) * CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN;
+
+    // ----------------------------------------------------------------------
+    // Handler implementations for typed input ports
+    // ----------------------------------------------------------------------
+
+    void run1Hz_handler(FwIndexType portNum, U32 context) override;
+    void pingIn_handler(FwIndexType portNum, U32 key) override;
+    void dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
+    void dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
+    Svc::SendFileResponse fileIn_handler(FwIndexType portNum,
+                                         const Fw::StringBase& sourceFileName,
+                                         const Fw::StringBase& destFileName,
+                                         U32 offset,
+                                         U32 length) override;
+
+    // ----------------------------------------------------------------------
+    // Handler implementations for commands
+    // ----------------------------------------------------------------------
+
+    void SendFile_cmdHandler(FwOpcodeType opCode,
+                             U32 cmdSeq,
+                             U8 channelId,
+                             EntityId destId,
+                             const Class& cfdpClass,
+                             const Keep& keep,
+                             U8 priority,
+                             const Fw::CmdStringArg& sourceFileName,
+                             const Fw::CmdStringArg& destFileName) override;
+    void PlaybackDirectory_cmdHandler(FwOpcodeType opCode,
+                                      U32 cmdSeq,
+                                      U8 channelId,
+                                      EntityId destId,
+                                      const Class& cfdpClass,
+                                      const Keep& keep,
+                                      U8 priority,
+                                      const Fw::CmdStringArg& sourceDirectory,
+                                      const Fw::CmdStringArg& destDirectory) override;
+    void PollDirectory_cmdHandler(FwOpcodeType opCode,
+                                  U32 cmdSeq,
+                                  U8 channelId,
+                                  U8 pollId,
+                                  EntityId destId,
+                                  const Class& cfdpClass,
+                                  U8 priority,
+                                  U32 interval,
+                                  const Fw::CmdStringArg& sourceDirectory,
+                                  const Fw::CmdStringArg& destDirectory) override;
+    void StopPollDirectory_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId, U8 pollId) override;
+    void SetChannelFlow_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId, const Flow& freeze) override;
+    void SuspendResumeTransaction_cmdHandler(FwOpcodeType opCode,
+                                             U32 cmdSeq,
+                                             U8 channelId,
+                                             TransactionSeq transactionSeq,
+                                             EntityId entityId,
+                                             const SuspendResume& action) override;
+    void CancelTransaction_cmdHandler(FwOpcodeType opCode,
+                                      U32 cmdSeq,
+                                      U8 channelId,
+                                      TransactionSeq transactionSeq,
+                                      EntityId entityId) override;
+    void AbandonTransaction_cmdHandler(FwOpcodeType opCode,
+                                       U32 cmdSeq,
+                                       U8 channelId,
+                                       TransactionSeq transactionSeq,
+                                       EntityId entityId) override;
+    void ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) override;
+
+    void parameterUpdated(FwPrmIdType id) override;
+
+    // ----------------------------------------------------------------------
+    // Helpers
+    // ----------------------------------------------------------------------
+
+    //! Read the parameters into the engine configuration, raising ConfigUnsupported for new offences
+    void writeEngineConfig(bool initialize);
+
+    //! Start the queued fileIn requests
+    void drainFileInQueue();
+
+    //! Write ChannelTelemetry
+    void writeTelemetry();
+
+    //! Check a command may run; responds and returns false otherwise
+    bool admitCommand(FwOpcodeType opCode, U32 cmdSeq, U8 channelId);
+
+    //! Common part of the transaction commands
+    void transactionCommand(FwOpcodeType opCode,
+                            U32 cmdSeq,
+                            U8 channelId,
+                            TransactionSeq transactionSeq,
+                            EntityId entityId,
+                            CfBridge_Action action);
+
+    //! Report the end of a transaction: transfer event and, for a fileIn transaction, fileDoneOut
+    void reportTransferEnd(const CfBridge_TxnInfo& info, bool success, U8 conditionCode, U32 fileSize);
+
+    //! Apply the receive policy to a reception whose Metadata PDU was just processed
+    void applyMetadataPolicy(const CfBridge_RxResult& result);
+
+    //! Resolve a received destination against rx_dir of the channel; true when it is accepted
+    bool resolveRxDestination(U8 channel, Fw::StringBase& path, RxDestPathRejectReason& reason);
+
+    //! Raise ConfigUnsupported once per change of an offending value
+    void reportUnsupported(U8 channel, CfUnsupportedConfig::T field, bool offending);
+
+    //! Slot of a file or directory ID, or nullptr
+    FileSlot* fileSlot(U32 id);
+    DirectorySlot* directorySlot(U32 id);
+
+    //! Reopen a file slot for reading or writing at its position
+    bool reopen(FileSlot& slot, bool writing);
+
+  private:
+    // ----------------------------------------------------------------------
+    // Member variables
+    // ----------------------------------------------------------------------
+
+    static CfCfdpManager* s_instance;  //!< The configured instance
+
+    void* m_storage;                //!< Engine and bridge storage from the allocator
+    Fw::MemAllocator* m_allocator;  //!< Allocator of m_storage
+    FwEnumStoreType m_allocatorId;  //!< Memory ID of m_storage
+    bool m_engineReady;             //!< CF_CFDP_InitEngine succeeded
+    bool m_paramsDirty;             //!< A parameter changed since the engine configuration was written
+
+    Os::Queue m_fileInQueue;        //!< fileIn requests awaiting the component thread
+    FwSizeType m_fileInQueueDepth;  //!< Depth of m_fileInQueue
+    FileInTransaction m_fileInTransactions[NUM_FILE_IN_TRANSACTIONS];  //!< Transactions started from fileIn
+
+    Fw::Buffer m_txBuffer;  //!< Buffer of the PDU the engine is encoding
+    bool m_txBufferHeld;    //!< m_txBuffer holds an allocated buffer
+    U8 m_txChannel;         //!< Channel of m_txBuffer
+
+    U32 m_engineEventCount;                  //!< Engine events raised this cycle, forwarded or not
+    U32 m_unsupported[CFCFDP_NUM_CHANNELS];  //!< Bit per CfUnsupportedConfig value already reported
+
+    FileSlot m_files[CFCFDP_NUM_TRANSACTIONS];            //!< Files the engine has open
+    DirectorySlot m_directories[CFCFDP_NUM_DIRECTORIES];  //!< Directories the engine has open
+};
+
+}  // namespace Cfdp
+}  // namespace Ccsds
+}  // namespace Svc
+
+#endif

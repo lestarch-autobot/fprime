@@ -1,0 +1,134 @@
+// ======================================================================
+// \title  CfShim.cpp
+// \brief  OSAL functions and bridge callbacks of the CF engine, forwarded to CfCfdpManager
+//
+// The engine runs only inside calls the component makes on its own thread,
+// so the configured instance is always present when these are called.
+// ======================================================================
+#include <Fw/Types/Assert.hpp>
+#include <Svc/Ccsds/CfCfdpManager/CfCfdpManager.hpp>
+
+extern "C" {
+#include "cfe.h"
+}
+
+namespace {
+
+Svc::Ccsds::Cfdp::CfCfdpManager& instance() {
+    Svc::Ccsds::Cfdp::CfCfdpManager* const manager = Svc::Ccsds::Cfdp::CfCfdpManager::shimInstance();
+    FW_ASSERT(manager != nullptr);
+    return *manager;
+}
+
+}  // namespace
+
+extern "C" {
+
+// ----------------------------------------------------------------------
+// Bridge callbacks
+// ----------------------------------------------------------------------
+
+uint8* CfShim_TxBufferGet(uint8 channel, size_t size) {
+    return instance().shimTxBufferGet(channel, static_cast<FwSizeType>(size));
+}
+
+void CfShim_TxBufferSend(uint8 channel, size_t size) {
+    instance().shimTxBufferSend(channel, static_cast<FwSizeType>(size));
+}
+
+void CfShim_TxBufferRelease(void) {
+    instance().shimTxBufferRelease();
+}
+
+void CfShim_Eot(const CfBridge_Eot* eot) {
+    FW_ASSERT(eot != nullptr);
+    instance().shimEot(*eot);
+}
+
+void CfShim_SetupFailed(const CfBridge_TxnInfo* info) {
+    FW_ASSERT(info != nullptr);
+    instance().shimSetupFailed(*info);
+}
+
+void CfShim_Event(uint16 eventId, uint16 eventType, const char* text) {
+    FW_ASSERT(text != nullptr);
+    instance().shimEvent(eventId, eventType, text);
+}
+
+// ----------------------------------------------------------------------
+// OSAL files
+// ----------------------------------------------------------------------
+
+int32 OS_OpenCreate(osal_id_t* filedes, const char* path, int32 flags, int32 access_mode) {
+    FW_ASSERT(filedes != nullptr);
+    FW_ASSERT(path != nullptr);
+    U32 id = 0;
+    const bool create = (flags & OS_FILE_FLAG_CREATE) != 0;
+    const I32 status = instance().shimFileOpen(id, path, create, access_mode == OS_READ_ONLY);
+    *filedes = (status == OS_SUCCESS) ? id : OS_OBJECT_ID_UNDEFINED;
+    return status;
+}
+
+int32 OS_close(osal_id_t filedes) {
+    return instance().shimFileClose(filedes);
+}
+
+int32 OS_read(osal_id_t filedes, void* buffer, size_t nbytes) {
+    FW_ASSERT(buffer != nullptr);
+    return instance().shimFileRead(filedes, static_cast<U8*>(buffer), static_cast<FwSizeType>(nbytes));
+}
+
+int32 OS_write(osal_id_t filedes, const void* buffer, size_t nbytes) {
+    FW_ASSERT(buffer != nullptr);
+    return instance().shimFileWrite(filedes, static_cast<const U8*>(buffer), static_cast<FwSizeType>(nbytes));
+}
+
+int32 OS_lseek(osal_id_t filedes, int32 offset, uint32 whence) {
+    return instance().shimFileSeek(filedes, offset, whence);
+}
+
+int32 OS_remove(const char* path) {
+    FW_ASSERT(path != nullptr);
+    return instance().shimFileRemove(path);
+}
+
+int32 OS_mv(const char* src, const char* dest) {
+    FW_ASSERT(src != nullptr);
+    FW_ASSERT(dest != nullptr);
+    return instance().shimFileMove(src, dest);
+}
+
+int32 OS_mkdir(const char* path, uint32 access) {
+    FW_ASSERT(path != nullptr);
+    static_cast<void>(access);
+    return instance().shimDirectoryCreate(path);
+}
+
+int32 OS_FileOpenCheck(const char* Filename) {
+    FW_ASSERT(Filename != nullptr);
+    return instance().shimFileIsOpen(Filename);
+}
+
+// ----------------------------------------------------------------------
+// OSAL directories
+// ----------------------------------------------------------------------
+
+int32 OS_DirectoryOpen(osal_id_t* dir_id, const char* path) {
+    FW_ASSERT(dir_id != nullptr);
+    FW_ASSERT(path != nullptr);
+    U32 id = 0;
+    const I32 status = instance().shimDirectoryOpen(id, path);
+    *dir_id = (status == OS_SUCCESS) ? id : OS_OBJECT_ID_UNDEFINED;
+    return status;
+}
+
+int32 OS_DirectoryClose(osal_id_t dir_id) {
+    return instance().shimDirectoryClose(dir_id);
+}
+
+int32 OS_DirectoryRead(osal_id_t dir_id, os_dirent_t* dirent) {
+    FW_ASSERT(dirent != nullptr);
+    return instance().shimDirectoryRead(dir_id, dirent->FileName, sizeof(dirent->FileName));
+}
+
+}  // extern "C"

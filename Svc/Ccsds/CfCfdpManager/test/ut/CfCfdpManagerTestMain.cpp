@@ -1,0 +1,439 @@
+// ======================================================================
+// \title  CfCfdpManagerTestMain.cpp
+// \brief  Unit tests of CfCfdpManager
+// ======================================================================
+#include <STest/Random/Random.hpp>
+#include <Svc/Ccsds/CfCfdpManager/test/ut/CfCfdpManagerTester.hpp>
+#include <Svc/Ccsds/CfCfdpManager/test/ut/CfdpManagerTester.hpp>
+#include <Svc/Ccsds/CfCfdpManager/test/ut/Link.hpp>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+
+namespace Svc {
+namespace Ccsds {
+namespace Cfdp {
+
+namespace {
+
+constexpr EntityId NEW_EID = 42;
+constexpr EntityId OLD_EID = 43;
+
+NodeConfig configFor(EntityId eid, const ScratchDir& scratch) {
+    NodeConfig config;
+    config.localEid = eid;
+    config.tmpDir = scratch.root();
+    return config;
+}
+
+//! Transfer one file from `sender` to `receiver` over a clean link and check the stored file
+void transferAndCheck(Node& sender,
+                      Node& receiver,
+                      const ScratchDir& scratch,
+                      Class cfdpClass,
+                      FwSizeType size,
+                      const char* name) {
+    const std::string src = scratch.path(std::string(name) + ".src");
+    const std::string dst = scratch.path(std::string(name) + ".dst");
+    writeFile(src, size);
+    Link link(sender, receiver);
+    ASSERT_TRUE(sender.sendFile(0, receiver.eid(), cfdpClass, Keep::KEEP, src.c_str(), dst.c_str()));
+    bool exists = false;
+    const bool done = link.run(60, [&]() { return fileExists(dst); });
+    ASSERT_TRUE(done) << "file stored at the destination";
+    // let the close-out PDUs pass
+    for (U32 i = 0; i < 10; i++) {
+        link.step();
+    }
+    bool srcExists = false;
+    EXPECT_EQ(readFile(dst, exists), readFile(src, srcExists));
+    EXPECT_TRUE(exists && srcExists);
+}
+
+}  // namespace
+
+TEST(Interoperation, NewSendsClass1ToOld) {
+    ScratchDir scratch;
+    CfCfdpManagerTester newNode(configFor(NEW_EID, scratch));
+    CfdpManagerTester oldNode(configFor(OLD_EID, scratch));
+    transferAndCheck(newNode, oldNode, scratch, Class::CLASS_1, 3000, "c1");
+}
+
+TEST(Interoperation, NewSendsClass2ToOld) {
+    ScratchDir scratch;
+    CfCfdpManagerTester newNode(configFor(NEW_EID, scratch));
+    CfdpManagerTester oldNode(configFor(OLD_EID, scratch));
+    transferAndCheck(newNode, oldNode, scratch, Class::CLASS_2, 3000, "c2");
+}
+
+TEST(Interoperation, OldSendsClass1ToNew) {
+    ScratchDir scratch;
+    CfCfdpManagerTester newNode(configFor(NEW_EID, scratch));
+    CfdpManagerTester oldNode(configFor(OLD_EID, scratch));
+    transferAndCheck(oldNode, newNode, scratch, Class::CLASS_1, 3000, "c1");
+}
+
+TEST(Interoperation, OldSendsClass2ToNew) {
+    ScratchDir scratch;
+    CfCfdpManagerTester newNode(configFor(NEW_EID, scratch));
+    CfdpManagerTester oldNode(configFor(OLD_EID, scratch));
+    transferAndCheck(oldNode, newNode, scratch, Class::CLASS_2, 3000, "c2");
+}
+
+// ----------------------------------------------------------------------
+// Reference transfers (SDD Table 7): the same transfer on CfdpManager and on CfCfdpManager
+// ----------------------------------------------------------------------
+
+namespace {
+
+//! One reference transfer
+struct Reference {
+    Class cfdpClass = Class::CLASS_2;
+    FwSizeType fileSize = 3000;
+    EntityId unitEid = NEW_EID;  //!< entity of the unit compared
+    EntityId peerEid = OLD_EID;
+    U32 steps = 60;
+    TransactionSeq seqNum = 1;
+    //! Remove NAK PDUs of CfdpManager before comparing (PostInactivitySendRetries, SDD section 7)
+    bool dropOldNaks = false;
+    //! Link filter; the unit compared is always node A
+    std::function<Link::Filter(Node& unit, Node& peer)> makeFilter;
+    //! Called before each step with the step number
+    std::function<void(U32 step, Node& unit, Node& peer, const Link& link)> onStep;
+};
+
+NodeConfig referenceConfig(EntityId eid, const ScratchDir& scratch) {
+    NodeConfig config = configFor(eid, scratch);
+    config.maxPdusPerCycle = 1;
+    config.ackTimer = 3;
+    config.ackLimit = 2;
+    config.nackLimit = 10;
+    config.inactivityTimer = 10;
+    return config;
+}
+
+//! What one run of a reference transfer produced
+struct Recording {
+    std::vector<Pdu> unitPdus;
+    bool stored = false;
+    std::vector<U8> storedContent;
+};
+
+template <class UnitTester>
+Recording runReference(const Reference& reference, bool unitSends, const ScratchDir& scratch) {
+    Recording recording;
+    const std::string src = scratch.path("ref.src");
+    const std::string dst = scratch.path("ref.dst");
+    (void)::remove(dst.c_str());
+    writeFile(src, reference.fileSize);
+    {
+        UnitTester unit(referenceConfig(reference.unitEid, scratch));
+        CfdpManagerTester peer(referenceConfig(reference.peerEid, scratch));
+        Link link(unit, peer);
+        if (reference.makeFilter) {
+            link.filter = reference.makeFilter(unit, peer);
+        }
+        unit.setNextSequenceNumber(reference.seqNum);
+        peer.setNextSequenceNumber(reference.seqNum);
+        Node& sender = unitSends ? static_cast<Node&>(unit) : static_cast<Node&>(peer);
+        Node& receiver = unitSends ? static_cast<Node&>(peer) : static_cast<Node&>(unit);
+        EXPECT_TRUE(sender.sendFile(0, receiver.eid(), reference.cfdpClass, Keep::KEEP, src.c_str(), dst.c_str()));
+        for (U32 step = 0; step < reference.steps; step++) {
+            if (reference.onStep) {
+                reference.onStep(step, unit, peer, link);
+            }
+            link.step();
+        }
+        recording.unitPdus = link.fromA;
+        if (::getenv("CFCFDP_UT_TRACE") != nullptr) {
+            for (const Pdu& pdu : link.fromA) {
+                ::printf("  unit step %u: %.60s\n", pdu.step, PduField::hex(pdu).c_str());
+            }
+            for (const Pdu& pdu : link.fromB) {
+                ::printf("  peer step %u: %.60s\n", pdu.step, PduField::hex(pdu).c_str());
+            }
+        }
+    }
+    recording.storedContent = readFile(dst, recording.stored);
+    return recording;
+}
+
+//! Rewrite the SDD Table 6 fields of a CfdpManager PDU to the values CfCfdpManager emits.
+//! Table6.* tests pin the values on both sides; here they are set aside so that every
+//! other octet is compared.
+Pdu table6(const Pdu& original, bool fromOld) {
+    Pdu pdu = original;
+    const FwSizeType header = PduField::headerSize(pdu);
+    if (PduField::isFileData(pdu) || (pdu.bytes.size() < (header + 2))) {
+        return pdu;
+    }
+    const U8 directive = pdu.bytes[header];
+    const bool class2 = (pdu.bytes[0] & 0x04) == 0;
+    if ((directive == PduField::METADATA) && class2 && fromOld) {
+        // row 1: closure requested
+        pdu.bytes[header + 1] &= static_cast<U8>(~0x40U);
+    } else if ((directive == PduField::ACK) && ((pdu.bytes[header + 1] >> 4) == PduField::EOF_PDU) && fromOld) {
+        // row 2: directive subtype of ACK of EOF
+        pdu.bytes[header + 1] &= 0xF0;
+    } else if ((directive == PduField::ACK) && ((pdu.bytes[header + 1] >> 4) == PduField::FIN)) {
+        // row 5: transaction status and header transmission mode of ACK of FIN
+        pdu.bytes[header + 2] &= 0xFC;
+        pdu.bytes[0] &= static_cast<U8>(~0x04U);
+    } else if ((directive == PduField::FIN) && ((pdu.bytes[header + 1] >> 4) != 0) && fromOld) {
+        // row 4: delivery code after a checksum failure
+        if ((pdu.bytes[header + 1] >> 4) == 5) {
+            pdu.bytes[header + 1] &= static_cast<U8>(~0x04U);
+        }
+        // row 3: fault location entity ID in the fewest octets
+        const FwSizeType tlv = header + 2;
+        if ((pdu.bytes.size() >= (tlv + 2)) && (pdu.bytes[tlv] == 0x06) &&
+            (pdu.bytes.size() == (tlv + 2 + pdu.bytes[tlv + 1]))) {
+            U8 length = pdu.bytes[tlv + 1];
+            while ((length > 1) && (pdu.bytes[tlv + 2] == 0)) {
+                pdu.bytes.erase(pdu.bytes.begin() + static_cast<std::ptrdiff_t>(tlv + 2));
+                length--;
+            }
+            pdu.bytes[tlv + 1] = length;
+            const FwSizeType dataLength = pdu.bytes.size() - header;
+            pdu.bytes[1] = static_cast<U8>(dataLength >> 8);
+            pdu.bytes[2] = static_cast<U8>(dataLength & 0xFF);
+        }
+    } else {
+        // identical
+    }
+    return pdu;
+}
+
+//! The PDUs to compare: Table 6 fields set aside, and a PDU repeated in a row counted once,
+//! since the cycle on which a PDU is emitted or repeated is not compared
+std::vector<Pdu> comparable(const std::vector<Pdu>& pdus, bool fromOld, bool dropNaks) {
+    std::vector<Pdu> result;
+    for (const Pdu& original : pdus) {
+        const Pdu pdu = table6(original, fromOld);
+        if (dropNaks && (PduField::directive(pdu) == PduField::NAK)) {
+            continue;
+        }
+        if (result.empty() || (result.back().bytes != pdu.bytes) || (result.back().channel != pdu.channel)) {
+            result.push_back(pdu);
+        }
+    }
+    return result;
+}
+
+//! Compare the PDUs of a reference transfer octet by octet, in order
+void compareReference(const Reference& reference,
+                      bool unitSends,
+                      bool expectStored,
+                      Recording* newRecording = nullptr,
+                      Recording* oldRecording = nullptr) {
+    ScratchDir scratch;
+    const Recording oldRun = runReference<CfdpManagerTester>(reference, unitSends, scratch);
+    const Recording newRun = runReference<CfCfdpManagerTester>(reference, unitSends, scratch);
+    const std::vector<Pdu> oldPdus = comparable(oldRun.unitPdus, true, reference.dropOldNaks);
+    const std::vector<Pdu> newPdus = comparable(newRun.unitPdus, false, false);
+    if (unitSends || (reference.cfdpClass == Class::CLASS_2)) {
+        ASSERT_FALSE(oldPdus.empty());
+    }
+    EXPECT_EQ(newPdus.size(), oldPdus.size());
+    const size_t count = std::min(newPdus.size(), oldPdus.size());
+    for (size_t i = 0; i < count; i++) {
+        EXPECT_TRUE(newPdus[i].bytes == oldPdus[i].bytes)
+            << "PDU " << i << "\n  CfdpManager:   " << PduField::hex(oldPdus[i])
+            << "\n  CfCfdpManager: " << PduField::hex(newPdus[i]);
+        EXPECT_EQ(newPdus[i].channel, oldPdus[i].channel);
+    }
+    for (size_t i = count; i < oldPdus.size(); i++) {
+        ADD_FAILURE() << "only CfdpManager PDU " << i << ": " << PduField::hex(oldPdus[i]);
+    }
+    for (size_t i = count; i < newPdus.size(); i++) {
+        ADD_FAILURE() << "only CfCfdpManager PDU " << i << ": " << PduField::hex(newPdus[i]);
+    }
+    EXPECT_EQ(oldRun.stored, expectStored);
+    EXPECT_EQ(newRun.stored, expectStored);
+    EXPECT_TRUE(newRun.storedContent == oldRun.storedContent);
+    if (newRecording != nullptr) {
+        *newRecording = newRun;
+    }
+    if (oldRecording != nullptr) {
+        *oldRecording = oldRun;
+    }
+}
+
+//! Drop the n-th (from 0) PDU of the given kind in one direction, once
+Link::Filter dropNth(LinkDirection direction, bool fileData, U8 directive, U32 n) {
+    auto seen = std::make_shared<U32>(0);
+    return [=](LinkDirection d, Pdu& pdu) {
+        if ((d != direction) || (PduField::isFileData(pdu) != fileData) ||
+            (!fileData && (PduField::directive(pdu) != directive))) {
+            return true;
+        }
+        return (*seen)++ != n;
+    };
+}
+
+}  // namespace
+
+TEST(Reference, R1SenderClass1) {
+    Reference reference;
+    reference.cfdpClass = Class::CLASS_1;
+    compareReference(reference, true, true);
+}
+
+TEST(Reference, R2SenderClass2) {
+    Reference reference;
+    compareReference(reference, true, true);
+}
+
+TEST(Reference, R3SenderClass2Nak) {
+    Reference reference;
+    reference.fileSize = 5000;
+    reference.makeFilter = [](Node&, Node&) {
+        // two separate segments missing
+        const Link::Filter first = dropNth(LinkDirection::A_TO_B, true, 0, 1);
+        const Link::Filter second = dropNth(LinkDirection::A_TO_B, true, 0, 3);
+        return [first, second](LinkDirection d, Pdu& pdu) {
+            const bool keepFirst = first(d, pdu);
+            const bool keepSecond = second(d, pdu);
+            return keepFirst && keepSecond;
+        };
+    };
+    compareReference(reference, true, true);
+}
+
+TEST(Reference, R5ReceiverClass1) {
+    Reference reference;
+    reference.cfdpClass = Class::CLASS_1;
+    compareReference(reference, false, true);
+}
+
+TEST(Reference, R6ReceiverClass2) {
+    Reference reference;
+    compareReference(reference, false, true);
+}
+
+TEST(Reference, R7ReceiverClass2Nak) {
+    Reference reference;
+    reference.makeFilter = [](Node&, Node&) { return dropNth(LinkDirection::B_TO_A, true, 0, 1); };
+    compareReference(reference, false, true);
+}
+
+TEST(Reference, R8ReceiverClass2BadChecksum) {
+    Reference reference;
+    reference.makeFilter = [](Node&, Node&) {
+        return [](LinkDirection d, Pdu& pdu) {
+            if ((d == LinkDirection::B_TO_A) && (PduField::directive(pdu) == PduField::EOF_PDU)) {
+                // checksum follows the directive code and condition code octets
+                pdu.bytes[PduField::headerSize(pdu) + 2] ^= 0xFF;
+            }
+            return true;
+        };
+    };
+    compareReference(reference, false, false);
+}
+
+TEST(Reference, R10SenderClass2NoResponse) {
+    Reference reference;
+    reference.makeFilter = [](Node&, Node&) {
+        return [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
+    };
+    compareReference(reference, true, true);
+}
+
+TEST(Reference, R11ReceiverClass2Inactivity) {
+    Reference reference;
+    reference.dropOldNaks = true;
+    reference.makeFilter = [](Node&, Node&) {
+        auto count = std::make_shared<U32>(0);
+        return [count](LinkDirection d, Pdu&) { return (d == LinkDirection::A_TO_B) || ((*count)++ < 2); };
+    };
+    compareReference(reference, false, false);
+}
+
+TEST(Reference, R12ReceiverClass2MetadataLast) {
+    Reference reference;
+    reference.makeFilter = [](Node&, Node&) { return dropNth(LinkDirection::B_TO_A, false, PduField::METADATA, 0); };
+    compareReference(reference, false, true);
+}
+
+TEST(Reference, R4SenderClass2Cancel) {
+    // The engine ends a cancelled send without an EOF (SDD section 7, other differences), so
+    // the PDUs are compared up to the cancel and the close-out of each is checked on its own.
+    Reference reference;
+    auto cancelled = std::make_shared<bool>(false);
+    reference.onStep = [cancelled](U32, Node& unit, Node&, const Link& link) {
+        // Metadata and two File Data PDUs sent
+        if (!*cancelled && (link.fromA.size() == 3)) {
+            *cancelled = true;
+            EXPECT_TRUE(unit.cancel(0, 1, NEW_EID));
+        }
+    };
+    ScratchDir scratch;
+    const Recording oldRun = runReference<CfdpManagerTester>(reference, true, scratch);
+    *cancelled = false;
+    const Recording newRun = runReference<CfCfdpManagerTester>(reference, true, scratch);
+    ASSERT_GE(oldRun.unitPdus.size(), 4U);
+    ASSERT_GE(newRun.unitPdus.size(), 3U);
+    for (size_t i = 0; i < 3; i++) {
+        EXPECT_TRUE(table6(oldRun.unitPdus[i], true).bytes == newRun.unitPdus[i].bytes) << "PDU " << i;
+    }
+    // CfdpManager: EOF with condition code cancel request received (15), then ACK of FIN only
+    EXPECT_EQ(PduField::directive(oldRun.unitPdus[3]), PduField::EOF_PDU);
+    EXPECT_EQ(oldRun.unitPdus[3].bytes[PduField::headerSize(oldRun.unitPdus[3]) + 1] >> 4, 15);
+    for (size_t i = 4; i < oldRun.unitPdus.size(); i++) {
+        EXPECT_EQ(PduField::directive(oldRun.unitPdus[i]), PduField::ACK) << "PDU " << i;
+    }
+    // CfCfdpManager: no more File Data and no EOF, then ACK of FIN only
+    for (size_t i = 3; i < newRun.unitPdus.size(); i++) {
+        EXPECT_EQ(PduField::directive(newRun.unitPdus[i]), PduField::ACK) << "PDU " << i;
+    }
+    EXPECT_FALSE(oldRun.stored);
+    EXPECT_FALSE(newRun.stored);
+}
+
+TEST(Reference, R13SenderClass2FinRepeated) {
+    Reference reference;
+    reference.makeFilter = [](Node&, Node& peer) {
+        auto repeated = std::make_shared<bool>(false);
+        Node* const receiver = &peer;
+        (void)receiver;
+        return [repeated](LinkDirection d, Pdu& pdu) {
+            // withhold the first ACK of FIN so that the peer sends its FIN again
+            if ((d == LinkDirection::A_TO_B) && !*repeated && (PduField::directive(pdu) == PduField::ACK) &&
+                ((pdu.bytes[PduField::headerSize(pdu) + 1] >> 4) == PduField::FIN)) {
+                *repeated = true;
+                return false;
+            }
+            return true;
+        };
+    };
+    compareReference(reference, true, true);
+}
+
+TEST(Reference, R9IdentifierWidths) {
+    // entity IDs and sequence numbers at each encoded width boundary
+    const U32 values[] = {255, 256, 65535, 65536, 0xFFFFFF, 0x1000000};
+    for (const U32 value : values) {
+        SCOPED_TRACE(value);
+        Reference reference;
+        reference.fileSize = 100;
+        reference.unitEid = value;
+        reference.peerEid = value + 7;
+        reference.seqNum = value;
+        compareReference(reference, true, true);
+        compareReference(reference, false, true);
+        reference.unitEid = 3;
+        compareReference(reference, true, true);
+        compareReference(reference, false, true);
+    }
+}
+
+}  // namespace Cfdp
+}  // namespace Ccsds
+}  // namespace Svc
+
+int main(int argc, char** argv) {
+    ::testing::InitGoogleTest(&argc, argv);
+    STest::Random::seed();
+    return RUN_ALL_TESTS();
+}

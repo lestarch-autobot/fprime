@@ -1,0 +1,229 @@
+// ======================================================================
+// \title  Node.hpp
+// \brief  One CFDP entity under test: a component and the tester ports around it
+//
+// CfdpManager and CfCfdpManager have the same ports and commands, so one template
+// drives either. A test connects two nodes with a Link.
+// ======================================================================
+#ifndef SVC_CCSDS_CFCFDPMANAGER_TEST_NODE_HPP
+#define SVC_CCSDS_CFCFDPMANAGER_TEST_NODE_HPP
+
+#include <gtest/gtest.h>
+#include <Fw/Buffer/Buffer.hpp>
+#include <Fw/Cmd/CmdResponseEnumAc.hpp>
+#include <Fw/Cmd/CmdString.hpp>
+#include <Fw/Com/ComPacket.hpp>
+#include <Fw/FPrimeBasicTypes.hpp>
+#include <Fw/Prm/ParamValidEnumAc.hpp>
+#include <Fw/Types/MallocAllocator.hpp>
+#include <Svc/Ccsds/CfdpManager/Types/ChannelArrayParamsArrayAc.hpp>
+#include <Svc/Ccsds/CfdpManager/Types/Types.hpp>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace Svc {
+namespace Ccsds {
+namespace Cfdp {
+
+//! One PDU on a channel, without the packet descriptor
+struct Pdu {
+    U8 channel;
+    U32 step = 0;  //!< link step on which it was emitted, set by the Link
+    std::vector<U8> bytes;
+};
+
+//! Parameters a node is constructed with
+struct NodeConfig {
+    EntityId localEid = 42;
+    U32 chunkSize = 981;
+    U8 ackLimit = 10;
+    U8 nackLimit = 10;
+    U32 ackTimer = 2;
+    U32 inactivityTimer = 120;
+    U32 maxPdusPerCycle = 64;
+    std::string tmpDir = "/tmp";
+    std::string failDir = "";
+    std::string moveDir = "";
+    std::string rxDir = "";
+    Keep rxKeepIncomplete = Keep::DELETE;
+    //! Applied to channel 1 only, to test per-channel values
+    std::string tmpDirChannel1 = "";
+    std::string failDirChannel1 = "";
+    Fw::Enabled dequeueEnabled = Fw::Enabled::ENABLED;
+    U8 postInactivitySendRetries = 3;
+    FwSizeType fileQueueDepth = 4;
+
+    ChannelArrayParams channels() const {
+        ChannelArrayParams array;
+        for (U8 i = 0; i < NumChannels; i++) {
+            ChannelParams channel;
+            channel.set_ack_limit(ackLimit);
+            channel.set_nack_limit(nackLimit);
+            channel.set_ack_timer(ackTimer);
+            channel.set_inactivity_timer(inactivityTimer);
+            channel.set_dequeue_enabled(dequeueEnabled);
+            channel.set_move_dir(Fw::String(moveDir.c_str()));
+            channel.set_max_outgoing_pdus_per_cycle(maxPdusPerCycle);
+            channel.set_tmp_dir(
+                Fw::String(((i == 1) && !tmpDirChannel1.empty()) ? tmpDirChannel1.c_str() : tmpDir.c_str()));
+            channel.set_fail_dir(
+                Fw::String(((i == 1) && !failDirChannel1.empty()) ? failDirChannel1.c_str() : failDir.c_str()));
+            channel.set_rx_dir(Fw::String(rxDir.c_str()));
+            channel.set_rx_keep_incomplete(rxKeepIncomplete);
+            array[i] = channel;
+        }
+        return array;
+    }
+};
+
+//! What a Link needs of a CFDP entity
+class Node {
+  public:
+    virtual ~Node() = default;
+    //! Run one 1 Hz cycle and everything it queues
+    virtual void cycle() = 0;
+    //! Deliver one PDU to dataIn, with fill octets after it
+    virtual void receive(const Pdu& pdu, FwSizeType fill = 0) = 0;
+    //! Command a file send; returns true when the command succeeded
+    virtual bool sendFile(U8 channel,
+                          EntityId destEid,
+                          Class cfdpClass,
+                          Keep keep,
+                          const char* src,
+                          const char* dst) = 0;
+    //! Command a cancel; returns true when the command succeeded
+    virtual bool cancel(U8 channel, TransactionSeq seqNum, EntityId srcEid) = 0;
+    //! Entity ID
+    virtual EntityId eid() const = 0;
+
+    //! PDUs emitted and not yet taken by the link
+    std::vector<Pdu> outbox;
+    //! When set, bufferAllocate returns no buffer
+    bool failAllocation = false;
+    //! Buffers allocated and not yet deallocated
+    U32 buffersOutstanding = 0;
+};
+
+//! Tester ports common to CfdpManagerTester and CfCfdpManagerTester.
+//! Derived provides `component` and dispatchAll().
+template <class Derived, class GTestBase>
+class NodeMixin : public GTestBase, public Node {
+  public:
+    static constexpr FwSizeType MAX_HISTORY_SIZE = 200;
+
+    NodeMixin(const char* name, const NodeConfig& config) : GTestBase(name, MAX_HISTORY_SIZE), m_config(config) {}
+
+    ~NodeMixin() override { EXPECT_EQ(this->buffersOutstanding, 0U) << "every allocated buffer is returned"; }
+
+    //! Set the parameters the component loads
+    void setParameters() {
+        this->paramSet_LocalEid(m_config.localEid, Fw::ParamValid::VALID);
+        this->paramSet_OutgoingFileChunkSize(m_config.chunkSize, Fw::ParamValid::VALID);
+        this->paramSet_PostInactivitySendRetries(m_config.postInactivitySendRetries, Fw::ParamValid::VALID);
+        this->paramSet_ChannelConfig(m_config.channels(), Fw::ParamValid::VALID);
+    }
+
+    EntityId eid() const override { return m_config.localEid; }
+
+    void cycle() override {
+        this->invoke_to_run1Hz(0, 0);
+        this->derived().dispatchAll();
+        this->returnSent();
+    }
+
+    void receive(const Pdu& pdu, FwSizeType fill = 0) override {
+        std::vector<U8> data(sizeof(FwPacketDescriptorType) + pdu.bytes.size() + fill, 0xA5);
+        const FwPacketDescriptorType descriptor = Fw::ComPacketType::FW_PACKET_FILE;
+        data[0] = static_cast<U8>(descriptor >> 8);
+        data[1] = static_cast<U8>(descriptor & 0xFF);
+        if (!pdu.bytes.empty()) {
+            (void)::memcpy(&data[sizeof(FwPacketDescriptorType)], pdu.bytes.data(), pdu.bytes.size());
+        }
+        this->receiveRaw(pdu.channel, data);
+    }
+
+    //! Deliver a buffer to dataIn as is, and check that it is returned
+    void receiveRaw(U8 channel, std::vector<U8>& data) {
+        Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
+        const U32 returnedBefore = this->m_dataInReturned;
+        this->invoke_to_dataIn(channel, buffer);
+        this->derived().dispatchAll();
+        this->returnSent();
+        ASSERT_EQ(this->m_dataInReturned, returnedBefore + 1) << "the received buffer is returned once";
+    }
+
+    bool sendFile(U8 channel, EntityId destEid, Class cfdpClass, Keep keep, const char* src, const char* dst) override {
+        this->clearHistory();
+        this->sendCmd_SendFile(0, 0, channel, destEid, cfdpClass, keep, 0, Fw::CmdStringArg(src),
+                               Fw::CmdStringArg(dst));
+        this->derived().dispatchAll();
+        return (this->cmdResponseHistory->size() == 1) &&
+               (this->cmdResponseHistory->at(0).response == Fw::CmdResponse::OK);
+    }
+
+    bool cancel(U8 channel, TransactionSeq seqNum, EntityId srcEid) override {
+        this->clearHistory();
+        this->sendCmd_CancelTransaction(0, 0, channel, seqNum, srcEid);
+        this->derived().dispatchAll();
+        return (this->cmdResponseHistory->size() == 1) &&
+               (this->cmdResponseHistory->at(0).response == Fw::CmdResponse::OK);
+    }
+
+    //! Number of buffers returned on dataInReturn
+    U32 m_dataInReturned = 0;
+
+  protected:
+    Fw::Buffer from_bufferAllocate_handler(FwIndexType portNum, FwSizeType size) override {
+        if (this->failAllocation) {
+            return Fw::Buffer();
+        }
+        this->buffersOutstanding++;
+        return Fw::Buffer(new U8[size], size, static_cast<U32>(portNum));
+    }
+
+    void from_bufferDeallocate_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override {
+        ASSERT_GT(this->buffersOutstanding, 0U);
+        ASSERT_EQ(fwBuffer.getContext(), static_cast<U32>(portNum)) << "a buffer returns on the port it came from";
+        this->buffersOutstanding--;
+        delete[] fwBuffer.getData();
+    }
+
+    void from_dataOut_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override {
+        const FwSizeType descriptorSize = sizeof(FwPacketDescriptorType);
+        ASSERT_GT(fwBuffer.getSize(), descriptorSize);
+        const U8* const data = fwBuffer.getData();
+        ASSERT_EQ((static_cast<U32>(data[0]) << 8) | data[1], static_cast<U32>(Fw::ComPacketType::FW_PACKET_FILE));
+        Pdu pdu;
+        pdu.channel = static_cast<U8>(portNum);
+        pdu.bytes.assign(data + descriptorSize, data + fwBuffer.getSize());
+        this->outbox.push_back(pdu);
+        this->m_sent.push_back(fwBuffer);
+        this->m_sentPort.push_back(portNum);
+    }
+
+    void from_dataInReturn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override { this->m_dataInReturned++; }
+
+    //! Return sent buffers through dataReturnIn, one at a time so the component queue does not fill
+    void returnSent() {
+        for (size_t i = 0; i < this->m_sent.size(); i++) {
+            this->invoke_to_dataReturnIn(this->m_sentPort[i], this->m_sent[i]);
+            this->derived().dispatchAll();
+        }
+        this->m_sent.clear();
+        this->m_sentPort.clear();
+    }
+
+    Derived& derived() { return *static_cast<Derived*>(this); }
+
+    NodeConfig m_config;
+    Fw::MallocAllocator m_allocator;
+    std::vector<Fw::Buffer> m_sent;
+    std::vector<FwIndexType> m_sentPort;
+};
+
+}  // namespace Cfdp
+}  // namespace Ccsds
+}  // namespace Svc
+
+#endif
