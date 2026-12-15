@@ -244,7 +244,8 @@ TEST(FileIn, UsesTheDefaultChannelDestinationAndKeep) {
     const EntityId other = 99;
     ASSERT_EQ(pair.unit->setFileInDefaults(1, other, Class::CLASS_1, Keep::KEEP), Fw::CmdResponse::OK);
     const std::string src = pair.src("a.src", 700);
-    ASSERT_EQ(pair.unit->fileIn(src.c_str(), "a.dst").get_status(), Svc::SendFileStatus::STATUS_OK);
+    ASSERT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("a.dst").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
     pair.steps(10);
     ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
     EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().at(0).destEid, other);
@@ -279,8 +280,10 @@ TEST(FileIn, QueueFullReturnsError) {
     const std::string src = pair.src("a.src", 10);
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("x").c_str()).get_status(),
               Svc::SendFileStatus::STATUS_OK);
-    EXPECT_EQ(pair.unit->fileIn(src.c_str(), "y").get_status(), Svc::SendFileStatus::STATUS_OK);
-    EXPECT_EQ(pair.unit->fileIn(src.c_str(), "z").get_status(), Svc::SendFileStatus::STATUS_BUSY);
+    EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("y").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
+    EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("z").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_BUSY);
 }
 
 TEST(FileIn, MissingSourceReportsError) {
@@ -1629,7 +1632,8 @@ TEST(SourceFile, LargerThanTheEngineLimitIsRefused) {
     // sparse: no storage is used
     ASSERT_EQ(Os::FileSystem::touch(src.c_str()), Os::FileSystem::OP_OK);
     ASSERT_EQ(::truncate(src.c_str(), static_cast<off_t>(0x80000000LL)), 0);
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, src.c_str(), "huge.dst"),
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, src.c_str(),
+                                     pair.scratch.path("huge.dst").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(5);
     ASSERT_EQ(pair.unit->ev_TxFileTooLarge().size(), 1U);
@@ -1654,7 +1658,8 @@ TEST(SourceFile, OfTheEngineLimitIsStarted) {
     // sparse: no storage is used
     ASSERT_EQ(Os::FileSystem::touch(src.c_str()), Os::FileSystem::OP_OK);
     ASSERT_EQ(::truncate(src.c_str(), static_cast<off_t>(0x7FFFFFFFLL)), 0);
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), "limit.dst"),
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("limit.dst").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(3);
     EXPECT_EQ(pair.unit->ev_TxFileTooLarge().size(), 0U);

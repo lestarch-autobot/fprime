@@ -100,7 +100,9 @@ TEST(EventPayloads, FlowAndTransactionCommands) {
     ASSERT_EQ(
         unit.sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), pair.scratch.path("a.dst").c_str()),
         Fw::CmdResponse::OK);
-    ASSERT_EQ(unit.sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, other.c_str(), "b.dst"), Fw::CmdResponse::OK);
+    ASSERT_EQ(
+        unit.sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, other.c_str(), pair.scratch.path("b.dst").c_str()),
+        Fw::CmdResponse::OK);
     ASSERT_EQ(unit.ev_TxFileQueued().size(), 2U);
     EXPECT_STREQ(unit.ev_TxFileQueued().at(0).sourceFileName.toChar(), src.c_str());
     EXPECT_STREQ(unit.ev_TxFileQueued().at(1).sourceFileName.toChar(), other.c_str());
@@ -302,7 +304,8 @@ TEST(EventPayloads, EngineStatusAboveTheConditionCodesIsReportedAsItIs) {
     pair.unitConfig.maxPdusPerCycle = 1;
     pair.start();
     pair.link->filter = unitIsNotHeard();
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 9000).c_str(), "x"),
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 9000).c_str(),
+                                     pair.scratch.path("x").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(3);
     ASSERT_EQ(count(pair.link->fromA, false, PduField::EOF_PDU), 0U);
@@ -564,7 +567,8 @@ TEST(TelemetryValues, DirectoryThatCannotBeReadIsCounted) {
     pair.start();
     Unit& unit = *pair.unit;
     const std::string pollDir = pair.scratch.mkdir("poll");
-    ASSERT_EQ(unit.pollCmd(1, 0, PEER_EID, Class::CLASS_1, 1, pollDir.c_str(), "dst"), Fw::CmdResponse::OK);
+    ASSERT_EQ(unit.pollCmd(1, 0, PEER_EID, Class::CLASS_1, 1, pollDir.c_str(), pair.scratch.path("dst").c_str()),
+              Fw::CmdResponse::OK);
     ASSERT_EQ(::rmdir(pollDir.c_str()), 0);
     pair.steps(4);
     EXPECT_GE(unit.telemetry(1).get_faultDirectoryRead(), 1U);
@@ -766,21 +770,27 @@ TEST(Commands, SendFileBeyondTheCommandedSendsOfAChannelIsRefused) {
     pair.link->filter = unitIsNotHeard();
     const std::string src = pair.src("a.src");
     for (U32 i = 0; i < MaxCommandedPlaybackFilesPerChan; i++) {
-        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"),
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                         pair.scratch.path("d").c_str()),
                   Fw::CmdResponse::OK)
             << i;
     }
     pair.unit->clear();
-    EXPECT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"),
-              Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(
+        pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), pair.scratch.path("d").c_str()),
+        Fw::CmdResponse::EXECUTION_ERROR);
     ASSERT_EQ(pair.unit->ev_SendFileInitiateFail().size(), 1U);
     EXPECT_STREQ(pair.unit->ev_SendFileInitiateFail().at(0).sourceFileName.toChar(), src.c_str());
     EXPECT_EQ(pair.unit->ev_TxFileQueued().size(), 0U);
     // the other channel has its own count
-    EXPECT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"), Fw::CmdResponse::OK);
+    EXPECT_EQ(
+        pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), pair.scratch.path("d").c_str()),
+        Fw::CmdResponse::OK);
     // and one that ends makes room
     ASSERT_EQ(pair.unit->abandonCmd(0, 1, UNIT_EID), Fw::CmdResponse::OK);
-    EXPECT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"), Fw::CmdResponse::OK);
+    EXPECT_EQ(
+        pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), pair.scratch.path("d").c_str()),
+        Fw::CmdResponse::OK);
 }
 
 // A received file is checksummed over several cycles; the inactivity timer does not run out meanwhile
@@ -1097,7 +1107,8 @@ TEST(FileIn, OverLongNamesAreRefused) {
     Unit& unit = *pair.unit;
     const std::string tooLong(MaxFilePathSize, 'n');
     const std::string longest(MaxFilePathSize - 1, 'n');
-    EXPECT_EQ(unit.fileIn(tooLong.c_str(), "d").get_status(), Svc::SendFileStatus::STATUS_INVALID);
+    EXPECT_EQ(unit.fileIn(tooLong.c_str(), pair.scratch.path("d").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_INVALID);
     EXPECT_EQ(unit.fileIn("s", tooLong.c_str()).get_status(), Svc::SendFileStatus::STATUS_INVALID);
     ASSERT_EQ(unit.ev_SendFileInitiateFail().size(), 2U);
     EXPECT_STREQ(unit.ev_SendFileInitiateFail().at(0).sourceFileName.toChar(), tooLong.c_str());
@@ -1571,7 +1582,8 @@ TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {
     for (U32 i = 0; i < 8; i++) {
         writeFile(srcDir + "/f" + std::to_string(i), 3000);
     }
-    ASSERT_EQ(unit.playbackCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, srcDir.c_str(), "d"), Fw::CmdResponse::OK);
+    ASSERT_EQ(unit.playbackCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, srcDir.c_str(), pair.scratch.path("d").c_str()),
+              Fw::CmdResponse::OK);
     pair.steps(2);
     ASSERT_GE(unit.openDirectories(), 1U);
     // and a request that no cycle has taken off the queue

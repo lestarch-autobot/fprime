@@ -63,13 +63,15 @@ TEST(EngineNotReady, CommandsFileInAndBuffersAreRejected) {
     const std::string dst = pair.scratch.path("a.dst");
     EXPECT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), dst.c_str()),
               Fw::CmdResponse::EXECUTION_ERROR);
-    EXPECT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.root().c_str(), "d"),
+    EXPECT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.root().c_str(),
+                                     pair.scratch.path("d").c_str()),
               Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->cancelCmd(0, 1, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->resetCountersCmd(0), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->n_EngineNotReady(), 4U);
     // every other command
-    EXPECT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, pair.scratch.root().c_str(), "d"),
+    EXPECT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, pair.scratch.root().c_str(),
+                                 pair.scratch.path("d").c_str()),
               Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->stopPollCmd(0, 0), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->flowCmd(0, Flow::FROZEN), Fw::CmdResponse::EXECUTION_ERROR);

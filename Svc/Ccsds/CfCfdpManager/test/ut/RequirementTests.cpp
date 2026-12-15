@@ -54,7 +54,7 @@ TEST(EngineEvents, AsManyAsTheLimitInOnePeriodAreAllForwarded) {
     const std::string src = pair.src("a.src", 10);
     for (U32 i = 0; i < EngineEventsPerCycle; i++) {
         ASSERT_EQ(pair.unit->sendFileCmd(static_cast<U8>(i % NumChannels), PEER_EID, Class::CLASS_1, Keep::KEEP,
-                                         src.c_str(), "x"),
+                                         src.c_str(), pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK);
     }
     EXPECT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
@@ -72,7 +72,7 @@ TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
     // each accepted SendFile raises one engine event, "start class 1 tx of file" (CF_CFDP_S_START_SEND_INF_EID)
     for (U32 i = 0; i < COMMANDS; i++) {
         ASSERT_EQ(pair.unit->sendFileCmd(static_cast<U8>(i % NumChannels), PEER_EID, Class::CLASS_1, Keep::KEEP,
-                                         src.c_str(), "x"),
+                                         src.c_str(), pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK);
     }
     ASSERT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
@@ -92,7 +92,9 @@ TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
         pair.unit->cycle();
     }
     pair.unit->clear();
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), "x"), Fw::CmdResponse::OK);
+    ASSERT_EQ(
+        pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), pair.scratch.path("x").c_str()),
+        Fw::CmdResponse::OK);
     EXPECT_EQ(pair.unit->ev_EngineInfo().size(), 1U) << "the count restarts with a cycle";
     pair.unit->clear();
     pair.unit->cycle();
@@ -102,7 +104,8 @@ TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
 TEST(EngineEvents, ErrorsCarryTheEngineIdentifier) {
     Pair pair;
     pair.start();
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.path("absent").c_str(), "x"),
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.path("absent").c_str(),
+                                     pair.scratch.path("x").c_str()),
               Fw::CmdResponse::OK);
     pair.unit->clear();
     pair.unit->cycle();
@@ -125,7 +128,8 @@ TEST(Timers, ZeroAckTimerExpiresOnTheNextCycle) {
     pair.start();
     pair.link->filter = unitIsNotHeard();
     const std::string src = pair.src("a.src", 500);
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "a.dst"),
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
               Fw::CmdResponse::OK);
     for (U32 i = 0; (i < 30) && (pair.unit->ev_TxFileTransferFailed().size() == 0); i++) {
         pair.link->step();
@@ -292,10 +296,12 @@ TEST(Directories, FailedEntryMovesToFailDirOnlyWhenSet) {
             const std::string srcDir = pair.scratch.mkdir("s");
             writeFile(srcDir + "/a", 100);
             if (poll) {
-                ASSERT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_2, 1, srcDir.c_str(), "d"),
+                ASSERT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_2, 1, srcDir.c_str(),
+                                             pair.scratch.path("d").c_str()),
                           Fw::CmdResponse::OK);
             } else {
-                ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, srcDir.c_str(), "d"),
+                ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, srcDir.c_str(),
+                                                 pair.scratch.path("d").c_str()),
                           Fw::CmdResponse::OK);
             }
             for (U32 i = 0; (i < 40) && (pair.unit->ev_TxFileTransferFailed().size() == 0); i++) {
@@ -325,11 +331,13 @@ TEST(Directories, EntryThatCannotBeOpenedOrIsOpenStaysInPlace) {
     }
     writeFile(srcDir + "/open", 5000);
     // the engine has "open" open for a send of its own
-    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, (srcDir + "/open").c_str(), "o"),
+    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, (srcDir + "/open").c_str(),
+                                     pair.scratch.path("o").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(2);
     pair.unit->clear();
-    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, srcDir.c_str(), "d"),
+    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, srcDir.c_str(),
+                                     pair.scratch.path("d").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(6);
     ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), locked ? 2U : 1U);
@@ -352,7 +360,7 @@ TEST(SourceFile, TooLargeByFileInPlaybackAndPollStaysInPlace) {
     const std::string huge = srcDir + "/huge";
     makeSparse(huge);
 
-    const Svc::SendFileResponse response = pair.unit->fileIn(huge.c_str(), "h");
+    const Svc::SendFileResponse response = pair.unit->fileIn(huge.c_str(), pair.scratch.path("h").c_str());
     EXPECT_EQ(response.get_status(), Svc::SendFileStatus::STATUS_OK);
     pair.steps(4);
     ASSERT_EQ(pair.unit->fileDone().size(), 1U);
@@ -369,7 +377,8 @@ TEST(SourceFile, TooLargeByFileInPlaybackAndPollStaysInPlace) {
     EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
 
     pair.unit->clear();
-    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, srcDir.c_str(), "d"),
+    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, srcDir.c_str(),
+                                     pair.scratch.path("d").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(4);
     EXPECT_EQ(pair.unit->ev_TxFileTooLarge().size(), 1U);
@@ -856,7 +865,8 @@ TEST(TelemetryValues, EofWithAnErrorConditionIsCountedReceivedAndSent) {
         Pair pair;
         pair.start();
         pair.link->filter = unitIsNotHeard();
-        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 500).c_str(), "x"),
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 500).c_str(),
+                                         pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK);
         for (U32 i = 0; (i < 6) && (count(pair.link->fromA, true) < 1U); i++) {
             pair.link->step();
@@ -1006,7 +1016,8 @@ TEST(Parameters, AckLimitAndTimerChangeApplyToARunningTransaction) {
     pair.start();
     pair.link->filter = unitIsNotHeard();
     const std::string src = pair.src("a.src", 500);
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "a.dst"),
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(5);
     ASSERT_EQ(count(pair.link->fromA, false, PduField::EOF_PDU), 1U);
@@ -1558,7 +1569,7 @@ TEST(Parameters, FileInDefaultChannelOutOfRangeFailsTheRequest) {
     pair.start();
     ASSERT_EQ(pair.unit->setFileInDefaults(NumChannels, PEER_EID, Class::CLASS_1, Keep::KEEP), Fw::CmdResponse::OK);
     const std::string src = pair.src("a.src", 500);
-    const Svc::SendFileResponse response = pair.unit->fileIn(src.c_str(), "a.dst");
+    const Svc::SendFileResponse response = pair.unit->fileIn(src.c_str(), pair.scratch.path("a.dst").c_str());
     pair.steps(5);
     EXPECT_EQ(response.get_status(), Svc::SendFileStatus::STATUS_OK)
         << "queued; the parameter is read when it is taken";
