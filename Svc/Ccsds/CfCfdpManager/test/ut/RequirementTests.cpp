@@ -270,32 +270,51 @@ TEST(Directories, OverLongEntriesAreSkippedAndReported) {
 
 TEST(Directories, AtMostDirectoryEntriesPerReadAreReadInACycle) {
     constexpr U32 SUBDIRECTORIES = 200;
-    Pair pair;
-    pair.start();
-    const std::string srcDir = pair.scratch.mkdir("s");
-    const std::string dstDir = pair.scratch.mkdir("d");
-    for (U32 i = 0; i < SUBDIRECTORIES; i++) {
-        ASSERT_EQ(::mkdir((srcDir + "/sub" + std::to_string(i)).c_str(), 0700), 0);
+    for (const bool polled : {false, true}) {
+        SCOPED_TRACE(polled);
+        Pair pair;
+        pair.start();
+        const std::string srcDir = pair.scratch.mkdir("s");
+        const std::string dstDir = pair.scratch.mkdir("d");
+        for (U32 i = 0; i < SUBDIRECTORIES; i++) {
+            ASSERT_EQ(::mkdir((srcDir + "/sub" + std::to_string(i)).c_str(), 0700), 0);
+        }
+        writeFile(srcDir + "/file", 100);
+        // a poll deletes the file it has sent
+        const std::string copy = pair.scratch.path("copy");
+        writeFile(copy, 100);
+        ASSERT_TRUE(sameContent(srcDir + "/file", copy));
+        if (polled) {
+            // the engine pauses a poll directory by other code than a playback directory
+            ASSERT_EQ(pair.unit->pollCmd(1, 1, PEER_EID, Class::CLASS_1, 1, srcDir.c_str(), dstDir.c_str()),
+                      Fw::CmdResponse::OK);
+        } else {
+            ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, srcDir.c_str(), dstDir.c_str()),
+                      Fw::CmdResponse::OK);
+        }
+        // 201 entries and ".", "..": four cycles of 64
+        U32 cyclesReading = 0;
+        U32 entries = 0;
+        bool opened = false;
+        for (U32 i = 0; (i < 20) && (!opened || (pair.unit->openDirectories() > 0)); i++) {
+            pair.link->step();
+            const U32 read = pair.unit->directoryEntriesThisCycle();
+            EXPECT_LE(read, static_cast<U32>(DirectoryEntriesPerRead));
+            entries += read;
+            cyclesReading += (read > 0) ? 1 : 0;
+            opened = opened || (read > 0);
+        }
+        ASSERT_TRUE(opened);
+        EXPECT_EQ(pair.unit->openDirectories(), 0U);
+        EXPECT_GE(entries, SUBDIRECTORIES + 1);
+        EXPECT_EQ(cyclesReading, (SUBDIRECTORIES + 3) / DirectoryEntriesPerRead + 1);
+        if (polled) {
+            ASSERT_EQ(pair.unit->stopPollCmd(1, 1), Fw::CmdResponse::OK);
+        }
+        pair.steps(5);
+        EXPECT_TRUE(sameContent(copy, dstDir + "/file"));
+        EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
     }
-    writeFile(srcDir + "/file", 100);
-    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, srcDir.c_str(), dstDir.c_str()),
-              Fw::CmdResponse::OK);
-    // 201 entries and ".", "..": four cycles of 64
-    U32 cyclesReading = 0;
-    U32 entries = 0;
-    for (U32 i = 0; (i < 20) && ((i == 0) || (pair.unit->openDirectories() > 0)); i++) {
-        pair.link->step();
-        const U32 read = pair.unit->directoryEntriesThisCycle();
-        EXPECT_LE(read, static_cast<U32>(DirectoryEntriesPerRead));
-        entries += read;
-        cyclesReading += (read > 0) ? 1 : 0;
-    }
-    EXPECT_EQ(pair.unit->openDirectories(), 0U);
-    EXPECT_GE(entries, SUBDIRECTORIES + 1);
-    EXPECT_GE(cyclesReading, (SUBDIRECTORIES + 1) / DirectoryEntriesPerRead + 1);
-    pair.steps(5);
-    EXPECT_TRUE(sameContent(srcDir + "/file", dstDir + "/file"));
-    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
 }
 
 TEST(Directories, FailedEntryMovesToFailDirOnlyWhenSet) {
@@ -1105,14 +1124,17 @@ TEST(Parameters, EmptyTmpDirIsReplacedByTheDefault) {
         EXPECT_EQ(pair.unit->ev_ConfigUnsupported().size(), 1U);
         const std::string src = pair.src("p.src", 3000);
         const std::string dst = pair.scratch.path("p.dst");
-        pair.peer->setNextSequenceNumber(sequenceOfThisProcess());
-        // /tmp is shared: the temporary file is not created over a name another user has put there
-        const std::string temporary =
-            "/tmp/" + std::to_string(PEER_EID) + "_" + std::to_string(sequenceOfThisProcess()) + ".tmp";
-        struct stat present;
-        if (::lstat(temporary.c_str(), &present) == 0) {
-            GTEST_SKIP() << temporary << " exists";
+        // /tmp is shared: the temporary file is not created over a name that is already there
+        TransactionSeq sequence = sequenceOfThisProcess();
+        bool free = false;
+        for (U32 i = 0; (i < 100) && !free; i++) {
+            const std::string temporary = "/tmp/" + std::to_string(PEER_EID) + "_" + std::to_string(sequence) + ".tmp";
+            struct stat present;
+            free = (::lstat(temporary.c_str(), &present) != 0);
+            sequence += free ? 0 : 0x01000000U;
         }
+        ASSERT_TRUE(free) << "no free temporary name in /tmp";
+        pair.peer->setNextSequenceNumber(sequence);
         pair.peerSends(src, dst, cfdpClass);
         pair.steps(30);
         EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
