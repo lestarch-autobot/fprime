@@ -255,6 +255,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     FwEnumStoreType m_allocatorId;    //!< Memory ID of m_storage
     bool m_engineReady;               //!< CF_CFDP_InitEngine succeeded
     std::atomic<bool> m_paramsDirty;  //!< A parameter changed since the engine configuration was written
+    bool m_configured;                //!< configure() was called
 
     Os::Queue m_fileInQueue;        //!< fileIn requests awaiting the component thread
     FwSizeType m_fileInQueueDepth;  //!< Depth of m_fileInQueue

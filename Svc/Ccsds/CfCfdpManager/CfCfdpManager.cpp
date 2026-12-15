@@ -110,6 +110,7 @@ CfCfdpManager ::CfCfdpManager(const char* const compName)
       m_allocatorId(0),
       m_engineReady(false),
       m_paramsDirty(false),
+      m_configured(false),
       m_fileInQueueDepth(0),
       m_txBufferHeld(false),
       m_txChannel(0),
@@ -142,7 +143,9 @@ CfCfdpManager ::~CfCfdpManager() {
 }
 
 void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueueDepth, FwEnumStoreType memId) {
-    FW_ASSERT(this->m_storage == nullptr);
+    // An instance is configured once: cleanup() does not return it to the state before configure()
+    FW_ASSERT(!this->m_configured);
+    this->m_configured = true;
 
     const FwSizeType required = static_cast<FwSizeType>(CfBridge_StorageSize());
     FwSizeType actual = required;
@@ -254,7 +257,8 @@ void CfCfdpManager ::run1Hz_handler(FwIndexType portNum, U32 context) {
         this->m_directories[i].entriesThisCycle = 0;
     }
 
-    if (this->m_paramsDirty) {
+    // Cleared before the parameters are read: a parameter set during the read leaves it set
+    if (this->m_paramsDirty.exchange(false)) {
         this->writeEngineConfig(false);
     }
     this->drainFileInQueue();

@@ -133,7 +133,7 @@ A full message queue asserts for `run1Hz`, `dataIn`, `dataReturnIn` and commands
 All engine entry is on the component thread: every port that reaches the engine is async, and `fileIn` only queues.
 The engine reaches its state through the one name `CF_AppData` (`cf/fsw/src/cf_app.h`).
 The build defines `CF_AppData` as `(*CfCfdp_Shim_AppData())` for the engine and shim sources only, so the state is the allocator's memory and no engine file is edited.
-A process may hold several instances. Each instance owns its engine storage. The engine reaches its state through `CF_AppData` and calls the shim without naming an instance, so every handler that enters the engine first attaches its own instance to both, under one process-wide mutex held for that handler. Instances on different threads therefore take turns in the engine; a handler is bounded by the per-cycle PDU limits, so one instance delays another by at most one handler.
+A process may hold several instances. Each instance owns its engine storage. The engine reaches its state through `CF_AppData` and calls the shim without naming an instance, so every handler that enters the engine first attaches its own instance to both, under one process-wide mutex held for that handler. Instances on different threads therefore take turns in the engine, and one instance delays another by at most one handler. The mutex is held over that handler's file operations and its synchronous output port calls, so the delay is the time of the PDUs, directory entries (`DirectoryEntriesPerRead` for each open directory) and checksum octets of one cycle plus the time those file operations and connected components take; the deployment bounds the latter. Instances that can receive the same source entity ID and sequence number need different `tmp_dir`, because the temporary name is made of those two numbers only; so do instances whose `fail_dir` or `move_dir` can hold the same file name.
 
 ### 3.4 Configuration and Setup
 
@@ -147,7 +147,7 @@ void cleanup();
 instance cfdpManager: Svc.Ccsds.Cfdp.CfCfdpManager base id 0x1000 queue size 30 stack size 64 * 1024 priority 20
 ```
 
-`configure` asserts when the allocator returns less than `sizeof(CF_AppData_t)` or is called twice.
+`configure` asserts when the allocator returns less than `sizeof(CF_AppData_t)` or is called twice; an instance is configured once, also after `cleanup`.
 `CF_CFDP_InitEngine` failure raises `EngineInitFailed` and leaves the engine not ready.
 
 **Build.** The engine and the C part of the shim compile as C99 in the component's module; the wrapper and the rest of the shim as C++14, including engine headers inside `extern "C"`.
@@ -308,6 +308,14 @@ The shim is the engine's only way out of the component.
 
 Containment is textual, as in `CfdpManager`: the destination is normalized and must have `rx_dir` as a path prefix; symbolic links are not resolved.
 
+**Engine state the wrapper corrects.** Three behaviors of the unmodified engine are corrected from the bridge, each with a unit test:
+
+| Engine behavior | Correction | Test |
+|---|---|---|
+| A history taken for a new transaction keeps the status of the transaction that used it last, so a send can start as failed | The status of every history not in use is cleared after each cycle and each received PDU | `HistoryReuse` |
+| A NAK for Metadata that arrives after the end-of-transaction report of a send makes the engine encode into a transaction that is closing, which asserts | `flags.tx.send_md` is cleared when the end-of-transaction report of a send is taken | `FuzzReceive.NakForMetadata*` |
+| A retransmission that cannot seek or read is tried again at every PDU of every cycle until the peer gives up | The send is failed with read failure and `flags.tx.fd_nak_pending` is cleared | `FileErrors.SeekErrorFailsTheSend` |
+
 **Assertions.** `CF_Assert` is enabled, so engine invariants are checked as `CfdpManager`'s are.
 The receive limit keeps every file offset the engine handles at or below 2^31 - 1, which makes the offset-overflow assertion of `cf_chunk.c` unreachable from a PDU.
 The unit test `FuzzReceive` drives random, truncated and field-mutated PDUs through `dataIn` with assertions enabled; an assertion reachable from a PDU is a defect of the shim's admission checks.
@@ -320,7 +328,7 @@ The unit test `FuzzReceive` drives random, truncated and field-mutated PDUs thro
 4. Run the unit tests and the Table 8 system tests; they are the re-validation procedure.
 
 Besides Table 2, the wrapper calls `CF_CFDP_InitEngine`, `CF_CFDP_CycleEngine`, `CF_CFDP_DisableEngine`, `CF_CFDP_DecodeStart`, `CF_CFDP_ReceivePdu`, `CF_FindTransactionBySequenceNumber`, `CF_CFDP_GetTempName`, `CF_CFDP_SetTxnStatus` and `CF_CFDP_FinishTransaction` (to end a rejected reception).
-The wrapper reads or writes these engine internals: `CF_AppData.engine`, `config`, `channels[].config`, `channels[].stat`, `channels[].stat.num_cmd_tx`, `num_ts` of a playback or poll slot, `seq_num`, `in.rx_pdudata`, `in.decode`, `out`, and `flags.com.suspended` and `history` of a transaction.
+The wrapper reads or writes these engine internals: `CF_AppData.engine`, `config`, `channels[].config`, `channels[].stat`, `channels[].stat.num_cmd_tx`, `num_ts` of a playback or poll slot, `seq_num`, `in.rx_pdudata`, `in.decode`, `out`, and `flags.com.suspended`, `flags.tx.send_md`, `flags.tx.fd_nak_pending`, `fd` and `history` of a transaction, and `txn_stat` of a history.
 
 ## 4. Data Product Format
 
