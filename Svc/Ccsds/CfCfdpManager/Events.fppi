@@ -300,7 +300,7 @@ event EngineDebug(
 
 @ Engine events beyond the per-cycle limit were not forwarded
 event EngineEventsSuppressed(
-    count: U32 @< Number of engine events not forwarded in the previous cycle
+    count: U32 @< Number of engine events not forwarded since the start of the previous cycle
 ) \
     severity warning low \
     id 0x83 \

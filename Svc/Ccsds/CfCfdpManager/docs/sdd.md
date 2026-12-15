@@ -239,7 +239,7 @@ The engine has no command layer once `cf_cmd.c` is left out, so the wrapper perf
 | `PlaybackDirectory` | `CF_CFDP_PlaybackDir` | `CF_PlaybackDirCmd` |
 | `PollDirectory`, `StopPollDirectory` | `channels[ch].config.polldir[pollId]` | table load |
 | `SetChannelFlow` | `channels[ch].stat.frozen` | `CF_FreezeCmd`, `CF_ThawCmd` |
-| `SuspendResumeTransaction` | `CF_FindTransactionBySequenceNumber`, `flags.com.suspended` | `CF_DoSuspRes` |
+| `SuspendResumeTransaction` | `CF_FindTransactionBySequenceNumber`, `flags.com.suspended` | `CF_SuspendCmd`, `CF_ResumeCmd` (`CF_SuspRes_CommonHandler`) |
 | `CancelTransaction` | `CF_CFDP_CancelTransaction` | `CF_CancelCmd` |
 | `AbandonTransaction` | `CF_CFDP_FinishTransaction` | `CF_AbandonCmd` |
 | `ResetCounters` | `channels[ch].stat.counters`; channel `0xFF` resets every channel | `CF_ResetCountersCmd` |

@@ -808,7 +808,7 @@ TEST(HistoryReuse, ReceptionsStartedBetweenTwoCyclesTakeNoStatusOfFailedSends) {
     pair.peer->forget();
     // the PDUs of as many sends of the peer as the unit receives at once (MaxSimultaneousRx) are kept back, then given
     // to the unit with no cycle between
-    constexpr U32 RECEPTIONS = 5;
+    constexpr U32 RECEPTIONS = MaxSimultaneousRx;
     pair.link->filter = [](LinkDirection, Pdu&) { return false; };
     const size_t before = pair.link->fromB.size();
     for (U32 i = 0; i < RECEPTIONS; i++) {
