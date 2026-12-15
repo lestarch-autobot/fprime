@@ -239,8 +239,9 @@ bool CfBridge_SetConfig(const CfBridge_EngineConfig* engineConfig, const CfBridg
  * that history's txn_stat. A history that ended in error then makes CF_CFDP_TxnIsOK false for
  * the new transaction from its start: a send is recycled by CF_CFDP_SetupTxTransaction and a
  * reception drops its File Data PDUs. No more than CF_NUM_TRANSACTIONS_PER_CHANNEL histories
- * leave a queue, from its head, before this runs again: it runs after every call that ends or
- * starts transactions. */
+ * leave a queue, from its head, before this runs again: it runs after every cycle, the only place
+ * a history returns to a queue, and after every received PDU, and a channel starts no more than
+ * CF_NUM_TRANSACTIONS_PER_CHANNEL transactions between two cycles. */
 static void CfBridge_ClearUnusedHistories(uint8 channel) {
     static const CF_QueueIdx_t queues[] = {CF_QueueIdx_HIST_FREE, CF_QueueIdx_HIST};
     for (uint32 q = 0; q < (sizeof(queues) / sizeof(queues[0])); q++) {
@@ -283,7 +284,8 @@ void CfBridge_Cycle(void) {
         if (txn->state == CF_TxnState_HOLD) {
             txn->flags.com.suspended = false;
             /* As for the end-of-transaction packet below, which matches the send that ends by channel,
-             * sequence number and source entity; this does not depend on that match */
+             * sequence number and source entity; this does not depend on that match. Defensive: no unit
+             * test but the random one needs it, nor the test of HOLD in that match. */
             if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
                 txn->flags.tx.send_md = false;
             }
@@ -318,6 +320,8 @@ void CfBridge_Cycle(void) {
         CfBridge_Pending* pending = &s->pending[i];
         if (pending->valid && !pending->eotSeen) {
             const CF_Transaction_t* txn = pending->txn;
+            /* the sequence number is compared for a transaction that the same cycle gave to another
+             * send; defensive, no unit test makes one */
             const bool alive = (txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
                                (txn->history->seq_num == pending->info.seqNum);
             if (!alive) {
@@ -782,6 +786,11 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
                 txn->flags.rx.send_fin = false;
                 txn->flags.rx.eof_ack_count = txn->flags.rx.eof_count;
             }
+            /* Likewise CF_CFDP_S_Tick_Maintenance for a held send: the EOF or ACK of FIN it owes */
+            if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
+                txn->flags.tx.send_eof = false;
+                txn->flags.tx.fin_ack_count = txn->flags.tx.fin_count;
+            }
             /* The engine does not run the timer of a suspended transaction, which recycles it */
             txn->flags.com.suspended = false;
             s->abandoning = true;
@@ -880,6 +889,8 @@ CF_Logical_PduBuffer_t* CF_CFDP_MsgOutGet(const CF_Transaction_t* txn, bool sile
     CfShim_TxBufferRelease();
     engine->out.msg = NULL;
 
+    /* As CF_CFDP_MsgOutGet of the cFE application: no buffer for a frozen channel or a suspended
+     * transaction. Defensive: the engine asks for none in any unit test. */
     if (!chan->stat.frozen && !txn->flags.com.suspended &&
         (chan->stat.outgoing_counter < s->maxOutgoingPdus[channel])) {
         data = CfShim_TxBufferGet(channel, CF_MAX_PDU_SIZE);
@@ -1035,7 +1046,8 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
          * wraps, another send of the channel may have the same number, and that returns the first match,
          * the pending queue first. The send that ends is the one that is neither free nor held and whose
          * file CF_CFDP_FinishTransaction has just closed; a send that waits or has started keeps its
-         * Metadata request. */
+         * Metadata request. Unit tests decide the pending and the closed-file terms; the others are
+         * defensive: no state was found in which one of them alone changes the match. */
         const CF_Channel_t* chan = CfBridge_Channel(eot.txn.channel);
         CfBridge_Pending* pending = &s->pending[eot.txn.channel];
         const bool headHasNumber = pending->valid && (pending->info.seqNum == eot.txn.seqNum);

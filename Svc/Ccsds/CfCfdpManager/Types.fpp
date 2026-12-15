@@ -27,7 +27,7 @@ module Cfdp {
         LENGTH_MISMATCH = 6 @< PDU data length field exceeds the buffer size
         DUPLICATE_TRANSACTION = 7 @< Source entity and sequence number are in reception on another channel
         QUEUE_FULL = 8 @< Received PDUs held their share of the component queue when the buffer arrived
-        SOURCE_IS_LOCAL = 9 @< PDU of a sender whose source entity is the local entity
+        SOURCE_IS_LOCAL = 9 @< Source entity is the local entity, and the PDU is of a sender or is also addressed to the local entity
         SEND_NOT_STARTED = 10 @< PDU for a send of this component that has sent nothing yet
         NO_TRANSACTION = 11 @< PDU of no transaction on the channel that is not one a reception starts with
     }

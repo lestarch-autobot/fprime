@@ -480,6 +480,68 @@ TEST(Control, SuspendedTransactionSendsNothingUntilResumed) {
     EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
 }
 
+TEST(Control, AbandonedSendThatOwesAnEofSendsNone) {
+    for (const Class::T cls : {Class::CLASS_1, Class::CLASS_2}) {
+        // the send reaches the end of its file in one of these cycles and then has no buffer for its EOF
+        for (U32 before = 1; before <= 8; before++) {
+            SCOPED_TRACE(cls);
+            SCOPED_TRACE(before);
+            Pair pair;
+            pair.start();
+            ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, cls, Keep::KEEP, pair.src("a.src", 3000).c_str(),
+                                             pair.scratch.path("a.dst").c_str()),
+                      Fw::CmdResponse::OK);
+            const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+            pair.steps(before);
+            pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
+            pair.unit->failAllocation = true;
+            for (U32 i = 0; i < 3; i++) {
+                pair.unit->cycle();
+            }
+            if (pair.unit->abandonCmd(0, seq, UNIT_EID) != Fw::CmdResponse::OK) {
+                continue;  // the send has ended
+            }
+            pair.unit->failAllocation = false;
+            pair.unit->outbox.clear();
+            for (U32 i = 0; i < 15; i++) {
+                pair.unit->cycle();
+            }
+            EXPECT_TRUE(pair.unit->outbox.empty()) << "no PDU after abandon";
+        }
+    }
+}
+
+TEST(Control, AbandonedSendThatOwesAnAckOfFinSendsNone) {
+    bool owed = false;
+    for (U32 before = 6; before <= 9; before++) {
+        SCOPED_TRACE(before);
+        Pair pair;
+        // one PDU a cycle: the ACK of the FIN of the first send waits behind the second send
+        pair.unitConfig.maxPdusPerCycle = 1;
+        pair.start();
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 300).c_str(),
+                                         pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("b.src", 9000).c_str(),
+                                         pair.scratch.path("b.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(before);
+        pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
+        const FwSizeType sent = pair.link->fromA.size();
+        if (pair.unit->abandonCmd(0, seq, UNIT_EID) != Fw::CmdResponse::OK) {
+            continue;  // the first send has ended
+        }
+        pair.steps(40);
+        // the second send hears no FIN: an ACK would be that of the abandoned send
+        const std::vector<Pdu> after(pair.link->fromA.begin() + static_cast<std::ptrdiff_t>(sent),
+                                     pair.link->fromA.end());
+        EXPECT_EQ(count(after, false, PduField::ACK), 0U) << "ACK of the abandoned send";
+        owed = true;
+    }
+    EXPECT_TRUE(owed) << "no step abandoned the first send";
+}
+
 TEST(Control, AbandonedSendStopsWithoutPdu) {
     Pair pair;
     pair.unitConfig.maxPdusPerCycle = 1;
@@ -1055,12 +1117,12 @@ TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {
     pair.unitConfig.rxDir = pair.scratch.mkdir("rx");
     pair.start();
     const std::string src = pair.src("p.src");
-    pair.peerSends(src, "../e\x1b[2J\nEVIL\x07.dst");
+    pair.peerSends(src, "../e\x1b[2J\nEVIL\x07\x7f\xc3.dst");
     pair.steps(30);
     ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
-    EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "../e?[2J?EVIL?.dst");
+    EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "../e?[2J?EVIL???.dst");
     ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
-    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "../e?[2J?EVIL?.dst");
+    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "../e?[2J?EVIL???.dst");
     // the text of the engine carries the name too
     U32 named = 0;
     const auto printableText = [&named](const Fw::StringBase& text) {

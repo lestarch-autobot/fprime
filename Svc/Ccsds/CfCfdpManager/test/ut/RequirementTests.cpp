@@ -72,6 +72,15 @@ TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
     pair.unit->cycle();
     ASSERT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 1U);
     EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().at(0).count, COMMANDS - EngineEventsPerCycle);
+    for (U32 i = 0; i < 30; i++) {
+        pair.unit->cycle();
+    }
+    pair.unit->clear();
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), "x"), Fw::CmdResponse::OK);
+    EXPECT_EQ(pair.unit->ev_EngineInfo().size(), 1U) << "the count restarts with a cycle";
+    pair.unit->clear();
+    pair.unit->cycle();
+    EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 0U);
 }
 
 TEST(EngineEvents, ErrorsCarryTheEngineIdentifier) {
@@ -1023,6 +1032,12 @@ TEST(Parameters, LoadedAfterConfigureAsInATopology) {
     }
 }
 
+//! A sequence number for a reception that uses the default temporary directory, /tmp, which other
+//! processes share: its temporary file is not that of a deployment or of another run of these tests
+TransactionSeq sequenceOfThisProcess() {
+    return 0x7E000000U + (static_cast<U32>(::getpid()) & 0xFFFFFFU);
+}
+
 TEST(Parameters, EmptyTmpDirIsReplacedByTheDefault) {
     for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
         Pair pair;
@@ -1033,6 +1048,7 @@ TEST(Parameters, EmptyTmpDirIsReplacedByTheDefault) {
         EXPECT_EQ(pair.unit->ev_ConfigUnsupported().size(), 1U);
         const std::string src = pair.src("p.src", 3000);
         const std::string dst = pair.scratch.path("p.dst");
+        pair.peer->setNextSequenceNumber(sequenceOfThisProcess());
         pair.peerSends(src, dst, cfdpClass);
         pair.steps(30);
         EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
@@ -1101,6 +1117,7 @@ TEST(Parameters, TmpDirTooLongIsReplacedByTheDefault) {
     EXPECT_EQ(unsupported(*pair.unit, CfUnsupportedConfig::TMP_DIR, 0), 1U);
     const std::string src = pair.src("a.src", 500);
     const std::string dst = pair.scratch.path("a.dst");
+    pair.peer->setNextSequenceNumber(sequenceOfThisProcess());
     pair.peerSends(src, dst);
     pair.steps(20);
     EXPECT_TRUE(sameContent(src, dst));

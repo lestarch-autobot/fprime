@@ -1037,6 +1037,7 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
         }
         for (FwSizeType i = 0; i < NUM_FILE_IN_TRANSACTIONS; i++) {
             FileInTransaction& record = this->m_fileInTransactions[i];
+            // the sequence numbers of an instance are not per channel: the channel is compared defensively
             if (record.active && (record.channel == info.channel) && (record.seqNum == info.seqNum)) {
                 record.active = false;
                 Svc::SendFileResponse response;

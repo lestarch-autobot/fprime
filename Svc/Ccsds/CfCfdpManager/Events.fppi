@@ -118,7 +118,7 @@ event RxFileTooLarge(
     srcEid: U32 @< Source entity ID
     seqNum: U32 @< Transaction sequence number
     mdSize: U32 @< File size declared by the metadata PDU
-    limit: U32 @< Largest receive file size accepted (MaxRxFileSize)
+    limit: U32 @< Largest receive file size accepted: the lesser of MaxRxFileSize and 2^31 - 1
 ) \
     severity warning low \
     id 0x26 \
@@ -130,7 +130,7 @@ event TxFileTooLarge(
     seqNum: U32 @< Transaction sequence number
     filename: string size MaxFilePathSize @< Oversized source file
     fileSize: U64 @< Actual source size in bytes
-    maxSize: U64 @< Maximum size representable in the configured Cfdp.FileSize type
+    maxSize: U64 @< Largest source file the CF engine sends: 2^31 - 1 octets
 ) \
     severity warning high \
     id 0x2F \
