@@ -125,6 +125,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void pingIn_handler(FwIndexType portNum, U32 key) override;
     void dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
     void dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
+    //! Return a buffer that found the component queue full, instead of asserting
+    void dataIn_overflowHook(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
     Svc::SendFileResponse fileIn_handler(FwIndexType portNum,
                                          const Fw::StringBase& sourceFileName,
                                          const Fw::StringBase& destFileName,

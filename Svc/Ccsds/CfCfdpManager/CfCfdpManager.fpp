@@ -43,7 +43,7 @@ module Svc {
 #-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
         @ Port for input PDU data
-        async input port dataIn: [NumChannels] Fw.BufferSend
+        async input port dataIn: [NumChannels] Fw.BufferSend hook
 
         @ Port for returning ownership of Fw::Buffer to the dataIn sender
         output port dataInReturn: [NumChannels] Fw.BufferSend

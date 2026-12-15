@@ -39,7 +39,6 @@ register_fprime_library(
 # The engine reaches its state through the one name CF_AppData; redirect it to the allocator's
 # storage. CF_DEBUG_BUILD enables CF_Assert, which Shim/assert.h maps to FW_CASSERT.
 set(CF_ENGINE_DEFINITIONS "CF_AppData=(*CfCfdp_Shim_AppData())" CF_DEBUG_BUILD)
-target_compile_definitions(Svc_Ccsds_CfCfdpManager PRIVATE ${CF_ENGINE_DEFINITIONS})
 # Shim/ comes first so that its cfe.h, assert.h and cf_*.h configuration headers are the ones
 # the engine includes by name.
 set(CF_ENGINE_INCLUDES
@@ -48,12 +47,26 @@ set(CF_ENGINE_INCLUDES
     "${CMAKE_CURRENT_LIST_DIR}/cf/fsw/inc"
     "${CMAKE_CURRENT_LIST_DIR}/cf/config"
 )
-target_include_directories(Svc_Ccsds_CfCfdpManager BEFORE PRIVATE ${CF_ENGINE_INCLUDES})
-# The engine files may not be edited, so the warning classes they raise under the project flags
-# are turned off for them alone; any other diagnostic still stops the build.
+# Only the C sources see the engine's include path and definitions: the C++ sources of the module
+# keep the system <assert.h>.
+set(CF_C_SOURCES ${CF_ENGINE_SOURCES} "${CMAKE_CURRENT_LIST_DIR}/Shim/CfBridge.c")
+set_source_files_properties(
+    ${CF_C_SOURCES}
+    PROPERTIES
+        COMPILE_DEFINITIONS "${CF_ENGINE_DEFINITIONS}"
+        INCLUDE_DIRECTORIES "${CF_ENGINE_INCLUDES}"
+)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    # The CF_, CFE_ and OS_ names of the engine and the shim are not exported from a shared object
+    set(CF_VISIBILITY -fvisibility=hidden)
+    # The engine files may not be edited, so the warning classes they raise under the project
+    # flags are turned off for them alone; any other diagnostic still stops the build.
     set(CF_ENGINE_WARNINGS -Wno-conversion -Wno-sign-conversion -Wno-sign-compare -Wno-format-truncation)
-    set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "${CF_ENGINE_WARNINGS}")
+    set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "${CF_ENGINE_WARNINGS};${CF_VISIBILITY}")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_LIST_DIR}/Shim/CfBridge.c" "${CMAKE_CURRENT_LIST_DIR}/Shim/CfShim.cpp"
+        PROPERTIES COMPILE_OPTIONS "${CF_VISIBILITY}"
+    )
 endif()
 
 ### Unit Tests ###
@@ -78,6 +91,7 @@ register_fprime_ut(
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/BehaviorTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/RobustnessTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/RequirementTests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/PayloadTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/Link.cpp"
     DEPENDS
         STest
@@ -98,7 +112,7 @@ if (TARGET Svc_Ccsds_CfCfdpManager_ut_exe)
     set_source_files_properties(${CFDPMANAGER_UT_GENERATED} PROPERTIES GENERATED TRUE)
     target_sources(Svc_Ccsds_CfCfdpManager_ut_exe PRIVATE ${CFDPMANAGER_UT_GENERATED})
     add_dependencies(Svc_Ccsds_CfCfdpManager_ut_exe Svc_Ccsds_CfdpManager_ut_exe)
-    # The vendored engine tree is the tree recorded in cf/SHA256SUMS
+    # The vendored engine tree is the tree recorded in cf/SHA256SUMS, whose digest VendorCheck.cmake holds
     add_test(
         NAME cf-vendor-check
         COMMAND "${CMAKE_COMMAND}" "-DCF_DIR=${CMAKE_CURRENT_LIST_DIR}/cf" -P "${CMAKE_CURRENT_LIST_DIR}/VendorCheck.cmake"

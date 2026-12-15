@@ -19,6 +19,7 @@
 #include <Svc/Ccsds/CfdpManager/Types/ChannelArrayParamsArrayAc.hpp>
 #include <Svc/Ccsds/CfdpManager/Types/Types.hpp>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,9 @@ struct Pdu {
     std::vector<U8> bytes;
 };
 
+//! A directory private to this process for the temporary files of nodes that name none
+const std::string& defaultTmpDir();
+
 //! Parameters a node is constructed with
 struct NodeConfig {
     EntityId localEid = 42;
@@ -42,7 +46,8 @@ struct NodeConfig {
     U32 ackTimer = 2;
     U32 inactivityTimer = 120;
     U32 maxPdusPerCycle = 64;
-    std::string tmpDir = "/tmp";
+    //! A private directory of this process, so that no test writes in the shared /tmp
+    std::string tmpDir = defaultTmpDir();
     std::string failDir = "";
     std::string moveDir = "";
     std::string rxDir = "";
@@ -53,6 +58,8 @@ struct NodeConfig {
     Fw::Enabled dequeueEnabled = Fw::Enabled::ENABLED;
     U8 postInactivitySendRetries = 3;
     FwSizeType fileQueueDepth = 4;
+    //! Applied to each channel last, to give channels different values
+    std::function<void(U8, ChannelParams&)> adjust;
     //! When false, configure() is not called: the engine is not initialized
     bool configure = true;
 
@@ -73,6 +80,9 @@ struct NodeConfig {
                 Fw::String(((i == 1) && !failDirChannel1.empty()) ? failDirChannel1.c_str() : failDir.c_str()));
             channel.set_rx_dir(Fw::String(rxDir.c_str()));
             channel.set_rx_keep_incomplete(rxKeepIncomplete);
+            if (adjust) {
+                adjust(i, channel);
+            }
             array[i] = channel;
         }
         return array;
@@ -112,7 +122,7 @@ class Node {
 template <class Derived, class GTestBase>
 class NodeMixin : public GTestBase, public Node {
   public:
-    static constexpr FwSizeType MAX_HISTORY_SIZE = 200;
+    static constexpr FwSizeType MAX_HISTORY_SIZE = 1000;
 
     NodeMixin(const char* name, const NodeConfig& config) : GTestBase(name, MAX_HISTORY_SIZE), m_config(config) {}
 
@@ -145,6 +155,20 @@ class NodeMixin : public GTestBase, public Node {
         this->receiveRaw(pdu.channel, data);
     }
 
+    //! Put `count` buffers on dataIn without dispatching; returns how many came back at once
+    U32 flood(U8 channel, std::vector<U8>& data, U32 count) {
+        const U32 returnedBefore = this->m_dataInReturned;
+        for (U32 i = 0; i < count; i++) {
+            Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
+            this->invoke_to_dataIn(channel, buffer);
+        }
+        const U32 atOnce = this->m_dataInReturned - returnedBefore;
+        this->derived().dispatchAll();
+        this->returnSent();
+        EXPECT_EQ(this->m_dataInReturned, returnedBefore + count) << "every buffer is returned once";
+        return atOnce;
+    }
+
     //! Deliver a buffer to dataIn as is, and check that it is returned
     void receiveRaw(U8 channel, std::vector<U8>& data) {
         Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
@@ -153,6 +177,9 @@ class NodeMixin : public GTestBase, public Node {
         this->derived().dispatchAll();
         this->returnSent();
         ASSERT_EQ(this->m_dataInReturned, returnedBefore + 1) << "the received buffer is returned once";
+        ASSERT_EQ(this->m_dataInReturnPort, static_cast<FwIndexType>(channel)) << "on the port of its channel";
+        ASSERT_EQ(this->m_dataInReturnData, data.data());
+        ASSERT_EQ(this->m_dataInReturnSize, static_cast<FwSizeType>(data.size()));
     }
 
     bool sendFile(U8 channel, EntityId destEid, Class cfdpClass, Keep keep, const char* src, const char* dst) override {
@@ -174,6 +201,12 @@ class NodeMixin : public GTestBase, public Node {
 
     //! Number of buffers returned on dataInReturn
     U32 m_dataInReturned = 0;
+    //! Port, data and size of the last buffer returned on dataInReturn
+    FwIndexType m_dataInReturnPort = -1;
+    const U8* m_dataInReturnData = nullptr;
+    FwSizeType m_dataInReturnSize = 0;
+    //! Port of each bufferDeallocate call
+    std::vector<FwIndexType> deallocatedOn;
 
   protected:
     Fw::Buffer from_bufferAllocate_handler(FwIndexType portNum, FwSizeType size) override {
@@ -188,6 +221,7 @@ class NodeMixin : public GTestBase, public Node {
         ASSERT_GT(this->buffersOutstanding, 0U);
         ASSERT_EQ(fwBuffer.getContext(), static_cast<U32>(portNum)) << "a buffer returns on the port it came from";
         this->buffersOutstanding--;
+        this->deallocatedOn.push_back(portNum);
         delete[] fwBuffer.getData();
     }
 
@@ -204,7 +238,12 @@ class NodeMixin : public GTestBase, public Node {
         this->m_sentPort.push_back(portNum);
     }
 
-    void from_dataInReturn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override { this->m_dataInReturned++; }
+    void from_dataInReturn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override {
+        this->m_dataInReturned++;
+        this->m_dataInReturnPort = portNum;
+        this->m_dataInReturnData = fwBuffer.getData();
+        this->m_dataInReturnSize = fwBuffer.getSize();
+    }
 
     //! Return sent buffers through dataReturnIn, one at a time so the component queue does not fill
     void returnSent() {

@@ -275,6 +275,9 @@ TEST(Directories, FailedEntryMovesToFailDirOnlyWhenSet) {
 }
 
 TEST(Directories, EntryThatCannotBeOpenedOrIsOpenStaysInPlace) {
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "root opens a file of mode 0";
+    }
     Pair pair;
     const std::string failDir = pair.scratch.mkdir("fail");
     pair.unitConfig.failDir = failDir;

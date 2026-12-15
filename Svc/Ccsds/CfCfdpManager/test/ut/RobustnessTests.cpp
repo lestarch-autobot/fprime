@@ -189,6 +189,27 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
                                                               Keep::KEEP, src.c_str(), scratch.path("s.dst").c_str());
             queued += (response == Fw::CmdResponse::OK) ? 1 : 0;
         }
+        if ((random() % 7) == 0) {
+            // ground commands between the buffers, on the transactions the corpus opens
+            const U8 channel = static_cast<U8>(random() % NumChannels);
+            const TransactionSeq seq = 1 + (random() % 3);
+            const EntityId eid = ((random() % 2) == 0) ? PEER_EID : UNIT_EID;
+            switch (random() % 4) {
+                case 0:
+                    (void)unit.cancelCmd(channel, seq, eid);
+                    break;
+                case 1:
+                    (void)unit.abandonCmd(channel, seq, eid);
+                    break;
+                case 2:
+                    (void)unit.suspendResumeCmd(channel, seq, eid, SuspendResume::SUSPEND);
+                    break;
+                default:
+                    (void)unit.suspendResumeCmd(channel, seq, eid, SuspendResume::RESUME);
+                    break;
+            }
+            unit.clear();
+        }
         const Pdu pdu = mutated(corpus, random);
         unit.receive(pdu, random() % 3);
         ASSERT_FALSE(::testing::Test::HasFatalFailure()) << "buffer " << i << " of seed " << seed;
@@ -203,6 +224,13 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
     EXPECT_GT(receptions, BUFFERS / 400) << "seed " << seed;
 
     // every transaction ends, and the unit then transfers a file in each direction
+    for (U8 channel = 0; channel < NumChannels; channel++) {
+        for (TransactionSeq seq = 1; seq <= 3; seq++) {
+            // one left suspended by the commands above is not run by the engine
+            (void)unit.suspendResumeCmd(channel, seq, PEER_EID, SuspendResume::RESUME);
+            (void)unit.suspendResumeCmd(channel, seq, UNIT_EID, SuspendResume::RESUME);
+        }
+    }
     for (U32 i = 0; i < 60; i++) {
         unit.clear();
         unit.cycle();

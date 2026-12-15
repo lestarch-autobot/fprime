@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <Fw/Types/Assert.hpp>
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Link.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -33,16 +34,20 @@ void removeTree(const std::string& path) {
 }  // namespace
 
 ScratchDir ::ScratchDir() {
-    char pattern[] = "/tmp/cfcfdp_ut_XXXXXX";
-    const char* const made = ::mkdtemp(pattern);
-    EXPECT_NE(made, nullptr);
-    m_root = (made != nullptr) ? made : "/tmp";
+    const char* const base = ::getenv("TMPDIR");
+    std::string pattern = std::string(((base != nullptr) && (base[0] != 0)) ? base : "/tmp") + "/cfcfdp_ut_XXXXXX";
+    // No test runs without a directory of its own
+    FW_ASSERT(::mkdtemp(&pattern[0]) != nullptr);
+    m_root = pattern;
+}
+
+const std::string& defaultTmpDir() {
+    static const ScratchDir scratch;
+    return scratch.root();
 }
 
 ScratchDir ::~ScratchDir() {
-    if (m_root != "/tmp") {
-        removeTree(m_root);
-    }
+    removeTree(m_root);
 }
 
 std::string ScratchDir ::path(const std::string& name) const {

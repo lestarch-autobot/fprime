@@ -41,6 +41,8 @@ static_assert(CFCFDP_NUM_HISTORIES_PER_CHANNEL == NumHistoriesPerChannel,
               "CFCFDP_NUM_HISTORIES_PER_CHANNEL must equal NumHistoriesPerChannel");
 static_assert(CFCFDP_PACKET_DESCRIPTOR_SIZE == sizeof(FwPacketDescriptorType),
               "CFCFDP_PACKET_DESCRIPTOR_SIZE must equal the packet descriptor size");
+// cf_logical_pdu.h of the vendored tag fixes the number of TLVs of a PDU
+static_assert(MaxTlv == 4, "the CF engine holds 4 TLVs per PDU");
 static_assert(sizeof(EntityId) == sizeof(U32), "the CF engine is configured for 32-bit entity IDs");
 static_assert(sizeof(TransactionSeq) == sizeof(U32), "the CF engine is configured for 32-bit sequence numbers");
 static_assert(CFCFDP_EVENT_TEXT_SIZE <= FW_FIXED_LENGTH_STRING_SIZE, "engine event text must fit Fw::String");
@@ -78,6 +80,8 @@ constexpr FwSizeType FIXED_HEADER_SIZE = 4;
 
 // Default of PostInactivitySendRetries and of tmp_dir (Parameters.fppi)
 constexpr U8 DEFAULT_POST_INACTIVITY_SEND_RETRIES = 3;
+//! Largest number of octets of a received file checksummed in one cycle
+constexpr U32 MAX_RX_CRC_BYTES_PER_CYCLE = 1024U * 1024U;
 const char* const DEFAULT_TMP_DIR = "/tmp";
 
 // Octets CF_CFDP_GetTempName appends to tmp_dir: '/', two 32-bit decimals, '_', ".tmp" and the terminator
@@ -274,6 +278,13 @@ void CfCfdpManager ::dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuf
     // Port mapping is the same from bufferAllocate -> dataOut -> dataReturnIn -> bufferDeallocate
     FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
     this->bufferDeallocate_out(portNum, fwBuffer);
+}
+
+void CfCfdpManager ::dataIn_overflowHook(FwIndexType portNum, Fw::Buffer& fwBuffer) {
+    // Runs in the context of the sender: no engine or component state is used
+    FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
+    this->log_WARNING_LO_RxBufferDropped(static_cast<U8>(portNum), CfRxDropReason::QUEUE_FULL, fwBuffer.getSize());
+    this->dataInReturn_out(portNum, fwBuffer);
 }
 
 void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
@@ -612,6 +623,7 @@ void CfCfdpManager ::ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U
     } else if (channelId < NumChannels) {
         CfBridge_ResetCounters(channelId);
     } else {
+        // CfdpManager reports NumChannels - 1 from this command and NumChannels from the others
         this->log_WARNING_LO_InvalidChannel(channelId, NumChannels - 1);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
@@ -702,7 +714,10 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
         static_cast<U16>((chunkSize == 0) ? 1 : ((chunkSize > maxChunkSize) ? maxChunkSize : chunkSize));
     const U32 crcBytes = this->paramGet_RxCrcCalcBytesPerCycle(valid);
     const U32 defaultCrcBytes = R2CrcChunkSize;
-    engineConfig.rxCrcCalcBytesPerCycle = (crcBytes == 0) ? defaultCrcBytes : crcBytes;
+    // One cycle checksums at most MAX_RX_CRC_BYTES_PER_CYCLE octets while it holds the engine
+    engineConfig.rxCrcCalcBytesPerCycle =
+        (crcBytes == 0) ? defaultCrcBytes
+                        : ((crcBytes > MAX_RX_CRC_BYTES_PER_CYCLE) ? MAX_RX_CRC_BYTES_PER_CYCLE : crcBytes);
     engineConfig.tmpDir = tmpDir.toChar();
     engineConfig.failDir = failDir.toChar();
 

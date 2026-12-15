@@ -267,6 +267,15 @@ void CfBridge_Cycle(void) {
         }
     }
 
+    /* The engine does not run the timer of a suspended transaction, so one that ended while
+     * suspended (abandoned, or closed by a PDU of the peer) would hold its transaction for ever */
+    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (txn->state == CF_TxnState_HOLD) {
+            txn->flags.com.suspended = false;
+        }
+    }
+
     s->numPaused = 0;
     s->inCycle = true;
     CF_CFDP_CycleEngine();
@@ -617,8 +626,8 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
         return false;
     }
     /* A transaction that has ended is held until its timer recycles it. The engine functions below
-     * are not written for one: a second CF_CFDP_FinishTransaction counts the send down twice, and a
-     * suspended one would never be recycled. It is reported as not found. */
+     * are not written for one: a second CF_CFDP_FinishTransaction counts the send down twice. It is
+     * reported as not found. */
     if ((txn->state == CF_TxnState_HOLD) || (txn->state == CF_TxnState_UNDEF) ||
         (txn->flags.com.q_index == CF_QueueIdx_FREE)) {
         return false;
@@ -648,6 +657,15 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
                 (txn->state_data.sub_state == CF_TxSubState_DATA_NORMAL)) {
                 txn->state_data.sub_state = CF_TxSubState_COMPLETE;
             }
+            /* The engine still runs CF_CFDP_R_Tick_Maintenance for a held reception, and would send the
+             * NAK, FIN or ACK of EOF it owes; CF_CFDP_SendNak asserts for a transaction that is held */
+            if (CfBridge_IsActiveRx(txn)) {
+                txn->flags.rx.send_nak = false;
+                txn->flags.rx.send_fin = false;
+                txn->flags.rx.eof_ack_count = txn->flags.rx.eof_count;
+            }
+            /* The engine does not run the timer of a suspended transaction, which recycles it */
+            txn->flags.com.suspended = false;
             s->abandoning = true;
             CF_CFDP_FinishTransaction(txn, false);
             s->abandoning = false;

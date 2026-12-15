@@ -18,6 +18,8 @@ namespace Cfdp {
 
 class Unit : public CfCfdpManagerTester {
   public:
+    enum : U32 { COMMAND_SEQUENCE = 0x5EC };
+
     explicit Unit(const NodeConfig& config) : CfCfdpManagerTester(config) {}
 
     CFCFDP_UT_EVENT(InvalidChannel)
@@ -56,6 +58,19 @@ class Unit : public CfCfdpManagerTester {
     CFCFDP_UT_EVENT(RxIncompleteFileKept)
     CFCFDP_UT_EVENT(RxBufferDropped)
 
+#define CFCFDP_UT_TLM(name) \
+    auto& tlm_##name() { return *this->tlmHistory_##name; }
+    CFCFDP_UT_TLM(PRM_LOCAL_EID)
+    CFCFDP_UT_TLM(PRM_OUTGOING_FILE_CHUNK_SIZE)
+    CFCFDP_UT_TLM(PRM_RX_CRC_CALC_BYTES_PER_CYCLE)
+    CFCFDP_UT_TLM(PRM_POST_INACTIVITY_SEND_RETRIES)
+    CFCFDP_UT_TLM(PRM_FILE_IN_DEFAULT_CHANNEL)
+    CFCFDP_UT_TLM(PRM_FILE_IN_DEFAULT_DEST_ENTITY_ID)
+    CFCFDP_UT_TLM(PRM_FILE_IN_DEFAULT_CLASS)
+    CFCFDP_UT_TLM(PRM_FILE_IN_DEFAULT_KEEP)
+    CFCFDP_UT_TLM(PRM_FILE_IN_DEFAULT_PRIORITY)
+    CFCFDP_UT_TLM(PRM_CHANNEL_CONFIG)
+
     U32 n_BuffersExhausted() const { return this->eventsSize_BuffersExhausted; }
     U32 n_EngineNotReady() const { return this->eventsSize_EngineNotReady; }
     U32 n_events() const { return this->eventsSize; }
@@ -66,6 +81,9 @@ class Unit : public CfCfdpManagerTester {
     //! Latest ChannelTelemetry of a channel
     ChannelTelemetry telemetry(U8 channel) {
         EXPECT_GT(this->tlmHistory_ChannelTelemetry->size(), 0U);
+        if (this->tlmHistory_ChannelTelemetry->size() == 0) {
+            return ChannelTelemetry();
+        }
         return this->tlmHistory_ChannelTelemetry->at(this->tlmHistory_ChannelTelemetry->size() - 1).arg[channel];
     }
 
@@ -78,6 +96,9 @@ class Unit : public CfCfdpManagerTester {
         send();
         this->dispatchAll();
         EXPECT_EQ(this->cmdResponseHistory->size(), before + 1);
+        if (this->cmdResponseHistory->size() == (before + 1)) {
+            EXPECT_EQ(this->cmdResponseHistory->at(before).cmdSeq, static_cast<U32>(COMMAND_SEQUENCE));
+        }
         return (this->cmdResponseHistory->size() == (before + 1)) ? this->cmdResponseHistory->at(before).response
                                                                   : Fw::CmdResponse(Fw::CmdResponse::BUSY);
     }
@@ -89,7 +110,7 @@ class Unit : public CfCfdpManagerTester {
                                 const char* src,
                                 const char* dst) {
         return this->command([&]() {
-            this->sendCmd_SendFile(0, 0, channel, dest, cfdpClass, keep, 0, Fw::CmdStringArg(src),
+            this->sendCmd_SendFile(0, COMMAND_SEQUENCE, channel, dest, cfdpClass, keep, 0, Fw::CmdStringArg(src),
                                    Fw::CmdStringArg(dst));
         });
     }
@@ -100,34 +121,35 @@ class Unit : public CfCfdpManagerTester {
                                 const char* src,
                                 const char* dst) {
         return this->command([&]() {
-            this->sendCmd_PlaybackDirectory(0, 0, channel, dest, cfdpClass, keep, 0, Fw::CmdStringArg(src),
-                                            Fw::CmdStringArg(dst));
+            this->sendCmd_PlaybackDirectory(0, COMMAND_SEQUENCE, channel, dest, cfdpClass, keep, 0,
+                                            Fw::CmdStringArg(src), Fw::CmdStringArg(dst));
         });
     }
     Fw::CmdResponse
     pollCmd(U8 channel, U8 pollId, EntityId dest, Class cfdpClass, U32 interval, const char* src, const char* dst) {
         return this->command([&]() {
-            this->sendCmd_PollDirectory(0, 0, channel, pollId, dest, cfdpClass, 0, interval, Fw::CmdStringArg(src),
-                                        Fw::CmdStringArg(dst));
+            this->sendCmd_PollDirectory(0, COMMAND_SEQUENCE, channel, pollId, dest, cfdpClass, 0, interval,
+                                        Fw::CmdStringArg(src), Fw::CmdStringArg(dst));
         });
     }
     Fw::CmdResponse stopPollCmd(U8 channel, U8 pollId) {
-        return this->command([&]() { this->sendCmd_StopPollDirectory(0, 0, channel, pollId); });
+        return this->command([&]() { this->sendCmd_StopPollDirectory(0, COMMAND_SEQUENCE, channel, pollId); });
     }
     Fw::CmdResponse flowCmd(U8 channel, Flow flow) {
-        return this->command([&]() { this->sendCmd_SetChannelFlow(0, 0, channel, flow); });
+        return this->command([&]() { this->sendCmd_SetChannelFlow(0, COMMAND_SEQUENCE, channel, flow); });
     }
     Fw::CmdResponse suspendResumeCmd(U8 channel, TransactionSeq seq, EntityId eid, SuspendResume action) {
-        return this->command([&]() { this->sendCmd_SuspendResumeTransaction(0, 0, channel, seq, eid, action); });
+        return this->command(
+            [&]() { this->sendCmd_SuspendResumeTransaction(0, COMMAND_SEQUENCE, channel, seq, eid, action); });
     }
     Fw::CmdResponse cancelCmd(U8 channel, TransactionSeq seq, EntityId eid) {
-        return this->command([&]() { this->sendCmd_CancelTransaction(0, 0, channel, seq, eid); });
+        return this->command([&]() { this->sendCmd_CancelTransaction(0, COMMAND_SEQUENCE, channel, seq, eid); });
     }
     Fw::CmdResponse abandonCmd(U8 channel, TransactionSeq seq, EntityId eid) {
-        return this->command([&]() { this->sendCmd_AbandonTransaction(0, 0, channel, seq, eid); });
+        return this->command([&]() { this->sendCmd_AbandonTransaction(0, COMMAND_SEQUENCE, channel, seq, eid); });
     }
     Fw::CmdResponse resetCountersCmd(U8 channel) {
-        return this->command([&]() { this->sendCmd_ResetCounters(0, 0, channel); });
+        return this->command([&]() { this->sendCmd_ResetCounters(0, COMMAND_SEQUENCE, channel); });
     }
 
     Svc::SendFileResponse fileIn(const char* src, const char* dst, U32 offset = 0, U32 length = 0) {
@@ -142,29 +164,48 @@ class Unit : public CfCfdpManagerTester {
     //! Change the channel configuration parameter as a ground parameter set does
     Fw::CmdResponse setChannels(const NodeConfig& config) {
         this->paramSet_ChannelConfig(config.channels(), Fw::ParamValid::VALID);
-        return this->command([&]() { this->paramSend_ChannelConfig(0, 0); });
+        return this->command([&]() { this->paramSend_ChannelConfig(0, COMMAND_SEQUENCE); });
     }
     Fw::CmdResponse setLocalEid(EntityId eid) {
         this->paramSet_LocalEid(eid, Fw::ParamValid::VALID);
-        return this->command([&]() { this->paramSend_LocalEid(0, 0); });
+        return this->command([&]() { this->paramSend_LocalEid(0, COMMAND_SEQUENCE); });
     }
     Fw::CmdResponse setRxCrcCalcBytesPerCycle(U32 bytes) {
         this->paramSet_RxCrcCalcBytesPerCycle(bytes, Fw::ParamValid::VALID);
-        return this->command([&]() { this->paramSend_RxCrcCalcBytesPerCycle(0, 0); });
+        return this->command([&]() { this->paramSend_RxCrcCalcBytesPerCycle(0, COMMAND_SEQUENCE); });
+    }
+    Fw::CmdResponse setPostInactivitySendRetries(U8 retries) {
+        this->paramSet_PostInactivitySendRetries(retries, Fw::ParamValid::VALID);
+        return this->command([&]() { this->paramSend_PostInactivitySendRetries(0, COMMAND_SEQUENCE); });
+    }
+    Fw::CmdResponse setFileInDefaultPriority(U8 priority) {
+        this->paramSet_FileInDefaultPriority(priority, Fw::ParamValid::VALID);
+        return this->command([&]() { this->paramSend_FileInDefaultPriority(0, COMMAND_SEQUENCE); });
+    }
+    Fw::CmdResponse sendFilePriorityCmd(U8 channel,
+                                        EntityId dest,
+                                        Class cfdpClass,
+                                        U8 priority,
+                                        const char* src,
+                                        const char* dst) {
+        return this->command([&]() {
+            this->sendCmd_SendFile(0, COMMAND_SEQUENCE, channel, dest, cfdpClass, Keep::KEEP, priority,
+                                   Fw::CmdStringArg(src), Fw::CmdStringArg(dst));
+        });
     }
     Fw::CmdResponse setChunkSize(U32 size) {
         this->paramSet_OutgoingFileChunkSize(size, Fw::ParamValid::VALID);
-        return this->command([&]() { this->paramSend_OutgoingFileChunkSize(0, 0); });
+        return this->command([&]() { this->paramSend_OutgoingFileChunkSize(0, COMMAND_SEQUENCE); });
     }
     Fw::CmdResponse setFileInDefaults(U8 channel, EntityId dest, Class cfdpClass, Keep keep) {
         this->paramSet_FileInDefaultChannel(channel, Fw::ParamValid::VALID);
         this->paramSet_FileInDefaultDestEntityId(dest, Fw::ParamValid::VALID);
         this->paramSet_FileInDefaultClass(cfdpClass, Fw::ParamValid::VALID);
         this->paramSet_FileInDefaultKeep(keep, Fw::ParamValid::VALID);
-        (void)this->command([&]() { this->paramSend_FileInDefaultChannel(0, 0); });
-        (void)this->command([&]() { this->paramSend_FileInDefaultDestEntityId(0, 0); });
-        (void)this->command([&]() { this->paramSend_FileInDefaultClass(0, 0); });
-        return this->command([&]() { this->paramSend_FileInDefaultKeep(0, 0); });
+        (void)this->command([&]() { this->paramSend_FileInDefaultChannel(0, COMMAND_SEQUENCE); });
+        (void)this->command([&]() { this->paramSend_FileInDefaultDestEntityId(0, COMMAND_SEQUENCE); });
+        (void)this->command([&]() { this->paramSend_FileInDefaultClass(0, COMMAND_SEQUENCE); });
+        return this->command([&]() { this->paramSend_FileInDefaultKeep(0, COMMAND_SEQUENCE); });
     }
 
     using CfCfdpManagerTester::receiveRaw;
