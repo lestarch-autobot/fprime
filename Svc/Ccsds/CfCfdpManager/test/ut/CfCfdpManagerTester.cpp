@@ -37,6 +37,14 @@ void CfCfdpManagerTester ::setNextSequenceNumber(TransactionSeq next) {
     CfCfdpTest_SetSequenceNumber(next - 1);
 }
 
+void CfCfdpManagerTester ::failOpenFiles() {
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->component.m_files); i++) {
+        if (this->component.m_files[i].used) {
+            this->component.m_files[i].file.close();
+        }
+    }
+}
+
 U32 CfCfdpManagerTester ::unaccountedChunkLists() {
     const CfCfdpManager::EngineScope scope(this->component);
     return CfCfdpTest_UnaccountedChunkLists();

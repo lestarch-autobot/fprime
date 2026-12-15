@@ -428,6 +428,128 @@ TEST(Reference, R9IdentifierWidths) {
     }
 }
 
+// ----------------------------------------------------------------------
+// SDD Table 6: each field value that differs, pinned on both implementations
+// ----------------------------------------------------------------------
+
+namespace {
+
+//! Octet `offset` after the header of each directive PDU of the given kind; for an ACK,
+//! `acked` selects the directive acknowledged
+std::vector<Pdu> directives(const std::vector<Pdu>& pdus, U8 directive, U8 acked = 0) {
+    std::vector<Pdu> result;
+    for (const Pdu& pdu : pdus) {
+        const FwSizeType header = PduField::headerSize(pdu);
+        if (PduField::isFileData(pdu) || (PduField::directive(pdu) != directive) || (pdu.bytes.size() < (header + 3))) {
+            continue;
+        }
+        if ((directive == PduField::ACK) && ((pdu.bytes[header + 1] >> 4) != acked)) {
+            continue;
+        }
+        result.push_back(pdu);
+    }
+    return result;
+}
+
+U8 after(const Pdu& pdu, FwSizeType offset) {
+    return pdu.bytes.at(PduField::headerSize(pdu) + offset);
+}
+
+struct BothRuns {
+    Recording oldRun;
+    Recording newRun;
+};
+
+BothRuns runBoth(const Reference& reference, bool unitSends) {
+    ScratchDir scratch;
+    BothRuns runs;
+    runs.oldRun = runReference<CfdpManagerTester>(reference, unitSends, scratch);
+    runs.newRun = runReference<CfCfdpManagerTester>(reference, unitSends, scratch);
+    return runs;
+}
+
+}  // namespace
+
+TEST(Table6, AckOfEofDirectiveSubtype) {
+    const BothRuns runs = runBoth(Reference(), false);
+    const std::vector<Pdu> oldAcks = directives(runs.oldRun.unitPdus, PduField::ACK, PduField::EOF_PDU);
+    const std::vector<Pdu> newAcks = directives(runs.newRun.unitPdus, PduField::ACK, PduField::EOF_PDU);
+    ASSERT_EQ(oldAcks.size(), 1U);
+    ASSERT_EQ(newAcks.size(), 1U);
+    EXPECT_EQ(after(oldAcks[0], 1) & 0x0F, 1);
+    EXPECT_EQ(after(newAcks[0], 1) & 0x0F, 0);
+}
+
+TEST(Table6, Class2MetadataClosureRequested) {
+    const BothRuns runs = runBoth(Reference(), true);
+    const std::vector<Pdu> oldMd = directives(runs.oldRun.unitPdus, PduField::METADATA);
+    const std::vector<Pdu> newMd = directives(runs.newRun.unitPdus, PduField::METADATA);
+    ASSERT_EQ(oldMd.size(), 1U);
+    ASSERT_EQ(newMd.size(), 1U);
+    EXPECT_EQ(after(oldMd[0], 1) & 0x40, 0x40);
+    EXPECT_EQ(after(newMd[0], 1) & 0x40, 0);
+    // Class 1 Metadata is the same on both and is compared whole by R1
+}
+
+TEST(Table6, FinAfterChecksumFailureDeliveryCodeAndFaultLocation) {
+    Reference reference;
+    reference.makeFilter = [](Node&, Node&) {
+        return [](LinkDirection d, Pdu& pdu) {
+            if ((d == LinkDirection::B_TO_A) && (PduField::directive(pdu) == PduField::EOF_PDU)) {
+                pdu.bytes[PduField::headerSize(pdu) + 2] ^= 0xFF;
+            }
+            return true;
+        };
+    };
+    const BothRuns runs = runBoth(reference, false);
+    const std::vector<Pdu> oldFin = directives(runs.oldRun.unitPdus, PduField::FIN);
+    const std::vector<Pdu> newFin = directives(runs.newRun.unitPdus, PduField::FIN);
+    ASSERT_GE(oldFin.size(), 1U);
+    ASSERT_GE(newFin.size(), 1U);
+    // condition code 5: file checksum failure
+    EXPECT_EQ(after(oldFin[0], 1) >> 4, 5);
+    EXPECT_EQ(after(newFin[0], 1) >> 4, 5);
+    // delivery code
+    EXPECT_EQ(after(oldFin[0], 1) & 0x04, 0x04);
+    EXPECT_EQ(after(newFin[0], 1) & 0x04, 0);
+    // fault location TLV: type 6, then the length of the entity ID
+    EXPECT_EQ(after(oldFin[0], 2), 0x06);
+    EXPECT_EQ(after(newFin[0], 2), 0x06);
+    EXPECT_EQ(after(oldFin[0], 3), sizeof(EntityId));
+    EXPECT_EQ(after(newFin[0], 3), 1) << "entity 42 fits one octet";
+    EXPECT_EQ(after(newFin[0], 4), NEW_EID);
+}
+
+TEST(Table6, AckOfFinTransactionStatusAndMode) {
+    // R13: the first ACK of FIN is withheld, so a second is sent after the send has closed
+    Reference reference;
+    reference.makeFilter = [](Node&, Node&) {
+        auto repeated = std::make_shared<bool>(false);
+        return [repeated](LinkDirection d, Pdu& pdu) {
+            if ((d == LinkDirection::A_TO_B) && !*repeated && (PduField::directive(pdu) == PduField::ACK) &&
+                ((pdu.bytes[PduField::headerSize(pdu) + 1] >> 4) == PduField::FIN)) {
+                *repeated = true;
+                return false;
+            }
+            return true;
+        };
+    };
+    const BothRuns runs = runBoth(reference, true);
+    const std::vector<Pdu> oldAcks = directives(runs.oldRun.unitPdus, PduField::ACK, PduField::FIN);
+    const std::vector<Pdu> newAcks = directives(runs.newRun.unitPdus, PduField::ACK, PduField::FIN);
+    ASSERT_EQ(oldAcks.size(), 2U);
+    ASSERT_EQ(newAcks.size(), 2U);
+    for (const Pdu& ack : oldAcks) {
+        EXPECT_EQ(after(ack, 2) & 0x03, 2) << "terminated";
+        EXPECT_EQ(ack.bytes[0] & 0x04, 0) << "acknowledged mode";
+    }
+    // the first while the engine still holds the send open, the second after it closed
+    EXPECT_EQ(after(newAcks[0], 2) & 0x03, 1) << "active";
+    EXPECT_EQ(newAcks[0].bytes[0] & 0x04, 0) << "acknowledged mode";
+    EXPECT_EQ(after(newAcks[1], 2) & 0x03, 2) << "terminated";
+    EXPECT_EQ(newAcks[1].bytes[0] & 0x04, 0x04) << "unacknowledged mode";
+}
+
 }  // namespace Cfdp
 }  // namespace Ccsds
 }  // namespace Svc

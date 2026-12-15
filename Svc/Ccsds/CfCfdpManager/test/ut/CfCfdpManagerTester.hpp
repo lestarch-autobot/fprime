@@ -27,6 +27,8 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     void setNextSequenceNumber(TransactionSeq next);
     //! Number of engine chunk lists that are neither free nor owned by a transaction
     U32 unaccountedChunkLists();
+    //! Close the Os::File of every file the engine has open, so that its next read, write or seek fails
+    void failOpenFiles();
 
     CfCfdpManager component;
 
