@@ -1162,6 +1162,38 @@ TEST(RxPath, FileDataDuringTheChecksumDoesNotDisturbIt) {
     }
 }
 
+TEST(RxPath, FileDataAfterTheChecksumIsNotGivenToTheEngine) {
+    Pair pair;
+    pair.start();
+    // the unit's FIN is not acknowledged: the reception waits past its checksum
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        return !((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+                 (PduField::directive(pdu) == PduField::ACK));
+    };
+    const std::string src = pair.src("a.src", 3000);
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst);
+    for (U32 i = 0; (i < 20) && (count(pair.link->fromA, false, PduField::FIN) == 0); i++) {
+        pair.steps(1);
+    }
+    ASSERT_GE(count(pair.link->fromA, false, PduField::FIN), 1U);
+    ASSERT_EQ(pair.unit->telemetry(0).get_queueRx(), 1U);
+    Pdu data;
+    for (const Pdu& pdu : pair.link->fromB) {
+        if (PduField::isFileData(pdu)) {
+            data = pdu;
+        }
+    }
+    ASSERT_FALSE(data.bytes.empty());
+    const U32 dropped = pair.unit->telemetry(0).get_recvDropped();
+    const U64 octets = pair.unit->telemetry(0).get_recvFileDataBytes();
+    pair.unit->receive(data);
+    pair.steps(1);
+    EXPECT_EQ(pair.unit->telemetry(0).get_recvDropped(), dropped + 1U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_recvFileDataBytes(), octets);
+    EXPECT_TRUE(sameContent(src, dst));
+}
+
 TEST(RxLimits, LargestDeclaredSizeIsNotRefused) {
     Pair pair;
     pair.start();

@@ -221,6 +221,8 @@ class NodeMixin : public GTestBase, public Node {
     bool m_inDataIn = false;
     //! Port, data and size of the last buffer returned on dataInReturn
     FwIndexType m_dataInReturnPort = -1;
+    //! Port of every buffer returned on dataInReturn
+    std::vector<FwIndexType> m_dataInReturnPorts;
     const U8* m_dataInReturnData = nullptr;
     FwSizeType m_dataInReturnSize = 0;
     //! Port of each bufferDeallocate call
@@ -265,6 +267,7 @@ class NodeMixin : public GTestBase, public Node {
             this->m_returnedInDataIn++;
         }
         this->m_dataInReturnPort = portNum;
+        this->m_dataInReturnPorts.push_back(portNum);
         this->m_dataInReturnData = fwBuffer.getData();
         this->m_dataInReturnSize = fwBuffer.getSize();
     }

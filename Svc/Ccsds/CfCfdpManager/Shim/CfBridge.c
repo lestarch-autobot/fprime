@@ -25,7 +25,6 @@
 #include "cf_app.h"
 #include "cf_assert.h"
 #include "cf_cfdp.h"
-#include "cf_cfdp_r.h"
 #include "cf_cfdp_sbintf.h"
 #include "cf_eventids.h"
 #include "cf_utils.h"
@@ -94,8 +93,7 @@ typedef struct {
     CF_Playback_t* paused[CFBRIDGE_NUM_PLAYBACKS];
     uint16 pausedBy[CFBRIDGE_NUM_PLAYBACKS];
     uint32 numPaused;
-    bool roomNotMade[CF_NUM_CHANNELS]; /* no reception could be ended to make room, this cycle */
-    uint8 currentChannel;              /* channel the engine is working on */
+    uint8 currentChannel; /* channel the engine is working on */
     bool inCycle;
     bool abandoning;
 } CfBridge_Storage;
@@ -299,7 +297,6 @@ void CfBridge_Cycle(void) {
     }
 
     s->numPaused = 0;
-    memset(s->roomNotMade, 0, sizeof(s->roomNotMade));
     s->inCycle = true;
     CF_CFDP_CycleEngine();
     s->inCycle = false;
@@ -404,70 +401,6 @@ bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum) {
     return found;
 }
 
-/* Ticks of the engine a Class 1 reception takes from its EOF to its end: one for each of its sub-states,
- * and those of its checksum */
-#define CFBRIDGE_RX_STATE_TICKS 4
-#define CFBRIDGE_RX_CHECKSUM_TICKS 4
-
-/* True if the ticks above end the reception: what is left of its checksum fits them */
-static bool CfBridge_RxEndsInTicks(const CF_Transaction_t* txn) {
-    const CF_EngineConfig_t* config = &CfBridge_Get()->app.engine.config;
-    uint32 left = txn->fsize;
-    if (txn->flags.com.crc_complete) {
-        left = 0;
-    } else if (txn->state_data.sub_state == CF_RxSubState_VALIDATE) {
-        left = (txn->state_data.cached_pos < txn->fsize) ? (txn->fsize - txn->state_data.cached_pos) : 0;
-    } else {
-        /* the checksum has not started */
-    }
-    return (left / CFBRIDGE_RX_CHECKSUM_TICKS) <= config->rx_crc_calc_bytes_per_wakeup;
-}
-
-/* The engine takes a tick for each sub-state of a reception after its EOF, then holds the finished
- * reception for twice the ACK timer, and counts it against CF_MAX_SIMULTANEOUS_RX all that time: the
- * PDUs of one more reception would be dropped, and a Class 1 file lost that CfdpManager, which ends a
- * Class 1 reception when its EOF arrives, stores. A Class 1 reception without closure owes its peer
- * nothing after its EOF: one of them is finished and freed to make room. Only one whose checksum
- * fits the ticks is taken, and a channel on which that did not end a reception is not tried again in
- * the cycle: PDUs of unknown transactions must not run the timers of a reception or read its file
- * beyond that. */
-static void CfBridge_MakeRoomForRx(uint8 channel) {
-    CfBridge_Storage* s = CfBridge_Get();
-    CF_Engine_t* engine = &s->app.engine;
-    const CF_Channel_t* chan = CfBridge_Channel(channel);
-    CF_Transaction_t* candidate = NULL;
-    if (s->roomNotMade[channel]) {
-        return;
-    }
-    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
-        CF_Transaction_t* txn = &engine->transactions[i];
-        const bool rx = (txn->history != NULL) && (txn->history->dir == CF_Direction_RX) && !txn->reliable_mode &&
-                        (txn->flags.com.q_index == CF_QueueIdx_RX) && (CF_GetChannelFromTxn(txn) == chan);
-        if (rx && (txn->state == CF_TxnState_HOLD)) {
-            /* one that has ended is taken before one that has not */
-            candidate = txn;
-            break;
-        }
-        if (rx && (candidate == NULL) && (txn->state == CF_TxnState_R1) && !txn->flags.com.close_req &&
-            !txn->flags.com.suspended && (txn->state_data.sub_state != CF_RxSubState_DATA_NORMAL) &&
-            CfBridge_RxEndsInTicks(txn)) {
-            candidate = txn;
-        }
-    }
-    if (candidate != NULL) {
-        for (uint32 tick = 0;
-             (tick < (CFBRIDGE_RX_STATE_TICKS + CFBRIDGE_RX_CHECKSUM_TICKS)) && (candidate->state == CF_TxnState_R1);
-             tick++) {
-            CF_CFDP_R_Tick(candidate);
-        }
-        if (candidate->state == CF_TxnState_HOLD) {
-            CF_CFDP_RecycleTransaction(candidate);
-        } else {
-            s->roomNotMade[channel] = true;
-        }
-    }
-}
-
 void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_RxResult* result) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_Engine_t* engine = &s->app.engine;
@@ -493,12 +426,6 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
             ++s->extra[channel].recvDropped;
             return;
         }
-    }
-
-    if (peeked && (CF_FindTransactionBySequenceNumber(chan, seqNum, srcEid) == NULL) &&
-        (chan->stat.q_size[CF_QueueIdx_RX] >= CF_MAX_SIMULTANEOUS_RX)) {
-        s->currentChannel = channel;
-        CfBridge_MakeRoomForRx(channel);
     }
 
     s->currentChannel = channel;

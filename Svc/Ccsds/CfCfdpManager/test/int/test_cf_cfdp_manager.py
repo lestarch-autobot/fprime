@@ -124,7 +124,8 @@ def test_missing_source_fails_once(fprime_test_api):
         ],
         timeout=10,
     )
-    api.assert_event(f"{SENDER}.TxFileTransferFailed", timeout=30)
+    failed = api.assert_event(f"{SENDER}.TxFileTransferFailed", timeout=30)
+    assert str(source) in [arg.val for arg in failed.get_args()]
     time.sleep(5)
     api.assert_event_count(1, f"{SENDER}.TxFileTransferFailed")
     api.assert_event_count(0, f"{RECEIVER}.RxFileTransferCompleted")
@@ -201,7 +202,11 @@ def test_flow_freeze_holds_a_send(fprime_test_api):
         api.send_and_assert_command(
             f"{SENDER}.SetChannelFlow", [0, "NOT_FROZEN"], timeout=10
         )
-    api.assert_event(f"{RECEIVER}.RxFileTransferCompleted", timeout=TRANSFER_TIMEOUT)
+    completed = api.assert_event(
+        f"{RECEIVER}.RxFileTransferCompleted", timeout=TRANSFER_TIMEOUT
+    )
+    names = [arg.val for arg in completed.get_args()]
+    assert str(source) in names and str(dest) in names
     assert dest.read_bytes() == source.read_bytes()
 
 

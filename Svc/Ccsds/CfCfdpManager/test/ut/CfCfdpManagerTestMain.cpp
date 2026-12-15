@@ -120,6 +120,7 @@ NodeConfig referenceConfig(EntityId eid, const ScratchDir& scratch) {
 //! What one run of a reference transfer produced
 struct Recording {
     std::vector<Pdu> unitPdus;
+    std::vector<Pdu> peerPdus;  //!< as emitted, before the link filter
     bool stored = false;
     std::vector<U8> storedContent;
 };
@@ -156,6 +157,7 @@ Recording runReference(const Reference& reference, bool unitSends, const Scratch
             link.step();
         }
         recording.unitPdus = link.fromA;
+        recording.peerPdus = link.fromB;
         if (::getenv("CFCFDP_UT_TRACE") != nullptr) {
             for (const Pdu& pdu : link.fromA) {
                 ::printf("  unit step %u: %.60s\n", pdu.step, PduField::hex(pdu).c_str());
@@ -270,6 +272,24 @@ void compareReference(const Reference& reference,
     }
 }
 
+//! Number of PDUs of a file directive in a recording
+U32 directiveCount(const std::vector<Pdu>& pdus, U8 directive) {
+    U32 n = 0;
+    for (const Pdu& pdu : pdus) {
+        n += (!PduField::isFileData(pdu) && (PduField::directive(pdu) == directive)) ? 1 : 0;
+    }
+    return n;
+}
+
+//! Number of File Data PDUs in a recording
+U32 fileDataPdus(const std::vector<Pdu>& pdus) {
+    U32 n = 0;
+    for (const Pdu& pdu : pdus) {
+        n += PduField::isFileData(pdu) ? 1 : 0;
+    }
+    return n;
+}
+
 //! Drop the n-th (from 0) PDU of the given kind in one direction, once
 Link::Filter dropNth(LinkDirection direction, bool fileData, U8 directive, U32 n) {
     auto seen = std::make_shared<U32>(0);
@@ -308,7 +328,14 @@ TEST(Reference, R3SenderClass2Nak) {
             return keepFirst && keepSecond;
         };
     };
-    compareReference(reference, true, true);
+    Recording newRun;
+    Recording oldRun;
+    compareReference(reference, true, true, &newRun, &oldRun);
+    // the scenario took place: the peer asked for the segments, and each unit sent them again
+    for (const Recording* run : {&newRun, &oldRun}) {
+        EXPECT_GE(directiveCount(run->peerPdus, PduField::NAK), 1U);
+        EXPECT_GE(fileDataPdus(run->unitPdus), 5000U / 981U + 1U + 2U);
+    }
 }
 
 TEST(Reference, R5ReceiverClass1) {
@@ -325,7 +352,14 @@ TEST(Reference, R6ReceiverClass2) {
 TEST(Reference, R7ReceiverClass2Nak) {
     Reference reference;
     reference.makeFilter = [](Node&, Node&) { return dropNth(LinkDirection::B_TO_A, true, 0, 1); };
-    compareReference(reference, false, true);
+    Recording newRun;
+    Recording oldRun;
+    compareReference(reference, false, true, &newRun, &oldRun);
+    // the scenario took place: each unit asked for the segment, and the peer sent it again
+    for (const Recording* run : {&newRun, &oldRun}) {
+        EXPECT_GE(directiveCount(run->unitPdus, PduField::NAK), 1U);
+        EXPECT_EQ(fileDataPdus(run->peerPdus), 3000U / 981U + 1U + 1U);
+    }
 }
 
 TEST(Reference, R8ReceiverClass2BadChecksum) {
@@ -347,7 +381,16 @@ TEST(Reference, R10SenderClass2NoResponse) {
     reference.makeFilter = [](Node&, Node&) {
         return [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
     };
-    compareReference(reference, true, true);
+    Recording newRun;
+    Recording oldRun;
+    compareReference(reference, true, true, &newRun, &oldRun);
+    // the scenario took place: the peer answered, nothing reached the unit, and each unit sent
+    // its EOF again; the comparison counts a PDU repeated in a row once
+    for (const Recording* run : {&newRun, &oldRun}) {
+        EXPECT_GE(directiveCount(run->peerPdus, PduField::ACK), 1U);
+        EXPECT_GE(directiveCount(run->unitPdus, PduField::EOF_PDU), 2U);
+        EXPECT_EQ(directiveCount(run->unitPdus, PduField::ACK), 0U) << "no FIN reached the unit";
+    }
 }
 
 TEST(Reference, R11ReceiverClass2Inactivity) {
@@ -363,7 +406,14 @@ TEST(Reference, R11ReceiverClass2Inactivity) {
 TEST(Reference, R12ReceiverClass2MetadataLast) {
     Reference reference;
     reference.makeFilter = [](Node&, Node&) { return dropNth(LinkDirection::B_TO_A, false, PduField::METADATA, 0); };
-    compareReference(reference, false, true);
+    Recording newRun;
+    Recording oldRun;
+    compareReference(reference, false, true, &newRun, &oldRun);
+    // the scenario took place: each unit asked for the Metadata, and the peer sent it again
+    for (const Recording* run : {&newRun, &oldRun}) {
+        EXPECT_GE(directiveCount(run->unitPdus, PduField::NAK), 1U);
+        EXPECT_EQ(directiveCount(run->peerPdus, PduField::METADATA), 2U);
+    }
 }
 
 TEST(Reference, R4SenderClass2Cancel) {
@@ -416,7 +466,14 @@ TEST(Reference, R13SenderClass2FinRepeated) {
             return true;
         };
     };
-    compareReference(reference, true, true);
+    Recording newRun;
+    Recording oldRun;
+    compareReference(reference, true, true, &newRun, &oldRun);
+    // the scenario took place: the peer sent its FIN again, and each unit acknowledged both
+    for (const Recording* run : {&newRun, &oldRun}) {
+        EXPECT_GE(directiveCount(run->peerPdus, PduField::FIN), 2U);
+        EXPECT_GE(directiveCount(run->unitPdus, PduField::ACK), 2U);
+    }
 }
 
 TEST(Reference, R9IdentifierWidths) {
@@ -590,6 +647,114 @@ TEST(Table6, AckOfFinTransactionStatusAndMode) {
     EXPECT_EQ(newAcks[0].bytes[0] & 0x04, 0) << "acknowledged mode";
     EXPECT_EQ(after(newAcks[1], 2) & 0x03, 2) << "terminated";
     EXPECT_EQ(newAcks[1].bytes[0] & 0x04, 0x04) << "unacknowledged mode";
+}
+
+// ----------------------------------------------------------------------
+// Class 1 receptions beyond MaxSimultaneousRx (SDD section 7, other differences): the same
+// recorded PDUs given to CfdpManager and to CfCfdpManager as receiver
+// ----------------------------------------------------------------------
+
+namespace {
+
+struct Class1Corpus {
+    std::vector<std::vector<Pdu>> files;  //!< PDUs of each file, in the order sent
+    std::vector<std::string> src;
+    std::vector<std::string> dst;
+};
+
+//! Class 1 files of 300 octets sent by a CfdpManager and recorded
+void recordClass1(const ScratchDir& scratch, U32 count, Class1Corpus& corpus) {
+    NodeConfig senderConfig = configFor(OLD_EID, scratch);
+    senderConfig.maxPdusPerCycle = 100;
+    CfdpManagerTester sender(senderConfig);
+    for (U32 i = 0; i < count; i++) {
+        const std::string src = scratch.path("s" + std::to_string(i));
+        const std::string dst = scratch.path("d" + std::to_string(i));
+        writeFile(src, 300, i + 1);
+        ASSERT_TRUE(sender.sendFile(0, NEW_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), dst.c_str()));
+        for (U32 cycle = 0; cycle < 8; cycle++) {
+            sender.cycle();
+        }
+        // Metadata, one File Data, EOF
+        ASSERT_EQ(sender.outbox.size(), 3U);
+        corpus.files.push_back(sender.outbox);
+        sender.outbox.clear();
+        corpus.src.push_back(src);
+        corpus.dst.push_back(dst);
+    }
+}
+
+//! Give the receiver `perGroup` files, then `cyclesPerGroup` cycles, and so on; the number stored whole
+template <class Receiver>
+U32 storedOf(const ScratchDir& scratch, const Class1Corpus& corpus, U32 ackTimer, U32 perGroup, U32 cyclesPerGroup) {
+    const U32 files = static_cast<U32>(corpus.files.size());
+    for (U32 i = 0; i < files; i++) {
+        (void)::remove(corpus.dst[i].c_str());
+    }
+    NodeConfig config = configFor(NEW_EID, scratch);
+    config.ackTimer = ackTimer;
+    U32 stored = 0;
+    {
+        Receiver receiver(config);
+        for (U32 i = 0; i < files; i += perGroup) {
+            for (U32 j = i; (j < (i + perGroup)) && (j < files); j++) {
+                for (const Pdu& pdu : corpus.files[j]) {
+                    receiver.receive(pdu);
+                }
+            }
+            for (U32 cycle = 0; cycle < cyclesPerGroup; cycle++) {
+                receiver.cycle();
+            }
+        }
+        for (U32 cycle = 0; cycle < 40; cycle++) {
+            receiver.cycle();
+        }
+        EXPECT_EQ(receiver.buffersOutstanding, 0U);
+    }
+    for (U32 i = 0; i < files; i++) {
+        bool existsSrc = false;
+        bool existsDst = false;
+        const std::vector<U8> src = readFile(corpus.src[i], existsSrc);
+        const std::vector<U8> dst = readFile(corpus.dst[i], existsDst);
+        stored += (existsSrc && existsDst && (src == dst)) ? 1 : 0;
+    }
+    return stored;
+}
+
+}  // namespace
+
+TEST(RxCapacity, Class1FilesStoredByCfdpManagerAndByCfCfdpManager) {
+    ScratchDir scratch;
+    Class1Corpus corpus;
+    recordClass1(scratch, 20, corpus);
+    ASSERT_FALSE(::testing::Test::HasFatalFailure());
+    struct Row {
+        U32 ackTimer;
+        U32 perGroup;
+        U32 cyclesPerGroup;
+        U32 oldStored;
+        U32 newStored;
+    };
+    // Both hold a finished reception for twice ack_timer and count it against MaxSimultaneousRx (5);
+    // CfdpManager ends a Class 1 reception when its EOF arrives, the CF engine over the cycles after
+    // it. A change of these numbers is a change of the SDD table of differences.
+    const Row rows[] = {
+        {2, 1, 2, 20, 20},  // one file in two cycles: both store all
+        {2, 1, 1, 20, 10},  // one file a cycle
+        {2, 2, 1, 14, 5},  {2, 3, 1, 10, 5},
+        {2, 6, 1, 5, 5},  // more files than MaxSimultaneousRx between two cycles: both store five
+        {1, 1, 1, 20, 14}, {1, 3, 1, 17, 5},
+        {3, 1, 1, 17, 10},  // CfdpManager loses files too
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.ackTimer);
+        SCOPED_TRACE(row.perGroup);
+        SCOPED_TRACE(row.cyclesPerGroup);
+        EXPECT_EQ(storedOf<CfdpManagerTester>(scratch, corpus, row.ackTimer, row.perGroup, row.cyclesPerGroup),
+                  row.oldStored);
+        EXPECT_EQ(storedOf<CfCfdpManagerTester>(scratch, corpus, row.ackTimer, row.perGroup, row.cyclesPerGroup),
+                  row.newStored);
+    }
 }
 
 }  // namespace Cfdp

@@ -772,6 +772,9 @@ TEST(Admission, MalformedBuffersAreDroppedBeforeTheEngine) {
     expectDropped(pair, std::vector<U8>(1, 0), CfRxDropReason::TOO_SHORT, "one octet");
     expectDropped(pair, std::vector<U8>(good.begin(), good.begin() + D + 3), CfRxDropReason::TOO_SHORT,
                   "fixed header cut");
+    // the fixed header alone is long enough, and declares more than it holds
+    expectDropped(pair, std::vector<U8>(good.begin(), good.begin() + D + 4), CfRxDropReason::LENGTH_MISMATCH,
+                  "fixed header only");
     std::vector<U8> data = good;
     data[1] = static_cast<U8>(data[1] + 1);
     expectDropped(pair, data, CfRxDropReason::NOT_FILE_PACKET, "descriptor");
@@ -916,14 +919,21 @@ TEST(Admission, PduOfASenderWithTheLocalEntityAsSourceIsDropped) {
     ASSERT_GE(pair.link->fromB.size(), 3U);
     pair.unit->clear();
     U32 sent = 0;
-    for (Pdu pdu : pair.link->fromB) {
-        // Metadata, File Data and EOF of a sender that names the unit as the source entity
-        const size_t eidSize = static_cast<size_t>((pdu.bytes.at(3) >> 4) & 0x7) + 1;
-        for (size_t i = 0; i < eidSize; i++) {
-            pdu.bytes.at(4 + i) = static_cast<U8>(UNIT_EID >> (8 * (eidSize - 1 - i)));
+    // with the unit as destination entity, and with another: a PDU of a sender is for no send of the unit
+    for (const bool otherDestination : {false, true}) {
+        for (Pdu pdu : pair.link->fromB) {
+            // Metadata, File Data and EOF of a sender that names the unit as the source entity
+            const size_t eidSize = static_cast<size_t>((pdu.bytes.at(3) >> 4) & 0x7) + 1;
+            const size_t seqSize = static_cast<size_t>(pdu.bytes.at(3) & 0x7) + 1;
+            for (size_t i = 0; i < eidSize; i++) {
+                pdu.bytes.at(4 + i) = static_cast<U8>(UNIT_EID >> (8 * (eidSize - 1 - i)));
+                if (otherDestination) {
+                    pdu.bytes.at(4 + eidSize + seqSize + i) = static_cast<U8>(PEER_EID >> (8 * (eidSize - 1 - i)));
+                }
+            }
+            pair.unit->receive(pdu);
+            sent++;
         }
-        pair.unit->receive(pdu);
-        sent++;
     }
     ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), sent);
     for (U32 i = 0; i < sent; i++) {
@@ -1128,80 +1138,6 @@ TEST(RxPath, AckOfFinAfterAnInactivityFailureOpensNoSecondReception) {
     ASSERT_EQ(::stat((pair.unitConfig.tmpDir + "/" + std::to_string(PEER_EID) + "_1.tmp").c_str(), &kept), 0);
     EXPECT_EQ(kept.st_size, 5000);
     EXPECT_FALSE(fileExists(dst));
-}
-
-TEST(RxPath, FinishedClass1ReceptionsMakeRoomForNewOnes) {
-    Pair pair;
-    pair.start();
-    // more Class 1 files than MaxSimultaneousRx, one a cycle: each has ended when the next starts,
-    // and the engine still holds it
-    const U32 files = 3 * MaxSimultaneousRx;
-    for (U32 i = 0; i < files; i++) {
-        const std::string name = std::to_string(i);
-        pair.peerSends(pair.src(name + ".s", 300), pair.scratch.path(name + ".d"), Class::CLASS_1);
-        pair.steps(1);
-    }
-    pair.steps(10);
-    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), files);
-    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
-    EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
-    for (U32 i = 0; i < files; i++) {
-        const std::string name = std::to_string(i);
-        EXPECT_TRUE(sameContent(pair.scratch.path(name + ".s"), pair.scratch.path(name + ".d"))) << i;
-    }
-    EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
-    pair.steps(pair.unitConfig.ackTimer * 2 + 2);
-    EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
-    EXPECT_EQ(pair.unit->unaccountedChunkLists(), 0U);
-}
-
-TEST(RxPath, PdusOfUnknownTransactionsOnAFullChannelLeaveAChecksumAlone) {
-    Pair pair;
-    pair.unitConfig.inactivityTimer = 60;
-    pair.peerConfig.maxPdusPerCycle = 500;
-    pair.start();
-    ASSERT_EQ(pair.unit->setRxCrcCalcBytesPerCycle(1024), Fw::CmdResponse::OK);
-    // four Class 2 receptions that stay open: their EOF is lost
-    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
-        return !((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) && ((pdu.bytes.at(0) & 0x04) == 0) &&
-                 (PduField::directive(pdu) == PduField::EOF_PDU));
-    };
-    for (U32 i = 0; i < MaxSimultaneousRx - 1; i++) {
-        const std::string name = "o" + std::to_string(i);
-        pair.peerSends(pair.src(name + ".s", 300), pair.scratch.path(name + ".d"));
-    }
-    // and a Class 1 file whose checksum takes far more cycles than the ticks that make room
-    const std::string src = pair.src("big.src", 100000);
-    const std::string dst = pair.scratch.path("big.dst");
-    pair.peerSends(src, dst, Class::CLASS_1);
-    pair.steps(1);
-    for (U32 i = 0; (i < 40) && (pair.unit->telemetry(0).get_queueRx() < MaxSimultaneousRx); i++) {
-        pair.steps(1);
-    }
-    pair.steps(3);
-    ASSERT_EQ(pair.unit->telemetry(0).get_queueRx(), static_cast<U32>(MaxSimultaneousRx));
-    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
-    // File Data PDUs of a transaction the unit does not hold
-    Pdu stray;
-    for (const Pdu& pdu : pair.link->fromB) {
-        if (PduField::isFileData(pdu)) {
-            stray = pdu;
-        }
-    }
-    ASSERT_FALSE(stray.bytes.empty());
-    stray.bytes.at(5) = 77;
-    for (U32 i = 0; i < 12; i++) {
-        pair.unit->receive(stray);
-    }
-    pair.steps(2);
-    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
-    pair.steps(110);
-    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
-    EXPECT_TRUE(sameContent(src, dst));
-    for (TransactionSeq seq = 1; seq <= MaxSimultaneousRx; seq++) {
-        (void)pair.unit->abandonCmd(0, seq, PEER_EID);
-    }
-    pair.steps(2);
 }
 
 TEST(Admission, OnlyAPduOfASenderStartsAReception) {
@@ -1435,12 +1371,16 @@ TEST(Parameters, ChunkSizeChangeAppliesToTheNextFile) {
     EXPECT_EQ(count(pair.link->fromA, true), 10U);
     EXPECT_TRUE(sameContent(src, pair.scratch.path("c1.dst")));
     // zero and over-size values are bounded rather than passed to the engine
-    ASSERT_EQ(pair.unit->setChunkSize(100000), Fw::CmdResponse::OK);
+    // 65537 cut to 16 bits would be 1: the largest chunk is used instead
+    ASSERT_EQ(pair.unit->setChunkSize(65537), Fw::CmdResponse::OK);
+    pair.steps(1);
+    pair.link->fromA.clear();
     ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
                                      pair.scratch.path("c2.dst").c_str()),
               Fw::CmdResponse::OK);
     pair.steps(15);
     EXPECT_TRUE(sameContent(src, pair.scratch.path("c2.dst")));
+    EXPECT_LE(count(pair.link->fromA, true), 4U);
     for (const Pdu& pdu : pair.link->fromA) {
         EXPECT_LE(pdu.bytes.size(), static_cast<size_t>(MaxPduSize));
     }

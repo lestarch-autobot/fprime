@@ -650,6 +650,9 @@ TEST(Commands, ResetCountersOfOneChannelLeavesTheOther) {
     ASSERT_EQ(pair.unit->resetCountersCmd(1), Fw::CmdResponse::OK);
     ASSERT_EQ(pair.unit->ev_ResetCounters().size(), 1U);
     EXPECT_EQ(pair.unit->ev_ResetCounters().at(0).channelId, 1U);
+    // the command writes the telemetry itself
+    EXPECT_EQ(pair.unit->telemetry(1).get_sentPdu(), 0U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_sentPdu(), 6U);
     pair.steps(1);
     EXPECT_EQ(pair.unit->telemetry(1).get_sentPdu(), 0U);
     EXPECT_EQ(pair.unit->telemetry(1).get_sentFileDataBytes(), 0U);
@@ -1293,7 +1296,11 @@ TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
     EXPECT_EQ(pair.unit->m_dataInReturned, 0U) << "nothing is returned by the sender's call";
     pair.unit->dispatchAll();
     EXPECT_EQ(pair.unit->m_dataInReturned, total) << "every buffer is returned once";
-    EXPECT_EQ(pair.unit->m_dataInReturnPort, 1);
+    // those held for return as those queued: on the port of the channel
+    ASSERT_EQ(pair.unit->m_dataInReturnPorts.size(), static_cast<size_t>(total));
+    for (const FwIndexType port : pair.unit->m_dataInReturnPorts) {
+        EXPECT_EQ(port, 1);
+    }
     EXPECT_EQ(pair.unit->m_dataInReturnData, data.data());
     U32 queueFull = 0;
     for (U32 i = 0; i < pair.unit->ev_RxBufferDropped().size(); i++) {
@@ -1311,6 +1318,33 @@ TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
     pair.steps(20);
     EXPECT_TRUE(sameContent(src, dst));
     EXPECT_EQ(pair.unit->m_returnedInDataIn, 0U);
+}
+
+TEST(Input, BuffersHeldForReturnAreReturnedByTheCycleWhenNoPduIsQueued) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    std::vector<U8> data(40, 0);
+    const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
+    unit.clear();
+    // messages of another port take the share of the PDUs: every buffer is held for return
+    unit.queuePings(depth - 4);
+    unit.burst(1, data, 3);
+    unit.dispatchAll();
+    EXPECT_EQ(unit.pings().size(), static_cast<size_t>(depth - 4));
+    EXPECT_EQ(unit.m_dataInReturned, 0U) << "no PDU was queued, and no cycle has run";
+    EXPECT_EQ(unit.ev_RxBufferDropped().size(), 0U);
+    unit.queueCycle();
+    unit.dispatchAll();
+    EXPECT_EQ(unit.m_dataInReturned, 3U);
+    ASSERT_EQ(unit.m_dataInReturnPorts.size(), 3U);
+    ASSERT_EQ(unit.ev_RxBufferDropped().size(), 3U);
+    for (U32 i = 0; i < 3; i++) {
+        EXPECT_EQ(unit.m_dataInReturnPorts.at(i), 1);
+        EXPECT_EQ(unit.ev_RxBufferDropped().at(i).reason, CfRxDropReason::QUEUE_FULL);
+        EXPECT_EQ(unit.ev_RxBufferDropped().at(i).channelId, 1U);
+    }
+    EXPECT_EQ(unit.m_returnedInDataIn, 0U);
 }
 
 TEST(Input, BurstOfBuffersLeavesRoomForTheCycleACommandAndAReturnedBuffer) {
@@ -1400,17 +1434,22 @@ TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {
     ASSERT_EQ(unit.playbackCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, srcDir.c_str(), "d"), Fw::CmdResponse::OK);
     pair.steps(2);
     ASSERT_GE(unit.openDirectories(), 1U);
+    // and a request that no cycle has taken off the queue
+    const std::string waiting = pair.src("waiting.src", 500);
+    const Svc::SendFileResponse accepted = unit.fileIn(waiting.c_str(), pair.scratch.path("waiting.dst").c_str());
+    ASSERT_EQ(accepted.get_status(), Svc::SendFileStatus::STATUS_OK);
     const U32 descriptorsOpen = countEntries("/proc/self/fd");
     unit.component.cleanup();
     EXPECT_EQ(unit.openDirectories(), 0U);
     // the source file of the send, one of the playback at least, and the directory are closed
     EXPECT_LE(countEntries("/proc/self/fd") + 3U, descriptorsOpen);
-    ASSERT_EQ(unit.fileDone().size(), 2U);
-    EXPECT_EQ(unit.fileDone().at(0).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR);
-    EXPECT_EQ(unit.fileDone().at(1).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR);
+    ASSERT_EQ(unit.fileDone().size(), 3U);
+    for (U32 i = 0; i < 3; i++) {
+        EXPECT_EQ(unit.fileDone().at(i).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR) << i;
+    }
     // and not a second time
     unit.component.cleanup();
-    EXPECT_EQ(unit.fileDone().size(), 2U);
+    EXPECT_EQ(unit.fileDone().size(), 3U);
 }
 
 TEST(MoveDir, TargetThatDoesNotFitAFilePathLeavesTheSourceInPlace) {

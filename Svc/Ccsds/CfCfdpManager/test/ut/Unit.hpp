@@ -176,6 +176,14 @@ class Unit : public CfCfdpManagerTester {
         this->sendCmd_SetChannelFlow(0, COMMAND_SEQUENCE, 0, Flow::NOT_FROZEN);
         this->invoke_to_pingIn(0, 1);
     }
+    //! Queue `count` pings and dispatch nothing
+    void queuePings(U32 count) {
+        for (U32 i = 0; i < count; i++) {
+            this->invoke_to_pingIn(0, i);
+        }
+    }
+    //! Queue a cycle and dispatch nothing
+    void queueCycle() { this->invoke_to_run1Hz(0, 0); }
     void ping(U32 key) {
         this->invoke_to_pingIn(0, key);
         this->dispatchAll();
