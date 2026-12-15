@@ -260,6 +260,25 @@ static void CfBridge_ClearUnusedHistories(uint8 channel) {
     }
 }
 
+/* The engine never empties a chunk list: CF_CFDP_RecycleTransaction puts the list of a transaction
+ * back on the free list of its channel as it is, and the transaction that takes it next starts with
+ * the ranges of the last one. A reception then sees no gap where the earlier file had data, sends no
+ * NAK and fails its checksum; a send answers a NAK with ranges an earlier send was asked for. The
+ * engine recycles only in its cycle, so emptying the free lists after each cycle covers every list. */
+static void CfBridge_ClearUnusedChunks(uint8 channel) {
+    for (uint8 dir = 0; dir < CF_Direction_NUM; dir++) {
+        CF_CListNode_t* const head = CfBridge_Channel(channel)->cs[dir];
+        CF_CListNode_t* node = head;
+        for (uint32 i = 0; (node != NULL) && (i < CF_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
+            CF_ChunkWrapper_t* const wrapper = container_of(node, CF_ChunkWrapper_t, cl_node);
+            if (wrapper->chunks.count != 0) {
+                CF_ChunkListReset(&wrapper->chunks);
+            }
+            node = (node->next == head) ? NULL : node->next;
+        }
+    }
+}
+
 void CfBridge_Cycle(void) {
     CfBridge_Storage* s = CfBridge_Get();
 
@@ -352,6 +371,7 @@ void CfBridge_Cycle(void) {
         }
         pending->valid = false;
         CfBridge_ClearUnusedHistories(i);
+        CfBridge_ClearUnusedChunks(i);
     }
 }
 
@@ -452,7 +472,9 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
          * acknowledges each and holds the transaction longer, up to the ACK limit with its fault. An
          * abandoned transaction sends no PDU: what the peer sends for it is counted as dropped. It
          * holds the transaction longer, as in the engine (CF_CFDP_DispatchRecv): recycled, the next
-         * PDU of the peer would start it again as a new reception. */
+         * PDU of the peer would start it again as a new reception. The channel is compared so that a
+         * PDU with its source entity and sequence number on another channel is left to the engine;
+         * defensive, no unit test sends one, nor one for a marked transaction that is not held. */
         for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
             CF_Transaction_t* held = &engine->transactions[i];
             if (s->abandoned[i] && (held->state == CF_TxnState_HOLD) && (held->chan_ptr == chan) &&
@@ -520,7 +542,8 @@ void CfBridge_SourceFileFault(uint32 fd) {
             (txn->history->dir == CF_Direction_TX) && OS_ObjectIdDefined(txn->fd) && (txn->fd == fd)) {
             /* as the engine does for the first transmission of File Data */
             CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_READ_FAILURE);
-            /* the engine repeats a retransmission that sent nothing until the cycle's PDU limit */
+            /* the engine repeats a retransmission that sent nothing until the cycle's PDU limit;
+             * CfBridge_Cycle clears it too, a cycle later: no unit test tells the two apart */
             txn->flags.tx.fd_nak_pending = false;
             /* and repeats a first transmission while the count of buffers it got rises: the buffer it
              * holds for this File Data PDU is not sent, so it goes back and is not counted */
@@ -813,8 +836,8 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
                 txn->flags.rx.eof_ack_count = txn->flags.rx.eof_count;
             }
             /* Likewise CF_CFDP_S_Tick_Maintenance for a held send: the EOF or ACK of FIN it
-             * owes (the Metadata it owes is cleared where its end is reported, the File
-             * Data of a NAK in CfBridge_Cycle). */
+             * owes (the Metadata and the File Data
+             * of a NAK it owes are cleared where its end is reported). */
             if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
                 txn->flags.tx.send_eof = false;
                 txn->flags.tx.fin_ack_count = txn->flags.tx.fin_count;
@@ -825,9 +848,9 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
             CF_CFDP_FinishTransaction(txn, false);
             s->abandoning = false;
             s->abandoned[txn - s->app.engine.transactions] = (txn->state == CF_TxnState_HOLD);
-            /* On the active queue the engine only runs the timer of the held transaction. Defensive:
-             * left on the pending queue, CF_CFDP_SetupTxTransaction recycles it when it gets there,
-             * and no unit test tells the two apart. */
+            /* On the active queue the engine only runs the timer of the held transaction. Left on the
+             * pending queue it would become the head that CfBridge_Cycle records, and its count of
+             * commanded sends, released here, would be released again when the engine recycles it. */
             if (pending) {
                 CF_MoveTransaction(txn, CF_QueueIdx_TX);
             }

@@ -2,6 +2,7 @@
 // \title  BehaviorTests.cpp
 // \brief  Unit tests of CfCfdpManager behavior against a CfdpManager peer
 // ======================================================================
+#include <Svc/Ccsds/CfCfdpManager/Shim/CfEngineCfg.h>
 #include <unistd.h>
 #include <Os/FileSystem.hpp>
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>
@@ -480,8 +481,56 @@ TEST(Control, SuspendedTransactionSendsNothingUntilResumed) {
     EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
 }
 
+TEST(Control, AbandonedPendingSendsAreReleasedOnce) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    Unit& u = *pair.unit;
+    ASSERT_EQ(u.flowCmd(0, Flow::FROZEN), Fw::CmdResponse::OK);
+    for (U32 i = 0; i < 3; i++) {
+        ASSERT_EQ(u.sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.src("a.src", 3000).c_str(),
+                                pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK);
+    }
+    ASSERT_EQ(u.abandonCmd(0, u.ev_TxFileQueued().at(2).transactionSeq, UNIT_EID), Fw::CmdResponse::OK);
+    ASSERT_EQ(u.abandonCmd(0, u.ev_TxFileQueued().at(1).transactionSeq, UNIT_EID), Fw::CmdResponse::OK);
+    ASSERT_EQ(u.flowCmd(0, Flow::NOT_FROZEN), Fw::CmdResponse::OK);
+    pair.steps(30);
+    for (U32 i = 0; i < 3; i++) {
+        ASSERT_EQ(u.sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.src("c.src", 300).c_str(),
+                                pair.scratch.path("c.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(12);
+    }
+    EXPECT_EQ(u.ev_TxFileTransferCompleted().size(), 4U);
+    EXPECT_EQ(u.ev_TxFileTransferFailed().size(), 2U);
+    EXPECT_EQ(u.telemetry(0).get_queueTxActive() + u.telemetry(0).get_queueTxWaiting(), 0U);
+}
+
+TEST(Control, ReceptionWithTheSequenceNumberOfAnAbandonedSendIsReceived) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 9000).c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+    pair.steps(3);
+    ASSERT_EQ(pair.unit->abandonCmd(0, seq, UNIT_EID), Fw::CmdResponse::OK);
+    const std::string src = pair.src("r.src", 600);
+    const std::string dst = pair.scratch.path("r.dst");
+    pair.peerSends(src, dst, Class::CLASS_1);  // the first transaction of the peer: the same number
+    pair.steps(1);
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 1U) << "the abandoned send is held";
+    pair.steps(12);
+    EXPECT_TRUE(sameContent(src, dst));
+    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().at(0).seqNum, seq);
+}
+
 TEST(Control, AbandonedSendThatOwesAnEofSendsNone) {
     for (const Class::T cls : {Class::CLASS_1, Class::CLASS_2}) {
+        U32 abandoned = 0;
         // the send reaches the end of its file in one of these cycles and then has no buffer for its EOF
         for (U32 before = 1; before <= 8; before++) {
             SCOPED_TRACE(cls);
@@ -501,6 +550,7 @@ TEST(Control, AbandonedSendThatOwesAnEofSendsNone) {
             if (pair.unit->abandonCmd(0, seq, UNIT_EID) != Fw::CmdResponse::OK) {
                 continue;  // the send has ended
             }
+            abandoned++;
             pair.unit->failAllocation = false;
             pair.unit->outbox.clear();
             for (U32 i = 0; i < 15; i++) {
@@ -508,6 +558,7 @@ TEST(Control, AbandonedSendThatOwesAnEofSendsNone) {
             }
             EXPECT_TRUE(pair.unit->outbox.empty()) << "no PDU after abandon";
         }
+        EXPECT_GT(abandoned, 0U) << "class " << cls << ": no step abandoned a send";
     }
 }
 
@@ -572,7 +623,7 @@ TEST(Control, EndedSendThatOwesRetransmissionsSendsNoneAndDoesNotHoldTheChannel)
             }
             ASSERT_GT(count(pair.link->fromB, false, PduField::NAK), 0U);
             pair.steps(later);
-            // the peer hears nothing more
+            // the unit hears nothing more
             pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
             const FwSizeType sent = pair.link->fromA.size();
             if (kind == 2) {
@@ -597,8 +648,61 @@ TEST(Control, EndedSendThatOwesRetransmissionsSendsNoneAndDoesNotHoldTheChannel)
             EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
             EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSeek(), seeks);
             EXPECT_EQ(pair.unit->telemetry(0).get_faultFileRead(), reads);
+            if ((kind != 0U) || (later != 0U)) {
+                continue;
+            }
+            // the engine gives the chunk list of the ended send, with what the NAK asked for, to the send
+            // that follows when the lists of the channel have gone round
+            for (U32 i = 0; i < CFCFDP_NUM_TRANSACTIONS / NumChannels + 2; i++) {
+                SCOPED_TRACE(i);
+                // the peer misses the first File Data PDU and asks for it
+                U32 lost = 0;
+                pair.link->filter = [&lost](LinkDirection d, Pdu& pdu) {
+                    return !((d == LinkDirection::A_TO_B) && PduField::isFileData(pdu) && (++lost == 1U));
+                };
+                pair.unit->clear();
+                ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP,
+                                                 pair.src("c.src", 600).c_str(), pair.scratch.path("c.dst").c_str()),
+                          Fw::CmdResponse::OK);
+                for (U32 step = 0; (step < 60) && (pair.unit->ev_TxFileTransferCompleted().size() == 0U) &&
+                                   (pair.unit->ev_TxFileTransferFailed().size() == 0U);
+                     step++) {
+                    pair.steps(1);
+                }
+                ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+                ASSERT_EQ(pair.unit->ev_EngineError().size(), 0U);
+                ASSERT_EQ(pair.unit->telemetry(0).get_faultFileRead(), reads);
+                pair.steps(2 * pair.unitConfig.ackTimer + 2);
+            }
         }
     }
+}
+
+TEST(RxPath, ChunkListOfAnEarlierReceptionHidesNoGap) {
+    // more receptions than a channel has chunk lists: the engine gives the list of the first to the 51st
+    constexpr U32 TRANSFERS = CFCFDP_NUM_TRANSACTIONS / NumChannels + 5;
+    Pair pair;
+    pair.start();
+    for (U32 i = 0; i < TRANSFERS; i++) {
+        SCOPED_TRACE(i);
+        // the second File Data PDU of each file is lost once
+        U32 fileData = 0;
+        pair.link->filter = [&fileData](LinkDirection d, Pdu& pdu) {
+            return !((d == LinkDirection::B_TO_A) && PduField::isFileData(pdu) && (++fileData == 2U));
+        };
+        const std::string src = pair.src("a.src", 6000);
+        const std::string dst = pair.scratch.path("a.dst");
+        pair.peerSends(src, dst);
+        for (U32 step = 0; (step < 60) && (pair.unit->ev_RxFileTransferCompleted().size() <= i); step++) {
+            pair.steps(1);
+        }
+        ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
+        ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), i + 1U);
+        ASSERT_TRUE(sameContent(src, dst));
+        // until the engine recycles the reception
+        pair.steps(2 * pair.unitConfig.ackTimer + 2);
+    }
+    EXPECT_GE(count(pair.link->fromA, false, PduField::NAK), TRANSFERS);
 }
 
 TEST(Control, AbandonedSendStopsWithoutPdu) {
@@ -774,6 +878,41 @@ TEST(Control, AbandonedTransactionAnswersNoPduOfThePeer) {
         pair.unit->receive(fins.at(0));
         pair.steps(3);
         EXPECT_EQ(pair.link->fromA.size(), sent) << "ACK of the abandoned send";
+        // a send that later takes the place of the abandoned one in the engine is not abandoned: held
+        // after its end, it acknowledges a FIN the peer repeats
+        // once the peer has given up its FIN of the abandoned send
+        pair.steps(80);
+        const size_t repeated = fins.size();
+        pair.steps(20);
+        ASSERT_EQ(fins.size(), repeated);
+        ASSERT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 0U);
+        for (U32 i = 0; i < CFCFDP_NUM_TRANSACTIONS + 2; i++) {
+            SCOPED_TRACE(i);
+            fins.clear();
+            pair.link->filter = [&fins](LinkDirection d, Pdu& pdu) {
+                if ((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+                    (PduField::directive(pdu) == PduField::FIN)) {
+                    fins.push_back(pdu);
+                }
+                return true;
+            };
+            pair.unit->clear();
+            pair.peer->forget();
+            ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("b.src", 300).c_str(),
+                                             pair.scratch.path("b.dst").c_str()),
+                      Fw::CmdResponse::OK);
+            for (U32 step = 0; (step < 30) && (pair.unit->ev_TxFileTransferCompleted().size() == 0U); step++) {
+                pair.steps(1);
+            }
+            ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+            ASSERT_FALSE(fins.empty());
+            // the ACK of the FIN is on the link
+            pair.steps(2);
+            const FwSizeType acks = count(pair.link->fromA, false, PduField::ACK);
+            pair.unit->receive(fins.at(0));
+            pair.steps(2);
+            ASSERT_EQ(count(pair.link->fromA, false, PduField::ACK), acks + 1U) << "repeated FIN not acknowledged";
+        }
     }
 }
 
@@ -1227,6 +1366,29 @@ TEST(RxPath, DestinationOutsideRxDirIsRejected) {
     EXPECT_TRUE(sameContent(src, pair.unitConfig.rxDir + "/in2"));
     EXPECT_EQ(pair.unit->ev_RxDestPathRejected().size(), 0U);
     EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 2U);
+}
+
+TEST(Admission, PduOfAReceiverStartsNoReceptionWhateverItsKind) {
+    Pair pair;
+    pair.start();
+    pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+    pair.peerSends(pair.src("a.src", 300), pair.scratch.path("a.dst"));
+    pair.steps(3);
+    U32 tried = 0;
+    for (Pdu pdu : pair.link->fromB) {
+        if (PduField::isFileData(pdu) || (PduField::directive(pdu) == PduField::METADATA) ||
+            (PduField::directive(pdu) == PduField::EOF_PDU)) {
+            pdu.bytes.at(0) |= 0x08;  // toward the file sender
+            pair.unit->clear();
+            pair.unit->receive(pdu);
+            tried++;
+            ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U);
+            EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::NO_TRANSACTION);
+        }
+    }
+    EXPECT_GE(tried, 3U);
+    pair.unit->cycle();
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
 }
 
 TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {

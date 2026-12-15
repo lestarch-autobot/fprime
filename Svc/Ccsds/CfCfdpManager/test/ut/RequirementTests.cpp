@@ -1574,10 +1574,11 @@ TEST(FileErrors, SeekErrorFailsTheSend) {
     pair.unit->failOpenFiles();
     pair.steps(30);
     const ChannelTelemetry t = pair.unit->telemetry(0);
-    // a retransmission fails once for a NAK, not at every PDU of every cycle until the peer gives up
+    // the retransmission fails once and fails the send, not at every PDU of every cycle until the peer gives up
     ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
-    EXPECT_GE(t.get_faultFileSeek(), 1U);
-    EXPECT_LE(t.get_faultFileSeek(), count(pair.link->fromB, false, PduField::NAK));
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().at(0).conditionCode, 22) << "read failure";
+    EXPECT_EQ(t.get_faultFileSeek(), 1U);
+    EXPECT_GT(count(pair.link->fromB, false, PduField::NAK), 1U);
     EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 0U);
     EXPECT_EQ(count(pair.link->fromA, true), 6U) << "no File Data after the error";
 }

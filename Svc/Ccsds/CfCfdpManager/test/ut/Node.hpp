@@ -196,6 +196,9 @@ class NodeMixin : public GTestBase, public Node {
         ASSERT_EQ(this->m_dataInReturnSize, static_cast<FwSizeType>(data.size()));
     }
 
+    //! Forget the events, telemetry and command responses recorded so far: the histories are bounded
+    void forget() { this->clearHistory(); }
+
     bool sendFile(U8 channel, EntityId destEid, Class cfdpClass, Keep keep, const char* src, const char* dst) override {
         this->clearHistory();
         this->sendCmd_SendFile(0, 0, channel, destEid, cfdpClass, keep, 0, Fw::CmdStringArg(src),

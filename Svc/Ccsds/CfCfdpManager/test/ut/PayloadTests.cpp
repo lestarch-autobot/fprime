@@ -953,6 +953,44 @@ TEST(Priority, FileInUsesItsDefaultPriorityAndClass) {
     EXPECT_EQ(unit.fileDone().size(), 2U);
 }
 
+TEST(FileIn, CommandedSendOnTheChannelOfAFileInTransferIsNotReportedOnFileDoneOut) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    Unit& unit = *pair.unit;
+    ASSERT_EQ(unit.setFileInDefaults(0, PEER_EID, Class::CLASS_2, Keep::KEEP), Fw::CmdResponse::OK);
+    const std::string small = pair.src("small.src", 500);
+    const std::string big = pair.src("big.src", 6000);
+    ASSERT_EQ(unit.sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, small.c_str(),
+                               pair.scratch.path("small.dst").c_str()),
+              Fw::CmdResponse::OK);
+    ASSERT_EQ(unit.fileIn(big.c_str(), pair.scratch.path("big.dst").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
+    ASSERT_TRUE(pair.link->run(15, [&]() { return unit.ev_TxFileTransferCompleted().size() == 1; }));
+    EXPECT_STREQ(unit.ev_TxFileTransferCompleted().at(0).srcFile.toChar(), small.c_str());
+    EXPECT_EQ(unit.fileDone().size(), 0U) << "the commanded send is not the fileIn transfer";
+    ASSERT_TRUE(pair.link->run(60, [&]() { return unit.ev_TxFileTransferCompleted().size() == 2; }));
+    EXPECT_EQ(unit.fileDone().size(), 1U);
+}
+
+TEST(FileIn, ControlOctetsOfTheSourceNameAreReplacedInTxFileQueued) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    ASSERT_EQ(unit.setFileInDefaults(0, PEER_EID, Class::CLASS_1, Keep::KEEP), Fw::CmdResponse::OK);
+    const std::string src = pair.src(
+        "a\x01"
+        "b.src",
+        300);
+    ASSERT_EQ(unit.fileIn(src.c_str(), pair.scratch.path("a.dst").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
+    pair.steps(2);
+    ASSERT_EQ(unit.ev_TxFileQueued().size(), 1U);
+    std::string expected = src;
+    expected.replace(expected.find('\x01'), 1, "?");
+    EXPECT_STREQ(unit.ev_TxFileQueued().at(0).sourceFileName.toChar(), expected.c_str());
+}
+
 TEST(FileIn, FileDoneOutIsForTheFileInTransferOnly) {
     Pair pair;
     pair.unitConfig.maxPdusPerCycle = 1;
