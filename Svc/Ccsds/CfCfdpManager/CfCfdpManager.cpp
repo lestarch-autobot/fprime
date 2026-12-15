@@ -320,6 +320,9 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
         const U8 version = static_cast<U8>((pdu[0] >> 5) & 0x7);
         const bool crcFlag = (pdu[0] & 0x02) != 0;
         const bool largeFile = (pdu[0] & 0x01) != 0;
+        // direction in bit 3: 0 is toward the file receiver, so the PDU is of the file sender
+        const bool towardReceiver = (pdu[0] & 0x08) == 0;
+        Fw::ParamValid valid = Fw::ParamValid::INVALID;
         const FwSizeType dataLength = (static_cast<FwSizeType>(pdu[1]) << 8) | pdu[2];
         const FwSizeType headerSize = FIXED_HEADER_SIZE + (2 * (static_cast<FwSizeType>((pdu[3] >> 4) & 0x7) + 1)) +
                                       (static_cast<FwSizeType>(pdu[3] & 0x7) + 1);
@@ -336,8 +339,14 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
             reason = CfRxDropReason::LENGTH_MISMATCH;
         } else if (pduSize > MaxPduSize) {
             reason = CfRxDropReason::TOO_LONG;
-        } else if (CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum) &&
-                   CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
+        } else if (!CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum)) {
+            // the engine drops it: an entity ID or sequence number longer than it holds
+            admitted = true;
+        } else if (towardReceiver && (srcEid == this->paramGet_LocalEid(valid))) {
+            // It would open a reception with the source entity and sequence number of a send of this
+            // component, and a transaction command would then find the reception in place of the send
+            reason = CfRxDropReason::SOURCE_IS_LOCAL;
+        } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
             reason = CfRxDropReason::DUPLICATE_TRANSACTION;
         } else {
             admitted = true;

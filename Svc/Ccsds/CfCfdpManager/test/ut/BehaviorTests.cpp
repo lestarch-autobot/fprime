@@ -822,6 +822,35 @@ TEST(Admission, TransactionInReceptionIsRejectedOnAnotherChannel) {
     EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
 }
 
+TEST(Admission, PduOfASenderWithTheLocalEntityAsSourceIsDropped) {
+    Pair pair;
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.start();
+    pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+    const std::string src = pair.src("a.src");
+    pair.peerSends(src, pair.scratch.path("a.dst"));
+    pair.steps(4);
+    ASSERT_GE(pair.link->fromB.size(), 3U);
+    pair.unit->clear();
+    U32 sent = 0;
+    for (Pdu pdu : pair.link->fromB) {
+        // Metadata, File Data and EOF of a sender that names the unit as the source entity
+        const size_t eidSize = static_cast<size_t>((pdu.bytes.at(3) >> 4) & 0x7) + 1;
+        for (size_t i = 0; i < eidSize; i++) {
+            pdu.bytes.at(4 + i) = static_cast<U8>(UNIT_EID >> (8 * (eidSize - 1 - i)));
+        }
+        pair.unit->receive(pdu);
+        sent++;
+    }
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), sent);
+    for (U32 i = 0; i < sent; i++) {
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(i).reason, CfRxDropReason::SOURCE_IS_LOCAL);
+    }
+    pair.unit->cycle();
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_recvPdu(), 0U);
+}
+
 // ----------------------------------------------------------------------
 // Received file placement (CFCFDP-037 to 040)
 // ----------------------------------------------------------------------

@@ -493,11 +493,15 @@ TEST(Instances, FourInstancesOnTwoThreadsTransferConcurrently) {
 // An instance with static storage is cleaned up by its destructor after main() returns, when
 // function-local statics of the component may already be gone. The process must still exit 0.
 TEST(Instances, StaticInstanceIsCleanedUpAtExit) {
-    static Fw::MallocAllocator allocator;
-    static CfCfdpManager component("staticCfCfdpManager");
-    component.init(4, 7);
-    component.configure(allocator, 2);
-    SUCCEED();
+    EXPECT_EXIT(
+        {
+            static Fw::MallocAllocator allocator;
+            static CfCfdpManager component("staticCfCfdpManager");
+            component.init(4, 7);
+            component.configure(allocator, 2);
+            std::exit(0);
+        },
+        ::testing::ExitedWithCode(0), "");
 }
 
 // ----------------------------------------------------------------------

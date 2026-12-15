@@ -162,7 +162,7 @@ instance cfdpManager: Svc.Ccsds.Cfdp.CfCfdpManager base id 0x1000 queue size 30 
 ```
 
 `configure` asserts when the allocator returns less than `CfBridge_StorageSize()` or is called twice; an instance is configured once, also after `cleanup`.
-`CF_CFDP_InitEngine` failure raises `EngineInitFailed` and leaves the engine not ready.
+`CF_CFDP_InitEngine` failure raises `EngineInitFailed` and leaves the engine not ready. With the shim of this component the engine functions it calls cannot fail, so the branch is defensive and no unit test reaches it; the not-ready behavior of CFCFDP-042 is tested before `configure` and after `cleanup`.
 
 **Build.** The engine and the C part of the shim compile as C99 in the component's module; the wrapper and the rest of the shim as C++14, including engine headers inside `extern "C"`.
 Engine files compile with the engine's own warning set, not the F Prime one, since they may not be edited.
@@ -280,6 +280,7 @@ It starts the engine decoder on the PDU octets with `CF_CFDP_DecodeStart`, calls
 | Large-file flag is 0 | `LARGE_FILE_FLAG` |
 | Header length plus data-length field is at most the PDU size; only that many octets are given to the engine | `LENGTH_MISMATCH` |
 | No reception with the same source entity and sequence number is active on another channel | `DUPLICATE_TRANSACTION` |
+| A PDU of a file sender (direction toward the receiver) does not carry `LocalEid` as its source entity: its reception would have the source entity and sequence number of a send of this component, and `CancelTransaction`, `AbandonTransaction` and `SuspendResumeTransaction` would find it in place of the send. `CfdpManager` admits it. | `SOURCE_IS_LOCAL` |
 | The component queue has room for the buffer (checked by the overflow hook of `dataIn`) | `QUEUE_FULL` |
 
 The engine does not check the version or the CRC flag; those two checks keep `CfdpManager`'s header validation.
@@ -527,6 +528,7 @@ The emitted PDUs of each transaction are compared octet by octet in order after 
 | Engine not initialized; file open, read, write, seek, rename errors | 042, 043 |
 | `SendFile` and `fileIn` of a missing file and of a 2^31-octet file: exactly one failure report each | 016, 021, 022, 043 |
 | Same source entity and sequence number on two channels | 028 |
+| Metadata, File Data and EOF of a sender with `LocalEid` as source entity | 028 |
 | Eleven `SendFile` commands for a missing file, then a valid file completes | 011, 043 |
 | Polled directory with one too-large and one valid file, two intervals | 007, 016 |
 | Ping | 044 |
