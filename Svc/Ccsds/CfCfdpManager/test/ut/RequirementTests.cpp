@@ -187,16 +187,22 @@ TEST(Directories, OverLongEntriesAreSkippedAndReported) {
             ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, srcDir.c_str(), dstDir.c_str()),
                       Fw::CmdResponse::OK);
         }
-        pair.steps(20);
-        // a poll reports the entry again each interval
+        pair.steps(poll ? 100 : 20);
+        // a poll reports the entry again each interval, and no more than 10 times in 60 seconds
         ASSERT_GE(pair.unit->ev_PlaybackSourcePathTooLong().size(), 1U);
-        EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().size() == 1U, !poll);
+        EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().size(), poll ? 10U : 1U);
+        EXPECT_EQ(pair.unit->ev_PlaybackDestinationPathTooLong().size(), poll ? 10U : 1U);
+        if (poll) {
+            pair.unit->setTestTime(Fw::Time(TimeBase::TB_NONE, 61, 0));
+            pair.steps(4);
+            EXPECT_GT(pair.unit->ev_PlaybackSourcePathTooLong().size(), 10U);
+            EXPECT_GT(pair.unit->ev_PlaybackDestinationPathTooLong().size(), 10U);
+        }
         EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).length, static_cast<FwSizeType>(MaxFilePathSize));
         EXPECT_EQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).maxLength, static_cast<FwSizeType>(MaxFilePathSize));
         EXPECT_STREQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).directory.toChar(), srcDir.c_str());
         EXPECT_STREQ(pair.unit->ev_PlaybackSourcePathTooLong().at(0).entry.toChar(), longForSource.c_str());
         ASSERT_GE(pair.unit->ev_PlaybackDestinationPathTooLong().size(), 1U);
-        EXPECT_EQ(pair.unit->ev_PlaybackDestinationPathTooLong().size() == 1U, !poll);
         EXPECT_EQ(pair.unit->ev_PlaybackDestinationPathTooLong().at(0).length,
                   static_cast<FwSizeType>(MaxFilePathSize));
         EXPECT_EQ(pair.unit->ev_PlaybackDestinationPathTooLong().at(0).maxLength,
@@ -943,7 +949,6 @@ TEST(Parameters, LocalEidChangeAppliesToTheNextCycle) {
     pair.steps(5);
     ASSERT_FALSE(pair.link->fromA.empty());
     for (const Pdu& pdu : pair.link->fromA) {
-        // source entity ID: the four octets after the fixed header
         // source entity ID: the octet after the fixed header, at the identifier width of these entities
         ASSERT_EQ(pdu.bytes.at(3), 0);
         EXPECT_EQ(pdu.bytes.at(4), 77);
@@ -1102,6 +1107,7 @@ TEST(Parameters, FileInDefaultChannelOutOfRangeFailsTheRequest) {
     EXPECT_EQ(pair.unit->fileDone().at(0).resp.get_status(), Svc::SendFileStatus::STATUS_INVALID);
     ASSERT_EQ(pair.unit->ev_InvalidChannel().size(), 1U);
     EXPECT_EQ(pair.unit->ev_InvalidChannel().at(0).channelId, NumChannels);
+    EXPECT_EQ(pair.unit->ev_InvalidChannel().at(0).maxChannelId, NumChannels);
     EXPECT_TRUE(pair.link->fromA.empty());
 }
 

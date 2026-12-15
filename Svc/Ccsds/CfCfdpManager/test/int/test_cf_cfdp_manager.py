@@ -9,7 +9,8 @@ Environment (defaults in parentheses):
     CFCFDP_RECEIVER  instance name of the receiving entity (cfdpB)
     CFCFDP_DEST_EID  entity ID of the receiving entity (43)
     CFCFDP_ZERO_LENGTH  0 when the sender is a CfdpManager: the empty file is not sent (1)
-    CFCFDP_DIR       directory the flight software can read and write, also writable by this test (default: a temporary directory made for the run)
+    CFCFDP_NUM_CHANNELS  number of channels of the sending entity (2)
+    CFCFDP_DIR       directory the flight software can read and write, also writable by this test (default: a temporary directory made for the run); with the 14 characters of the longest file name it must fit a command string argument of the deployment (FW_CMD_STRING_MAX_SIZE)
 """
 
 import atexit
@@ -32,10 +33,10 @@ if "CFCFDP_DIR" in os.environ:
     DIRECTORY = Path(os.environ["CFCFDP_DIR"])
 else:
     # a directory of this run only, removed when it ends
-    DIRECTORY = Path(tempfile.mkdtemp(prefix="cfcfdp_int_"))
+    DIRECTORY = Path(tempfile.mkdtemp(prefix="cfi_"))
     atexit.register(shutil.rmtree, DIRECTORY, ignore_errors=True)
 TRANSFER_TIMEOUT = 120
-NUM_CHANNELS = 2
+NUM_CHANNELS = int(os.environ.get("CFCFDP_NUM_CHANNELS", "2"))
 
 
 def make_source(name, size):

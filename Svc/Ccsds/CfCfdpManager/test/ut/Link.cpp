@@ -34,8 +34,8 @@ void removeTree(const std::string& path) {
 }  // namespace
 
 ScratchDir ::ScratchDir() {
-    const char* const base = ::getenv("TMPDIR");
-    std::string pattern = std::string(((base != nullptr) && (base[0] != 0)) ? base : "/tmp") + "/cfcfdp_ut_XXXXXX";
+    // Not under TMPDIR: the paths are command arguments, which hold FW_CMD_STRING_MAX_SIZE characters
+    std::string pattern = "/tmp/cfXXXXXX";
     // No test runs without a directory of its own
     const char* const created = ::mkdtemp(&pattern[0]);
     FW_ASSERT(created != nullptr);

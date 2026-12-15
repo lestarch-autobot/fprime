@@ -31,6 +31,10 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     void failOpenFiles();
     //! The most entries read from one open directory in the cycle so far
     U32 directoryEntriesThisCycle() const;
+    //! Raise an event as the engine does
+    void engineEvent(U16 eventId, U16 eventType, const char* text);
+    //! The checksum octets per cycle the engine was given
+    U32 engineRxCrcBytesPerCycle();
     //! Number of directories the engine has open
     U32 openDirectories() const;
 

@@ -111,6 +111,9 @@ class Unit : public CfCfdpManagerTester {
                                 Keep keep,
                                 const char* src,
                                 const char* dst) {
+        // a longer name would be cut and the test would fail for another reason
+        EXPECT_LT(::strlen(src), static_cast<size_t>(Fw::CmdStringArg::STRING_SIZE)) << src;
+        EXPECT_LT(::strlen(dst), static_cast<size_t>(Fw::CmdStringArg::STRING_SIZE)) << dst;
         return this->command([&]() {
             this->sendCmd_SendFile(0, COMMAND_SEQUENCE, channel, dest, cfdpClass, keep, 0, Fw::CmdStringArg(src),
                                    Fw::CmdStringArg(dst));
@@ -121,16 +124,23 @@ class Unit : public CfCfdpManagerTester {
                                 Class cfdpClass,
                                 Keep keep,
                                 const char* src,
-                                const char* dst) {
+                                const char* dst,
+                                U8 priority = 0) {
         return this->command([&]() {
-            this->sendCmd_PlaybackDirectory(0, COMMAND_SEQUENCE, channel, dest, cfdpClass, keep, 0,
+            this->sendCmd_PlaybackDirectory(0, COMMAND_SEQUENCE, channel, dest, cfdpClass, keep, priority,
                                             Fw::CmdStringArg(src), Fw::CmdStringArg(dst));
         });
     }
-    Fw::CmdResponse
-    pollCmd(U8 channel, U8 pollId, EntityId dest, Class cfdpClass, U32 interval, const char* src, const char* dst) {
+    Fw::CmdResponse pollCmd(U8 channel,
+                            U8 pollId,
+                            EntityId dest,
+                            Class cfdpClass,
+                            U32 interval,
+                            const char* src,
+                            const char* dst,
+                            U8 priority = 0) {
         return this->command([&]() {
-            this->sendCmd_PollDirectory(0, COMMAND_SEQUENCE, channel, pollId, dest, cfdpClass, 0, interval,
+            this->sendCmd_PollDirectory(0, COMMAND_SEQUENCE, channel, pollId, dest, cfdpClass, priority, interval,
                                         Fw::CmdStringArg(src), Fw::CmdStringArg(dst));
         });
     }

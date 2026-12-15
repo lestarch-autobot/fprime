@@ -381,6 +381,7 @@ TEST(FuzzReceive, NakForMetadataAroundTheEndOfASend) {
         sender.pair.unit->receive(nakForMetadata(sender.seq));
         sender.pair.unit->receive(fin(sender.seq));
         sender.cycle(30);
+        EXPECT_EQ(sender.pair.unit->telemetry(0).get_queueTxActive(), 0U);
     }
     // NAK, then a cancel command, an abandon command, the inactivity limit
     {
@@ -388,12 +389,14 @@ TEST(FuzzReceive, NakForMetadataAroundTheEndOfASend) {
         sender.pair.unit->receive(nakForMetadata(sender.seq));
         EXPECT_EQ(sender.pair.unit->cancelCmd(0, sender.seq, UNIT_EID), Fw::CmdResponse::OK);
         sender.cycle(30);
+        EXPECT_EQ(sender.pair.unit->ev_TxFileTransferFailed().size(), 1U);
     }
     {
         Sender sender(3, 1);
         sender.pair.unit->receive(nakForMetadata(sender.seq));
         EXPECT_EQ(sender.pair.unit->abandonCmd(0, sender.seq, UNIT_EID), Fw::CmdResponse::OK);
         sender.cycle(30);
+        EXPECT_EQ(sender.pair.unit->ev_TxFileTransferFailed().size(), 1U);
     }
     {
         Sender sender(0, 1);
@@ -478,7 +481,8 @@ TEST(Instances, QueueNoDeeperThanTheReserveAsserts) {
             component.init(4, 8);
             component.configure(allocator, 2);
         },
-        "");
+        // the assertion of configure() on the queue depth, which is its argument
+        "CfCfdpManager\\.cpp:[0-9]+\" 4");
 }
 
 // ----------------------------------------------------------------------

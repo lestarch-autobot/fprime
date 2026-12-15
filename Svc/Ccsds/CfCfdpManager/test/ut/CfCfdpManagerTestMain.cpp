@@ -382,8 +382,9 @@ TEST(Reference, R4SenderClass2Cancel) {
     const Recording oldRun = runReference<CfdpManagerTester>(reference, true, scratch);
     *cancelled = false;
     const Recording newRun = runReference<CfCfdpManagerTester>(reference, true, scratch);
-    ASSERT_GE(oldRun.unitPdus.size(), 4U);
-    ASSERT_GE(newRun.unitPdus.size(), 3U);
+    // at least one ACK of FIN from each
+    ASSERT_GE(oldRun.unitPdus.size(), 5U);
+    ASSERT_GE(newRun.unitPdus.size(), 4U);
     for (size_t i = 0; i < 3; i++) {
         EXPECT_TRUE(table6(oldRun.unitPdus[i], true).bytes == newRun.unitPdus[i].bytes) << "PDU " << i;
     }
@@ -403,10 +404,8 @@ TEST(Reference, R4SenderClass2Cancel) {
 
 TEST(Reference, R13SenderClass2FinRepeated) {
     Reference reference;
-    reference.makeFilter = [](Node&, Node& peer) {
+    reference.makeFilter = [](Node&, Node&) {
         auto repeated = std::make_shared<bool>(false);
-        Node* const receiver = &peer;
-        (void)receiver;
         return [repeated](LinkDirection d, Pdu& pdu) {
             // withhold the first ACK of FIN so that the peer sends its FIN again
             if ((d == LinkDirection::A_TO_B) && !*repeated && (PduField::directive(pdu) == PduField::ACK) &&

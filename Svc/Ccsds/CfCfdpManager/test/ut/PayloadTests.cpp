@@ -270,6 +270,56 @@ TEST(EventPayloads, TransferEventsNameTheTransactionAndItsFiles) {
     }
 }
 
+TEST(EventPayloads, ReceptionWithoutMetadataNamesNoFileOfAnEarlierTransaction) {
+    Pair pair;
+    pair.unitConfig.inactivityTimer = 3;
+    pair.start();
+    // every history of the channel is used once, by sends that name files
+    for (U32 i = 0; i < 300; i++) {
+        ASSERT_EQ(
+            pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, "/nonexistent/earlier.src", "earlier.dst"),
+            Fw::CmdResponse::OK);
+        pair.unit->cycle();
+        pair.unit->cycle();
+        pair.unit->clear();
+    }
+    // a reception whose Metadata PDU is lost ends at the inactivity timer
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        return (d == LinkDirection::B_TO_A) && PduField::isFileData(pdu);
+    };
+    pair.peerSends(pair.src("a.src", 300), pair.scratch.path("a.dst"), Class::CLASS_1);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).srcFile.toChar(), "");
+    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "");
+    // condition code 8: inactivity detected
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 8);
+}
+
+TEST(EventPayloads, EngineStatusAboveTheConditionCodesIsReportedAsItIs) {
+    // a Finished PDU before the EOF was sent: engine status 21, early FIN
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    pair.link->filter = unitIsNotHeard();
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 9000).c_str(), "x"),
+              Fw::CmdResponse::OK);
+    pair.steps(3);
+    ASSERT_EQ(count(pair.link->fromA, false, PduField::EOF_PDU), 0U);
+    Pdu fin = pair.link->fromA.at(0);
+    const FwSizeType header = PduField::headerSize(fin);
+    fin.bytes.resize(header + 2);
+    fin.bytes[0] = 0x28;  // file directive, toward the sender, acknowledged mode
+    fin.bytes[1] = 0;
+    fin.bytes[2] = 2;
+    fin.bytes[header] = PduField::FIN;
+    fin.bytes[header + 1] = 0x00;
+    pair.unit->receive(fin);
+    pair.steps(10);
+    ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().at(0).conditionCode, 21);
+}
+
 TEST(RxPath, DestinationThatCannotBeResolvedIsRejected) {
     Pair pair;
     pair.unitConfig.rxDir = pair.scratch.mkdir("rx");
@@ -515,7 +565,11 @@ TEST(TelemetryValues, ParametersAreMirroredOnChange) {
     ASSERT_EQ(unit.setChannels(changed), Fw::CmdResponse::OK);
     ASSERT_EQ(unit.tlm_PRM_CHANNEL_CONFIG().size(), 1U);
     EXPECT_EQ(unit.tlm_PRM_CHANNEL_CONFIG().at(0).arg, changed.channels());
-    // A cycle does not write them again
+    // Setting the same value again does not write it again, nor does a cycle
+    ASSERT_EQ(unit.setLocalEid(77), Fw::CmdResponse::OK);
+    ASSERT_EQ(unit.setChunkSize(333), Fw::CmdResponse::OK);
+    ASSERT_EQ(unit.setChannels(changed), Fw::CmdResponse::OK);
+    EXPECT_EQ(unit.tlm_PRM_OUTGOING_FILE_CHUNK_SIZE().size(), 1U);
     pair.steps(3);
     EXPECT_EQ(unit.tlm_PRM_LOCAL_EID().size(), 1U);
     EXPECT_EQ(unit.tlm_PRM_CHANNEL_CONFIG().size(), 1U);
@@ -686,6 +740,58 @@ TEST(Priority, PendingSendsStartInPriorityOrder) {
     EXPECT_EQ(eofOrder(pair.link->fromA, 0), (std::vector<U32>{first, first + 1, first + 3, first + 4, first + 2}));
 }
 
+TEST(Priority, PlaybackAndPollFilesTakeTheirPriorityAndClass) {
+    for (const bool poll : {false, true}) {
+        SCOPED_TRACE(poll);
+        Pair pair;
+        pair.unitConfig.maxPdusPerCycle = 1;
+        pair.start();
+        Unit& unit = *pair.unit;
+        const std::string srcDir = pair.scratch.mkdir("s");
+        const std::string dstDir = pair.scratch.mkdir("d");
+        writeFile(srcDir + "/entry", 3000);
+        ASSERT_EQ(unit.sendFilePriorityCmd(0, PEER_EID, Class::CLASS_2, 0, pair.src("blocker.src", 6000).c_str(),
+                                           pair.scratch.path("blocker").c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(2);
+        ASSERT_EQ(unit.sendFilePriorityCmd(0, PEER_EID, Class::CLASS_2, 5, pair.src("urgent.src", 3000).c_str(),
+                                           pair.scratch.path("urgent").c_str()),
+                  Fw::CmdResponse::OK);
+        ASSERT_EQ(unit.sendFilePriorityCmd(0, PEER_EID, Class::CLASS_2, 200, pair.src("low.src", 3000).c_str(),
+                                           pair.scratch.path("low").c_str()),
+                  Fw::CmdResponse::OK);
+        const U32 blocker = unit.ev_TxFileQueued().at(0).transactionSeq;
+        const U32 urgent = blocker + 1;
+        const U32 low = blocker + 2;
+        const U32 entry = blocker + 3;
+        // between the two pending commanded sends, and Class 1
+        if (poll) {
+            ASSERT_EQ(unit.pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, srcDir.c_str(), dstDir.c_str(), 100),
+                      Fw::CmdResponse::OK);
+        } else {
+            ASSERT_EQ(unit.playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, srcDir.c_str(), dstDir.c_str(), 100),
+                      Fw::CmdResponse::OK);
+        }
+        pair.steps(4);
+        if (poll) {
+            ASSERT_EQ(unit.stopPollCmd(0, 0), Fw::CmdResponse::OK);
+        }
+        pair.steps(100);
+        EXPECT_EQ(eofOrder(pair.link->fromA, 0), (std::vector<U32>{blocker, urgent, entry, low}));
+        U32 pdusOfEntry = 0;
+        for (const Pdu& pdu : pair.link->fromA) {
+            if (seqOf(pdu) == entry) {
+                pdusOfEntry++;
+                EXPECT_TRUE(unacknowledged(pdu));
+            } else {
+                EXPECT_FALSE(unacknowledged(pdu));
+            }
+        }
+        EXPECT_GE(pdusOfEntry, 3U);
+        EXPECT_TRUE(fileExists(dstDir + "/entry"));
+    }
+}
+
 // As in CfdpManager, the queue is searched from its end for a send of the same or a more urgent
 // priority, and a send more urgent than every pending one finds none and goes last
 TEST(Priority, SendMoreUrgentThanEveryPendingOneGoesLast) {
@@ -732,12 +838,16 @@ TEST(Priority, FileInUsesItsDefaultPriorityAndClass) {
         Fw::CmdResponse::OK);
     ASSERT_EQ(unit.fileIn(srcFileIn.c_str(), pair.scratch.path("viaFileIn").c_str()).get_status(),
               Svc::SendFileStatus::STATUS_OK);
-    // a fileIn request raises no TxFileQueued; its sequence number follows that of the commands
+    // a fileIn request starts at the next cycle; its sequence number follows that of the commands
     ASSERT_EQ(unit.ev_TxFileQueued().size(), 3U);
     const U32 blocker = unit.ev_TxFileQueued().at(0).transactionSeq;
     const U32 urgent = blocker + 1;
     const U32 low = blocker + 2;
     const U32 viaFileIn = blocker + 3;
+    pair.steps(1);
+    ASSERT_EQ(unit.ev_TxFileQueued().size(), 4U);
+    EXPECT_EQ(unit.ev_TxFileQueued().at(3).transactionSeq, viaFileIn);
+    EXPECT_STREQ(unit.ev_TxFileQueued().at(3).sourceFileName.toChar(), srcFileIn.c_str());
     pair.steps(120);
     // priority 150 places it between the two commanded sends
     EXPECT_EQ(eofOrder(pair.link->fromA, 0), (std::vector<U32>{blocker, urgent, viaFileIn, low}));
@@ -1179,6 +1289,18 @@ TEST(Cleanup, BuffersHeldForReturnAreReturned) {
     EXPECT_EQ(unit.m_dataInReturned, 4U) << "those not queued";
     unit.dispatchAll();
     EXPECT_EQ(unit.m_dataInReturned, depth) << "and those queued, when dispatched";
+    // the engine is not ready after cleanup
+    const std::string src = pair.src("a.src");
+    const std::string dst = pair.scratch.path("a.dst");
+    const U32 notReady = unit.n_EngineNotReady();
+    EXPECT_EQ(unit.sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), dst.c_str()),
+              Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(unit.fileIn(src.c_str(), dst.c_str()).get_status(), Svc::SendFileStatus::STATUS_INVALID);
+    EXPECT_EQ(unit.n_EngineNotReady(), notReady + 2);
+    pair.link->fromA.clear();
+    pair.steps(3);
+    EXPECT_TRUE(pair.link->fromA.empty());
+    EXPECT_EQ(unit.fileDone().size(), 0U);
 }
 
 TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {

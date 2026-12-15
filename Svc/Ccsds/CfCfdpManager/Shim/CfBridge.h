@@ -141,6 +141,12 @@ bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum
 //! True when (srcEid, seqNum) is a send that waits on a pending queue and has sent nothing
 bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum);
 
+//! True if the engine holds a transaction with this source entity and sequence number on the channel
+bool CfBridge_TransactionKnown(uint8 channel, uint32 srcEid, uint32 seqNum);
+
+//! The entity ID the engine uses, which a LocalEid parameter set since the last cycle has not reached yet
+uint32 CfBridge_LocalEid(void);
+
 //! End the reception (srcEid, seqNum) with file size error or else filestore rejection
 void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeError);
 

@@ -11,6 +11,12 @@ void CfCfdpTest_SetSequenceNumber(uint32 value) {
     CF_GetEngine()->seq_num = value;
 }
 
+uint32 CfCfdpTest_RxCrcBytesPerCycle(void);
+
+uint32 CfCfdpTest_RxCrcBytesPerCycle(void) {
+    return CF_GetEngine()->config.rx_crc_calc_bytes_per_wakeup;
+}
+
 uint32 CfCfdpTest_UnaccountedChunkLists(void);
 
 static CF_CListTraverse_Status_t CfCfdpTest_CountNode(CF_CListNode_t* node, void* context) {

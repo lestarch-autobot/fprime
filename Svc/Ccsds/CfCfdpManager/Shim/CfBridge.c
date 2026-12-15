@@ -243,8 +243,11 @@ static void CfBridge_ClearUnusedHistories(uint8 channel) {
         CF_CListNode_t* const head = CfBridge_Channel(channel)->qs[queues[q]];
         CF_CListNode_t* node = head;
         for (uint32 i = 0; (node != NULL) && (i < CF_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
-            /* as in a history never used */
-            container_of(node, CF_History_t, cl_node)->txn_stat = CF_TxnStatus_NO_ERROR;
+            /* as in a history never used: a reception that ends before its Metadata PDU sets no names */
+            CF_History_t* const history = container_of(node, CF_History_t, cl_node);
+            history->txn_stat = CF_TxnStatus_NO_ERROR;
+            history->fnames.src_filename[0] = 0;
+            history->fnames.dst_filename[0] = 0;
             node = (node->next == head) ? NULL : node->next;
         }
     }
@@ -373,6 +376,14 @@ bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum
         }
     }
     return found;
+}
+
+bool CfBridge_TransactionKnown(uint8 channel, uint32 srcEid, uint32 seqNum) {
+    return CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid) != NULL;
+}
+
+uint32 CfBridge_LocalEid(void) {
+    return CfBridge_Get()->app.engine.config.local_eid;
 }
 
 bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum) {

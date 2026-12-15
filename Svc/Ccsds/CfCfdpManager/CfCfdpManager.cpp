@@ -74,6 +74,9 @@ constexpr U32 SHIM_SEEK_SET = 0;
 constexpr U32 SHIM_SEEK_END = 2;
 
 // CFE_EVS event types (Shim/cfe.h)
+// File directive codes of the PDUs a reception can start with
+constexpr U8 DIRECTIVE_EOF = 0x04;
+constexpr U8 DIRECTIVE_METADATA = 0x07;
 constexpr U16 SHIM_EVENT_DEBUG = 1;
 constexpr U16 SHIM_EVENT_INFORMATION = 2;
 
@@ -319,6 +322,8 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
     // cannot fill it and make the next message of another port assert
     const FwSizeType depth = this->m_queue.getDepth();
     const FwSizeType reserve = FW_MIN(depth, FW_MAX(depth / PDU_QUEUE_RESERVE_DIVISOR, PDU_QUEUE_RESERVE_MIN));
+    // The count is read while the component thread may take a message off the queue: it is then at most
+    // one too high, and one PDU that would have fit is held for return
     if ((this->m_queue.getMessagesAvailable() >= (depth - reserve)) && (this->m_refusedCount < REFUSED_PDU_DEPTH)) {
         this->m_refused[this->m_refusedCount].channel = static_cast<U8>(portNum);
         this->m_refused[this->m_refusedCount].buffer = fwBuffer;
@@ -391,8 +396,9 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
         const bool largeFile = (pdu[0] & 0x01) != 0;
         // direction in bit 3: 0 is toward the file receiver, so the PDU is of the file sender
         const bool towardReceiver = (pdu[0] & 0x08) == 0;
-        Fw::ParamValid valid = Fw::ParamValid::INVALID;
-        const U32 localEid = this->paramGet_LocalEid(valid);
+        const bool fileData = (pdu[0] & 0x10) != 0;
+        // the entity ID the engine holds: a LocalEid set by command reaches it at the next cycle
+        const U32 localEid = CfBridge_LocalEid();
         const FwSizeType dataLength = (static_cast<FwSizeType>(pdu[1]) << 8) | pdu[2];
         const FwSizeType headerSize = FIXED_HEADER_SIZE + (2 * (static_cast<FwSizeType>((pdu[3] >> 4) & 0x7) + 1)) +
                                       (static_cast<FwSizeType>(pdu[3] & 0x7) + 1);
@@ -424,6 +430,14 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             reason = CfRxDropReason::SEND_NOT_STARTED;
         } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
             reason = CfRxDropReason::DUPLICATE_TRANSACTION;
+        } else if (!CfBridge_TransactionKnown(channel, srcEid, seqNum) &&
+                   !(towardReceiver && (fileData || ((dataLength > 0) && ((pdu[headerSize] == DIRECTIVE_EOF) ||
+                                                                          (pdu[headerSize] == DIRECTIVE_METADATA)))))) {
+            // The engine opens a reception for any PDU of an unknown transaction that names the local entity
+            // as destination. A reception starts with Metadata, File Data or EOF from the sender; an ACK of
+            // the FIN of a reception that has ended would open a second one, which truncates the temporary
+            // file of the first and sends a FIN of its own.
+            reason = CfRxDropReason::NO_TRANSACTION;
         } else {
             admitted = true;
         }
@@ -949,6 +963,8 @@ void CfCfdpManager ::drainFileInQueue() {
                 record->active = true;
                 record->channel = channel;
                 record->seqNum = seqNum;
+                // As for a command: the ground needs the sequence number to control the transfer
+                this->log_ACTIVITY_LO_TxFileQueued(printable(request.sourceFileName), seqNum);
                 started = true;
             }
         } else {
@@ -962,7 +978,9 @@ void CfCfdpManager ::drainFileInQueue() {
             response.set_status((channel >= NumChannels) ? Svc::SendFileStatus::STATUS_INVALID
                                                          : Svc::SendFileStatus::STATUS_ERROR);
             response.set_context(0);
-            this->fileDoneOut_out(0, response);
+            if (this->isConnected_fileDoneOut_OutputPort(0)) {
+                this->fileDoneOut_out(0, response);
+            }
         }
     }
 }
@@ -1022,7 +1040,9 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
                 Svc::SendFileResponse response;
                 response.set_status(success ? Svc::SendFileStatus::STATUS_OK : Svc::SendFileStatus::STATUS_ERROR);
                 response.set_context(0);
-                this->fileDoneOut_out(0, response);
+                if (this->isConnected_fileDoneOut_OutputPort(0)) {
+                    this->fileDoneOut_out(0, response);
+                }
             }
         }
     } else if (success) {
@@ -1036,6 +1056,8 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
 
 void CfCfdpManager ::shimEot(const CfBridge_Eot& eot) {
     bool success = (eot.status == 0);
+    // As CfdpManager: the status of the engine, which is a CFDP condition code up to 15 and a status of
+    // the engine's own from 16
     U8 conditionCode = static_cast<U8>(eot.status);
     if (eot.abandoned && success) {
         // An abandoned transaction did not complete, whatever its status was
@@ -1437,7 +1459,9 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
                                                                 Fw::String(entry));
         } else {
             Fw::String path;
-            path.format("%s/%s", srcDir, entry);
+            // fits: the lengths were checked above
+            const Fw::FormatStatus formatStatus = path.format("%s/%s", srcDir, entry);
+            FW_ASSERT(formatStatus == Fw::FormatStatus::SUCCESS, static_cast<FwAssertArgType>(formatStatus));
             if (Os::FileSystem::getPathType(path.toChar()) == Os::FileSystem::PathType::FILE) {
                 copyString(name, entry, nameSize);
                 return SHIM_SUCCESS;

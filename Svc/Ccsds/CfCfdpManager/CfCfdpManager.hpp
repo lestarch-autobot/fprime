@@ -17,6 +17,7 @@
 #include <Os/Queue.hpp>
 #include <Svc/Ccsds/CfCfdpManager/CfCfdpManagerComponentAc.hpp>
 #include <atomic>
+#include <type_traits>
 
 namespace Svc {
 namespace Ccsds {
@@ -38,8 +39,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     ~CfCfdpManager();
 
     //! Allocate the engine storage and the fileIn request queue, and initialize the engine.
-    //! Call after init(), before or after the parameters are loaded: before, the engine starts with the
-    //! parameter defaults and takes the loaded values at the first cycle.
+    //! Call after init(), before or after the parameters are loaded: before, the engine takes the
+    //! loaded values when loadParameters() returns.
     void configure(Fw::MemAllocator& allocator,  //!< Allocator of the engine storage
                    FwSizeType fileQueueDepth,    //!< Depth of the fileIn request queue
                    FwEnumStoreType memId = 0     //!< Memory ID passed to the allocator
@@ -89,6 +90,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
         char sourceFileName[CFCFDP_MAX_FILE_PATH_SIZE];
         char destFileName[CFCFDP_MAX_FILE_PATH_SIZE];
     };
+
+    // Copied through m_fileInQueue as octets
+    static_assert(std::is_trivially_copyable<FileInRequest>::value, "FileInRequest is queued as octets");
 
     //! A transaction started from fileIn
     struct FileInTransaction {
