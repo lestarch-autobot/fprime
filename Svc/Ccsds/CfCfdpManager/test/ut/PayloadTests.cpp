@@ -720,6 +720,22 @@ TEST(Output, BuffersExhaustedIsReportedAgainAfterABufferWasGranted) {
     pair.unit->failAllocation = false;
 }
 
+TEST(Output, EveryPduAsksForABufferOfTheLargestPduAndTheDescriptor) {
+    Pair pair;
+    pair.start();
+    const std::string src = pair.src("a.src", 3000);
+    const std::string dst = pair.scratch.path("a.dst");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), dst.c_str()),
+              Fw::CmdResponse::OK);
+    pair.steps(40);
+    ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+    // Metadata, File Data, EOF and the ACK of FIN: PDUs of several sizes
+    ASSERT_GE(pair.unit->allocationSizes.size(), 4U);
+    for (const FwSizeType size : pair.unit->allocationSizes) {
+        EXPECT_EQ(size, MaxPduSize + sizeof(FwPacketDescriptorType));
+    }
+}
+
 TEST(Output, BufferSmallerThanAskedForIsReturnedAndTheSendContinues) {
     Pair pair;
     pair.unitConfig.maxPdusPerCycle = 1;

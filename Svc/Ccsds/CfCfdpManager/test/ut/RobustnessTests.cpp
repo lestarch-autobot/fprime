@@ -782,7 +782,7 @@ TEST(HistoryReuse, TransfersSucceedAfterMoreFailedTransactionsThanHistories) {
     }
 }
 
-TEST(HistoryReuse, TwoReceptionsStartedBetweenTwoCyclesTakeNoStatusOfFailedSends) {
+TEST(HistoryReuse, ReceptionsStartedBetweenTwoCyclesTakeNoStatusOfFailedSends) {
     Pair pair;
     pair.start();
     const std::string src = pair.src("a.src", 100);
@@ -806,13 +806,17 @@ TEST(HistoryReuse, TwoReceptionsStartedBetweenTwoCyclesTakeNoStatusOfFailedSends
     pair.steps(2 * pair.unitConfig.ackTimer + 3);
     pair.unit->clear();
     pair.peer->forget();
-    // the PDUs of two sends of the peer are kept back, then given to the unit with no cycle between
+    // the PDUs of as many sends of the peer as the unit receives at once (MaxSimultaneousRx) are kept back, then given
+    // to the unit with no cycle between
+    constexpr U32 RECEPTIONS = 5;
     pair.link->filter = [](LinkDirection, Pdu&) { return false; };
     const size_t before = pair.link->fromB.size();
-    pair.peerSends(pair.src("b.src", 300), pair.scratch.path("b.dst"), Class::CLASS_1, 0);
-    pair.peerSends(pair.src("c.src", 300), pair.scratch.path("c.dst"), Class::CLASS_1, 0);
-    pair.steps(30);
-    ASSERT_EQ(count(pair.link->fromB, false, PduField::EOF_PDU), 2U);
+    for (U32 i = 0; i < RECEPTIONS; i++) {
+        const std::string name = std::to_string(i);
+        pair.peerSends(pair.src(name + ".src", 300), pair.scratch.path(name + ".dst"), Class::CLASS_1, 0);
+    }
+    pair.steps(40);
+    ASSERT_EQ(count(pair.link->fromB, false, PduField::EOF_PDU), RECEPTIONS);
     const std::vector<Pdu> kept(pair.link->fromB.begin() + static_cast<std::ptrdiff_t>(before), pair.link->fromB.end());
     for (const bool metadata : {true, false}) {
         for (const Pdu& pdu : kept) {
@@ -822,9 +826,11 @@ TEST(HistoryReuse, TwoReceptionsStartedBetweenTwoCyclesTakeNoStatusOfFailedSends
         }
     }
     pair.steps(2 * pair.unitConfig.ackTimer + 10);
-    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 2U);
-    EXPECT_TRUE(sameContent(pair.scratch.path("b.src"), pair.scratch.path("b.dst")));
-    EXPECT_TRUE(sameContent(pair.scratch.path("c.src"), pair.scratch.path("c.dst")));
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), RECEPTIONS);
+    for (U32 i = 0; i < RECEPTIONS; i++) {
+        const std::string name = std::to_string(i);
+        EXPECT_TRUE(sameContent(pair.scratch.path(name + ".src"), pair.scratch.path(name + ".dst"))) << i;
+    }
 }
 
 // A playback and a poll start their sends in the same engine function (CF_CFDP_ProcessPlaybackDirectory)

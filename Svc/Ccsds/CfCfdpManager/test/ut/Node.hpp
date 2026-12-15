@@ -228,6 +228,8 @@ class NodeMixin : public GTestBase, public Node {
     std::vector<FwIndexType> m_dataInReturnPorts;
     const U8* m_dataInReturnData = nullptr;
     FwSizeType m_dataInReturnSize = 0;
+    //! Size asked for in each bufferAllocate call that was not refused
+    std::vector<FwSizeType> allocationSizes;
     //! Port of each bufferDeallocate call
     std::vector<FwIndexType> deallocatedOn;
 
@@ -236,6 +238,7 @@ class NodeMixin : public GTestBase, public Node {
         if (this->failAllocation) {
             return Fw::Buffer();
         }
+        this->allocationSizes.push_back(size);
         this->buffersOutstanding++;
         if (this->shortAllocation) {
             return Fw::Buffer(new U8[size], size - 1, static_cast<U32>(portNum));

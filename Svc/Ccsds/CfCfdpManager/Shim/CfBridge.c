@@ -242,12 +242,12 @@ bool CfBridge_SetConfig(const CfBridge_EngineConfig* engineConfig, const CfBridg
  * the new transaction from its start: a send is recycled by CF_CFDP_SetupTxTransaction and a
  * reception drops its File Data PDUs. No more than CF_NUM_TRANSACTIONS_PER_CHANNEL histories
  * leave a queue, from its head, before this runs again: it runs after every cycle, the only place
- * a history returns to a queue, and after every received PDU, and a channel starts no more than
- * CF_NUM_TRANSACTIONS_PER_CHANNEL transactions between two cycles. Inside a cycle a playback or a
- * poll can take the history that a transaction recycled earlier in that cycle has just returned:
- * see CfBridge_ClearPendingStatus. The engine returns no history to a queue outside
- * its cycle, so the call after the cycle is enough; every history of the bound is cleared, for the
- * receptions that start between two cycles. */
+ * a history returns to a queue, and a channel starts no more than
+ * CF_NUM_TRANSACTIONS_PER_CHANNEL transactions between two cycles. Every history of the bound is
+ * cleared, for the receptions that start between two cycles (unit tests decide the first
+ * MaxSimultaneousRx of them). Inside a cycle a playback or a poll
+ * can take the history that a transaction recycled earlier in that cycle has just returned: see
+ * CfBridge_ClearPendingStatus. */
 static void CfBridge_ClearUnusedHistories(uint8 channel) {
     static const CF_QueueIdx_t queues[] = {CF_QueueIdx_HIST_FREE, CF_QueueIdx_HIST};
     for (uint32 q = 0; q < (sizeof(queues) / sizeof(queues[0])); q++) {
@@ -269,8 +269,8 @@ static void CfBridge_ClearUnusedHistories(uint8 channel) {
  * the ranges of the last one. A reception then sees no gap where the earlier file had data, sends no
  * NAK and fails its checksum; a send answers a NAK with ranges an earlier send was asked for. The
  * engine recycles only in its cycle, so emptying the free lists after each cycle covers every list.
- * Two receptions that start between two cycles take the first two lists, so every list is emptied,
- * not the first one only. */
+ * Receptions that start between two cycles take the first lists, so every list is emptied, not the
+ * first one only (unit tests decide the first two; the rest of the walk is the same loop). */
 static void CfBridge_ClearUnusedChunks(uint8 channel) {
     for (uint8 dir = 0; dir < CF_Direction_NUM; dir++) {
         CF_CListNode_t* const head = CfBridge_Channel(channel)->cs[dir];
