@@ -232,6 +232,7 @@ void CfCfdpManager ::closeEngine() {
     }
     // Close whatever the engine left open
     for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
+        // Defensive, as the directories below: the engine closes its files when it is disabled
         if (this->m_files[i].used) {
             this->m_files[i].file.close();
             this->m_files[i].used = false;
@@ -1319,7 +1320,8 @@ I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
 
 I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
     FileSlot* const slot = this->fileSlot(id);
-    // The size term is defensive: the engine writes no more than a PDU
+    // The readOnly and size terms are defensive: the engine writes to the files it opened for writing,
+    // and no more than a PDU
     if ((slot == nullptr) || slot->readOnly || (size > MAX_ENGINE_FILE_SIZE)) {
         return SHIM_ERROR;
     }
@@ -1420,6 +1422,7 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
     CfBridge_TxnInfo info;
     // The engine cuts a move_dir or fail_dir target that does not fit to the longest path it holds and
     // marks its last character; files would then be renamed and overwrite one another
+    // (no unit test decides the term of the mark: none moves to a target of that length without it)
     const FwSizeType length = Fw::StringUtils::string_length(destination, MaxFilePathSize);
     const bool cut =
         (length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) && (destination[length - 1] == TRUNCATED_PATH_MARK);

@@ -46,6 +46,22 @@ void put32(Pdu& pdu, FwSizeType offset, U32 value) {
 // Engine events (CFCFDP-040)
 // ----------------------------------------------------------------------
 
+TEST(EngineEvents, AsManyAsTheLimitInOnePeriodAreAllForwarded) {
+    Pair pair;
+    pair.start();
+    pair.unit->cycle();
+    pair.unit->clear();
+    const std::string src = pair.src("a.src", 10);
+    for (U32 i = 0; i < EngineEventsPerCycle; i++) {
+        ASSERT_EQ(pair.unit->sendFileCmd(static_cast<U8>(i % NumChannels), PEER_EID, Class::CLASS_1, Keep::KEEP,
+                                         src.c_str(), "x"),
+                  Fw::CmdResponse::OK);
+    }
+    EXPECT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
+    pair.unit->cycle();
+    EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 0U);
+}
+
 TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
     constexpr U32 COMMANDS = 12;
     Pair pair;

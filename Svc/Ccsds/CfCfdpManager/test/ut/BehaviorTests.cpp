@@ -1194,6 +1194,27 @@ TEST(Admission, MalformedBuffersAreDroppedBeforeTheEngine) {
     data[D + 2] = static_cast<U8>(length & 0xFF);
     expectDropped(pair, data, CfRxDropReason::TOO_LONG, "MaxPduSize + 1");
 
+    // An entity ID or a sequence number of five octets, all supplied: the engine holds four and drops
+    // the PDU itself. Read as four octets, the source would be the local entity and the PDU would be
+    // dropped as SOURCE_IS_LOCAL.
+    for (const bool longEntityId : {true, false}) {
+        SCOPED_TRACE(longEntityId);
+        const FwSizeType eidSize = longEntityId ? 5 : 4;
+        const FwSizeType seqSize = longEntityId ? 4 : 5;
+        std::vector<U8> pdu(4 + (2 * eidSize) + seqSize + 4, 0);
+        pdu[0] = 0x20;  // version 1, directive, toward the receiver
+        pdu[2] = 4;     // data field length
+        pdu[3] = static_cast<U8>(((eidSize - 1) << 4) | (seqSize - 1));
+        pdu[4 + eidSize - 1] = static_cast<U8>(UNIT_EID);
+        std::vector<U8> buffer(good.begin(), good.begin() + D);
+        buffer.insert(buffer.end(), pdu.begin(), pdu.end());
+        pair.unit->clear();
+        pair.unit->receiveRaw(1, buffer);
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().size(), 0U);
+        pair.unit->cycle();
+        EXPECT_EQ(pair.unit->telemetry(1).get_queueRx(), 0U);
+    }
+
     // the unchanged PDU is then admitted
     pair.unit->clear();
     data = good;
@@ -1624,6 +1645,23 @@ TEST(SourceFile, LargerThanTheEngineLimitIsRefused) {
               Fw::CmdResponse::OK);
     pair.steps(15);
     EXPECT_TRUE(sameContent(next, dst));
+}
+
+TEST(SourceFile, OfTheEngineLimitIsStarted) {
+    Pair pair;
+    pair.start();
+    const std::string src = pair.scratch.path("limit.src");
+    // sparse: no storage is used
+    ASSERT_EQ(Os::FileSystem::touch(src.c_str()), Os::FileSystem::OP_OK);
+    ASSERT_EQ(::truncate(src.c_str(), static_cast<off_t>(0x7FFFFFFFLL)), 0);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), "limit.dst"),
+              Fw::CmdResponse::OK);
+    pair.steps(3);
+    EXPECT_EQ(pair.unit->ev_TxFileTooLarge().size(), 0U);
+    EXPECT_GT(pair.link->fromA.size(), 0U) << "its PDUs are sent";
+    ASSERT_EQ(pair.unit->cancelCmd(0, pair.unit->ev_TxFileQueued().at(0).transactionSeq, UNIT_EID),
+              Fw::CmdResponse::OK);
+    pair.steps(3);
 }
 
 // ----------------------------------------------------------------------

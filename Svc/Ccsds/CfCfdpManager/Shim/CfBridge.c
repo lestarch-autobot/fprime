@@ -343,7 +343,8 @@ void CfBridge_Cycle(void) {
         }
         /* The engine checksums a received file over several cycles, rx_crc_calc_bytes_per_wakeup at a
          * time, and keeps counting the inactivity timer down meanwhile: a file that needs more cycles
-         * than the timer would fail although every octet arrived. The entity is not inactive. */
+         * than the timer would fail although every octet arrived. The entity is not inactive. The
+         * three flag terms are defensive: no unit test reaches VALIDATE with one of them set. */
         if (CfBridge_IsActiveRx(txn) && (txn->state_data.sub_state == CF_RxSubState_VALIDATE) &&
             !txn->flags.com.crc_complete && !txn->flags.com.inactivity_fired && !txn->flags.com.suspended &&
             (txn->state_data.cached_pos < txn->fsize)) {
@@ -791,6 +792,7 @@ bool CfBridge_PollStop(uint8 channel, uint8 pollId) {
     }
     poll->pb.pending_file[0] = 0;
     poll->timer_set = false;
+    /* Defensive: no unit test decides this term */
     if (poll->pb.num_ts == 0) {
         poll->pb.busy = false;
     }
