@@ -1,13 +1,24 @@
 cmake_minimum_required(VERSION 3.16)
 # Compare the vendored engine tree with cf/SHA256SUMS: every listed file has the listed
 # digest, and no other file is present but SHA256SUMS itself and .clang-format, which keeps
-# the formatter off the tree. Run as: cmake -DCF_DIR=<cf> -P VendorCheck.cmake
+# the formatter off the tree and whose digest is held here too. Run as: cmake -DCF_DIR=<cf> -P VendorCheck.cmake
 #
 # Provenance of cf/: https://github.com/nasa/CF tag v7.0.2-rc2-oss,
 # commit c94f2f3f15db237e117ce7a13c58b4b645b2be39. The digest of SHA256SUMS is held here, outside
 # cf/, so that a change of the engine tree cannot pass without a change of this file.
 set(CF_MANIFEST_SHA256 "d0023c1d2d90e67f1d7ee8cdbd971b8a4d2b128ce5401c6e6e7102fe5193e828")
+set(CF_CLANG_FORMAT_SHA256 "f8405bf75d1ab2ed2e69b525a538b409b801812a7c71225da7bb46434f7dcc18")
 set(FAILED FALSE)
+if(NOT EXISTS "${CF_DIR}/.clang-format" OR IS_SYMLINK "${CF_DIR}/.clang-format")
+    message(SEND_ERROR "cf-vendor-check: .clang-format is missing or a symbolic link")
+    set(FAILED TRUE)
+else()
+    file(SHA256 "${CF_DIR}/.clang-format" CLANG_FORMAT)
+    if(NOT CLANG_FORMAT STREQUAL CF_CLANG_FORMAT_SHA256)
+        message(SEND_ERROR "cf-vendor-check: .clang-format no longer disables formatting of the tree")
+        set(FAILED TRUE)
+    endif()
+endif()
 file(SHA256 "${CF_DIR}/SHA256SUMS" MANIFEST)
 if(NOT MANIFEST STREQUAL CF_MANIFEST_SHA256)
     message(SEND_ERROR "cf-vendor-check: SHA256SUMS is not the manifest of the vendored tag")

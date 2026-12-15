@@ -8,10 +8,13 @@ Environment (defaults in parentheses):
     CFCFDP_SENDER    instance name of the sending entity (cfdpA)
     CFCFDP_RECEIVER  instance name of the receiving entity (cfdpB)
     CFCFDP_DEST_EID  entity ID of the receiving entity (43)
-    CFCFDP_DIR       directory the flight software can read and write, also writable by this test (/tmp/cfcfdp_int)
+    CFCFDP_DIR       directory the flight software can read and write, also writable by this test (default: a temporary directory made for the run)
 """
 
+import atexit
 import os
+import shutil
+import tempfile
 import time
 import zlib
 from pathlib import Path
@@ -21,7 +24,12 @@ import pytest
 SENDER = os.environ.get("CFCFDP_SENDER", "cfdpA")
 RECEIVER = os.environ.get("CFCFDP_RECEIVER", "cfdpB")
 DEST_EID = int(os.environ.get("CFCFDP_DEST_EID", "43"))
-DIRECTORY = Path(os.environ.get("CFCFDP_DIR", "/tmp/cfcfdp_int"))
+if "CFCFDP_DIR" in os.environ:
+    DIRECTORY = Path(os.environ["CFCFDP_DIR"])
+else:
+    # a directory of this run only, removed when it ends
+    DIRECTORY = Path(tempfile.mkdtemp(prefix="cfcfdp_int_"))
+    atexit.register(shutil.rmtree, DIRECTORY, ignore_errors=True)
 TRANSFER_TIMEOUT = 120
 NUM_CHANNELS = 2
 

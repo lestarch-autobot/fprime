@@ -788,6 +788,33 @@ TEST(RxPath, DestinationLongerThanAFilePathIsRejected) {
     EXPECT_EQ(countEntries(rxDir), 1U);
 }
 
+TEST(RxPath, ReceiveDirectoryThatCannotBeResolvedRejectsTheReception) {
+    Pair pair;
+    // a relative rx_dir under a working directory so long that the two do not fit a file name
+    const FwSizeType rootSize = pair.scratch.root().size() + 1;
+    const std::string cwdLong = pair.scratch.mkdir(std::string(230 - rootSize, 'w'));
+    ASSERT_EQ(cwdLong.size(), 230U);
+    char cwd[PATH_MAX];
+    ASSERT_NE(::getcwd(cwd, sizeof(cwd)), nullptr);
+    ASSERT_EQ(::chdir(cwdLong.c_str()), 0);
+    struct Restore {
+        const char* m_dir;
+        ~Restore() { EXPECT_EQ(::chdir(m_dir), 0); }
+    } restore{cwd};
+    pair.unitConfig.rxDir = "relative-receive-directory";
+    pair.start();
+    const std::string src = pair.src("a.src");
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst, Class::CLASS_1);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(0).reason, RxDestPathRejectReason::RX_DIR_UNRESOLVABLE);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_FALSE(fileExists(dst));
+    EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
+}
+
 TEST(Output, BufferOfASendThatEndsBeforeItsPduIsReturnedOnItsChannel) {
     Pair pair;
     pair.unitConfig.maxPdusPerCycle = 1;
@@ -960,8 +987,12 @@ TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
     const U32 share = depth - 4;
     const U32 total = depth + 3;
     pair.unit->clear();
-    const U32 atOnce = pair.unit->flood(1, data, total);
-    EXPECT_EQ(atOnce, total - share) << "returned by the sender's call";
+    pair.unit->burst(1, data, total);
+    EXPECT_EQ(pair.unit->m_dataInReturned, 0U) << "nothing is returned by the sender's call";
+    pair.unit->dispatchAll();
+    EXPECT_EQ(pair.unit->m_dataInReturned, total) << "every buffer is returned once";
+    EXPECT_EQ(pair.unit->m_dataInReturnPort, 1);
+    EXPECT_EQ(pair.unit->m_dataInReturnData, data.data());
     U32 queueFull = 0;
     for (U32 i = 0; i < pair.unit->ev_RxBufferDropped().size(); i++) {
         if (pair.unit->ev_RxBufferDropped().at(i).reason == CfRxDropReason::QUEUE_FULL) {
@@ -977,6 +1008,7 @@ TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
     pair.peerSends(src, dst);
     pair.steps(20);
     EXPECT_TRUE(sameContent(src, dst));
+    EXPECT_EQ(pair.unit->m_returnedInDataIn, 0U);
 }
 
 TEST(Input, BurstOfBuffersLeavesRoomForTheCycleACommandAndAReturnedBuffer) {
@@ -987,14 +1019,49 @@ TEST(Input, BurstOfBuffersLeavesRoomForTheCycleACommandAndAReturnedBuffer) {
     const U32 total = 3 * static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
     unit.clear();
     // nothing is dispatched between the burst and the messages of the other ports
-    const U32 atOnce = unit.burst(0, data, total);
-    EXPECT_GT(atOnce, 0U);
+    unit.burst(0, data, total);
     unit.queueCycleCommandAndPing();
     unit.dispatchAll();
     EXPECT_EQ(unit.m_dataInReturned, total) << "every buffer is returned once";
+    EXPECT_EQ(unit.m_returnedInDataIn, 0U) << "and none in the context of the sender";
     ASSERT_GT(unit.n_ChannelTelemetry(), 0U) << "the cycle ran";
     ASSERT_EQ(unit.responses().size(), 1U);
     EXPECT_EQ(unit.responses().at(0).response, Fw::CmdResponse::OK);
+}
+
+TEST(Input, BuffersBeyondThoseHeldForReturnTakeTheReserveOfTheQueue) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    std::vector<U8> data(40, 0);
+    const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
+    // the share of the queue, the 32 buffers held for return, and the reserve of the queue
+    const U32 total = depth + 32;
+    unit.clear();
+    unit.burst(1, data, total);
+    EXPECT_EQ(unit.m_dataInReturned, 0U);
+    unit.dispatchAll();
+    EXPECT_EQ(unit.m_dataInReturned, total) << "every buffer is returned once";
+    EXPECT_EQ(unit.m_returnedInDataIn, 0U);
+    U32 queueFull = 0;
+    for (U32 i = 0; i < unit.ev_RxBufferDropped().size(); i++) {
+        queueFull += (unit.ev_RxBufferDropped().at(i).reason == CfRxDropReason::QUEUE_FULL) ? 1 : 0;
+    }
+    EXPECT_EQ(queueFull, 10U) << "the event is throttled";
+}
+
+TEST(Cleanup, BuffersHeldForReturnAreReturned) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    std::vector<U8> data(40, 0);
+    const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
+    unit.burst(0, data, depth);
+    ASSERT_EQ(unit.m_dataInReturned, 0U);
+    unit.component.cleanup();
+    EXPECT_EQ(unit.m_dataInReturned, 4U) << "those not queued";
+    unit.dispatchAll();
+    EXPECT_EQ(unit.m_dataInReturned, depth) << "and those queued, when dispatched";
 }
 
 TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {

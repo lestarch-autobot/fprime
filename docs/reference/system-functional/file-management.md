@@ -8,6 +8,7 @@
 - [F Prime FileUplink SDD](https://github.com/nasa/fprime/blob/devel/Svc/FileUplink/docs/sdd.md)
 - [F Prime FilePacket SDD](https://github.com/nasa/fprime/blob/devel/Fw/FilePacket/docs/sdd.md) (F Prime file packet format)
 - [F Prime CfdpManager SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/CfdpManager/docs/sdd.md)
+- [F Prime CfCfdpManager SDD](https://github.com/nasa/fprime/blob/devel/Svc/Ccsds/CfCfdpManager/docs/sdd.md)
 - [F Prime FileDispatcher SDD](https://github.com/nasa/fprime/blob/devel/Svc/FileDispatcher/docs/sdd.md)
 - [F Prime FileWorker SDD](https://github.com/nasa/fprime/blob/devel/Svc/FileWorker/docs/sdd.md)
 - [CCSDS 727.0-B-5, CCSDS File Delivery Protocol (CFDP)](https://ccsds.org/Pubs/727x0b5e1.pdf)
@@ -52,6 +53,8 @@ Files are carried as a series of F Prime file packets: a START packet announcing
 #### CCSDS File Delivery Protocol (CfdpManager)
 
 `CfdpManager` is a single component that handles both uplink and downlink using CFDP protocol data units (PDUs). It is a port of the cFS CF application, adapted to F Prime ports, commands, events, telemetry, and parameters.
+
+A second implementation, `CfCfdpManager`, has the same ports, commands, telemetry and parameters and can take the place of `CfdpManager` in a topology. It wraps the unmodified engine of a later cFS CF release. This section describes `CfdpManager`; section 7 of the CfCfdpManager SDD lists where the two differ.
 
 **Transfer classes.** Class 1 (unacknowledged) sends a file with no feedback from the receiver, comparable to the F Prime file protocol. Class 2 (acknowledged) adds end-of-file and finished acknowledgments, gap detection, negative acknowledgments, and retransmission, providing complete and verified delivery over lossy or intermittent links without operator intervention.
 

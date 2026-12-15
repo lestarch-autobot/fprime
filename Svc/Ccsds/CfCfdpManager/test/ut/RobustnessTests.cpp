@@ -439,17 +439,35 @@ TEST(FuzzReceive, DirectiveForASendThatHasNotStarted) {
         for (U32 i = 0; i < 30; i++) {
             pair.unit->cycle();
         }
-        if (kind == 0) {
-            // the engine takes a FIN before the EOF as the peer's cancel: the send ends before it starts
-            EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
-            EXPECT_TRUE(pair.unit->outbox.empty());
-        } else {
-            // the NAK asks for the Metadata PDU that the send emits first in any case
-            EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U);
-            EXPECT_EQ(count(pair.unit->outbox, false, PduField::METADATA), 1U);
-        }
-        EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), (kind == 0) ? 0U : 1U);
+        // the peer cannot know a send that has sent nothing: neither PDU reaches it, and it starts
+        ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U) << kind;
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::SEND_NOT_STARTED) << kind;
+        EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U) << kind;
+        EXPECT_EQ(count(pair.unit->outbox, false, PduField::METADATA), 1U) << kind;
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 1U) << kind;
     }
+}
+
+TEST(FuzzReceive, FinForASendQueuedBehindAnotherIsDropped) {
+    Pair pair;
+    pair.start();
+    const std::string first = pair.src("a.src", 5000);
+    const std::string second = pair.src("b.src");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, first.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, second.c_str(),
+                                     pair.scratch.path("b.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(1).transactionSeq;
+    pair.unit->receive(fin(seq));
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::SEND_NOT_STARTED);
+    pair.steps(60);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 2U);
+    EXPECT_TRUE(sameContent(first, pair.scratch.path("a.dst")));
+    EXPECT_TRUE(sameContent(second, pair.scratch.path("b.dst")));
 }
 
 // ----------------------------------------------------------------------

@@ -138,6 +138,9 @@ bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uin
 //! True when a reception of (srcEid, seqNum) is in progress on a channel other than the one given
 bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum);
 
+//! True when (srcEid, seqNum) is a send that waits on a pending queue and has sent nothing
+bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum);
+
 //! End the reception (srcEid, seqNum) with file size error or else filestore rejection
 void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeError);
 

@@ -55,7 +55,6 @@ constexpr I32 SHIM_ERROR = -1;
 
 // OS_lseek whence values (Shim/cfe.h)
 constexpr U32 SHIM_SEEK_SET = 0;
-constexpr U32 SHIM_SEEK_CUR = 1;
 constexpr U32 SHIM_SEEK_END = 2;
 
 // CFE_EVS event types (Shim/cfe.h)
@@ -121,6 +120,7 @@ CfCfdpManager ::CfCfdpManager(const char* const compName)
       m_engineReady(false),
       m_paramsDirty(false),
       m_configured(false),
+      m_refusedCount(0),
       m_fileInQueueDepth(0),
       m_txBufferHeld(false),
       m_txChannel(0),
@@ -148,8 +148,9 @@ CfCfdpManager ::CfCfdpManager(const char* const compName)
 }
 
 CfCfdpManager ::~CfCfdpManager() {
-    this->deinit();
+    // cleanup() reads the fileIn queue, which deinit() tears down
     this->cleanup();
+    this->deinit();
 }
 
 void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueueDepth, FwEnumStoreType memId) {
@@ -194,6 +195,7 @@ void CfCfdpManager ::cleanup() {
         this->closeEngine();
     }
     this->failFileInRequests();
+    this->returnRefusedPdus();
     this->m_allocator->deallocate(this->m_allocatorId, this->m_storage);
     this->m_storage = nullptr;
     this->m_allocator = nullptr;
@@ -254,6 +256,7 @@ CfCfdpManager* CfCfdpManager ::shimInstance() {
 // ----------------------------------------------------------------------
 
 void CfCfdpManager ::run1Hz_handler(FwIndexType portNum, U32 context) {
+    this->returnRefusedPdus();
     const EngineScope scope(*this);
     if (!this->m_engineReady) {
         return;
@@ -288,31 +291,50 @@ void CfCfdpManager ::dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuf
 }
 
 void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
-    // Runs in the context of the sender, under the guard: no engine state is used
+    // Runs in the context of the sender, under the guard: no engine state is used. The buffer is not
+    // returned from here: a sender such as Svc.FprimeRouter holds its own guard during this call and
+    // takes it again in its return port.
     FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
     // Received PDUs leave part of the queue to run1Hz, dataReturnIn and commands, so that PDUs alone
     // cannot fill it and make the next message of another port assert
     const FwSizeType depth = this->m_queue.getDepth();
     const FwSizeType reserve = FW_MIN(depth, FW_MAX(depth / PDU_QUEUE_RESERVE_DIVISOR, PDU_QUEUE_RESERVE_MIN));
-    if (this->m_queue.getMessagesAvailable() >= (depth - reserve)) {
-        this->returnUnqueuedPdu(static_cast<U8>(portNum), fwBuffer);
+    if ((this->m_queue.getMessagesAvailable() >= (depth - reserve)) && (this->m_refusedCount < REFUSED_PDU_DEPTH)) {
+        this->m_refused[this->m_refusedCount].channel = static_cast<U8>(portNum);
+        this->m_refused[this->m_refusedCount].buffer = fwBuffer;
+        this->m_refusedCount++;
     } else {
+        // Also when m_refused is full: the buffer then takes a slot of the reserve
         this->pduIn_internalInterfaceInvoke(static_cast<U8>(portNum), fwBuffer);
     }
 }
 
 void CfCfdpManager ::pduIn_overflowHook(U8 channel, const Fw::Buffer& buffer) {
-    // Only when other ports took the reserve between the check and the send
-    Fw::Buffer returned = buffer;
-    this->returnUnqueuedPdu(channel, returned);
+    // In the context of the sender. The queue and m_refused are both full, or the other ports took the
+    // reserve between the check and the send: as for a full queue on the async dataIn of CfdpManager
+    FW_ASSERT(0, static_cast<FwAssertArgType>(channel), static_cast<FwAssertArgType>(buffer.getSize()));
 }
 
-void CfCfdpManager ::returnUnqueuedPdu(U8 channel, Fw::Buffer& fwBuffer) {
-    this->log_WARNING_LO_RxBufferDropped(channel, CfRxDropReason::QUEUE_FULL, fwBuffer.getSize());
-    this->dataInReturn_out(channel, fwBuffer);
+void CfCfdpManager ::returnRefusedPdus() {
+    RefusedPdu refused[REFUSED_PDU_DEPTH];
+    this->lock();
+    const FwSizeType count = this->m_refusedCount;
+    FW_ASSERT(count <= REFUSED_PDU_DEPTH, static_cast<FwAssertArgType>(count));
+    for (FwSizeType i = 0; i < count; i++) {
+        refused[i] = this->m_refused[i];
+    }
+    this->m_refusedCount = 0;
+    this->unLock();
+    // Outside the guard: the receiver of dataInReturn may call dataIn
+    for (FwSizeType i = 0; i < count; i++) {
+        this->log_WARNING_LO_RxBufferDropped(refused[i].channel, CfRxDropReason::QUEUE_FULL,
+                                             refused[i].buffer.getSize());
+        this->dataInReturn_out(refused[i].channel, refused[i].buffer);
+    }
 }
 
 void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer& buffer) {
+    this->returnRefusedPdus();
     const EngineScope scope(*this);
     FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
     Fw::Buffer fwBuffer = buffer;
@@ -376,6 +398,10 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             // source entity and sequence number of a send of this component, and the PDUs and commands
             // of that send would then find the reception. A PDU of a sender is not for a send either.
             reason = CfRxDropReason::SOURCE_IS_LOCAL;
+        } else if ((srcEid == localEid) && CfBridge_TxNotStarted(srcEid, seqNum)) {
+            // The peer cannot know a send that has sent nothing. The engine would dispatch the PDU to it,
+            // and a Finished PDU would end it without an end-of-transaction packet.
+            reason = CfRxDropReason::SEND_NOT_STARTED;
         } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
             reason = CfRxDropReason::DUPLICATE_TRANSACTION;
         } else {
@@ -1226,12 +1252,6 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
             return SHIM_ERROR;
         }
         target = static_cast<U64>(offset);
-    } else if (whence == SHIM_SEEK_CUR) {
-        const I64 sum = static_cast<I64>(slot->position) + offset;
-        if (sum < 0) {
-            return SHIM_ERROR;
-        }
-        target = static_cast<U64>(sum);
     } else if ((whence == SHIM_SEEK_END) && (offset == 0)) {
         FwSizeType fileSize = 0;
         if (slot->file.size(fileSize) != Os::File::OP_OK) {
@@ -1249,6 +1269,7 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
         }
         target = fileSize;
     } else {
+        // the engine seeks to an offset from the start and to the end, and no other way
         return SHIM_ERROR;
     }
     const U64 limit = slot->limited ? rxFileSizeLimit(MaxRxFileSize) : MAX_ENGINE_FILE_SIZE;
@@ -1291,10 +1312,8 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
     // The engine cuts a move_dir or fail_dir target that does not fit to the longest path it holds and
     // marks its last character; files would then be renamed and overwrite one another
     const FwSizeType length = Fw::StringUtils::string_length(destination, MaxFilePathSize);
-    if ((length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) &&
-        (destination[length - 1] == TRUNCATED_PATH_MARK)) {
-        return SHIM_ERROR;
-    }
+    const bool cut =
+        (length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) && (destination[length - 1] == TRUNCATED_PATH_MARK);
     if (CfBridge_FindRxByTempName(source, &info)) {
         // Repeats the check made when the Metadata PDU arrived, for one that arrived last
         Fw::String resolved(destination);
@@ -1302,6 +1321,11 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
         if (!this->resolveRxDestination(info.channel, resolved, reason) || (resolved != destination)) {
             return SHIM_ERROR;
         }
+    } else if (cut) {
+        // the destination of a reception is not a target the engine built, and may end in the mark
+        return SHIM_ERROR;
+    } else {
+        // a move of a sent or failed file to a target that fits
     }
     return (Os::FileSystem::moveFile(source, destination) == Os::FileSystem::OP_OK) ? SHIM_SUCCESS : SHIM_ERROR;
 }

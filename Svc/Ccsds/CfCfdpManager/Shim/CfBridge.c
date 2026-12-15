@@ -273,6 +273,11 @@ void CfBridge_Cycle(void) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (txn->state == CF_TxnState_HOLD) {
             txn->flags.com.suspended = false;
+            /* As in the end-of-transaction packet below, which finds the send by its sequence number;
+             * this does not depend on that search */
+            if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
+                txn->flags.tx.send_md = false;
+            }
         }
         /* The engine checksums a received file over several cycles, rx_crc_calc_bytes_per_wakeup at a
          * time, and keeps counting the inactivity timer down meanwhile: a file that needs more cycles
@@ -362,6 +367,18 @@ bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum
     bool found = false;
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         if ((i != channel) && (CfBridge_FindRx(i, srcEid, seqNum) != NULL)) {
+            found = true;
+        }
+    }
+    return found;
+}
+
+bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum) {
+    bool found = false;
+    for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
+        const CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(i), seqNum, srcEid);
+        if ((txn != NULL) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
+            (txn->flags.com.q_index == CF_QueueIdx_PEND)) {
             found = true;
         }
     }

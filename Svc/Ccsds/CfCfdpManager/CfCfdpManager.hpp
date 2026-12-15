@@ -114,6 +114,15 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
         bool used;
     };
 
+    //! A dataIn buffer that was not queued and awaits its return by the component thread
+    struct RefusedPdu {
+        U8 channel;
+        Fw::Buffer buffer;
+    };
+
+    //! Largest number of dataIn buffers awaiting their return
+    static constexpr FwSizeType REFUSED_PDU_DEPTH = 32;
+
     static constexpr FwSizeType NUM_FILE_IN_TRANSACTIONS =
         static_cast<FwSizeType>(CFCFDP_NUM_CHANNELS) * CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN;
 
@@ -129,8 +138,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer& buffer) override;
     //! Return a buffer that found the component queue full, instead of asserting
     void pduIn_overflowHook(U8 channel, const Fw::Buffer& buffer) override;
-    //! Report and return a received buffer that is not queued
-    void returnUnqueuedPdu(U8 channel, Fw::Buffer& fwBuffer);
+    //! Return the dataIn buffers that were not queued, in the context of the component thread
+    void returnRefusedPdus();
     Svc::SendFileResponse fileIn_handler(FwIndexType portNum,
                                          const Fw::StringBase& sourceFileName,
                                          const Fw::StringBase& destFileName,
@@ -264,6 +273,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     bool m_engineReady;               //!< CF_CFDP_InitEngine succeeded
     std::atomic<bool> m_paramsDirty;  //!< A parameter changed since the engine configuration was written
     bool m_configured;                //!< configure() was called
+
+    RefusedPdu m_refused[REFUSED_PDU_DEPTH];  //!< dataIn buffers awaiting their return; under the guard
+    FwSizeType m_refusedCount;                //!< Number of entries of m_refused; under the guard
 
     Os::Queue m_fileInQueue;        //!< fileIn requests awaiting the component thread
     FwSizeType m_fileInQueueDepth;  //!< Depth of m_fileInQueue

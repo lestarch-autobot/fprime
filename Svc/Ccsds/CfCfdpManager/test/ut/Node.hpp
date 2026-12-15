@@ -157,35 +157,35 @@ class NodeMixin : public GTestBase, public Node {
         this->receiveRaw(pdu.channel, data);
     }
 
-    //! Put `count` buffers on dataIn and dispatch nothing; returns how many came back at once
-    U32 burst(U8 channel, std::vector<U8>& data, U32 count) {
-        const U32 returnedBefore = this->m_dataInReturned;
+    //! Put `count` buffers on dataIn and dispatch nothing
+    void burst(U8 channel, std::vector<U8>& data, U32 count) {
         for (U32 i = 0; i < count; i++) {
             Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
-            this->invoke_to_dataIn(channel, buffer);
+            this->toDataIn(channel, buffer);
         }
-        return this->m_dataInReturned - returnedBefore;
     }
 
-    //! Put `count` buffers on dataIn without dispatching; returns how many came back at once
-    U32 flood(U8 channel, std::vector<U8>& data, U32 count) {
+    //! Put `count` buffers on dataIn, then dispatch
+    void flood(U8 channel, std::vector<U8>& data, U32 count) {
         const U32 returnedBefore = this->m_dataInReturned;
-        for (U32 i = 0; i < count; i++) {
-            Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
-            this->invoke_to_dataIn(channel, buffer);
-        }
-        const U32 atOnce = this->m_dataInReturned - returnedBefore;
+        this->burst(channel, data, count);
         this->derived().dispatchAll();
         this->returnSent();
         EXPECT_EQ(this->m_dataInReturned, returnedBefore + count) << "every buffer is returned once";
-        return atOnce;
+    }
+
+    //! Call dataIn as a sender that holds a lock its return port takes, as Svc.FprimeRouter does
+    void toDataIn(U8 channel, Fw::Buffer& buffer) {
+        this->m_inDataIn = true;
+        this->invoke_to_dataIn(channel, buffer);
+        this->m_inDataIn = false;
     }
 
     //! Deliver a buffer to dataIn as is, and check that it is returned
     void receiveRaw(U8 channel, std::vector<U8>& data) {
         Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
         const U32 returnedBefore = this->m_dataInReturned;
-        this->invoke_to_dataIn(channel, buffer);
+        this->toDataIn(channel, buffer);
         this->derived().dispatchAll();
         this->returnSent();
         ASSERT_EQ(this->m_dataInReturned, returnedBefore + 1) << "the received buffer is returned once";
@@ -213,6 +213,10 @@ class NodeMixin : public GTestBase, public Node {
 
     //! Number of buffers returned on dataInReturn
     U32 m_dataInReturned = 0;
+    //! Number of those returned inside the sender's dataIn call, where the sender's lock is held
+    U32 m_returnedInDataIn = 0;
+    //! A dataIn call is in progress
+    bool m_inDataIn = false;
     //! Port, data and size of the last buffer returned on dataInReturn
     FwIndexType m_dataInReturnPort = -1;
     const U8* m_dataInReturnData = nullptr;
@@ -255,6 +259,9 @@ class NodeMixin : public GTestBase, public Node {
 
     void from_dataInReturn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override {
         this->m_dataInReturned++;
+        if (this->m_inDataIn) {
+            this->m_returnedInDataIn++;
+        }
         this->m_dataInReturnPort = portNum;
         this->m_dataInReturnData = fwBuffer.getData();
         this->m_dataInReturnSize = fwBuffer.getSize();

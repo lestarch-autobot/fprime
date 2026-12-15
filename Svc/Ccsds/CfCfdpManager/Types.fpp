@@ -28,6 +28,7 @@ module Cfdp {
         DUPLICATE_TRANSACTION = 7 @< Source entity and sequence number are in reception on another channel
         QUEUE_FULL = 8 @< The component queue was full when the buffer arrived
         SOURCE_IS_LOCAL = 9 @< PDU of a sender whose source entity is the local entity
+        SEND_NOT_STARTED = 10 @< PDU for a send of this component that has sent nothing yet
     }
 
 }

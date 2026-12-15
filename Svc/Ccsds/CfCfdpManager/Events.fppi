@@ -1,4 +1,5 @@
 # Events retained from CfdpManager: same name, identifier, arguments, severity and format.
+# Throttles may differ: PlaybackSourcePathTooLong and PlaybackDestinationPathTooLong have one here.
 # The identifier of each is its position in CfdpManager/Events.fppi.
 
 event BuffersExhausted severity warning low \
