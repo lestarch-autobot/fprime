@@ -394,6 +394,7 @@ It provides non-modifying iteration over the elements of a `RedBlackTreeSetOrMap
 instance.
 The iteration is an in-order traversal of the tree, so it visits the
 entries in ascending order.
+Do not insert or remove entries while iterating.
 It is a base class of [`SetOrMapImplConstIterator<KE,
 VN>`](SetOrMapImplConstIterator.md).
 

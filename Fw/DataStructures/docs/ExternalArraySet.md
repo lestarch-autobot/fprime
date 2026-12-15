@@ -7,6 +7,7 @@ Internally it maintains an [`ArraySetOrMapImpl`](ArraySetOrMapImpl.md)
 as the set implementation.
 
 The iteration order is not specified.
+Do not insert into or remove from the set while iterating over it.
 `T` must provide `operator==`.
 See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
 

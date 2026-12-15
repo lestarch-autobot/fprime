@@ -7,6 +7,7 @@ Internally it maintains an [`ArraySetOrMapImpl`](ArraySetOrMapImpl.md)
 as the map implementation.
 
 The iteration order is not specified.
+Do not insert into or remove from the map while iterating over it.
 `K` must provide `operator==`.
 See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
 

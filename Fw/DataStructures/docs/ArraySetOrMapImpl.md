@@ -7,6 +7,7 @@ Internally it maintains an [`ExternalArray`](ExternalArray.md) for
 storing the entries in the set or map.
 
 The iteration order is not specified.
+Do not insert or remove entries while iterating.
 
 ## 1. Template Parameters
 

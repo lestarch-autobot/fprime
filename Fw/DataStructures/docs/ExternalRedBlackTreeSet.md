@@ -7,6 +7,7 @@ Internally it maintains an [`RedBlackTreeSetOrMapImpl`](RedBlackTreeSetOrMapImpl
 as the set implementation.
 
 Iteration visits the elements in ascending order.
+Do not insert into or remove from the set while iterating over it.
 `T` must provide `operator==` and `operator<`, and `operator<` must be
 a strict total order consistent with `operator==`.
 See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).

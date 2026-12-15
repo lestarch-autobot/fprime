@@ -5,6 +5,7 @@ defined in [`Fw/DataStructures`](sdd.md).
 It represents a map based on a red-black tree with internal storage.
 
 Iteration visits the entries in ascending key order.
+Do not insert into or remove from the map while iterating over it.
 `K` must provide `operator==` and `operator<`, and `operator<` must be
 a strict total order consistent with `operator==`.
 See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
