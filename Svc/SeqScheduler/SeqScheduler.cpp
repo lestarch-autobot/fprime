@@ -7,14 +7,13 @@
 
 #include <new>
 
+#include "Fw/Time/TimeConstants.hpp"
 #include "Fw/Types/Assert.hpp"
 #include "Os/FileSystem.hpp"
 
 namespace Svc {
 
 namespace {
-
-constexpr U64 MICROSECONDS_PER_SECOND = 1000000;
 
 //! Largest tick count, in microseconds: a quarter of the signed 64-bit range
 constexpr U64 MAX_TICK_USEC = 0x1FFFFFFFFFFFFFFFULL;
@@ -51,15 +50,16 @@ bool writeSerialized(Os::File& file, Utils::Hash& hash, const Fw::ExternalSerial
 
 //! A time value as microseconds
 U64 toUsec(U32 seconds, U32 useconds) {
-    return static_cast<U64>(seconds) * MICROSECONDS_PER_SECOND + useconds;
+    return static_cast<U64>(seconds) * Fw::TimeConstants::USECONDS_PER_SECOND + useconds;
 }
 
 //! A system time plus microseconds, in the base of the system time; seconds saturate
 Fw::Time addUsec(const Fw::Time& time, U64 usec) {
     const U64 total = toUsec(time.getSeconds(), time.getUSeconds()) + usec;
-    const U64 seconds = total / MICROSECONDS_PER_SECOND;
+    const U64 seconds = total / Fw::TimeConstants::USECONDS_PER_SECOND;
     const U32 clamped = (seconds > 0xFFFFFFFFU) ? 0xFFFFFFFFU : static_cast<U32>(seconds);
-    return Fw::Time(time.getTimeBase(), time.getContext(), clamped, static_cast<U32>(total % MICROSECONDS_PER_SECOND));
+    return Fw::Time(time.getTimeBase(), time.getContext(), clamped,
+                    static_cast<U32>(total % Fw::TimeConstants::USECONDS_PER_SECOND));
 }
 
 }  // namespace
@@ -280,7 +280,7 @@ void SeqScheduler::SET_ROW_cmdHandler(FwOpcodeType opCode,
         this->reject(opCode, cmdSeq, SeqScheduler_CmdRejection::ROW_INDEX);
         return;
     }
-    if (time.get_useconds() >= MICROSECONDS_PER_SECOND) {
+    if (time.get_useconds() >= Fw::TimeConstants::USECONDS_PER_SECOND) {
         this->reject(opCode, cmdSeq, SeqScheduler_CmdRejection::TIME);
         return;
     }
@@ -893,7 +893,7 @@ bool SeqScheduler::readRow(Os::File& file,
     if (consumed != row.serializedSize()) {
         return false;
     }
-    return (row.get_time().get_useconds() < MICROSECONDS_PER_SECOND) &&
+    return (row.get_time().get_useconds() < Fw::TimeConstants::USECONDS_PER_SECOND) &&
            ((row.get_enabled() == Fw::Enabled::DISABLED) || (row.get_fileName().length() > 0));
 }
 
@@ -1001,9 +1001,9 @@ void SeqScheduler::recordBase(U32 ticks) {
             const U64 now = toUsec(this->m_tickTime.getSeconds(), this->m_tickTime.getUSeconds());
             const U64 back = static_cast<U64>(ticks - 1) * this->m_tickPeriodUsec;
             const U64 first = (now > back) ? (now - back) : 0;
-            record.firstTime =
-                Fw::Time(base, this->m_tickTime.getContext(), static_cast<U32>(first / MICROSECONDS_PER_SECOND),
-                         static_cast<U32>(first % MICROSECONDS_PER_SECOND));
+            record.firstTime = Fw::Time(base, this->m_tickTime.getContext(),
+                                        static_cast<U32>(first / Fw::TimeConstants::USECONDS_PER_SECOND),
+                                        static_cast<U32>(first % Fw::TimeConstants::USECONDS_PER_SECOND));
             this->m_lastUnrecordedBase = base;
         }
         this->lock();
@@ -1082,7 +1082,8 @@ SeqScheduler::DueInfo SeqScheduler::dueInfo(FwSizeType row) const {
 
 U64 SeqScheduler::lateToleranceUsec() {
     Fw::ParamValid valid = Fw::ParamValid::INVALID;
-    const U64 tolerance = static_cast<U64>(this->paramGet_LATE_TOLERANCE_SEC(valid)) * MICROSECONDS_PER_SECOND;
+    const U64 tolerance =
+        static_cast<U64>(this->paramGet_LATE_TOLERANCE_SEC(valid)) * Fw::TimeConstants::USECONDS_PER_SECOND;
     if ((valid != Fw::ParamValid::VALID) && (valid != Fw::ParamValid::DEFAULT)) {
         return this->m_tickPeriodUsec;
     }
