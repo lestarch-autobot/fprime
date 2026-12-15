@@ -95,6 +95,10 @@ struct Reference {
     EntityId peerEid = OLD_EID;
     U32 steps = 60;
     TransactionSeq seqNum = 1;
+    //! Destination in a directory that does not exist
+    bool unstorable = false;
+    //! The unit has an rx_dir, which the destination is outside of
+    bool outsideRxDir = false;
     //! Remove NAK PDUs of CfdpManager before comparing (PostInactivitySendRetries, SDD section 7)
     bool dropOldNaks = false;
     //! Link filter; the unit compared is always node A
@@ -124,11 +128,17 @@ template <class UnitTester>
 Recording runReference(const Reference& reference, bool unitSends, const ScratchDir& scratch) {
     Recording recording;
     const std::string src = scratch.path("ref.src");
-    const std::string dst = scratch.path("ref.dst");
+    const std::string dst = scratch.path(reference.unstorable ? "no/such/ref.dst" : "ref.dst");
     (void)::remove(dst.c_str());
     writeFile(src, reference.fileSize);
     {
-        UnitTester unit(referenceConfig(reference.unitEid, scratch));
+        NodeConfig unitConfig = referenceConfig(reference.unitEid, scratch);
+        if (reference.outsideRxDir) {
+            // both runs of a comparison share the scratch directory
+            unitConfig.rxDir = scratch.path("rx");
+            (void)::mkdir(unitConfig.rxDir.c_str(), 0700);
+        }
+        UnitTester unit(unitConfig);
         CfdpManagerTester peer(referenceConfig(reference.peerEid, scratch));
         Link link(unit, peer);
         if (reference.makeFilter) {
@@ -518,6 +528,39 @@ TEST(Table6, FinAfterChecksumFailureDeliveryCodeAndFaultLocation) {
     EXPECT_EQ(after(oldFin[0], 3), sizeof(EntityId));
     EXPECT_EQ(after(newFin[0], 3), 1) << "entity 42 fits one octet";
     EXPECT_EQ(after(newFin[0], 4), NEW_EID);
+}
+
+TEST(Table6, FinOfAFileThatCannotBeStored) {
+    Reference reference;
+    reference.unstorable = true;
+    const BothRuns runs = runBoth(reference, false);
+    const std::vector<Pdu> oldFin = directives(runs.oldRun.unitPdus, PduField::FIN);
+    const std::vector<Pdu> newFin = directives(runs.newRun.unitPdus, PduField::FIN);
+    ASSERT_GE(oldFin.size(), 1U);
+    ASSERT_GE(newFin.size(), 1U);
+    // condition code 4, filestore rejection; delivery code; file status
+    EXPECT_EQ(after(oldFin[0], 1), 0x44) << "delivery incomplete, file status discarded deliberately";
+    EXPECT_EQ(after(newFin[0], 1), 0x41) << "delivery complete, file status filestore rejection";
+    EXPECT_FALSE(runs.oldRun.stored);
+    EXPECT_FALSE(runs.newRun.stored);
+    // order: CfdpManager sends the FIN when it cannot open the file, before the EOF arrives; the engine
+    // acknowledges the EOF and sends the FIN after
+    const std::vector<Pdu> newAcks = directives(runs.newRun.unitPdus, PduField::ACK, PduField::EOF_PDU);
+    ASSERT_GE(newAcks.size(), 1U);
+    EXPECT_GT(newFin[0].step, newAcks[0].step);
+    EXPECT_LT(oldFin[0].step, newAcks[0].step);
+}
+
+TEST(Table6, DestinationOutsideRxDirIsAnsweredWithFin) {
+    Reference reference;
+    reference.outsideRxDir = true;
+    const BothRuns runs = runBoth(reference, false);
+    EXPECT_EQ(runs.oldRun.unitPdus.size(), 0U) << "CfdpManager answers nothing";
+    const std::vector<Pdu> newFin = directives(runs.newRun.unitPdus, PduField::FIN);
+    ASSERT_GE(newFin.size(), 1U);
+    EXPECT_EQ(after(newFin[0], 1), 0x45) << "filestore rejection, delivery incomplete, file status filestore rejection";
+    EXPECT_FALSE(runs.oldRun.stored);
+    EXPECT_FALSE(runs.newRun.stored);
 }
 
 TEST(Table6, AckOfFinTransactionStatusAndMode) {

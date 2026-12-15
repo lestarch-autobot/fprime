@@ -38,7 +38,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     ~CfCfdpManager();
 
     //! Allocate the engine storage and the fileIn request queue, and initialize the engine.
-    //! Call after the parameters are loaded.
+    //! Call after init(), before or after the parameters are loaded: before, the engine starts with the
+    //! parameter defaults and takes the loaded values at the first cycle.
     void configure(Fw::MemAllocator& allocator,  //!< Allocator of the engine storage
                    FwSizeType fileQueueDepth,    //!< Depth of the fileIn request queue
                    FwEnumStoreType memId = 0     //!< Memory ID passed to the allocator
@@ -136,7 +137,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
     //! A received PDU buffer on the component thread
     void pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer& buffer) override;
-    //! Return a buffer that found the component queue full, instead of asserting
+    //! The component queue and the list of buffers held for return are both full: asserts
     void pduIn_overflowHook(U8 channel, const Fw::Buffer& buffer) override;
     //! Return the dataIn buffers that were not queued, in the context of the component thread
     void returnRefusedPdus();
@@ -199,6 +200,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) override;
 
     void parameterUpdated(FwPrmIdType id) override;
+
+    //! A topology loads the parameters after configure(): the engine takes them at once
+    void parametersLoaded() override;
 
     // ----------------------------------------------------------------------
     // Helpers
@@ -270,6 +274,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void* m_storage;                  //!< Engine and bridge storage from the allocator
     Fw::MemAllocator* m_allocator;    //!< Allocator of m_storage
     FwEnumStoreType m_allocatorId;    //!< Memory ID of m_storage
+    bool m_paramsLoaded;              //!< loadParameters() has run: the parameter values are those of the deployment
     bool m_engineReady;               //!< CF_CFDP_InitEngine succeeded
     std::atomic<bool> m_paramsDirty;  //!< A parameter changed since the engine configuration was written
     bool m_configured;                //!< configure() was called

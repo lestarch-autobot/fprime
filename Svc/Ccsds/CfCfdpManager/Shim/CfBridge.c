@@ -456,6 +456,16 @@ void CfBridge_SourceFileFault(uint32 fd) {
             CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_READ_FAILURE);
             /* the engine repeats a retransmission that sent nothing until the cycle's PDU limit */
             txn->flags.tx.fd_nak_pending = false;
+            /* and repeats a first transmission while the count of buffers it got rises: the buffer it
+             * holds for this File Data PDU is not sent, so it goes back and is not counted */
+            if (s->app.engine.out.msg != NULL) {
+                CF_Channel_t* chan = CF_GetChannelFromTxn(txn);
+                CfShim_TxBufferRelease();
+                s->app.engine.out.msg = NULL;
+                if (chan->stat.outgoing_counter > 0) {
+                    --chan->stat.outgoing_counter;
+                }
+            }
         }
     }
 }

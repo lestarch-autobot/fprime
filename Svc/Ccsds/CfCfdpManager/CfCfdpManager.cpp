@@ -46,8 +46,24 @@ static_assert(MaxTlv == 4, "the CF engine holds 4 TLVs per PDU");
 static_assert(sizeof(EntityId) == sizeof(U32), "the CF engine is configured for 32-bit entity IDs");
 static_assert(sizeof(TransactionSeq) == sizeof(U32), "the CF engine is configured for 32-bit sequence numbers");
 static_assert(CFCFDP_EVENT_TEXT_SIZE <= FW_FIXED_LENGTH_STRING_SIZE, "engine event text must fit Fw::String");
+static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= static_cast<FwSizeType>(FW_FIXED_LENGTH_STRING_SIZE),
+              "an engine path must fit Fw::String");
+static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= Os::FilePathUtils::MAX_PATH_LENGTH,
+              "an engine path must fit an Os path");
 
 namespace {
+
+//! A file name for an event: names of received transactions come from the remote entity, and their
+//! octets outside 0x20 to 0x7E are replaced, as in engine event text
+Fw::String printable(const char* name) {
+    char text[MaxFilePathSize];
+    FwSizeType i = 0;
+    for (; (i < sizeof(text) - 1) && (name[i] != 0); i++) {
+        text[i] = ((name[i] < 0x20) || (name[i] > 0x7E)) ? '?' : name[i];
+    }
+    text[i] = 0;
+    return Fw::String(text);
+}
 
 // Status values the engine's OSAL calls return (Shim/cfe.h)
 constexpr I32 SHIM_SUCCESS = 0;
@@ -117,6 +133,7 @@ CfCfdpManager ::CfCfdpManager(const char* const compName)
       m_storage(nullptr),
       m_allocator(nullptr),
       m_allocatorId(0),
+      m_paramsLoaded(false),
       m_engineReady(false),
       m_paramsDirty(false),
       m_configured(false),
@@ -599,8 +616,8 @@ void CfCfdpManager ::StopPollDirectory_cmdHandler(FwOpcodeType opCode, U32 cmdSe
     } else if (CfBridge_PollStop(channelId, pollId)) {
         this->log_ACTIVITY_LO_PollDirStopped(channelId, pollId);
     } else {
+        // As CfdpManager: a sequence may stop a poll before it starts it
         this->log_WARNING_LO_PollDirNotActive(channelId, pollId);
-        response = Fw::CmdResponse::EXECUTION_ERROR;
     }
     this->cmdResponse_out(opCode, cmdSeq, response);
 }
@@ -705,6 +722,17 @@ void CfCfdpManager ::ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U
 // Parameters and telemetry
 // ----------------------------------------------------------------------
 
+void CfCfdpManager ::parametersLoaded() {
+    // At once, not at the next cycle: a send commanded before the first cycle carries the local entity ID
+    const EngineScope scope(*this);
+    this->m_paramsLoaded = true;
+    if (this->m_engineReady) {
+        this->writeEngineConfig(false);
+    } else {
+        this->m_paramsDirty = true;
+    }
+}
+
 void CfCfdpManager ::parameterUpdated(FwPrmIdType id) {
     Fw::ParamValid valid;
     switch (id) {
@@ -748,6 +776,10 @@ void CfCfdpManager ::parameterUpdated(FwPrmIdType id) {
 }
 
 void CfCfdpManager ::reportUnsupported(U8 channel, CfUnsupportedConfig::T field, bool offending) {
+    if (!this->m_paramsLoaded) {
+        // configure() before loadParameters(): nothing to report on values that are not the deployment's
+        return;
+    }
     FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
     const U32 bit = static_cast<U32>(1) << static_cast<U32>(field);
     if (!offending) {
@@ -770,7 +802,9 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
     Fw::String tmpDir = channels[0].get_tmp_dir();
     const Fw::String failDir = channels[0].get_fail_dir();
     const bool tmpDirTooLong = tmpDir.length() > (static_cast<FwSizeType>(MaxFilePathSize) - TEMP_NAME_SUFFIX_SIZE);
-    if (tmpDirTooLong) {
+    // An empty one would put the temporary files in the root directory
+    const bool tmpDirUnusable = tmpDirTooLong || (tmpDir.length() == 0);
+    if (tmpDirUnusable) {
         tmpDir = DEFAULT_TMP_DIR;
     }
 
@@ -803,7 +837,7 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
         channelConfigs[i].moveDir = moveDirs[i].toChar();
 
         this->reportUnsupported(i, CfUnsupportedConfig::TMP_DIR,
-                                (channel.get_tmp_dir() != channels[0].get_tmp_dir()) || ((i == 0) && tmpDirTooLong));
+                                (channel.get_tmp_dir() != channels[0].get_tmp_dir()) || ((i == 0) && tmpDirUnusable));
         this->reportUnsupported(i, CfUnsupportedConfig::FAIL_DIR, channel.get_fail_dir() != failDir);
         this->reportUnsupported(i, CfUnsupportedConfig::NACK_LIMIT,
                                 channel.get_nack_limit() != channel.get_ack_limit());
@@ -970,8 +1004,8 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
     Fw::ParamValid valid;
     const EntityId localEid = this->paramGet_LocalEid(valid);
     const Class cfdpClass = info.isClass2 ? Class::CLASS_2 : Class::CLASS_1;
-    const Fw::String srcFile(info.srcFile);
-    const Fw::String dstFile(info.dstFile);
+    const Fw::String srcFile = printable(info.srcFile);
+    const Fw::String dstFile = printable(info.dstFile);
 
     if (info.isTx) {
         if (success) {
@@ -1122,7 +1156,7 @@ void CfCfdpManager ::applyMetadataPolicy(const CfBridge_RxResult& result) {
     if (!this->resolveRxDestination(info.channel, destination, reason)) {
         Fw::ParamValid valid;
         const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
-        this->log_WARNING_HI_RxDestPathRejected(info.channel, info.srcEid, info.seqNum, Fw::String(info.dstFile),
+        this->log_WARNING_HI_RxDestPathRejected(info.channel, info.srcEid, info.seqNum, printable(info.dstFile),
                                                 channels[info.channel].get_rx_dir(), reason);
         CfBridge_RejectRx(info.channel, info.srcEid, info.seqNum, false);
     } else if (result.fileSize > limit) {
@@ -1318,10 +1352,14 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
     const bool cut =
         (length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) && (destination[length - 1] == TRUNCATED_PATH_MARK);
     if (CfBridge_FindRxByTempName(source, &info)) {
-        // Repeats the check made when the Metadata PDU arrived, for one that arrived last
+        // Repeats the check made when the Metadata PDU arrived: rx_dir may have changed since
         Fw::String resolved(destination);
         RxDestPathRejectReason reason = RxDestPathRejectReason::OUTSIDE_RX_DIR;
         if (!this->resolveRxDestination(info.channel, resolved, reason) || (resolved != destination)) {
+            Fw::ParamValid valid;
+            const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
+            this->log_WARNING_HI_RxDestPathRejected(info.channel, info.srcEid, info.seqNum, printable(destination),
+                                                    channels[info.channel].get_rx_dir(), reason);
             return SHIM_ERROR;
         }
     } else if (cut) {

@@ -117,10 +117,8 @@ TEST(Transfer, ZeroLengthAndOneOctetFiles) {
                   Fw::CmdResponse::OK);
         pair.steps(25);
         EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
-        if (size > 0) {
-            // CfdpManager, the peer, refuses to store an empty file
-            EXPECT_TRUE(sameContent(src, dst));
-        }
+        EXPECT_TRUE(fileExists(dst));
+        EXPECT_TRUE(sameContent(src, dst));
     }
 }
 
@@ -347,7 +345,7 @@ TEST(Commands, TransactionCommandsOnUnknownTransaction) {
     EXPECT_EQ(unit.abandonCmd(0, 9, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(unit.suspendResumeCmd(0, 9, UNIT_EID, SuspendResume::SUSPEND), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(unit.ev_TransactionNotFound().size(), 3U);
-    EXPECT_EQ(unit.stopPollCmd(0, 0), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(unit.stopPollCmd(0, 0), Fw::CmdResponse::OK);
     EXPECT_EQ(unit.ev_PollDirNotActive().size(), 1U);
 }
 
@@ -659,7 +657,7 @@ TEST(Output, NoBufferDefersWithoutFailing) {
 }
 
 // ----------------------------------------------------------------------
-// Admission of received buffers (CFCFDP-030 to 036)
+// Admission of received buffers (CFCFDP-028)
 // ----------------------------------------------------------------------
 
 namespace {
@@ -917,7 +915,7 @@ TEST(Admission, PduWithTheLocalEntityAsSourceAndDestinationOpensNoReception) {
 }
 
 // ----------------------------------------------------------------------
-// Received file placement (CFCFDP-037 to 040)
+// Received file placement (CFCFDP-024 to 027)
 // ----------------------------------------------------------------------
 
 TEST(RxPath, DestinationOutsideRxDirIsRejected) {
@@ -953,6 +951,28 @@ TEST(RxPath, DestinationOutsideRxDirIsRejected) {
     EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 2U);
 }
 
+TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {
+    Pair pair;
+    pair.unitConfig.rxDir = pair.scratch.mkdir("rx");
+    pair.start();
+    const std::string src = pair.src("p.src");
+    pair.peerSends(src, "../e\x1b[2J\nEVIL\x07.dst");
+    pair.steps(30);
+    ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "../e?[2J?EVIL?.dst");
+    ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "../e?[2J?EVIL?.dst");
+
+    // a contained name is stored under its own octets and reported with them replaced
+    pair.unit->clear();
+    pair.peerSends(src, "in\x01side.dst", Class::CLASS_1);
+    pair.steps(30);
+    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_RxFileTransferCompleted().at(0).destFile.toChar(),
+                 (pair.unitConfig.rxDir + "/in?side.dst").c_str());
+    EXPECT_TRUE(sameContent(src, pair.unitConfig.rxDir + "/in\x01side.dst"));
+}
+
 TEST(RxPath, IncompleteFileIsKeptWhenConfigured) {
     for (const Keep keep : {Keep::DELETE, Keep::KEEP}) {
         Pair pair;
@@ -973,7 +993,7 @@ TEST(RxPath, IncompleteFileIsKeptWhenConfigured) {
 }
 
 // ----------------------------------------------------------------------
-// Source files (CFCFDP-041, 042)
+// Source files (CFCFDP-016, 043)
 // ----------------------------------------------------------------------
 
 TEST(SourceFile, LargerThanTheEngineLimitIsRefused) {
@@ -1000,7 +1020,7 @@ TEST(SourceFile, LargerThanTheEngineLimitIsRefused) {
 }
 
 // ----------------------------------------------------------------------
-// Directory playback and polling (CFCFDP-010 to 013)
+// Directory playback and polling (CFCFDP-006, 007, 010)
 // ----------------------------------------------------------------------
 
 TEST(Directories, PlaybackSendsEveryFileOnce) {
@@ -1082,7 +1102,7 @@ TEST(Directories, PollSendsNewFilesUntilStopped) {
 
     ASSERT_EQ(pair.unit->stopPollCmd(0, 1), Fw::CmdResponse::OK);
     EXPECT_EQ(pair.unit->ev_PollDirStopped().size(), 1U);
-    EXPECT_EQ(pair.unit->stopPollCmd(0, 1), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->stopPollCmd(0, 1), Fw::CmdResponse::OK);
     EXPECT_EQ(pair.unit->ev_PollDirNotActive().size(), 1U);
     writeFile(srcDir + "/third", 700, 5);
     const size_t sent = pair.link->fromA.size();
@@ -1092,7 +1112,7 @@ TEST(Directories, PollSendsNewFilesUntilStopped) {
 }
 
 // ----------------------------------------------------------------------
-// Parameters (CFCFDP-022 to 025)
+// Parameters (CFCFDP-037, 038, 041)
 // ----------------------------------------------------------------------
 
 TEST(Parameters, UnsupportedSettingsAreReportedOnce) {

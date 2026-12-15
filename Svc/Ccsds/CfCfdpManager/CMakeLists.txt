@@ -36,6 +36,23 @@ register_fprime_library(
         Os
 )
 
+# The vendored engine tree is checked against cf/SHA256SUMS before anything of the module is compiled, and
+# again when a file of it or the check changes
+file(GLOB_RECURSE CF_VENDORED_FILES LIST_DIRECTORIES false "${CMAKE_CURRENT_LIST_DIR}/cf/*")
+set(CF_VENDOR_STAMP "${CMAKE_CURRENT_BINARY_DIR}/cf-vendor-check.stamp")
+add_custom_command(
+    OUTPUT "${CF_VENDOR_STAMP}"
+    COMMAND "${CMAKE_COMMAND}" "-DCF_DIR=${CMAKE_CURRENT_LIST_DIR}/cf" -P "${CMAKE_CURRENT_LIST_DIR}/VendorCheck.cmake"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${CF_VENDOR_STAMP}"
+    DEPENDS ${CF_VENDORED_FILES} "${CMAKE_CURRENT_LIST_DIR}/cf/.clang-format" "${CMAKE_CURRENT_LIST_DIR}/VendorCheck.cmake"
+    COMMENT "Checking the vendored CF engine tree against cf/SHA256SUMS"
+    VERBATIM
+)
+add_custom_target(Svc_Ccsds_CfCfdpManager_cf_vendor_check DEPENDS "${CF_VENDOR_STAMP}")
+if (TARGET Svc_Ccsds_CfCfdpManager)
+    add_dependencies(Svc_Ccsds_CfCfdpManager Svc_Ccsds_CfCfdpManager_cf_vendor_check)
+endif()
+
 # The engine reaches its state through the one name CF_AppData; redirect it to the allocator's
 # storage. CF_DEBUG_BUILD enables CF_Assert, which Shim/assert.h maps to FW_CASSERT.
 set(CF_ENGINE_DEFINITIONS "CF_AppData=(*CfCfdp_Shim_AppData())" CF_DEBUG_BUILD)

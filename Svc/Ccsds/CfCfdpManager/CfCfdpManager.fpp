@@ -1,17 +1,17 @@
 module Svc {
     module Ccsds {
         module Cfdp {
-            @CFDP file transfer built on the unmodified NASA cFS CF engine; drop-in replacement for CfdpManager
+    @ CFDP file transfer built on the unmodified NASA cFS CF engine; drop-in replacement for CfdpManager
     active component CfCfdpManager {
-#The command, parameter and telemetry dictionaries are those of CfdpManager, by inclusion
+        # The command, parameter and telemetry dictionaries are those of CfdpManager, by inclusion
         include "../CfdpManager/Commands.fppi"
         include "Events.fppi"
         include "../CfdpManager/Parameters.fppi"
         include "../CfdpManager/Telemetry.fppi"
 
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
-#System ports
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+        # ----------------------------------------------------------------------
+        # System ports
+        # ----------------------------------------------------------------------
 
         @ Run port which must be invoked at 1 Hz in order to satisfy CFDP timer logic
         async input port run1Hz: Svc.Sched
@@ -22,9 +22,9 @@ module Svc {
         @ Ping out
         output port pingOut: Svc.Ping
 
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
-#Output ports : PDUs toward the remote entity
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+        # ----------------------------------------------------------------------
+        # Output ports : PDUs toward the remote entity
+        # ----------------------------------------------------------------------
 
         @ Port for outputting PDU data
         output port dataOut: [NumChannels] Fw.BufferSend
@@ -38,12 +38,12 @@ module Svc {
         @ Port for deallocating buffers allocated for PDU data
         output port bufferDeallocate: [NumChannels] Fw.BufferSend
 
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
-#Input ports : PDUs from the remote entity
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+        # ----------------------------------------------------------------------
+        # Input ports : PDUs from the remote entity
+        # ----------------------------------------------------------------------
 
-        @ Port for input PDU data. The handler only queues the buffer for the component thread, and returns
-        @ it when received PDUs already hold their share of the component queue
+        @ Port for input PDU data. The handler only queues the buffer for the component thread, which
+        @ returns it instead when received PDUs already hold their share of the component queue
         guarded input port dataIn: [NumChannels] Fw.BufferSend
 
         @ A received PDU buffer on its way to the component thread
@@ -52,9 +52,9 @@ module Svc {
         @ Port for returning ownership of Fw::Buffer to the dataIn sender
         output port dataInReturn: [NumChannels] Fw.BufferSend
 
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
-#File transfer ports(Svc.FileDownlink compatible)
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+        # ----------------------------------------------------------------------
+        # File transfer ports(Svc.FileDownlink compatible)
+        # ----------------------------------------------------------------------
 
         @ File send request port
         guarded input port fileIn: Svc.SendFileRequest
@@ -62,9 +62,9 @@ module Svc {
         @ File send complete notification port
         output port fileDoneOut: Svc.SendFileComplete
 
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
-#Special ports
-#-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+        # ----------------------------------------------------------------------
+        # Special ports
+        # ----------------------------------------------------------------------
 
         @ Port for requesting the current time
         time get port timeCaller

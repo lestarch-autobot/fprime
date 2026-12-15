@@ -16,8 +16,11 @@ CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     this->connectPorts();
     this->initComponents();
     this->setParameters();
+    if (config.configure && config.configureFirst) {
+        this->component.configure(this->m_allocator, config.fileQueueDepth);
+    }
     this->component.loadParameters();
-    if (config.configure) {
+    if (config.configure && !config.configureFirst) {
         this->component.configure(this->m_allocator, config.fileQueueDepth);
     }
 }

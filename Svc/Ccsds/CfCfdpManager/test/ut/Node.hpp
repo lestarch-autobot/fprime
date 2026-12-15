@@ -62,6 +62,8 @@ struct NodeConfig {
     std::function<void(U8, ChannelParams&)> adjust;
     //! When false, configure() is not called: the engine is not initialized
     bool configure = true;
+    //! Configure before the parameters are loaded, as a topology does
+    bool configureFirst = false;
 
     ChannelArrayParams channels() const {
         ChannelArrayParams array;

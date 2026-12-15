@@ -159,7 +159,7 @@ TEST(EventPayloads, PollPlaybackAndFileInRequests) {
     ASSERT_EQ(unit.ev_PollDirStopped().size(), 1U);
     EXPECT_EQ(unit.ev_PollDirStopped().at(0).channelId, 1U);
     EXPECT_EQ(unit.ev_PollDirStopped().at(0).pollId, 2U);
-    ASSERT_EQ(unit.stopPollCmd(1, 2), Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EQ(unit.stopPollCmd(1, 2), Fw::CmdResponse::OK);
     ASSERT_EQ(unit.ev_PollDirNotActive().size(), 1U);
     EXPECT_EQ(unit.ev_PollDirNotActive().at(0).channelId, 1U);
     EXPECT_EQ(unit.ev_PollDirNotActive().at(0).pollId, 2U);
@@ -180,6 +180,123 @@ TEST(EventPayloads, PollPlaybackAndFileInRequests) {
     EXPECT_EQ(unit.ev_UnsupportedSendFileArguments().at(0).length, 0U);
     EXPECT_EQ(unit.ev_UnsupportedSendFileArguments().at(1).offset, 0U);
     EXPECT_EQ(unit.ev_UnsupportedSendFileArguments().at(1).length, 5U);
+}
+
+TEST(EventPayloads, TransferEventsNameTheTransactionAndItsFiles) {
+    // Class 2 on channel 1 with a sequence number of its own and four different names
+    {
+        Pair pair;
+        pair.start();
+        const std::string src = pair.src("tx.src", 700);
+        const std::string dst = pair.scratch.path("tx.dst");
+        pair.unit->setNextSequenceNumber(21);
+        ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), dst.c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(30);
+        ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+        const auto& done = pair.unit->ev_TxFileTransferCompleted().at(0);
+        EXPECT_EQ(done.cfdpClass, Class::CLASS_2);
+        EXPECT_EQ(done.seqNum, 21U);
+        EXPECT_EQ(done.srcEid, UNIT_EID);
+        EXPECT_STREQ(done.srcFile.toChar(), src.c_str());
+        EXPECT_EQ(done.destEid, PEER_EID);
+        EXPECT_STREQ(done.destFile.toChar(), dst.c_str());
+        EXPECT_EQ(done.fileSize, 700U);
+    }
+    {
+        Pair pair;
+        pair.start();
+        pair.link->filter = unitIsNotHeard();
+        const std::string src = pair.src("txf.src", 700);
+        const std::string dst = pair.scratch.path("txf.dst");
+        pair.unit->setNextSequenceNumber(22);
+        ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), dst.c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(60);
+        ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+        const auto& failed = pair.unit->ev_TxFileTransferFailed().at(0);
+        EXPECT_EQ(failed.cfdpClass, Class::CLASS_2);
+        EXPECT_EQ(failed.seqNum, 22U);
+        EXPECT_EQ(failed.srcEid, UNIT_EID);
+        EXPECT_STREQ(failed.srcFile.toChar(), src.c_str());
+        EXPECT_EQ(failed.destEid, PEER_EID);
+        EXPECT_STREQ(failed.destFile.toChar(), dst.c_str());
+        // condition code 7: the engine reports an EOF that is not acknowledged within ack_limit as NAK limit reached
+        EXPECT_EQ(failed.conditionCode, 7);
+    }
+    {
+        Pair pair;
+        pair.start();
+        const std::string src = pair.src("rx.src", 700);
+        const std::string dst = pair.scratch.path("rx.dst");
+        pair.peer->setNextSequenceNumber(23);
+        pair.peerSends(src, dst, Class::CLASS_2, 1);
+        pair.steps(30);
+        ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+        const auto& done = pair.unit->ev_RxFileTransferCompleted().at(0);
+        EXPECT_EQ(done.cfdpClass, Class::CLASS_2);
+        EXPECT_EQ(done.seqNum, 23U);
+        EXPECT_EQ(done.srcEid, PEER_EID);
+        EXPECT_STREQ(done.srcFile.toChar(), src.c_str());
+        EXPECT_EQ(done.destEid, UNIT_EID);
+        EXPECT_STREQ(done.destFile.toChar(), dst.c_str());
+        EXPECT_EQ(done.fileSize, 700U);
+    }
+    {
+        Pair pair;
+        pair.start();
+        // the checksum of the EOF is wrong
+        pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+            if ((d == LinkDirection::B_TO_A) && (PduField::directive(pdu) == PduField::EOF_PDU)) {
+                pdu.bytes.at(PduField::headerSize(pdu) + 2) ^= 0xFF;
+            }
+            return true;
+        };
+        const std::string src = pair.src("rxf.src", 700);
+        const std::string dst = pair.scratch.path("rxf.dst");
+        pair.peer->setNextSequenceNumber(24);
+        pair.peerSends(src, dst, Class::CLASS_2, 1);
+        pair.steps(40);
+        ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+        const auto& failed = pair.unit->ev_RxFileTransferFailed().at(0);
+        EXPECT_EQ(failed.cfdpClass, Class::CLASS_2);
+        EXPECT_EQ(failed.seqNum, 24U);
+        EXPECT_EQ(failed.srcEid, PEER_EID);
+        EXPECT_STREQ(failed.srcFile.toChar(), src.c_str());
+        EXPECT_EQ(failed.destEid, UNIT_EID);
+        EXPECT_STREQ(failed.destFile.toChar(), dst.c_str());
+        // condition code 5: file checksum failure
+        EXPECT_EQ(failed.conditionCode, 5);
+    }
+}
+
+TEST(RxPath, DestinationThatCannotBeResolvedIsRejected) {
+    Pair pair;
+    pair.unitConfig.rxDir = pair.scratch.mkdir("rx");
+    pair.start();
+    // the destination name of the Metadata PDU is cut to no name at all
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        if ((d == LinkDirection::B_TO_A) && (PduField::directive(pdu) == PduField::METADATA)) {
+            const FwSizeType header = PduField::headerSize(pdu);
+            const FwSizeType sourceLength = pdu.bytes.at(header + 6);
+            const FwSizeType destinationLv = header + 7 + sourceLength;
+            pdu.bytes.resize(destinationLv + 1);
+            pdu.bytes[destinationLv] = 0;
+            const FwSizeType dataLength = pdu.bytes.size() - header;
+            pdu.bytes[1] = static_cast<U8>(dataLength >> 8);
+            pdu.bytes[2] = static_cast<U8>(dataLength & 0xFF);
+        }
+        return true;
+    };
+    pair.peerSends(pair.src("a.src", 700), "a.dst", Class::CLASS_1);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(0).reason, RxDestPathRejectReason::PATH_UNRESOLVABLE);
+    EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "");
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(countEntries(pair.unitConfig.rxDir), 0U);
+    EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
 }
 
 TEST(EventPayloads, IncompleteFileKeptNamesChannelAndFile) {

@@ -9,7 +9,7 @@ module Cfdp {
 
     @ Configuration values that CfCfdpManager accepts and the CF engine cannot honor
     enum CfUnsupportedConfig: U8 {
-        TMP_DIR = 0 @< tmp_dir differs from channel 0 or is too long: the CF engine has one temporary directory
+        TMP_DIR = 0 @< tmp_dir differs from channel 0, is empty or is too long: the CF engine has one temporary directory
         FAIL_DIR = 1 @< fail_dir differs from channel 0: the CF engine has one failed-poll directory
         NACK_LIMIT = 2 @< nack_limit differs from ack_limit: the CF engine bounds NAK rounds with ack_limit
         DEQUEUE_ENABLED = 3 @< dequeue_enabled is DISABLED: the CF engine always dequeues pending transfers
