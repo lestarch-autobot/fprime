@@ -94,7 +94,7 @@ The component is three layers. Only the first two are new code.
 | Engine | `cf/` | 48 source files of `nasa/CF` `v7.0.2-rc2-oss` and its `LICENSE`, octet-identical to the tag, hashed in `cf/SHA256SUMS` |
 
 `cf/.clang-format` is the one file in `cf/` that is not from the tag; it disables formatting so no tool rewrites the engine. `VendorCheck.cmake` holds its digest.
-The CF files not vendored are the cFE application shell: `cf_app.c`, `cf_cmd.c`, `cf_cmd_compat.c`, `cf_dispatch.c`, `cf_eds_dispatch.c`, `cf_cfdp_sbintf.c`, and the headers only they use.
+The CF files not vendored are the cFE application shell: `cf_app.c`, `cf_cmd.c`, `cf_cmd_compat.c`, `cf_dispatch.c`, `cf_eds_dispatch.c`, `cf_cfdp_sbintf.c`, and the headers only they use; the default configuration table `fsw/tables/cf_def_config.c`; and the EDS variants `config/eds_cf_*.h`.
 The wrapper replaces them. Six vendored configuration headers (`cf/config/default_cf_interface_cfg_values.h`, `default_cf_internal_cfg_values.h`, `default_cf_platform_cfg.h`, `default_cf_tbl.h`, `default_cf_tbldefs.h`, `default_cf_tblstruct.h`) are not compiled: `Shim/` supplies the configuration; they are kept as the upstream defaults the shim values are compared with. `cf_cfdp_sbintf.c` is the engine's transport seam; the shim implements its three functions on `Fw::Buffer`.
 
 ### 3.2 Ports
@@ -253,7 +253,7 @@ Channel names, identifiers and types are `CfdpManager/Telemetry.fppi`, included 
 | `sentPdu`, `sentFileDataBytes`, `sentNakSegmentRequests`, `recvPdu`, `recvFileDataBytes`, `recvNakSegmentRequests` | `channels[ch].stat.counters.sent`, `.recv` |
 | `recvErrors`, `recvDropped`, `recvSpurious` | `counters.recv.error`, `.dropped`, `.spurious` |
 | `faultFileOpen`, `faultFileRead`, `faultFileSeek`, `faultFileWrite`, `faultDirectoryRead`, `faultCrcMismatch`, `faultAckLimit`, `faultInactivityTimer` | `counters.fault` |
-| `faultFileRename`, `faultFileSizeMismatch` | counted by the shim from the CF event identifiers of those faults, before the per-cycle event limit is applied; `faultFileSizeMismatch` also counts each reception refused with `RxFileTooLarge`, each reception ended by a write or seek past the receive limit or the file size its Metadata PDU declared, and each ended by a Metadata PDU that declares less than was already received |
+| `faultFileRename`, `faultFileSizeMismatch` | counted by the shim from the CF event identifiers of those faults, before the per-cycle event limit is applied; `faultFileSizeMismatch` also counts each reception refused with `RxFileTooLarge`, each reception ended by a write or seek past the receive limit or the file size its Metadata PDU declared, and each ended by a Metadata PDU that declares less than was already received. A reception that has already ended for another reason is not counted and keeps its condition code; `RxFileTooLarge` is still raised for it |
 | `faultNakLimit` | always 0; the engine counts NAK exhaustion in `faultAckLimit` |
 | `recvEofCanceled`, `sentEofCanceled`, `faultRxEofError`, `faultTxEofError` | counted per EOF PDU by the bridge in `CfBridge_ReceivePdu`, for a PDU a transaction decoded, and by the shim in `CF_CFDP_Send` |
 | `queueFree`, `queueTxActive`, `queueTxWaiting`, `queueRx`, `queueHistory` | lengths of the channel's engine queues |
@@ -479,7 +479,7 @@ Those tests pass with this table. The engine's octets are not rewritten.
 | Too-large polled file | Refused each interval | Refused each interval, with `TxFileTooLarge` and `TxFileTransferFailed` each time |
 | Received PDU with the CRC flag or a version other than 1 | Dropped | Dropped by the wrapper, Table 4 |
 | `tmp_dir`, `fail_dir` | Per channel | Channel 0 value for all channels |
-| `nack_limit` | Bounds NAK rounds | No effect. The engine's NAK timer and NAK limit are set from `ack_timer` and `ack_limit`: a reception with a gap sends a NAK every `ack_timer` + 1 cycles, fails after `ack_limit` + 1 of them go unanswered, and counts `faultAckLimit`; `faultNakLimit` stays 0 |
+| `nack_limit` | Bounds NAK rounds | No effect. The engine times and bounds NAK rounds with `ack_timer` and `ack_limit`: a reception with a gap sends a NAK every `ack_timer` + 1 cycles, fails after `ack_limit` + 1 of them go unanswered, and counts `faultAckLimit`; `faultNakLimit` stays 0 |
 | `dequeue_enabled` | Gates pending transfers | No effect |
 | `PostInactivitySendRetries` | Extra send attempts after inactivity | No effect |
 | Playback file whose transfer fails after it was opened | Left in place | Moved to `fail_dir` when set |

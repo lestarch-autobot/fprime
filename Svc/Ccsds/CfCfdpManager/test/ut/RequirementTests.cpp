@@ -387,8 +387,8 @@ TEST(RxLimits, DeclaredAndReceivedSizeAboveTheLimitFailTheReception) {
             if (declared && (PduField::directive(pdu) == PduField::METADATA)) {
                 put32(pdu, header + 2, 0x80000000U);
             } else if (!declared && PduField::isFileData(pdu)) {
-                // the last octet of this PDU lands at offset 2^31 - 1
-                put32(pdu, header, static_cast<U32>(0x80000000U - (pdu.bytes.size() - header - 4) + 1));
+                // the PDU ends at position 2^31, one past the receive limit: the first that is refused
+                put32(pdu, header, static_cast<U32>(0x80000000U - (pdu.bytes.size() - header - 4)));
             } else {
                 // unchanged
             }
@@ -1411,14 +1411,20 @@ TEST(RxLimits, FileDataAtAnOffsetAboveTheEngineLimitFailsTheReception) {
 
 TEST(RxLimits, SizeFaultIsNotCountedForAReceptionThatAlreadyEnded) {
     Pair pair;
+    pair.peerConfig.maxPdusPerCycle = 1;
     pair.start();
-    auto withheld = std::make_shared<bool>(true);
-    pair.link->filter = [withheld](LinkDirection d, Pdu& pdu) {
-        return !((d == LinkDirection::B_TO_A) && *withheld && !PduField::isFileData(pdu) &&
-                 (PduField::directive(pdu) == PduField::METADATA));
+    auto metadata = std::make_shared<Pdu>();
+    pair.link->filter = [metadata](LinkDirection d, Pdu& pdu) {
+        if ((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+            (PduField::directive(pdu) == PduField::METADATA)) {
+            *metadata = pdu;
+            return false;
+        }
+        return true;
     };
     pair.peerSends(pair.src("a.src", 3000), pair.scratch.path("a.dst"));
     pair.steps(2);
+    ASSERT_FALSE(metadata->bytes.empty());
     Pdu data;
     for (const Pdu& pdu : pair.link->fromB) {
         if (PduField::isFileData(pdu)) {
@@ -1428,9 +1434,19 @@ TEST(RxLimits, SizeFaultIsNotCountedForAReceptionThatAlreadyEnded) {
     ASSERT_FALSE(data.bytes.empty());
     put32(data, PduField::headerSize(data), 100000U);
     pair.unit->receive(data);
-    // canceled before the Metadata PDU arrives: the reception keeps that reason
-    ASSERT_EQ(pair.unit->cancelCmd(0, 1, PEER_EID), Fw::CmdResponse::OK);
-    *withheld = false;
+    // the sender cancels: an EOF PDU with condition code 15, with the header of the Metadata PDU
+    const FwSizeType header = PduField::headerSize(*metadata);
+    Pdu eof = *metadata;
+    eof.bytes.resize(header);
+    const U8 body[] = {0x04, 0xF0, 0, 0, 0, 0, 0, 0, 0, 0};
+    eof.bytes.insert(eof.bytes.end(), body, body + sizeof(body));
+    eof.bytes[1] = 0;
+    eof.bytes[2] = sizeof(body);
+    pair.unit->receive(eof);
+    // the Metadata PDU arrives before the next cycle and declares less than was received: the
+    // reception keeps the reason it has, and no size fault is counted
+    pair.unit->receive(*metadata);
+    pair.link->filter = [](LinkDirection d, Pdu&) { return d != LinkDirection::B_TO_A; };
     pair.steps(40);
     ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
     EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 15);

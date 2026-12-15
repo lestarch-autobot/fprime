@@ -171,6 +171,8 @@ static void CfBridge_ApplyConfig(const CfBridge_EngineConfig* engineConfig,
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         CF_LocalChanConfig_t* cc = &s->app.engine.channels[i].config;
         cc->ack_timer_s = channelConfigs[i].ackTimerSec;
+        /* The engine of this tag reads neither nak_timer_s nor nak_limit: it times and bounds NAK rounds
+         * with ack_timer_s and ack_limit. They are set to the same values for a tag that reads them. */
         cc->nak_timer_s = channelConfigs[i].ackTimerSec;
         cc->inactivity_timer_s = channelConfigs[i].inactivityTimerSec;
         cc->ack_limit = channelConfigs[i].ackLimit;
