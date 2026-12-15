@@ -253,7 +253,7 @@ Channel names, identifiers and types are `CfdpManager/Telemetry.fppi`, included 
 | `sentPdu`, `sentFileDataBytes`, `sentNakSegmentRequests`, `recvPdu`, `recvFileDataBytes`, `recvNakSegmentRequests` | `channels[ch].stat.counters.sent`, `.recv` |
 | `recvErrors`, `recvDropped`, `recvSpurious` | `counters.recv.error`, `.dropped`, `.spurious` |
 | `faultFileOpen`, `faultFileRead`, `faultFileSeek`, `faultFileWrite`, `faultDirectoryRead`, `faultCrcMismatch`, `faultAckLimit`, `faultInactivityTimer` | `counters.fault` |
-| `faultFileRename`, `faultFileSizeMismatch` | counted by the shim from the CF event identifiers of those faults, before the per-cycle event limit is applied; `faultFileSizeMismatch` also counts each reception refused with `RxFileTooLarge` |
+| `faultFileRename`, `faultFileSizeMismatch` | counted by the shim from the CF event identifiers of those faults, before the per-cycle event limit is applied; `faultFileSizeMismatch` also counts each reception refused with `RxFileTooLarge`, each reception ended by a write or seek past the receive limit or the file size its Metadata PDU declared, and each ended by a Metadata PDU that declares less than was already received |
 | `faultNakLimit` | always 0; the engine counts NAK exhaustion in `faultAckLimit` |
 | `recvEofCanceled`, `sentEofCanceled`, `faultRxEofError`, `faultTxEofError` | counted per EOF PDU by the bridge in `CfBridge_ReceivePdu`, for a PDU a transaction decoded, and by the shim in `CF_CFDP_Send` |
 | `queueFree`, `queueTxActive`, `queueTxWaiting`, `queueRx`, `queueHistory` | lengths of the channel's engine queues |
@@ -322,7 +322,7 @@ The shim is the engine's only way out of the component.
 | `CFE_EVS_SendEvent` | Formats the text with `vsnprintf` into 160 octets, replaces non-printable octets, raises `EngineError`, `EngineInfo` or `EngineDebug` up to `EngineEventsPerCycle` (8) per one-second period, which is a cycle and the PDUs and commands handled until the next, and counts the rest. |
 | End-of-transaction packet (`CFE_SB_TransmitBuffer` of `CF_EOT_TLM_MID`) | Raises the Table 5 transfer event and, for a `fileIn` transaction, `fileDoneOut`. |
 | Housekeeping and other software-bus calls | Nothing; `CFE_SB_CreatePipe` and `CFE_SB_SubscribeLocal` return success. |
-| `OS_OpenCreate`, `OS_read`, `OS_write`, `OS_lseek`, `OS_close` | `Os::File` in a table of `CF_NUM_TRANSACTIONS` handles. `OS_lseek` to the end of a file above 2^31 - 1 octets fails and raises `TxFileTooLarge`; the engine then frees the transaction without moving or deleting the file. `OS_lseek` and `OS_write` of the temporary file of a reception fail when the position would pass the receive limit of CFCFDP-027 or, once the Metadata PDU has arrived, the file size it declared; past the declared size the reception ends with file size error (condition code 6) and counts `faultFileSizeMismatch`, as in `CfdpManager`, beside the engine's `faultFileSeek` or `faultFileWrite`; past the receive limit the engine ends it with file size error for the seek and filestore rejection (4) for the write. |
+| `OS_OpenCreate`, `OS_read`, `OS_write`, `OS_lseek`, `OS_close` | `Os::File` in a table of `CF_NUM_TRANSACTIONS` handles. `OS_lseek` to the end of a file above 2^31 - 1 octets fails and raises `TxFileTooLarge`; the engine then frees the transaction without moving or deleting the file. `OS_lseek` and `OS_write` of the temporary file of a reception fail when the position would pass the receive limit of CFCFDP-027 or, once the Metadata PDU has arrived, the file size it declared; the reception then ends with file size error (condition code 6) and counts `faultFileSizeMismatch`, as in `CfdpManager`, beside the engine's `faultFileSeek` or `faultFileWrite`. |
 | `OS_mv`, `OS_remove`, `OS_FileOpenCheck`, `OS_mkdir` | `Os::FileSystem`, after the receive policy below. `OS_mv` fails for a target that the engine cut to `MaxFilePathSize` - 1 characters and marked with `$`. |
 | `OS_DirectoryOpen`, `OS_DirectoryRead`, `OS_DirectoryClose` | `Os::Directory` in a table sized for every playback and poll slot. An entry whose source or destination path would exceed `MaxFilePathSize` is skipped with `PlaybackSourcePathTooLong` or `PlaybackDestinationPathTooLong`; the destination directory is that of the playback whose directory handle matches. |
 | `CFE_ES_PerfLog*`, `OS_TaskDelay`, counting semaphores | Do nothing. The engine reads no clock: its timers count cycles. |
@@ -479,7 +479,7 @@ Those tests pass with this table. The engine's octets are not rewritten.
 | Too-large polled file | Refused each interval | Refused each interval, with `TxFileTooLarge` and `TxFileTransferFailed` each time |
 | Received PDU with the CRC flag or a version other than 1 | Dropped | Dropped by the wrapper, Table 4 |
 | `tmp_dir`, `fail_dir` | Per channel | Channel 0 value for all channels |
-| `nack_limit` | Bounds NAK rounds | No effect; `ack_limit` bounds them and `faultNakLimit` stays 0 |
+| `nack_limit` | Bounds NAK rounds | No effect. The engine's NAK timer and NAK limit are set from `ack_timer` and `ack_limit`: a reception with a gap sends a NAK every `ack_timer` + 1 cycles, fails after `ack_limit` + 1 of them go unanswered, and counts `faultAckLimit`; `faultNakLimit` stays 0 |
 | `dequeue_enabled` | Gates pending transfers | No effect |
 | `PostInactivitySendRetries` | Extra send attempts after inactivity | No effect |
 | Playback file whose transfer fails after it was opened | Left in place | Moved to `fail_dir` when set |
@@ -582,6 +582,8 @@ The emitted PDUs of each transaction are compared octet by octet in order after 
 | Parameters loaded after `configure`, as a topology does | 041 |
 | The same recorded Class 1 files given to `CfdpManager` and to `CfCfdpManager` as receiver, at rates below and above what `MaxSimultaneousRx` carries: the number each stores (section 7, other differences) | 001 |
 | A File Data PDU of a reception in or past its checksum, inside the file and past its size, in both classes, is counted in `recvDropped` and the file is stored | 001, 002, 009 |
+| File Data past the declared size, before and after the Metadata PDU, by seek and by write; Metadata last with a correct size; the receive limit with no size declared; a zero-length file received | 001, 002, 027 |
+| Abandon of a Class 2 reception whose file is stored; a PDU for a send queued before a change of `LocalEid`; the entity ID in the event of a reception that ends before a new `LocalEid` reaches the engine | 019, 028, 041 |
 | Reference transfers with loss assert that the loss and the recovery took place in both runs | 031 |
 | ACK of the FIN of a reception that failed at its inactivity timer opens no second reception and leaves the kept file whole; only Metadata, File Data and EOF of a sender start a reception | 013, 026 |
 | `fileIn` defaults of channel, destination and keep; `TxFileQueued` of a `fileIn` transfer; engine not ready after `cleanup` | 011, 037, 042 |

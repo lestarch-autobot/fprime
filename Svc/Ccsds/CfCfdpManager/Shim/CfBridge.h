@@ -138,7 +138,8 @@ bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uin
 //! True when a reception of (srcEid, seqNum) is in progress on a channel other than the one given
 bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum);
 
-//! True when (srcEid, seqNum) is a send that waits on a pending queue and has sent nothing
+//! True when (srcEid, seqNum) is a send that waits on the pending queue of `channel`, or of any channel
+//! when `srcEid` is the entity ID the engine holds, and has sent nothing
 bool CfBridge_TxNotStarted(uint8 channel, uint32 srcEid, uint32 seqNum);
 
 //! True if `path` is the temporary file of an active reception whose Metadata PDU has arrived;
@@ -151,8 +152,9 @@ bool CfBridge_TransactionKnown(uint8 channel, uint32 srcEid, uint32 seqNum);
 //! The entity ID the engine uses, which a LocalEid parameter set since the last cycle has not reached yet
 uint32 CfBridge_LocalEid(void);
 
-//! End the active reception whose temporary file is `path` with file size error, and count it
-void CfBridge_RxPastDeclaredSize(const char* path);
+//! End the active reception whose temporary file is `path` with file size error, and count it: a write or
+//! seek would pass the receive limit or the declared size
+void CfBridge_RxPastSizeBound(const char* path);
 
 //! Name of the temporary file of the reception (srcEid, seqNum), in a buffer of CFCFDP_MAX_FILE_PATH_SIZE
 void CfBridge_RxTempName(uint8 channel, uint32 srcEid, uint32 seqNum, char* name);

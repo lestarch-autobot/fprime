@@ -502,6 +502,44 @@ TEST(FuzzReceive, FinForASendQueuedBeforeAChangeOfTheLocalEntityIsDropped) {
     EXPECT_TRUE(sameContent(second, pair.scratch.path("b.dst")));
 }
 
+TEST(FuzzReceive, PendingSendIsLookedUpOnTheChannelOfThePduUnlessTheSourceIsLocal) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    const std::string first = pair.src("a.src", 5000);
+    const std::string second = pair.src("b.src");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, first.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, second.c_str(),
+                                     pair.scratch.path("b.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(1).transactionSeq;
+    // source is the local entity: the send pending on channel 0 is found from channel 1
+    Pdu finished = fin(seq);
+    finished.channel = 1;
+    pair.unit->receive(finished);
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::SEND_NOT_STARTED);
+
+    // the entity ID changes; the pending send keeps the old one, which is now that of another entity
+    ASSERT_EQ(pair.unit->setLocalEid(77), Fw::CmdResponse::OK);
+    pair.unit->cycle();
+    pair.unit->clear();
+    // File Data from the former entity ID to the new one, with the sequence number of the pending send
+    Pdu data;
+    data.bytes = {0x30, 0x00, 0x05, 0x00, static_cast<U8>(UNIT_EID), static_cast<U8>(seq), 77, 0, 0, 0, 0, 0xAA};
+    data.channel = 0;
+    pair.unit->receive(data);
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U) << "on the channel of the pending send";
+    EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::SEND_NOT_STARTED);
+    data.channel = 1;
+    pair.unit->receive(data);
+    EXPECT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U) << "on the other channel it starts a reception";
+    pair.unit->cycle();
+    EXPECT_EQ(pair.unit->telemetry(1).get_queueRx(), 1U);
+}
+
 TEST(FuzzReceive, FinForASendQueuedBehindAnotherIsDropped) {
     Pair pair;
     pair.start();

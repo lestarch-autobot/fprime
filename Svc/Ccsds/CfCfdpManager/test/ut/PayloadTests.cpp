@@ -1524,6 +1524,51 @@ TEST(Parameters, LargestRxCrcCalcBytesPerCycleStillReceives) {
     EXPECT_TRUE(sameContent(src, dst));
 }
 
+TEST(Parameters, AckTimerAndAckLimitSetTheNakRoundsOfAReception) {
+    for (const U32 timer : {1U, 3U}) {
+        for (const U8 limit : {static_cast<U8>(2), static_cast<U8>(4)}) {
+            SCOPED_TRACE(timer);
+            SCOPED_TRACE(static_cast<U32>(limit));
+            Pair pair;
+            pair.unitConfig.ackTimer = timer;
+            pair.unitConfig.ackLimit = limit;
+            pair.unitConfig.nackLimit = 10;
+            pair.unitConfig.inactivityTimer = 200;
+            pair.start();
+            // one File Data PDU is lost, and the peer hears no NAK
+            auto dropped = std::make_shared<bool>(false);
+            pair.link->filter = [dropped](LinkDirection d, Pdu& pdu) {
+                if ((d == LinkDirection::B_TO_A) && PduField::isFileData(pdu) && !*dropped) {
+                    *dropped = true;
+                    return false;
+                }
+                return !((d == LinkDirection::A_TO_B) && !PduField::isFileData(pdu) &&
+                         (PduField::directive(pdu) == PduField::NAK));
+            };
+            pair.peerSends(pair.src("a.src", 3000), pair.scratch.path("a.dst"));
+            std::vector<U32> cycles;
+            FwSizeType seen = 0;
+            for (U32 i = 0; (i < 60) && (pair.unit->ev_RxFileTransferFailed().size() == 0); i++) {
+                pair.steps(1);
+                const FwSizeType naks = count(pair.link->fromA, false, PduField::NAK);
+                if (naks > seen) {
+                    cycles.push_back(i);
+                    seen = naks;
+                }
+            }
+            // the engine arms its NAK timer with ack_timer and bounds the rounds with ack_limit (nack_limit,
+            // 10 here, has no effect): a NAK every ack_timer + 1 cycles, ack_limit + 1 of them
+            ASSERT_EQ(cycles.size(), static_cast<FwSizeType>(limit) + 1U);
+            for (FwSizeType n = 1; n < cycles.size(); n++) {
+                EXPECT_EQ(cycles[n] - cycles[n - 1], timer + 1U);
+            }
+            ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultAckLimit(), 1U);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultNakLimit(), 0U);
+        }
+    }
+}
+
 }  // namespace Cfdp
 }  // namespace Ccsds
 }  // namespace Svc

@@ -1232,12 +1232,10 @@ bool CfCfdpManager ::rxReceivedPast(const CfBridge_TxnInfo& info, U32 declaredSi
     bool past = false;
     for (U32 i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
         FileSlot& slot = this->m_files[i];
-        if (slot.used && slot.limited &&
-            (Fw::StringUtils::string_length(slot.path, sizeof(slot.path)) ==
-             Fw::StringUtils::string_length(name, sizeof(name))) &&
-            (::strncmp(slot.path, name, sizeof(name)) == 0)) {
+        if (slot.used && slot.limited && (::strncmp(slot.path, name, sizeof(name)) == 0)) {
             FwSizeType size = 0;
-            // a file whose size cannot be read is taken as past the declared size
+            // a file whose size cannot be read is taken as past the declared size; defensive, the file
+            // is open and no unit test makes its size unreadable
             past = (slot.file.size(size) != Os::File::OP_OK) || (size > declaredSize);
         }
     }
@@ -1323,9 +1321,8 @@ I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
     }
     if (slot->limited && ((static_cast<U64>(slot->position) + size) > this->rxPositionLimit(*slot))) {
         // A reception may not grow its temporary file past the receive limit, nor past its declared size
-        if ((static_cast<U64>(slot->position) + size) <= rxFileSizeLimit(MaxRxFileSize)) {
-            CfBridge_RxPastDeclaredSize(slot->path);
-        }
+        // As CfdpManager for either bound: file size error
+        CfBridge_RxPastSizeBound(slot->path);
         return SHIM_ERROR;
     }
     if (!slot->writing && !this->reopen(*slot, true)) {
@@ -1347,6 +1344,10 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
     U64 target = 0;
     if (whence == SHIM_SEEK_SET) {
         if (offset < 0) {
+            // an offset of 2^31 or more of a File Data PDU: past the receive limit
+            if (slot->limited) {
+                CfBridge_RxPastSizeBound(slot->path);
+            }
             return SHIM_ERROR;
         }
         target = static_cast<U64>(offset);
@@ -1372,8 +1373,8 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
     }
     const U64 limit = slot->limited ? this->rxPositionLimit(*slot) : MAX_ENGINE_FILE_SIZE;
     if (target > limit) {
-        if (slot->limited && (target <= rxFileSizeLimit(MaxRxFileSize))) {
-            CfBridge_RxPastDeclaredSize(slot->path);
+        if (slot->limited) {
+            CfBridge_RxPastSizeBound(slot->path);
         }
         return SHIM_ERROR;
     }
@@ -1422,6 +1423,7 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
         // Repeats the check made when the Metadata PDU arrived: rx_dir may have changed since
         Fw::String resolved(destination);
         RxDestPathRejectReason reason = RxDestPathRejectReason::OUTSIDE_RX_DIR;
+        // The comparison is defensive: a path that resolved at Metadata time resolves to itself
         if (!this->resolveRxDestination(info.channel, resolved, reason) || (resolved != destination)) {
             Fw::ParamValid valid;
             const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);

@@ -467,7 +467,8 @@ void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeErr
     CfBridge_Storage* s = CfBridge_Get();
     CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
     CF_Assert(txn != NULL);
-    if (sizeError) {
+    /* a reception that has ended for another reason keeps that reason, and is not counted */
+    if (sizeError && CF_CFDP_TxnIsOK(txn)) {
         ++s->extra[channel].faultFileSizeMismatch;
     }
     CF_CFDP_SetTxnStatus(txn, sizeError ? CF_TxnStatus_FILE_SIZE_ERROR : CF_TxnStatus_FILESTORE_REJECTION);
@@ -521,7 +522,7 @@ bool CfBridge_RxDeclaredSize(const char* path, uint32* size) {
     return found;
 }
 
-void CfBridge_RxPastDeclaredSize(const char* path) {
+void CfBridge_RxPastSizeBound(const char* path) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
     CF_Assert(path != NULL);
@@ -530,7 +531,9 @@ void CfBridge_RxPastDeclaredSize(const char* path) {
         if (CfBridge_IsActiveRx(txn)) {
             CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
             if ((strncmp(tempName, path, sizeof(tempName)) == 0) && CF_CFDP_TxnIsOK(txn)) {
-                /* the status the engine sets for the failed write or seek comes second and is not taken */
+                /* the status the engine sets for the failed write or seek comes second and is not taken;
+                 * the engine makes no second write or seek for a reception that has failed, so no unit
+                 * test reaches this with one */
                 ++s->extra[CfBridge_ChannelIndex(txn->chan_ptr)].faultFileSizeMismatch;
                 CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_FILE_SIZE_ERROR);
             }
