@@ -1,6 +1,8 @@
-# Events with the same name as a CfdpManager event have the same arguments, severity and format.
+# Events retained from CfdpManager: same name, identifier, arguments, severity and format.
+# The identifier of each is its position in CfdpManager/Events.fppi.
 
 event BuffersExhausted severity warning low \
+    id 0x00 \
     format "Unable to allocate a PDU buffer" \
     throttle 10
 
@@ -9,6 +11,7 @@ event InvalidChannel(
     maxChannelId: U8 @< Maximum channel index
 ) \
     severity warning low \
+    id 0x01 \
     format "Invalid channel ID {}, maximum channel ID is {}"
 
 event TxFileQueued(
@@ -16,6 +19,7 @@ event TxFileQueued(
     transactionSeq: U32 @< Transaction sequence number
 ) \
     severity activity low \
+    id 0x02 \
     format "TX file queued for {} (transaction {})"
 
 event UnsupportedSendFileArguments(
@@ -23,18 +27,21 @@ event UnsupportedSendFileArguments(
     length: U32 @< Length of the send file request
 ) \
     severity warning low \
+    id 0x03 \
     format "Invalid send file port request with offset {}, length {}"
 
 event SendFileInitiateFail(
     sourceFileName: string size MaxFilePathSize @< Source file being sent
 ) \
     severity warning low \
+    id 0x04 \
     format "Failed to initiate file send transfer for {}"
 
 event PlaybackInitiated(
     sourceDirectory: string size MaxFilePathSize @< Source directory being sent
 ) \
     severity activity low \
+    id 0x05 \
     format "Successfully initiated directory playback for {}"
 
 event PollDirInitiated(
@@ -42,6 +49,7 @@ event PollDirInitiated(
     pollId: U8 @< Channel poll index
 ) \
     severity activity low \
+    id 0x06 \
     format "Successfully initiated directory poll for {} (index {})"
 
 event PollDirStopped(
@@ -49,6 +57,7 @@ event PollDirStopped(
     pollId: U8 @< Channel poll index stopped
 ) \
     severity activity low \
+    id 0x07 \
     format "Successfully stopped directory poll for channel {}, index {}"
 
 event PollDirBusy(
@@ -56,6 +65,7 @@ event PollDirBusy(
     pollId: U8 @< Poll index that is busy
 ) \
     severity warning low \
+    id 0x08 \
     format "Cannot start directory poll - channel {} poll {} already in use"
 
 event PollDirNotActive(
@@ -63,6 +73,7 @@ event PollDirNotActive(
     pollId: U8 @< Poll index requested
 ) \
     severity warning low \
+    id 0x09 \
     format "Cannot stop directory poll - channel {} poll {} is not active"
 
 event SetFlowState(
@@ -70,6 +81,7 @@ event SetFlowState(
     flowState: Cfdp.Flow @< Flow state set
 ) \
     severity activity low \
+    id 0x0A \
     format "Set channel {} to {}"
 
 event InvalidChannelPoll(
@@ -77,12 +89,14 @@ event InvalidChannelPoll(
     maxPollId: U8 @< Maximum channel index
 ) \
     severity warning low \
+    id 0x0B \
     format "Invalid poll ID {}, maximum poll ID is {}"
 
 event InvalidPollInterval(
     interval: U32 @< Requested poll interval in seconds
 ) \
     severity warning low \
+    id 0x0C \
     format "Invalid poll interval {} seconds, must be non-zero"
 
 @ Destination path in a received Metadata PDU was rejected by the channel's rx_dir sandbox
@@ -95,7 +109,31 @@ event RxDestPathRejected(
     reason: Cfdp.RxDestPathRejectReason @< Why the path was rejected
 ) \
     severity warning high \
+    id 0x1A \
     format "RX transaction {}:{}:{} rejected destination path {} for receive directory {}: {}"
+
+event RxFileTooLarge(
+    channelId: U8 @< CFDP channel number
+    srcEid: U32 @< Source entity ID
+    seqNum: U32 @< Transaction sequence number
+    mdSize: U32 @< File size declared by the metadata PDU
+    limit: U32 @< Largest receive file size accepted (MaxRxFileSize)
+) \
+    severity warning low \
+    id 0x26 \
+    format "RX transaction {}:{}:{} metadata declares file size {}, above the receive limit {}"
+
+event TxFileTooLarge(
+    cfdpClass: Cfdp.Class @< CFDP class
+    srcEid: U32 @< Source entity ID
+    seqNum: U32 @< Transaction sequence number
+    filename: string size MaxFilePathSize @< Oversized source file
+    fileSize: U64 @< Actual source size in bytes
+    maxSize: U64 @< Maximum size representable in the configured Cfdp.FileSize type
+) \
+    severity warning high \
+    id 0x2F \
+    format "TX class {} transaction {}:{} cannot transfer file {}: size {} bytes exceeds CFDP FileSize max {}"
 
 event TxFileTransferCompleted(
     cfdpClass: Cfdp.Class @< CFDP class
@@ -107,6 +145,7 @@ event TxFileTransferCompleted(
     fileSize: U32 @< File size in bytes
 ) \
     severity activity high \
+    id 0x3A \
     format "TX {} transaction {} completed, {}:{} -> {}:{}, {} bytes"
 
 event TxFileTransferFailed(
@@ -119,6 +158,7 @@ event TxFileTransferFailed(
     conditionCode: U8 @< Failure condition code
 ) \
     severity warning low \
+    id 0x3B \
     format "TX {} transaction {} FAILED, {}:{} -> {}:{}, error code {}"
 
 event RxFileTransferCompleted(
@@ -131,6 +171,7 @@ event RxFileTransferCompleted(
     fileSize: U32 @< File size in bytes
 ) \
     severity activity high \
+    id 0x3C \
     format "RX {} transaction {} completed, {}:{} -> {}:{}, {} bytes"
 
 event RxFileTransferFailed(
@@ -143,7 +184,32 @@ event RxFileTransferFailed(
     conditionCode: U8 @< Failure condition code
 ) \
     severity warning low \
+    id 0x3D \
     format "RX {} transaction {} FAILED, {}:{} -> {}:{}, error code {}"
+
+@ Lengths precede the path so a truncated text log keeps the numbers. The entry
+@ is read into a MaxFilePathSize buffer, so length is a lower bound for longer names.
+event PlaybackSourcePathTooLong(
+    length: FwSizeType @< Length of the combined <directory>/<entry> source path
+    maxLength: FwSizeType @< Maximum file path length (MaxFilePathSize)
+    directory: string size MaxFilePathSize @< Playback source directory
+    $entry: string size MaxFilePathSize @< Directory entry that was skipped
+) \
+    severity warning low \
+    id 0x49 \
+    format "Source path length {} exceeds maximum {}, skipped playback entry {}/{}"
+
+@ Lengths precede the path so a truncated text log keeps the numbers. The entry
+@ is read into a MaxFilePathSize buffer, so length is a lower bound for longer names.
+event PlaybackDestinationPathTooLong(
+    length: FwSizeType @< Length of the combined <directory>/<entry> destination path
+    maxLength: FwSizeType @< Maximum file path length (MaxFilePathSize)
+    directory: string size MaxFilePathSize @< Playback destination directory
+    $entry: string size MaxFilePathSize @< Directory entry that was skipped
+) \
+    severity warning low \
+    id 0x4A \
+    format "Destination path length {} exceeds maximum {}, skipped playback entry {}/{}"
 
 @ Transaction was suspended
 event TransactionSuspended(
@@ -151,6 +217,7 @@ event TransactionSuspended(
     entityId: Cfdp.EntityId @< Entity ID
 ) \
     severity activity low \
+    id 0x4D \
     format "Transaction ({}, {}) suspended"
 
 @ Transaction was resumed
@@ -159,6 +226,7 @@ event TransactionResumed(
     entityId: Cfdp.EntityId @< Entity ID
 ) \
     severity activity low \
+    id 0x4E \
     format "Transaction ({}, {}) resumed"
 
 @ Transaction canceled
@@ -167,6 +235,7 @@ event TransactionCanceled(
     entityId: Cfdp.EntityId @< Entity ID
 ) \
     severity activity high \
+    id 0x4F \
     format "Transaction ({}, {}) canceled"
 
 @ Transaction abandoned
@@ -175,6 +244,7 @@ event TransactionAbandoned(
     entityId: Cfdp.EntityId @< Entity ID
 ) \
     severity activity high \
+    id 0x50 \
     format "Transaction ({}, {}) abandoned"
 
 @ Transaction not found for command
@@ -183,66 +253,72 @@ event TransactionNotFound(
     entityId: Cfdp.EntityId @< Entity ID
 ) \
     severity warning low \
+    id 0x51 \
     format "Transaction ({}, {}) not found"
 
 event ResetCounters(
     channelId: U8 @< Channel ID reset (0xFF indicates all channels)
 ) \
     severity activity high \
+    id 0x52 \
     format "Reset telemetry counters for channel {}"
 
 # ----------------------------------------------------------------------
-# Events specific to CfCfdpManager
+# Events specific to CfCfdpManager, identifiers 0x80 and above
 # ----------------------------------------------------------------------
 
-@ An event raised by the CF engine with CFE_EVS_EventType_ERROR, forwarded verbatim.
-@ cfEventId is the CF event identifier of cf_eventids.h and names the single raising site.
+@ An event raised by the CF engine with CFE_EVS_EventType_ERROR, forwarded with its text.
+@ cfEventId is the CF event identifier of cf_eventids.h and names the raising site.
 event EngineError(
     cfEventId: U16 @< CF event identifier (cf_eventids.h)
-    message: string size 160 @< Event text as formatted by the CF engine
+    message: string size 160 @< Event text formatted by the CF engine, truncated, non-printable octets replaced
 ) \
     severity warning low \
+    id 0x80 \
     format "CF event {}: {}"
 
-@ An event raised by the CF engine with CFE_EVS_EventType_INFORMATION, forwarded verbatim
+@ An event raised by the CF engine with CFE_EVS_EventType_INFORMATION, forwarded with its text
 event EngineInfo(
     cfEventId: U16 @< CF event identifier (cf_eventids.h)
-    message: string size 160 @< Event text as formatted by the CF engine
+    message: string size 160 @< Event text formatted by the CF engine, truncated, non-printable octets replaced
 ) \
     severity activity low \
+    id 0x81 \
     format "CF event {}: {}"
 
-@ An event raised by the CF engine with CFE_EVS_EventType_DEBUG, forwarded verbatim
+@ An event raised by the CF engine with CFE_EVS_EventType_DEBUG, forwarded with its text
 event EngineDebug(
     cfEventId: U16 @< CF event identifier (cf_eventids.h)
-    message: string size 160 @< Event text as formatted by the CF engine
+    message: string size 160 @< Event text formatted by the CF engine, truncated, non-printable octets replaced
 ) \
     severity diagnostic \
+    id 0x82 \
     format "CF event {}: {}"
+
+@ Engine events beyond the per-cycle limit were not forwarded
+event EngineEventsSuppressed(
+    count: U32 @< Number of engine events not forwarded in the previous cycle
+) \
+    severity warning low \
+    id 0x83 \
+    format "{} CF engine events suppressed in one cycle"
 
 @ The CF engine could not be initialized; the component accepts no transfers
 event EngineInitFailed(
     status: I32 @< Status returned by CF_CFDP_InitEngine
 ) \
     severity warning high \
+    id 0x84 \
     format "CF engine initialization failed with status {}"
 
-@ A ChannelConfig value the CF engine cannot honor per channel was ignored
-event ChannelConfigUnsupported(
+@ A parameter value the CF engine cannot honor is ignored
+event ConfigUnsupported(
     channelId: U8 @< Channel whose value is ignored
     field: Cfdp.CfUnsupportedConfig @< Field that is ignored
 ) \
     severity warning high \
-    format "Channel {} ChannelConfig field {} differs from channel 0 and is ignored"
-
-@ A write to a receive temporary file was refused because it would exceed MaxRxFileSize
-event RxFileTooLarge(
-    channelId: U8 @< Channel receiving the file
-    endOffset: U64 @< File offset the write would have reached
-    maxSize: U64 @< MaxRxFileSize
-) \
-    severity warning low \
-    format "Channel {} refused receive write ending at {}, limit {}"
+    id 0x85 \
+    format "Channel {} configuration field {} is not supported and is ignored"
 
 @ The temporary file of a failed reception was kept because rx_keep_incomplete is KEEP
 event RxIncompleteFileKept(
@@ -250,6 +326,7 @@ event RxIncompleteFileKept(
     filename: string size MaxFilePathSize @< Temporary file that was kept
 ) \
     severity activity low \
+    id 0x86 \
     format "Channel {} kept incomplete received file {}"
 
 @ A received buffer was dropped before reaching the CF engine
@@ -259,5 +336,12 @@ event RxBufferDropped(
     $size: FwSizeType @< Size of the buffer in bytes
 ) \
     severity warning low \
+    id 0x87 \
     format "Channel {} dropped received buffer: {}, {} bytes" \
+    throttle 10
+
+@ A command, fileIn request or received buffer arrived while the CF engine is not initialized
+event EngineNotReady severity warning low \
+    id 0x88 \
+    format "CF engine is not initialized" \
     throttle 10
