@@ -4,6 +4,10 @@
 defined in [`Fw/DataStructures`](sdd.md).
 It represents an array-based map with internal storage.
 
+The iteration order is not specified.
+`K` must provide `operator==`.
+See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
+
 ## 1. Template Parameters
 
 `ArrayMap` has the following template parameters.

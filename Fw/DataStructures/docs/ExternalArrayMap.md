@@ -6,6 +6,10 @@ It represents an array-based map with external storage.
 Internally it maintains an [`ArraySetOrMapImpl`](ArraySetOrMapImpl.md)
 as the map implementation.
 
+The iteration order is not specified.
+`K` must provide `operator==`.
+See [Choosing an Implementation](sdd.md#43-choosing-an-implementation).
+
 ## 1. Template Parameters
 
 `ExternalArrayMap` has the following template parameters.

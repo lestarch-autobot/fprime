@@ -67,13 +67,8 @@ class ExternalSortedArraySet final : public SetBase<T> {
     }
 
     //! Copy constructor
-    //! The copy shares the backing storage of the original and has its own size.
-    //! It is not a snapshot. After either object is modified, do not use the
-    //! other one: its entries have been shifted or overwritten.
+    //! Shallow copy: shares the backing storage. See the SortedArraySetOrMapImpl copy constructor.
     //! Use copyDataFrom to copy the entries into separate storage.
-    //! The copy does not own the storage. If the original was given untyped
-    //! (ByteArray) storage, it destroys the entries when it is destroyed or
-    //! given other storage; do not use the copy after that.
     ExternalSortedArraySet(const ExternalSortedArraySet<T>& set) : SetBase<T>() { *this = set; }
 
     //! Destructor
@@ -85,13 +80,8 @@ class ExternalSortedArraySet final : public SetBase<T> {
     // ----------------------------------------------------------------------
 
     //! operator=
-    //! The copy shares the backing storage of the original and has its own size.
-    //! It is not a snapshot. After either object is modified, do not use the
-    //! other one: its entries have been shifted or overwritten.
+    //! Shallow copy: shares the backing storage. See the SortedArraySetOrMapImpl copy constructor.
     //! Use copyDataFrom to copy the entries into separate storage.
-    //! The copy does not own the storage. If the original was given untyped
-    //! (ByteArray) storage, it destroys the entries when it is destroyed or
-    //! given other storage; do not use the copy after that.
     ExternalSortedArraySet<T>& operator=(const ExternalSortedArraySet<T>& set) {
         if (&set != this) {
             this->m_impl = set.m_impl;

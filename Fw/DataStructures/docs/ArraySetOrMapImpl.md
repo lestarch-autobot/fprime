@@ -6,6 +6,8 @@ It represents an array-based implementation of a set or map.
 Internally it maintains an [`ExternalArray`](ExternalArray.md) for
 storing the entries in the set or map.
 
+The iteration order is not specified.
+
 ## 1. Template Parameters
 
 `ArraySetOrMapImpl` has the following template parameters.

@@ -161,12 +161,7 @@ class SortedArraySetOrMapImpl final {
     // ----------------------------------------------------------------------
 
     //! operator=
-    //! The copy shares the backing storage of the original and has its own size.
-    //! It is not a snapshot. After either object is modified, do not use the
-    //! other one: its entries have been shifted or overwritten.
-    //! The copy does not own the storage. If the original was given untyped
-    //! (ByteArray) storage, it destroys the entries when it is destroyed or
-    //! given other storage; do not use the copy after that.
+    //! Shallow copy: shares the backing storage. See the SortedArraySetOrMapImpl copy constructor.
     SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>& impl) {
         if (&impl != this) {
             m_entries = impl.m_entries;

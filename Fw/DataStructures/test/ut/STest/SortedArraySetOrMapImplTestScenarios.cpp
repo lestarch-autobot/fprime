@@ -17,16 +17,16 @@ namespace Scenarios {
 
 namespace {
 
-//! Run a random scenario over a set of rules
-void runRandom(const char* scenarioName,    //!< The scenario name
-               const Fw::StringBase& name,  //!< The name of the bounded scenario
-               Rule** rules,                //!< The rules
-               U32 numRules,                //!< The number of rules
-               State& state,                //!< The state
-               U32 maxNumSteps              //!< The maximum number of steps
+//! Run a random scenario over an array of rules
+template <U32 N>
+void runRandom(const char* scenarioName,                   //!< The name of the random scenario
+               const Fw::StringBase& boundedScenarioName,  //!< The name of the bounded scenario
+               Rule* (&rules)[N],                          //!< The rules
+               State& state,                               //!< The state
+               U32 maxNumSteps                             //!< The maximum number of steps
 ) {
-    STest::RandomScenario<State> scenario(scenarioName, rules, numRules);
-    STest::BoundedScenario<State> boundedScenario(name.toChar(), scenario, maxNumSteps);
+    STest::RandomScenario<State> scenario(scenarioName, rules, N);
+    STest::BoundedScenario<State> boundedScenario(boundedScenarioName.toChar(), scenario, maxNumSteps);
     const U32 numSteps = boundedScenario.run(state);
     printf("Ran %u steps.\n", numSteps);
 }
@@ -36,7 +36,7 @@ void runRandom(const char* scenarioName,    //!< The scenario name
 void random(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
     Rule* rules[] = {&Rules::clear,      &Rules::find,          &Rules::findExisting, &Rules::insertExisting,
                      &Rules::insertFull, &Rules::insertNotFull, &Rules::remove,       &Rules::removeExisting};
-    runRandom("RandomScenario", name, rules, FW_NUM_ARRAY_ELEMENTS(rules), state, maxNumSteps);
+    runRandom("RandomScenario", name, rules, state, maxNumSteps);
 }
 
 void randomDense(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
@@ -59,7 +59,7 @@ void randomDense(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
     // it picks.
     Rule* rules[] = {&Rules::find,       &Rules::findExisting,  &Rules::insertExisting,
                      &Rules::insertFull, &Rules::insertNotFull, &Rules::remove};
-    runRandom("RandomDenseScenario", name, rules, FW_NUM_ARRAY_ELEMENTS(rules), state, maxNumSteps);
+    runRandom("RandomDenseScenario", name, rules, state, maxNumSteps);
     state.useSmallKeys = useSmallKeys;
 }
 
