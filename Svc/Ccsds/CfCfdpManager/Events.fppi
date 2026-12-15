@@ -343,8 +343,11 @@ event RxBufferDropped(
     format "Channel {} dropped received buffer: {}, {} bytes" \
     throttle 10 every { seconds = 60 }
 
-@ A command, fileIn request or received buffer arrived while the CF engine is not initialized
-event EngineNotReady severity warning low \
+@ A command or fileIn request arrived while the CF engine is not initialized. A received buffer is
+@ reported with RxBufferDropped, reason ENGINE_NOT_READY.
+event EngineNotReady(
+    kind: CfNotReadyRequest @< The kind of request that was refused
+) \
+    severity warning low \
     id 0x88 \
-    format "CF engine is not initialized" \
-    throttle 10 every { seconds = 60 }
+    format "CF engine is not initialized: refused {}"

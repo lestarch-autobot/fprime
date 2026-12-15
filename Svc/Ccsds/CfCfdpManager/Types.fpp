@@ -30,6 +30,14 @@ module Cfdp {
         SOURCE_IS_LOCAL = 9 @< Source entity is the local entity, and the PDU is of a sender or is also addressed to the local entity
         SEND_NOT_STARTED = 10 @< PDU for a send of this component that has sent nothing yet
         NO_TRANSACTION = 11 @< PDU of no transaction on the channel that is not one a reception starts with
+        ENGINE_NOT_READY = 12 @< The CF engine is not initialized: configure() has not run, or cleanup() has
+    }
+
+    @ The kind of request refused because the CF engine is not initialized
+    enum CfNotReadyRequest: U8 {
+        COMMAND = 0 @< A command other than ResetCounters
+        RESET_COUNTERS = 1 @< The ResetCounters command
+        FILE_IN = 2 @< A fileIn request
     }
 
 }

@@ -275,13 +275,14 @@ A `fileIn` request the engine refuses raises `SendFileInitiateFail` and reports 
 `cleanup` reports `STATUS_ERROR` on `fileDoneOut` for every `fileIn` request still queued and every `fileIn` transfer still running, since it ends them; it raises no transfer event.
 
 #### dataIn
-Admitted when the engine is ready and the buffer passes Table 4; otherwise `RxBufferDropped` or `EngineNotReady` is raised.
+Admitted when the buffer passes Table 4; otherwise `RxBufferDropped` is raised with the reason of the first check that fails.
 It starts the engine decoder on the PDU octets with `CF_CFDP_DecodeStart`, calls `CF_CFDP_ReceivePdu` for the channel, applies the receive policy of section 3.6 to the transaction the PDU belongs to, and returns the buffer on `dataInReturn` in every case.
 
 **Table 4 - Received buffer admission**
 
 | Check | Drop reason |
 |---|---|
+| The engine is initialized | `ENGINE_NOT_READY` |
 | Size at least the packet descriptor plus the 4-octet fixed PDU header | `TOO_SHORT` |
 | Packet descriptor is `FW_PACKET_FILE` | `NOT_FILE_PACKET` |
 | Version field is 1 | `BAD_VERSION` |
@@ -308,7 +309,7 @@ Admitted when the engine is ready, offset and length are zero, the names fit `Ma
 Always admitted. It returns the key on `pingOut`.
 
 #### Commands
-Each command is admitted when the engine is ready, else it raises `EngineNotReady` and responds `EXECUTION_ERROR`; and when its channel, poll slot and interval arguments are in range, else it raises the Table 5 event and responds `VALIDATION_ERROR`. It performs the Table 2 engine call and responds `OK`, or `EXECUTION_ERROR` when the engine refuses or the transaction or poll slot is in the wrong state. `StopPollDirectory` of a poll that is not active raises `PollDirNotActive` and responds `OK`, as `CfdpManager` does, so that a sequence may stop a poll before it starts it.
+Each command is admitted when the engine is ready, else it raises `EngineNotReady` with the kind of request and responds `EXECUTION_ERROR`; and when its channel, poll slot and interval arguments are in range, else it raises the Table 5 event and responds `VALIDATION_ERROR`. It performs the Table 2 engine call and responds `OK`, or `EXECUTION_ERROR` when the engine refuses or the transaction or poll slot is in the wrong state. `StopPollDirectory` of a poll that is not active raises `PollDirNotActive` and responds `OK`, as `CfdpManager` does, so that a sequence may stop a poll before it starts it.
 A `SendFile`, `PlaybackDirectory` or `PollDirectory` name that does not fit `MaxFilePathSize` also responds `VALIDATION_ERROR`. With the default configuration a command string holds `FW_CMD_STRING_MAX_SIZE` (40) characters, fewer than `MaxFilePathSize` (200), so the check is defensive and no unit test reaches it; it applies in a deployment whose command strings are at least as long as a file path.
 The engine has one DEBUG event, for finishing a transaction that is already free; the unit test of `EngineDebug` raises an event of that type as the engine would.
 
@@ -394,7 +395,7 @@ Events retained from `CfdpManager` keep their identifier; new events are 0x80 an
 | `BuffersExhausted` | WARNING_LO | `bufferAllocate` returned no buffer |
 | `InvalidChannel`, `InvalidChannelPoll`, `InvalidPollInterval` | WARNING_LO | A command argument is out of range |
 | `TxFileQueued` | ACTIVITY_LO | `SendFile` or a `fileIn` request started a transaction |
-| `SendFileInitiateFail` | WARNING_LO | The engine refused a send or playback; a name of `SendFile`, `PlaybackDirectory` or `PollDirectory` does not fit `MaxFilePathSize`; a `fileIn` name does not fit `MaxFilePathSize`; the `fileIn` request queue is full; a queued `fileIn` request could not start |
+| `SendFileInitiateFail` | WARNING_LO | The engine refused a send or playback; a name of `SendFile`, `PlaybackDirectory` or `PollDirectory` does not fit `MaxFilePathSize`; a `fileIn` name does not fit `MaxFilePathSize`; the `fileIn` request queue is full; a queued `fileIn` request could not start. The event has the arguments of `CfdpManager` (CFCFDP-036), so the cases are told apart by what accompanies it: a command responds `EXECUTION_ERROR` (engine refusal) or `VALIDATION_ERROR` (name too long); `fileIn` returns `STATUS_INVALID` (name too long) or `STATUS_BUSY` (queue full), or `fileDoneOut` reports `STATUS_ERROR` (could not start) |
 | `UnsupportedSendFileArguments` | WARNING_LO | `fileIn` asked for a partial file |
 | `PlaybackInitiated`, `PollDirInitiated`, `PollDirStopped` | ACTIVITY_LO | The command succeeded |
 | `PollDirBusy`, `PollDirNotActive` | WARNING_LO | The poll slot is in the wrong state |
@@ -404,17 +405,17 @@ Events retained from `CfdpManager` keep their identifier; new events are 0x80 an
 | `TransactionNotFound` | WARNING_LO | No transaction matches the command |
 | `TxFileTransferCompleted`, `RxFileTransferCompleted` | ACTIVITY_HI | A transaction ended with no error |
 | `TxFileTransferFailed`, `RxFileTransferFailed` | WARNING_LO | A transaction ended with an error. `conditionCode` is the transaction status of the engine, as in `CfdpManager`: a CFDP condition code up to 15, and from 16 a status of the engine: 16 protocol error, 17 ACK limit without FIN, 18 ACK limit without EOF, 19 NAK response error, 20 EOF send failure, 21 Finished PDU before the EOF was sent, 22 source file read error, 23 no resource |
-| `RxDestPathRejected` | WARNING_HI | A received destination resolves outside `rx_dir` |
+| `RxDestPathRejected` | WARNING_HI | A received destination resolves outside `rx_dir`: when the Metadata PDU is processed, or at the move of the temporary file if `rx_dir` changed meanwhile (the two are told apart by the transfer events around it: the move follows a complete reception) |
 | `RxFileTooLarge` | WARNING_LO | A Metadata PDU declares a size above the receive limit |
 | `TxFileTooLarge` | WARNING_HI | A source file is larger than 2^31 - 1 octets |
-| `PlaybackSourcePathTooLong`, `PlaybackDestinationPathTooLong` | WARNING_LO | A directory entry was skipped; at most 10 of each are reported in 60 seconds, where `CfdpManager` reports every one |
+| `PlaybackSourcePathTooLong`, `PlaybackDestinationPathTooLong` | WARNING_LO | A directory entry was skipped; at most 10 of each are reported in 60 seconds, where `CfdpManager` reports every one. An entry name of `MaxFilePathSize` characters or more is read cut to `MaxFilePathSize` - 1: `length` is then a lower bound and `entry` the cut name |
 | `EngineError`, `EngineInfo`, `EngineDebug` | WARNING_LO, ACTIVITY_LO, DIAGNOSTIC | The engine raised a CF event of that type |
 | `EngineEventsSuppressed` | WARNING_LO | More than `EngineEventsPerCycle` engine events between the starts of two cycles; raised at the start of the second |
 | `EngineInitFailed` | WARNING_HI | `CF_CFDP_InitEngine` failed |
-| `EngineNotReady` | WARNING_LO | A request arrived before the engine was initialized |
+| `EngineNotReady` | WARNING_LO | A command or `fileIn` request arrived while the engine is not initialized; the argument tells a command, `ResetCounters` and `fileIn` apart. Not throttled: each refused command has its event |
 | `ConfigUnsupported` | WARNING_HI | A Table 1 unsupported value is set |
 | `RxIncompleteFileKept` | ACTIVITY_LO | A failed reception's file was kept |
-| `RxBufferDropped` | WARNING_LO | A `dataIn` buffer failed Table 4; at most 10 are reported in 60 seconds, as for `EngineNotReady` |
+| `RxBufferDropped` | WARNING_LO | A `dataIn` buffer failed Table 4; at most 10 are reported in 60 seconds |
 
 ## 6. Example Uses
 
@@ -515,7 +516,7 @@ The 56 `CfdpManager` events with no `CfCfdpManager` counterpart: `FailKeepFileMo
 | File Data beyond the declared size | Once the Metadata PDU of a reception has arrived, a write or seek of its temporary file past the declared file size fails and the reception ends as failed, as in `CfdpManager`; before, the receive limit applies. When the Metadata PDU arrives after File Data, a temporary file that is already larger than the declared size ends the reception with file size error (condition code 6, `faultFileSizeMismatch`). A File Data PDU that arrives before the Metadata PDU can still grow the temporary file up to the receive limit until then; the file is not stored. |
 | `tmp_dir` on another file system | A completed reception is moved from `tmp_dir` to its destination with `Os::FileSystem::moveFile`, which copies the whole file when the two are on different file systems. The copy runs in one handler call, with the engine lock held, for a time that grows with the file (seconds for tens of megabytes), and the component serves no other message meanwhile. Put `tmp_dir` on the file system of `rx_dir` and of the destinations. |
 | `rx_keep_incomplete = KEEP` (the default, as in `CfdpManager`) | Every failed reception leaves its temporary file in `tmp_dir`, one per source entity and sequence number, each up to the receive limit. CFDP is not authenticated, so a sender of PDUs can fill the file system of `tmp_dir`. Set `DELETE`, or bound `tmp_dir` with a quota or a housekeeping task, when the link is not authenticated. |
-| Event text | File names from PDUs appear in engine events and in the file-name arguments of `RxFileTransferCompleted`, `RxFileTransferFailed`, `TxFileTransferCompleted`, `TxFileTransferFailed`, `RxDestPathRejected` and `TxFileQueued` of a `fileIn` transfer, and names of directory entries in `PlaybackSourcePathTooLong` and `PlaybackDestinationPathTooLong`; octets outside 0x20 to 0x7E are replaced by `?` in all of them, and the rate of engine events is capped. |
+| Event text | File names from PDUs appear in engine events and in the file-name arguments of `RxFileTransferCompleted`, `RxFileTransferFailed`, `TxFileTransferCompleted`, `TxFileTransferFailed`, `RxDestPathRejected`, `TxFileTooLarge`, and `TxFileQueued` and `SendFileInitiateFail` of a `fileIn` request, and names of directory entries in `PlaybackSourcePathTooLong` and `PlaybackDestinationPathTooLong`; octets outside 0x20 to 0x7E are replaced by `?` in all of them, and the rate of engine events is capped. |
 | Queue overflow | Received PDUs hold at most the queue depth less a reserve (section 3.2); up to 32 `dataIn` buffers beyond that are held and returned on `dataInReturn` by the component thread, with `RxBufferDropped` reason `QUEUE_FULL`, so a burst of PDUs does not make `run1Hz`, `dataReturnIn` or a command assert. Buffers beyond those take the reserve, and the component asserts when the queue is full, as `CfdpManager` does on the PDU that finds its queue full; the queue depth plus 32 is sized to the buffer pool of the senders. The other asynchronous ports assert when the queue is full of their own messages, as in `CfdpManager`. |
 
 ## 8. Tests

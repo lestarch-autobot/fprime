@@ -813,7 +813,7 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
     CfBridge_Storage* s = CfBridge_Get();
     CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid);
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
-    bool pending;
+    bool pending = false;
     if (txn == NULL) {
         return false;
     }
@@ -1170,8 +1170,7 @@ int32 OS_TaskDelay(uint32 millisecond) {
 size_t OS_strnlen(const char* s, size_t maxlen) {
     size_t length = 0;
     CF_Assert(s != NULL);
-    while ((length < maxlen) && (s[length] != 0)) {
-        length++;
+    for (; (length < maxlen) && (s[length] != 0); length++) {
     }
     return length;
 }

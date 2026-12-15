@@ -381,7 +381,8 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
     U32 destEid = 0;
 
     if (!this->m_engineReady) {
-        this->log_WARNING_LO_EngineNotReady();
+        this->log_WARNING_LO_RxBufferDropped(static_cast<U8>(portNum), CfRxDropReason::ENGINE_NOT_READY,
+                                             fwBuffer.getSize());
         this->dataInReturn_out(portNum, fwBuffer);
         return;
     }
@@ -449,7 +450,7 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
     }
 
     if (admitted) {
-        CfBridge_RxResult result;
+        CfBridge_RxResult result{};
         result.metadataNew = false;
         // Octets after the declared PDU length are fill and are not given to the engine
         CfBridge_ReceivePdu(channel, pdu, static_cast<size_t>(pduSize), &result);
@@ -476,7 +477,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
     if (!this->m_engineReady) {
         // Set by configure() and cleanup() only, which do not run beside port calls
         response.set_status(Svc::SendFileStatus::STATUS_INVALID);
-        this->log_WARNING_LO_EngineNotReady();
+        this->log_WARNING_LO_EngineNotReady(CfNotReadyRequest::FILE_IN);
         return response;
     }
     if ((offset > 0) || (length > 0)) {
@@ -497,6 +498,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
     copyString(request.sourceFileName, sourceFileName.toChar(), sizeof(request.sourceFileName));
     copyString(request.destFileName, destFileName.toChar(), sizeof(request.destFileName));
 
+    // The queue carries octets; FileInRequest is trivially copyable (CfCfdpManager.hpp)
     const Os::Queue::Status status =
         this->m_fileInQueue.send(reinterpret_cast<const U8*>(&request), static_cast<FwSizeType>(sizeof(request)), 0,
                                  Os::Queue::BlockingType::NONBLOCKING);
@@ -516,7 +518,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
 
 bool CfCfdpManager ::admitCommand(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) {
     if (!this->m_engineReady) {
-        this->log_WARNING_LO_EngineNotReady();
+        this->log_WARNING_LO_EngineNotReady(CfNotReadyRequest::COMMAND);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);
         return false;
     }
@@ -716,7 +718,7 @@ void CfCfdpManager ::AbandonTransaction_cmdHandler(FwOpcodeType opCode,
 void CfCfdpManager ::ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) {
     const EngineScope scope(*this);
     if (!this->m_engineReady) {
-        this->log_WARNING_LO_EngineNotReady();
+        this->log_WARNING_LO_EngineNotReady(CfNotReadyRequest::RESET_COUNTERS);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);
         return;
     }
@@ -931,6 +933,7 @@ void CfCfdpManager ::drainFileInQueue() {
         FileInRequest request;
         FwSizeType actualSize = 0;
         FwQueuePriorityType queuePriority = 0;
+        // The queue carries octets; FileInRequest is trivially copyable (CfCfdpManager.hpp)
         const Os::Queue::Status status =
             this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
                                         Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
@@ -999,6 +1002,7 @@ void CfCfdpManager ::failFileInRequests() {
         FileInRequest request;
         FwSizeType actualSize = 0;
         FwQueuePriorityType queuePriority = 0;
+        // The queue carries octets; FileInRequest is trivially copyable (CfCfdpManager.hpp)
         const Os::Queue::Status status =
             this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
                                         Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
@@ -1366,12 +1370,11 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
         }
         if (fileSize > MAX_ENGINE_FILE_SIZE) {
             // The engine measures a source file this way before sending it
-            CfBridge_TxnInfo info;
+            CfBridge_TxnInfo info{};
             // readOnly is defensive: the engine measures no file it writes while a send is being set up
             if (slot->readOnly && CfBridge_CurrentPendingSend(&info)) {
                 this->log_WARNING_HI_TxFileTooLarge(info.isClass2 ? Class::CLASS_2 : Class::CLASS_1, info.srcEid,
-                                                    info.seqNum, Fw::String(slot->path), fileSize,
-                                                    MAX_ENGINE_FILE_SIZE);
+                                                    info.seqNum, printable(slot->path), fileSize, MAX_ENGINE_FILE_SIZE);
             }
             return SHIM_ERROR;
         }
@@ -1406,7 +1409,7 @@ I32 CfCfdpManager ::shimFileIsOpen(const char* path) {
 }
 
 I32 CfCfdpManager ::shimFileRemove(const char* path) {
-    CfBridge_TxnInfo info;
+    CfBridge_TxnInfo info{};
     if (CfBridge_FindRxByTempName(path, &info)) {
         Fw::ParamValid valid;
         const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
@@ -1422,7 +1425,7 @@ I32 CfCfdpManager ::shimFileRemove(const char* path) {
 }
 
 I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
-    CfBridge_TxnInfo info;
+    CfBridge_TxnInfo info{};
     // The engine cuts a move_dir or fail_dir target that does not fit to the longest path it holds and
     // marks its last character; files would then be renamed and overwrite one another
     // (no unit test decides the term of the mark: none moves to a target of that length without it)
@@ -1497,6 +1500,7 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
     // Return the next entry the engine can send: a regular file whose source and destination
     // paths fit. At most DirectoryEntriesPerRead entries of one directory are read in a cycle,
     // so a directory of any size or content cannot extend the cycle.
+    // A while loop: the count advances first, so that it also counts the entry the function returns
     while (slot->entriesThisCycle < DirectoryEntriesPerRead) {
         slot->entriesThisCycle++;
         char entry[MaxFilePathSize];

@@ -257,6 +257,9 @@ TEST(FileIn, UsesTheDefaultChannelDestinationAndKeep) {
         EXPECT_EQ(pdu.bytes.at(6), other);
     }
     EXPECT_TRUE(fileExists(src)) << "FileInDefaultKeep is KEEP";
+    // the end of a transfer on channel 1 is reported too
+    ASSERT_EQ(pair.unit->fileDone().size(), 1U);
+    EXPECT_EQ(pair.unit->fileDone().at(0).resp.get_status(), Svc::SendFileStatus::STATUS_OK);
 }
 
 TEST(FileIn, RejectsOffsetAndLength) {
@@ -284,6 +287,8 @@ TEST(FileIn, QueueFullReturnsError) {
               Svc::SendFileStatus::STATUS_OK);
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("z").c_str()).get_status(),
               Svc::SendFileStatus::STATUS_BUSY);
+    ASSERT_EQ(pair.unit->ev_SendFileInitiateFail().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_SendFileInitiateFail().at(0).sourceFileName.toChar(), src.c_str());
     // one cycle takes the whole queue off
     pair.unit->cycle();
     EXPECT_EQ(pair.unit->ev_TxFileQueued().size(), 2U);

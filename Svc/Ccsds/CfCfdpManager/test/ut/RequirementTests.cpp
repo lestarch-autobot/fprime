@@ -62,6 +62,24 @@ TEST(EngineEvents, AsManyAsTheLimitInOnePeriodAreAllForwarded) {
     EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 0U);
 }
 
+TEST(EngineEvents, OneMoreThanTheLimitInOnePeriodIsCountedSuppressed) {
+    Pair pair;
+    pair.start();
+    pair.unit->cycle();
+    pair.unit->clear();
+    const std::string src = pair.src("a.src", 10);
+    for (U32 i = 0; i < EngineEventsPerCycle + 1U; i++) {
+        ASSERT_EQ(pair.unit->sendFileCmd(static_cast<U8>(i % NumChannels), PEER_EID, Class::CLASS_1, Keep::KEEP,
+                                         src.c_str(), pair.scratch.path("x").c_str()),
+                  Fw::CmdResponse::OK);
+    }
+    EXPECT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
+    pair.unit->clear();
+    pair.unit->cycle();
+    ASSERT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().at(0).count, 1U);
+}
+
 TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
     constexpr U32 COMMANDS = 12;
     Pair pair;
@@ -357,7 +375,9 @@ TEST(SourceFile, TooLargeByFileInPlaybackAndPollStaysInPlace) {
     pair.unitConfig.failDir = failDir;
     pair.start();
     const std::string srcDir = pair.scratch.mkdir("s");
-    const std::string huge = srcDir + "/huge";
+    // a control octet in the name is replaced in the event
+    const std::string huge = srcDir + "/hu\x01ge";
+    const std::string hugeInEvents = srcDir + "/hu?ge";
     makeSparse(huge);
 
     const Svc::SendFileResponse response = pair.unit->fileIn(huge.c_str(), pair.scratch.path("h").c_str());
@@ -369,7 +389,7 @@ TEST(SourceFile, TooLargeByFileInPlaybackAndPollStaysInPlace) {
     ASSERT_EQ(pair.unit->ev_TxFileTooLarge().size(), 1U);
     EXPECT_EQ(pair.unit->ev_TxFileTooLarge().at(0).fileSize, 0x80000000ULL);
     EXPECT_EQ(pair.unit->ev_TxFileTooLarge().at(0).maxSize, 0x7FFFFFFFULL);
-    EXPECT_STREQ(pair.unit->ev_TxFileTooLarge().at(0).filename.toChar(), huge.c_str());
+    EXPECT_STREQ(pair.unit->ev_TxFileTooLarge().at(0).filename.toChar(), hugeInEvents.c_str());
     // FileInDefaultClass is Class 2; the first transaction of the unit
     EXPECT_EQ(pair.unit->ev_TxFileTooLarge().at(0).cfdpClass, Class::CLASS_2);
     EXPECT_EQ(pair.unit->ev_TxFileTooLarge().at(0).srcEid, UNIT_EID);
@@ -1086,6 +1106,13 @@ TEST(Parameters, EmptyTmpDirIsReplacedByTheDefault) {
         const std::string src = pair.src("p.src", 3000);
         const std::string dst = pair.scratch.path("p.dst");
         pair.peer->setNextSequenceNumber(sequenceOfThisProcess());
+        // /tmp is shared: the temporary file is not created over a name another user has put there
+        const std::string temporary =
+            "/tmp/" + std::to_string(PEER_EID) + "_" + std::to_string(sequenceOfThisProcess()) + ".tmp";
+        struct stat present;
+        if (::lstat(temporary.c_str(), &present) == 0) {
+            GTEST_SKIP() << temporary << " exists";
+        }
         pair.peerSends(src, dst, cfdpClass);
         pair.steps(30);
         EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
@@ -1259,17 +1286,25 @@ TEST(RxPath, FileDataAfterTheChecksumIsNotGivenToTheEngine) {
 }
 
 TEST(RxLimits, FileDataPastTheDeclaredSizeFailsTheReception) {
-    for (const bool withMetadata : {true, false}) {
+    // far beyond the 3000 octets declared, and within the receive limit; and one octet beyond them
+    constexpr U32 FAR = 0x7FFFFF00U - 981U;
+    struct Case {
+        bool withMetadata;
+        U32 offset;
+    };
+    for (const Case& test : {Case{true, FAR}, Case{true, 3001U}, Case{false, FAR}}) {
+        const bool withMetadata = test.withMetadata;
+        const U32 offset = test.offset;
         SCOPED_TRACE(withMetadata);
+        SCOPED_TRACE(offset);
         Pair pair;
         pair.peerConfig.maxPdusPerCycle = 1;
         pair.unitConfig.rxKeepIncomplete = Keep::KEEP;
         pair.start();
         const std::string src = pair.src("a.src", 3000);
-        pair.link->filter = [withMetadata](LinkDirection d, Pdu& pdu) {
+        pair.link->filter = [withMetadata, offset](LinkDirection d, Pdu& pdu) {
             if ((d == LinkDirection::B_TO_A) && PduField::isFileData(pdu)) {
-                // far beyond the 3000 octets declared, and within the receive limit
-                put32(pdu, PduField::headerSize(pdu), 0x7FFFFF00U - 981U);
+                put32(pdu, PduField::headerSize(pdu), offset);
             }
             return (d != LinkDirection::B_TO_A) || withMetadata || PduField::isFileData(pdu);
         };
@@ -1398,8 +1433,10 @@ TEST(RxLimits, FileDataInSequencePastTheDeclaredSizeFailsTheReception) {
 
 TEST(RxLimits, MetadataThatDeclaresLessThanWasReceivedFailsTheReception) {
     // File Data past the size of the file arrives before the Metadata PDU; and as a control, does not
-    for (const bool past : {true, false}) {
-        SCOPED_TRACE(past);
+    // 100000 is far past the 3000 octets of the file; 0 marks the one that ends one octet past them
+    for (const U32 pastOffset : {100000U, 0U, 1U}) {
+        const bool past = (pastOffset != 1U);
+        SCOPED_TRACE(pastOffset);
         Pair pair;
         pair.start();
         auto withheld = std::make_shared<bool>(true);
@@ -1420,7 +1457,8 @@ TEST(RxLimits, MetadataThatDeclaresLessThanWasReceivedFailsTheReception) {
                 }
             }
             ASSERT_FALSE(data.bytes.empty());
-            put32(data, PduField::headerSize(data), 100000U);
+            const U32 length = static_cast<U32>(data.bytes.size() - PduField::headerSize(data) - 4);
+            put32(data, PduField::headerSize(data), (pastOffset == 0U) ? (3001U - length) : pastOffset);
             pair.unit->receive(data);
         }
         *withheld = false;

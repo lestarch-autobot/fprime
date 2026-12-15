@@ -57,6 +57,7 @@ class Unit : public CfCfdpManagerTester {
     CFCFDP_UT_EVENT(ConfigUnsupported)
     CFCFDP_UT_EVENT(RxIncompleteFileKept)
     CFCFDP_UT_EVENT(RxBufferDropped)
+    CFCFDP_UT_EVENT(EngineNotReady)
 
 #define CFCFDP_UT_TLM(name) \
     auto& tlm_##name() { return *this->tlmHistory_##name; }
@@ -72,7 +73,7 @@ class Unit : public CfCfdpManagerTester {
     CFCFDP_UT_TLM(PRM_CHANNEL_CONFIG)
 
     U32 n_BuffersExhausted() const { return this->eventsSize_BuffersExhausted; }
-    U32 n_EngineNotReady() const { return this->eventsSize_EngineNotReady; }
+    U32 n_EngineNotReady() const { return static_cast<U32>(this->eventHistory_EngineNotReady->size()); }
     U32 n_events() const { return this->eventsSize; }
 
     auto& responses() { return *this->cmdResponseHistory; }

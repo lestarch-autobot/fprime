@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <sys/types.h>
+#include <sys/types.h> /* off_t, which cf_utils.h uses */
 
 typedef int8_t int8;
 typedef int16_t int16;

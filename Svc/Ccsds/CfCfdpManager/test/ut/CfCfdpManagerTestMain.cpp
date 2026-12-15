@@ -747,8 +747,8 @@ TEST(RxCapacity, Class1FilesStoredByCfdpManagerAndByCfCfdpManager) {
         {1, 1, 1, 20, 14},
         {1, 3, 1, 17, 5},
         {3, 1, 1, 17, 10},  // CfdpManager loses files too
-        // a reception holds its place 2 * ack_timer + 6 cycles: five files in 15 cycles are one too
-        // many, five in 20 are not
+        // a reception holds its place 2 * ack_timer + 6 = 16 cycles: one file in three cycles is six in
+        // 16, one too many; one in four is four
         {5, 1, 3, 20, 17},
         {5, 1, 4, 20, 20},
         {3, 1, 2, 20, 17},

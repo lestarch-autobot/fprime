@@ -81,6 +81,14 @@ TEST(EngineNotReady, CommandsFileInAndBuffersAreRejected) {
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), dst.c_str()).get_status(), Svc::SendFileStatus::STATUS_INVALID);
     EXPECT_EQ(pair.unit->n_EngineNotReady(), 10U);
     EXPECT_EQ(pair.unit->fileDone().size(), 0U);
+    // the event tells the three kinds of request apart
+    ASSERT_EQ(pair.unit->ev_EngineNotReady().size(), 10U);
+    for (U32 i = 0; i < 10; i++) {
+        EXPECT_EQ(pair.unit->ev_EngineNotReady().at(i).kind, (i == 3)   ? CfNotReadyRequest::RESET_COUNTERS
+                                                             : (i == 9) ? CfNotReadyRequest::FILE_IN
+                                                                        : CfNotReadyRequest::COMMAND)
+            << i;
+    }
 
     // a PDU from the peer is returned and has no effect
     pair.peerSends(src, dst, Class::CLASS_1);
@@ -89,12 +97,13 @@ TEST(EngineNotReady, CommandsFileInAndBuffersAreRejected) {
     EXPECT_TRUE(pair.unit->outbox.empty());
     EXPECT_TRUE(pair.link->fromA.empty());
     EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
-    // the event is limited to 10 in 60 seconds
+    // it is reported as a dropped buffer, and every refused command still has its event
     EXPECT_EQ(pair.unit->n_EngineNotReady(), 10U);
-    EXPECT_EQ(pair.unit->resetCountersCmd(0), Fw::CmdResponse::EXECUTION_ERROR);
-    EXPECT_EQ(pair.unit->n_EngineNotReady(), 10U);
-    // and is reported again after them
-    pair.unit->setTestTime(Fw::Time(TimeBase::TB_NONE, 200, 0));
+    ASSERT_GE(pair.unit->ev_RxBufferDropped().size(), 1U);
+    for (U32 i = 0; i < pair.unit->ev_RxBufferDropped().size(); i++) {
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(i).reason, CfRxDropReason::ENGINE_NOT_READY);
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(i).channelId, 0U);
+    }
     EXPECT_EQ(pair.unit->resetCountersCmd(0), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->n_EngineNotReady(), 11U);
 }
