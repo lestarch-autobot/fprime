@@ -1592,6 +1592,10 @@ TEST(EngineStorage, FitsTheDesignBound) {
     ::testing::Test::RecordProperty("engineStorageOctets", std::to_string(size));
     std::printf("[   INFO   ] engine storage %zu octets\n", size);
     EXPECT_LE(size, 512U * 1024U);
+#if defined(__x86_64__) && defined(__linux__)
+    // the figure the SDD gives for the default configuration
+    EXPECT_EQ(size, 355296U);
+#endif
 }
 
 // ----------------------------------------------------------------------

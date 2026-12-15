@@ -243,7 +243,12 @@ bool CfBridge_SetConfig(const CfBridge_EngineConfig* engineConfig, const CfBridg
  * reception drops its File Data PDUs. No more than CF_NUM_TRANSACTIONS_PER_CHANNEL histories
  * leave a queue, from its head, before this runs again: it runs after every cycle, the only place
  * a history returns to a queue, and after every received PDU, and a channel starts no more than
- * CF_NUM_TRANSACTIONS_PER_CHANNEL transactions between two cycles. */
+ * CF_NUM_TRANSACTIONS_PER_CHANNEL transactions between two cycles. Inside a cycle a playback or a
+ * poll can take the history that a transaction recycled earlier in that cycle has just returned:
+ * see CfBridge_ClearPendingStatus. Unit tests decide each queue and each channel; the walk past the
+ * first history of a queue is not decided: it is for two receptions that start between two cycles
+ * and take histories that ended in error (a send that waits is covered by
+ * CfBridge_ClearPendingStatus). */
 static void CfBridge_ClearUnusedHistories(uint8 channel) {
     static const CF_QueueIdx_t queues[] = {CF_QueueIdx_HIST_FREE, CF_QueueIdx_HIST};
     for (uint32 q = 0; q < (sizeof(queues) / sizeof(queues[0])); q++) {
@@ -264,7 +269,9 @@ static void CfBridge_ClearUnusedHistories(uint8 channel) {
  * back on the free list of its channel as it is, and the transaction that takes it next starts with
  * the ranges of the last one. A reception then sees no gap where the earlier file had data, sends no
  * NAK and fails its checksum; a send answers a NAK with ranges an earlier send was asked for. The
- * engine recycles only in its cycle, so emptying the free lists after each cycle covers every list. */
+ * engine recycles only in its cycle, so emptying the free lists after each cycle covers every list.
+ * Two receptions that start between two cycles take the first two lists, so every list is emptied,
+ * not the first one only. */
 static void CfBridge_ClearUnusedChunks(uint8 channel) {
     for (uint8 dir = 0; dir < CF_Direction_NUM; dir++) {
         CF_CListNode_t* const head = CfBridge_Channel(channel)->cs[dir];
@@ -275,6 +282,20 @@ static void CfBridge_ClearUnusedChunks(uint8 channel) {
                 CF_ChunkListReset(&wrapper->chunks);
             }
             node = (node->next == head) ? NULL : node->next;
+        }
+    }
+}
+
+/* A playback or a poll starts its sends inside the cycle, after the engine has recycled
+ * transactions in it: with no other free history, such a send takes the history of one of them
+ * with its status, and CF_CFDP_SetupTxTransaction would recycle it as failed in place of sending
+ * the file. A send that waits has a status of its own only when it was canceled. */
+static void CfBridge_ClearPendingStatus(void) {
+    CfBridge_Storage* s = CfBridge_Get();
+    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if ((txn->flags.com.q_index == CF_QueueIdx_PEND) && (txn->history != NULL) && !txn->flags.com.canceled) {
+            txn->history->txn_stat = CF_TxnStatus_NO_ERROR;
         }
     }
 }
@@ -335,6 +356,7 @@ void CfBridge_Cycle(void) {
     s->inCycle = true;
     CF_CFDP_CycleEngine();
     s->inCycle = false;
+    CfBridge_ClearPendingStatus();
     /* Transactions of a paused playback that ended in the cycle have been counted down already */
     for (uint32 i = 0; i < s->numPaused; i++) {
         CF_Assert(s->paused[i]->num_ts >= s->pausedBy[i]);
@@ -490,6 +512,8 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
     CF_CFDP_DecodeStart(&engine->in.decode, pdu, ph, 0, size);
     CF_CFDP_ReceivePdu(chan, ph);
     CfShim_TxBufferRelease();
+    /* Defensive: the engine returns no history to a queue outside its cycle, and no unit test needs
+     * this call */
     CfBridge_ClearUnusedHistories(channel);
 
     /* The EOF fields are zero unless a transaction decoded the PDU */

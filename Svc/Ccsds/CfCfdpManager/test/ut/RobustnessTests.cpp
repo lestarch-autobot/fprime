@@ -780,6 +780,66 @@ TEST(HistoryReuse, TransfersSucceedAfterMoreFailedTransactionsThanHistories) {
     }
 }
 
+TEST(HistoryReuse, PlaybackFileStartedInTheCycleThatRecyclesAFailedSendIsSent) {
+    // more completed sends than the channel has histories: none is free, and a transaction takes the
+    // history the engine returned last
+    // on the second channel: the first is that of the test above
+    constexpr U32 COMPLETED = 260;
+    Pair pair;
+    pair.start();
+    const std::string src = pair.src("a.src", 100);
+    // the oldest histories the engine keeps are of sends that ended in error: the sends that take them,
+    // once no history is free, complete
+    constexpr U32 CANCELED = 5;
+    for (U32 i = 0; i < CANCELED; i++) {
+        pair.unit->clear();
+        pair.peer->forget();
+        pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+        ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                         pair.scratch.path("canceled.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(2);
+        ASSERT_EQ(pair.unit->cancelCmd(1, pair.unit->ev_TxFileQueued().at(0).transactionSeq, UNIT_EID),
+                  Fw::CmdResponse::OK);
+        pair.steps(40);
+        ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+        ASSERT_EQ(pair.unit->telemetry(1).get_queueTxActive(), 0U);
+    }
+    ASSERT_EQ(pair.unit->telemetry(1).get_queueHistory(), CANCELED);
+    pair.link->filter = nullptr;
+    for (U32 i = 0; i < COMPLETED; i++) {
+        pair.unit->clear();
+        pair.peer->forget();
+        ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                         pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK)
+            << i;
+        for (U32 step = 0; (step < 20) && (pair.unit->ev_TxFileTransferCompleted().size() == 0U); step++) {
+            pair.steps(1);
+        }
+        ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U) << i;
+        ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U) << i;
+    }
+    pair.steps(2 * pair.unitConfig.ackTimer + 3);
+    ASSERT_EQ(pair.unit->telemetry(1).get_queueHistory(), 256U);
+    pair.unit->clear();
+    pair.peer->forget();
+    // the setup of this send fails in the cycle in which the playback starts its file
+    const std::string dir = pair.scratch.mkdir("pb_src");
+    const std::string dstDir = pair.scratch.mkdir("pb_dst");
+    writeFile(dir + "/one", 300);
+    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.path("missing").c_str(),
+                                     pair.scratch.path("missing.dst").c_str()),
+              Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->playbackCmd(1, PEER_EID, Class::CLASS_1, Keep::KEEP, dir.c_str(), dstDir.c_str()),
+              Fw::CmdResponse::OK);
+    pair.steps(30);
+    ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_TxFileTransferFailed().at(0).srcFile.toChar(), pair.scratch.path("missing").c_str());
+    ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+    EXPECT_TRUE(sameContent(dir + "/one", dstDir + "/one"));
+}
+
 }  // namespace Cfdp
 }  // namespace Ccsds
 }  // namespace Svc

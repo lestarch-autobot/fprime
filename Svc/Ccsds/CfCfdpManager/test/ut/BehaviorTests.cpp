@@ -7,6 +7,7 @@
 #include <Os/FileSystem.hpp>
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>
 #include <algorithm>
+#include <map>
 #include <memory>
 
 namespace Svc {
@@ -679,30 +680,95 @@ TEST(Control, EndedSendThatOwesRetransmissionsSendsNoneAndDoesNotHoldTheChannel)
 }
 
 TEST(RxPath, ChunkListOfAnEarlierReceptionHidesNoGap) {
-    // more receptions than a channel has chunk lists: the engine gives the list of the first to the 51st
-    constexpr U32 TRANSFERS = CFCFDP_NUM_TRANSACTIONS / NumChannels + 5;
+    // more receptions than a channel has chunk lists: the engine gives the list of the first to the 51st.
+    // Two receptions at a time, on the second channel.
+    constexpr U32 ROUNDS = CFCFDP_NUM_TRANSACTIONS / NumChannels / 2 + 3;
     Pair pair;
     pair.start();
-    for (U32 i = 0; i < TRANSFERS; i++) {
+    for (U32 i = 0; i < ROUNDS; i++) {
         SCOPED_TRACE(i);
+        pair.unit->clear();
+        pair.peer->forget();
         // the second File Data PDU of each file is lost once
-        U32 fileData = 0;
+        std::map<std::vector<U8>, U32> fileData;
         pair.link->filter = [&fileData](LinkDirection d, Pdu& pdu) {
-            return !((d == LinkDirection::B_TO_A) && PduField::isFileData(pdu) && (++fileData == 2U));
+            if ((d != LinkDirection::B_TO_A) || !PduField::isFileData(pdu)) {
+                return true;
+            }
+            const std::vector<U8> transaction(
+                pdu.bytes.begin() + 4, pdu.bytes.begin() + static_cast<std::ptrdiff_t>(PduField::headerSize(pdu)));
+            return ++fileData[transaction] != 2U;
         };
         const std::string src = pair.src("a.src", 6000);
-        const std::string dst = pair.scratch.path("a.dst");
-        pair.peerSends(src, dst);
-        for (U32 step = 0; (step < 60) && (pair.unit->ev_RxFileTransferCompleted().size() <= i); step++) {
+        const std::string dstA = pair.scratch.path("a.dst");
+        const std::string dstB = pair.scratch.path("b.dst");
+        pair.peerSends(src, dstA, Class::CLASS_2, 1);
+        pair.peerSends(src, dstB, Class::CLASS_2, 1);
+        for (U32 step = 0; (step < 60) && (pair.unit->ev_RxFileTransferCompleted().size() < 2U); step++) {
             pair.steps(1);
         }
+        ASSERT_EQ(fileData.size(), 2U);
         ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
-        ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), i + 1U);
-        ASSERT_TRUE(sameContent(src, dst));
-        // until the engine recycles the reception
+        ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 2U);
+        ASSERT_TRUE(sameContent(src, dstA));
+        ASSERT_TRUE(sameContent(src, dstB));
+        // until the engine recycles the receptions
         pair.steps(2 * pair.unitConfig.ackTimer + 2);
+        ASSERT_EQ(pair.unit->telemetry(1).get_queueRx(), 0U);
     }
-    EXPECT_GE(count(pair.link->fromA, false, PduField::NAK), TRANSFERS);
+    EXPECT_GE(count(pair.link->fromA, false, PduField::NAK), 2U * ROUNDS);
+    // Two receptions that start between two cycles take the first two lists of the channel: the PDUs of
+    // two sends of the peer are kept back, then given to the unit together, without the second File Data
+    // PDU of each
+    pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+    const size_t before = pair.link->fromB.size();
+    const std::string src = pair.src("c.src", 6000);
+    pair.peerSends(src, pair.scratch.path("c.dst"), Class::CLASS_2, 1);
+    pair.peerSends(src, pair.scratch.path("d.dst"), Class::CLASS_2, 1);
+    std::map<std::vector<U8>, std::vector<Pdu>> sends;
+    const auto transactionOf = [](const Pdu& pdu) {
+        return std::vector<U8>(pdu.bytes.begin() + 4,
+                               pdu.bytes.begin() + static_cast<std::ptrdiff_t>(PduField::headerSize(pdu)));
+    };
+    const auto complete = [](const std::vector<Pdu>& pdus) {
+        return std::any_of(pdus.begin(), pdus.end(), [](const Pdu& pdu) {
+            return !PduField::isFileData(pdu) && (PduField::directive(pdu) == PduField::EOF_PDU);
+        });
+    };
+    for (U32 step = 0; step < 200; step++) {
+        pair.steps(1);
+        sends.clear();
+        for (size_t i = before; i < pair.link->fromB.size(); i++) {
+            sends[transactionOf(pair.link->fromB.at(i))].push_back(pair.link->fromB.at(i));
+        }
+        if ((sends.size() == 2U) && complete(sends.begin()->second) && complete(sends.rbegin()->second)) {
+            break;
+        }
+    }
+    ASSERT_EQ(sends.size(), 2U);
+    const size_t sent = pair.link->fromA.size();
+    for (const U8 kind : {PduField::METADATA, U8(0), PduField::EOF_PDU}) {
+        for (const auto& send : sends) {
+            U32 fileData = 0;
+            bool given = false;
+            for (const Pdu& pdu : send.second) {
+                if (PduField::isFileData(pdu) ? ((kind == 0) && (++fileData != 2U))
+                                              : ((PduField::directive(pdu) == kind) && !given)) {
+                    given = !PduField::isFileData(pdu);
+                    pair.unit->receive(pdu);
+                }
+            }
+        }
+    }
+    pair.steps(4);
+    std::map<std::vector<U8>, U32> naks;
+    for (size_t i = sent; i < pair.link->fromA.size(); i++) {
+        const Pdu& pdu = pair.link->fromA.at(i);
+        if (!PduField::isFileData(pdu) && (PduField::directive(pdu) == PduField::NAK)) {
+            naks[transactionOf(pdu)]++;
+        }
+    }
+    EXPECT_EQ(naks.size(), 2U) << "each of the two receptions asks for its lost File Data";
 }
 
 TEST(Control, AbandonedSendStopsWithoutPdu) {
