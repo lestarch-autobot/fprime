@@ -1155,6 +1155,55 @@ TEST(RxPath, FinishedClass1ReceptionsMakeRoomForNewOnes) {
     EXPECT_EQ(pair.unit->unaccountedChunkLists(), 0U);
 }
 
+TEST(RxPath, PdusOfUnknownTransactionsOnAFullChannelLeaveAChecksumAlone) {
+    Pair pair;
+    pair.unitConfig.inactivityTimer = 60;
+    pair.peerConfig.maxPdusPerCycle = 500;
+    pair.start();
+    ASSERT_EQ(pair.unit->setRxCrcCalcBytesPerCycle(1024), Fw::CmdResponse::OK);
+    // four Class 2 receptions that stay open: their EOF is lost
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        return !((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) && ((pdu.bytes.at(0) & 0x04) == 0) &&
+                 (PduField::directive(pdu) == PduField::EOF_PDU));
+    };
+    for (U32 i = 0; i < MaxSimultaneousRx - 1; i++) {
+        const std::string name = "o" + std::to_string(i);
+        pair.peerSends(pair.src(name + ".s", 300), pair.scratch.path(name + ".d"));
+    }
+    // and a Class 1 file whose checksum takes far more cycles than the ticks that make room
+    const std::string src = pair.src("big.src", 100000);
+    const std::string dst = pair.scratch.path("big.dst");
+    pair.peerSends(src, dst, Class::CLASS_1);
+    pair.steps(1);
+    for (U32 i = 0; (i < 40) && (pair.unit->telemetry(0).get_queueRx() < MaxSimultaneousRx); i++) {
+        pair.steps(1);
+    }
+    pair.steps(3);
+    ASSERT_EQ(pair.unit->telemetry(0).get_queueRx(), static_cast<U32>(MaxSimultaneousRx));
+    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    // File Data PDUs of a transaction the unit does not hold
+    Pdu stray;
+    for (const Pdu& pdu : pair.link->fromB) {
+        if (PduField::isFileData(pdu)) {
+            stray = pdu;
+        }
+    }
+    ASSERT_FALSE(stray.bytes.empty());
+    stray.bytes.at(5) = 77;
+    for (U32 i = 0; i < 12; i++) {
+        pair.unit->receive(stray);
+    }
+    pair.steps(2);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
+    pair.steps(110);
+    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+    EXPECT_TRUE(sameContent(src, dst));
+    for (TransactionSeq seq = 1; seq <= MaxSimultaneousRx; seq++) {
+        (void)pair.unit->abandonCmd(0, seq, PEER_EID);
+    }
+    pair.steps(2);
+}
+
 TEST(Admission, OnlyAPduOfASenderStartsAReception) {
     Pair pair;
     pair.start();

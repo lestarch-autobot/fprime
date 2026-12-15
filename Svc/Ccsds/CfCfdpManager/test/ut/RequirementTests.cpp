@@ -1099,7 +1099,8 @@ TEST(Parameters, TmpDirTooLongIsReplacedByTheDefault) {
 TEST(Parameters, LongestTmpDirIsUsed) {
     Pair pair;
     // one character shorter than the first that is replaced
-    const std::string longest = "/tmp/" + std::string(MaxFilePathSize - 32 - 5, 'u');
+    const std::string longest =
+        pair.scratch.root() + "/" + std::string(MaxFilePathSize - 32 - pair.scratch.root().size() - 1, 'u');
     ASSERT_EQ(longest.size(), static_cast<size_t>(MaxFilePathSize - 32));
     pair.unitConfig.tmpDir = longest;
     pair.peerConfig.maxPdusPerCycle = 1;
@@ -1114,7 +1115,51 @@ TEST(Parameters, LongestTmpDirIsUsed) {
     pair.steps(30);
     EXPECT_TRUE(sameContent(src, dst));
     EXPECT_EQ(countEntries(longest), 0U);
-    EXPECT_EQ(::rmdir(longest.c_str()), 0);
+}
+
+TEST(RxPath, FileDataDuringTheChecksumDoesNotDisturbIt) {
+    // a File Data PDU of the file again, and one that ends past the file size
+    for (const bool past : {false, true}) {
+        for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
+            SCOPED_TRACE(past);
+            SCOPED_TRACE(cfdpClass == Class::CLASS_2);
+            Pair pair;
+            pair.unitConfig.inactivityTimer = 10;
+            pair.peerConfig.maxPdusPerCycle = 100;
+            pair.start();
+            // the checksum of the file takes 40 cycles
+            ASSERT_EQ(pair.unit->setRxCrcCalcBytesPerCycle(1024), Fw::CmdResponse::OK);
+            const std::string src = pair.src("a.src", 40000);
+            const std::string dst = pair.scratch.path("a.dst");
+            pair.peerSends(src, dst, cfdpClass);
+            for (U32 i = 0; (i < 10) && (count(pair.link->fromB, false, PduField::EOF_PDU) == 0); i++) {
+                pair.steps(1);
+            }
+            ASSERT_GE(count(pair.link->fromB, false, PduField::EOF_PDU), 1U);
+            pair.steps(3);
+            ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U) << "the checksum is under way";
+            Pdu data;
+            for (const Pdu& pdu : pair.link->fromB) {
+                if (PduField::isFileData(pdu)) {
+                    data = pdu;
+                }
+            }
+            ASSERT_FALSE(data.bytes.empty());
+            if (past) {
+                put32(data, PduField::headerSize(data), 100000U);
+            }
+            const U32 dropped = pair.unit->telemetry(0).get_recvDropped();
+            pair.unit->receive(data);
+            pair.steps(60);
+            EXPECT_EQ(pair.unit->telemetry(0).get_recvDropped(), dropped + 1U);
+            EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+            EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
+            EXPECT_TRUE(sameContent(src, dst));
+            pair.steps(pair.unitConfig.ackTimer * 2 + 2);
+            EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+            EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
+        }
+    }
 }
 
 TEST(RxLimits, LargestDeclaredSizeIsNotRefused) {

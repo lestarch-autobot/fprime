@@ -4,7 +4,7 @@ module Cfdp {
 
     @ Largest number of CF engine events forwarded as F Prime events in one run1Hz cycle
     constant EngineEventsPerCycle = 8
-    @ Largest number of directory entries examined in one directory read of the CF engine
+    @ Largest number of entries of one directory examined in one run1Hz cycle
     constant DirectoryEntriesPerRead = 64
 
     @ Configuration values that CfCfdpManager accepts and the CF engine cannot honor
@@ -26,7 +26,7 @@ module Cfdp {
         LARGE_FILE_FLAG = 5 @< Large-file flag is set
         LENGTH_MISMATCH = 6 @< PDU data length field exceeds the buffer size
         DUPLICATE_TRANSACTION = 7 @< Source entity and sequence number are in reception on another channel
-        QUEUE_FULL = 8 @< The component queue was full when the buffer arrived
+        QUEUE_FULL = 8 @< Received PDUs held their share of the component queue when the buffer arrived
         SOURCE_IS_LOCAL = 9 @< PDU of a sender whose source entity is the local entity
         SEND_NOT_STARTED = 10 @< PDU for a send of this component that has sent nothing yet
         NO_TRANSACTION = 11 @< PDU of no transaction on the channel that is not one a reception starts with

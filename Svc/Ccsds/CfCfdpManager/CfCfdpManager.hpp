@@ -40,13 +40,16 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
 
     //! Allocate the engine storage and the fileIn request queue, and initialize the engine.
     //! Call after init(), before or after the parameters are loaded: before, the engine takes the
-    //! loaded values when loadParameters() returns.
+    //! loaded values when loadParameters() returns. Asserts on a second call, and on a component queue
+    //! no deeper than the 4 messages kept for the ports other than dataIn.
     void configure(Fw::MemAllocator& allocator,  //!< Allocator of the engine storage
                    FwSizeType fileQueueDepth,    //!< Depth of the fileIn request queue
                    FwEnumStoreType memId = 0     //!< Memory ID passed to the allocator
     );
 
-    //! Disable the engine and release the engine storage
+    //! End every transfer, report open fileIn requests on fileDoneOut, return held buffers and release
+    //! the engine storage. Call after the component task has stopped and while the connected components
+    //! exist. The instance cannot be configured again.
     void cleanup();
 
     //! Release the queues
