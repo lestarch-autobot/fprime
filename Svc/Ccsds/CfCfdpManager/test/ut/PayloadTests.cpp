@@ -1234,7 +1234,7 @@ void deliverMetadataAndEof(Pair& pair, U32 fileSize) {
 
 }  // namespace
 
-TEST(Control, AbandonedReceptionThatOwesANakSendsNothingMore) {
+TEST(Control, AbandonedReceptionThatHasSentItsNakSendsNothingMore) {
     Pair pair;
     pair.peerConfig.maxPdusPerCycle = 1;
     pair.unitConfig.inactivityTimer = 5;
@@ -1250,6 +1250,54 @@ TEST(Control, AbandonedReceptionThatOwesANakSendsNothingMore) {
     EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
     EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
     EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
+}
+
+TEST(Control, AbandonedReceptionThatOwesANakSendsNone) {
+    bool owed = false;
+    for (U32 before = 0; before <= 3; before++) {
+        SCOPED_TRACE(before);
+        Pair pair;
+        pair.unitConfig.inactivityTimer = 5;
+        pair.start();
+        deliverMetadataAndEof(pair, 3000);
+        // the engine sends one of the ACK of EOF and the NAK a cycle
+        pair.steps(before);
+        if ((count(pair.link->fromA, false, PduField::ACK) == 0U) ||
+            (count(pair.link->fromA, false, PduField::NAK) != 0U)) {
+            continue;
+        }
+        owed = true;
+        const size_t sent = pair.link->fromA.size();
+        ASSERT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::OK);
+        pair.steps(30);
+        EXPECT_EQ(pair.link->fromA.size(), sent) << "NAK of the abandoned reception";
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+    }
+    EXPECT_TRUE(owed) << "no step abandoned a reception between its ACK of EOF and its NAK";
+}
+
+TEST(Control, AbandonedReceptionThatOwesAFinSendsNone) {
+    U32 abandoned = 0;
+    for (U32 before = 3; before <= 10; before++) {
+        SCOPED_TRACE(before);
+        Pair pair;
+        pair.start();
+        pair.peerSends(pair.src("a.src", 300), pair.scratch.path("a.dst"));
+        pair.steps(before - 3);
+        // no buffer for three cycles: what the reception owes stays owed
+        pair.unit->failAllocation = true;
+        pair.steps(3);
+        pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
+        const size_t sent = pair.link->fromA.size();
+        if (pair.unit->abandonCmd(0, 1, PEER_EID) != Fw::CmdResponse::OK) {
+            continue;  // the reception has ended
+        }
+        abandoned++;
+        pair.unit->failAllocation = false;
+        pair.steps(20);
+        EXPECT_EQ(pair.link->fromA.size(), sent) << "PDU of the abandoned reception";
+    }
+    EXPECT_GT(abandoned, 0U);
 }
 
 TEST(Control, AbandonedReceptionThatOwesAnAckOfEofSendsNoPdu) {

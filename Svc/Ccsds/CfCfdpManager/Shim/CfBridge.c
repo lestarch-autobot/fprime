@@ -96,6 +96,8 @@ typedef struct {
     uint8 currentChannel; /* channel the engine is working on */
     bool inCycle;
     bool abandoning;
+    /* Transactions held after an Abandon: they answer no PDU of the peer */
+    bool abandoned[CF_NUM_TRANSACTIONS];
 } CfBridge_Storage;
 
 static CfBridge_Storage* s_storage = NULL;
@@ -281,6 +283,9 @@ void CfBridge_Cycle(void) {
      * suspended (abandoned, or closed by a PDU of the peer) would hold its transaction for ever */
     for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (txn->state != CF_TxnState_HOLD) {
+            s->abandoned[i] = false;
+        }
         if (txn->state == CF_TxnState_HOLD) {
             txn->flags.com.suspended = false;
             /* As for the end-of-transaction packet below, which matches the send that ends by channel,
@@ -289,6 +294,13 @@ void CfBridge_Cycle(void) {
             if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
                 txn->flags.tx.send_md = false;
             }
+        }
+        /* CF_CFDP_S_Tick_Nak runs for a send that is in error (canceled, ended by the peer) too, in
+         * the cycles the engine takes to close it: it would send the File Data that a NAK asked for.
+         * For a send that has ended see the end-of-transaction packet below. */
+        if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
+            (((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2)) && !CF_CFDP_TxnIsOK(txn))) {
+            txn->flags.tx.fd_nak_pending = false;
         }
         /* The engine checksums a received file over several cycles, rx_crc_calc_bytes_per_wakeup at a
          * time, and keeps counting the inactivity timer down meanwhile: a file that needs more cycles
@@ -435,6 +447,20 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
             (txn->state_data.sub_state >= CF_RxSubState_VALIDATE)) {
             ++s->extra[channel].recvDropped;
             return;
+        }
+        /* CF_CFDP_RecvHold counts a FIN for a held send and an EOF for a held reception; the engine
+         * acknowledges each and holds the transaction longer, up to the ACK limit with its fault. An
+         * abandoned transaction sends no PDU: what the peer sends for it is counted as dropped. It
+         * holds the transaction longer, as in the engine (CF_CFDP_DispatchRecv): recycled, the next
+         * PDU of the peer would start it again as a new reception. */
+        for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+            CF_Transaction_t* held = &engine->transactions[i];
+            if (s->abandoned[i] && (held->state == CF_TxnState_HOLD) && (held->chan_ptr == chan) &&
+                (held->history != NULL) && (held->history->seq_num == seqNum) && (held->history->src_eid == srcEid)) {
+                CF_CFDP_ArmInactTimer(held);
+                ++s->extra[channel].recvDropped;
+                return;
+            }
         }
     }
 
@@ -786,7 +812,9 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
                 txn->flags.rx.send_fin = false;
                 txn->flags.rx.eof_ack_count = txn->flags.rx.eof_count;
             }
-            /* Likewise CF_CFDP_S_Tick_Maintenance for a held send: the EOF or ACK of FIN it owes */
+            /* Likewise CF_CFDP_S_Tick_Maintenance for a held send: the EOF or ACK of FIN it
+             * owes (the Metadata it owes is cleared where its end is reported, the File
+             * Data of a NAK in CfBridge_Cycle). */
             if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
                 txn->flags.tx.send_eof = false;
                 txn->flags.tx.fin_ack_count = txn->flags.tx.fin_count;
@@ -796,8 +824,10 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
             s->abandoning = true;
             CF_CFDP_FinishTransaction(txn, false);
             s->abandoning = false;
-            /* CF_CFDP_StartFirstPending would start a held transaction left on the pending queue;
-             * on the active queue the engine only runs its timer */
+            s->abandoned[txn - s->app.engine.transactions] = (txn->state == CF_TxnState_HOLD);
+            /* On the active queue the engine only runs the timer of the held transaction. Defensive:
+             * left on the pending queue, CF_CFDP_SetupTxTransaction recycles it when it gets there,
+             * and no unit test tells the two apart. */
             if (pending) {
                 CF_MoveTransaction(txn, CF_QueueIdx_TX);
             }
@@ -1060,6 +1090,10 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
                 (txn->flags.com.q_index != CF_QueueIdx_PEND) && (txn->flags.com.q_index != CF_QueueIdx_FREE) &&
                 (txn->state != CF_TxnState_HOLD) && !OS_ObjectIdDefined(txn->fd)) {
                 txn->flags.tx.send_md = false;
+                /* CF_CFDP_S_Tick_Nak runs for a held send too: it would retry the File Data that a
+                 * NAK asked for on the closed file, with a fault count and an engine event for every
+                 * try, up to the PDU limit of the channel every cycle */
+                txn->flags.tx.fd_nak_pending = false;
                 ended = true;
                 headEnded = headEnded || (headHasNumber && (txn == pending->txn));
             }

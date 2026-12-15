@@ -542,6 +542,65 @@ TEST(Control, AbandonedSendThatOwesAnAckOfFinSendsNone) {
     EXPECT_TRUE(owed) << "no step abandoned the first send";
 }
 
+TEST(Control, EndedSendThatOwesRetransmissionsSendsNoneAndDoesNotHoldTheChannel) {
+    // 0, 1: abandoned, the peer has the Metadata or not; 2: canceled
+    for (U32 kind = 0; kind < 3; kind++) {
+        const bool metadataLost = (kind == 1);
+        for (U32 later = 0; later < 2; later++) {
+            SCOPED_TRACE(later);
+            SCOPED_TRACE(kind);
+            Pair pair;
+            pair.unitConfig.maxPdusPerCycle = 4;
+            pair.start();
+            // the peer misses the Metadata or not, and all but the first File Data PDUs
+            U32 fileData = 0;
+            pair.link->filter = [&fileData, metadataLost](LinkDirection d, Pdu& pdu) {
+                if (d != LinkDirection::A_TO_B) {
+                    return true;
+                }
+                if (PduField::isFileData(pdu)) {
+                    return ++fileData <= 2U;
+                }
+                return !(metadataLost && (PduField::directive(pdu) == PduField::METADATA));
+            };
+            ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 20000).c_str(),
+                                             pair.scratch.path("a.dst").c_str()),
+                      Fw::CmdResponse::OK);
+            const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+            for (U32 i = 0; (i < 60) && (count(pair.link->fromB, false, PduField::NAK) == 0U); i++) {
+                pair.steps(1);
+            }
+            ASSERT_GT(count(pair.link->fromB, false, PduField::NAK), 0U);
+            pair.steps(later);
+            // the peer hears nothing more
+            pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
+            const FwSizeType sent = pair.link->fromA.size();
+            if (kind == 2) {
+                ASSERT_EQ(pair.unit->cancelCmd(0, seq, UNIT_EID), Fw::CmdResponse::OK);
+                // the engine closes a canceled send in its cycle
+                pair.steps(1);
+            } else {
+                ASSERT_EQ(pair.unit->abandonCmd(0, seq, UNIT_EID), Fw::CmdResponse::OK);
+            }
+            const U32 seeks = pair.unit->telemetry(0).get_faultFileSeek();
+            const U32 reads = pair.unit->telemetry(0).get_faultFileRead();
+            pair.unit->clear();
+            ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.src("b.src", 300).c_str(),
+                                             pair.scratch.path("b.dst").c_str()),
+                      Fw::CmdResponse::OK);
+            pair.steps(2);
+            // the second send is not kept waiting
+            EXPECT_GT(pair.link->fromA.size(), sent);
+            pair.steps(20);
+            // Metadata, File Data and EOF of its 300 octets
+            EXPECT_EQ(pair.link->fromA.size(), sent + 3U) << "PDU of the abandoned send";
+            EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSeek(), seeks);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultFileRead(), reads);
+        }
+    }
+}
+
 TEST(Control, AbandonedSendStopsWithoutPdu) {
     Pair pair;
     pair.unitConfig.maxPdusPerCycle = 1;
@@ -556,14 +615,16 @@ TEST(Control, AbandonedSendStopsWithoutPdu) {
     EXPECT_EQ(pair.unit->abandonCmd(0, seq, UNIT_EID), Fw::CmdResponse::OK);
     EXPECT_EQ(pair.unit->ev_TransactionAbandoned().size(), 1U);
     const size_t sent = pair.link->fromA.size();
-    pair.steps(15);
+    pair.steps(2);
     EXPECT_EQ(pair.link->fromA.size(), sent) << "no PDU after abandon";
     ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
     // condition code 15: cancel request received
     EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().at(0).conditionCode, 15);
     EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 0U);
-    // the engine holds a closed transaction until its inactivity timer passes
-    pair.steps(pair.unitConfig.inactivityTimer + 2);
+    // the engine holds a closed transaction for twice ack_timer, not for inactivity_timer
+    ASSERT_GT(pair.unitConfig.inactivityTimer, 2 * pair.unitConfig.ackTimer + 2);
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 1U);
+    pair.steps(2 * pair.unitConfig.ackTimer + 2);
     EXPECT_EQ(pair.link->fromA.size(), sent);
     EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 0U);
     EXPECT_TRUE(fileExists(src));
@@ -658,6 +719,62 @@ TEST(Control, AbandonedReceptionRemovesTemporaryFile) {
     EXPECT_FALSE(fileExists(dst));
     ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
     EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 15);
+}
+
+TEST(Control, AbandonedTransactionAnswersNoPduOfThePeer) {
+    // a reception abandoned before its EOF: the engine would acknowledge each EOF up to the ACK limit
+    {
+        Pair pair;
+        pair.peerConfig.maxPdusPerCycle = 1;
+        pair.start();
+        pair.peerSends(pair.src("a.src", 6000), pair.scratch.path("a.dst"));
+        pair.steps(3);
+        // the peer hears nothing and repeats its EOF
+        pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::B_TO_A; };
+        ASSERT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::OK);
+        const size_t sent = pair.link->fromA.size();
+        pair.unit->clear();
+        // held while the peer sends: recycled, the next PDU of the peer would start a new reception
+        pair.steps(12);
+        ASSERT_GT(12U, 2 * pair.unitConfig.ackTimer + 3);
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 1U);
+        // until the peer gives up
+        pair.steps(60);
+        EXPECT_GT(count(pair.link->fromB, false, PduField::EOF_PDU), 1U);
+        EXPECT_EQ(pair.link->fromA.size(), sent) << "PDU of the abandoned reception";
+        EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
+        EXPECT_EQ(pair.unit->telemetry(0).get_faultAckLimit(), 0U);
+        EXPECT_GT(pair.unit->telemetry(0).get_recvDropped(), 0U);
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+    }
+    // a send abandoned after its EOF: the engine would acknowledge the FIN of the peer
+    {
+        Pair pair;
+        pair.start();
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, pair.src("a.src", 300).c_str(),
+                                         pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+        // the FIN of the peer is kept back until the send is abandoned
+        std::vector<Pdu> fins;
+        pair.link->filter = [&fins](LinkDirection d, Pdu& pdu) {
+            if ((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+                (PduField::directive(pdu) == PduField::FIN)) {
+                fins.push_back(pdu);
+                return false;
+            }
+            return true;
+        };
+        for (U32 i = 0; (i < 30) && fins.empty(); i++) {
+            pair.steps(1);
+        }
+        ASSERT_FALSE(fins.empty());
+        ASSERT_EQ(pair.unit->abandonCmd(0, seq, UNIT_EID), Fw::CmdResponse::OK);
+        const size_t sent = pair.link->fromA.size();
+        pair.unit->receive(fins.at(0));
+        pair.steps(3);
+        EXPECT_EQ(pair.link->fromA.size(), sent) << "ACK of the abandoned send";
+    }
 }
 
 TEST(Control, CanceledReceptionSendsFin) {
