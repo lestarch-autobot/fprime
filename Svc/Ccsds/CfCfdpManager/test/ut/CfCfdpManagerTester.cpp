@@ -30,6 +30,7 @@ void CfCfdpManagerTester ::dispatchAll() {
 }
 
 void CfCfdpManagerTester ::setNextSequenceNumber(TransactionSeq next) {
+    const CfCfdpManager::EngineScope scope(this->component);
     CfCfdpTest_SetSequenceNumber(next - 1);
 }
 

@@ -133,8 +133,6 @@ CfCfdpManager ::~CfCfdpManager() {
 }
 
 void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueueDepth, FwEnumStoreType memId) {
-    // The shim and the engine's CF_AppData serve one instance
-    FW_ASSERT(s_instance == nullptr);
     FW_ASSERT(this->m_storage == nullptr);
 
     const FwSizeType required = static_cast<FwSizeType>(CfBridge_StorageSize());
@@ -148,8 +146,6 @@ void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueue
     this->m_storage = storage;
     this->m_allocator = &allocator;
     this->m_allocatorId = memId;
-    s_instance = this;
-    CfBridge_Attach(storage);
 
     this->m_fileInQueueDepth = fileQueueDepth;
     const Os::Queue::Status queueStatus =
@@ -157,6 +153,7 @@ void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueue
                                    static_cast<FwSizeType>(sizeof(FileInRequest)));
     FW_ASSERT(queueStatus == Os::Queue::OP_OK, static_cast<FwAssertArgType>(queueStatus));
 
+    const EngineScope scope(*this);
     this->writeEngineConfig(true);
 }
 
@@ -169,8 +166,17 @@ void CfCfdpManager ::cleanup() {
     if (this->m_storage == nullptr) {
         return;
     }
-    FW_ASSERT(s_instance == this);
     FW_ASSERT(this->m_allocator != nullptr);
+    {
+        const EngineScope scope(*this);
+        this->closeEngine();
+    }
+    this->m_allocator->deallocate(this->m_allocatorId, this->m_storage);
+    this->m_storage = nullptr;
+    this->m_allocator = nullptr;
+}
+
+void CfCfdpManager ::closeEngine() {
     if (this->m_engineReady) {
         CfBridge_DisableEngine();
         this->m_engineReady = false;
@@ -189,11 +195,28 @@ void CfCfdpManager ::cleanup() {
         }
     }
     this->shimTxBufferRelease();
+}
+
+// The engine reads its state through CF_AppData and calls the shim without naming an instance, so
+// one instance at a time is attached to them. The lock is held for one handler; instances on
+// different threads take turns.
+CfCfdpManager::EngineScope ::EngineScope(CfCfdpManager& manager) {
+    // m_storage is null until configure(); handlers then find the engine not ready
+    engineLock().lock();
+    FW_ASSERT(s_instance == nullptr);
+    s_instance = &manager;
+    CfBridge_Attach(manager.m_storage);
+}
+
+CfCfdpManager::EngineScope ::~EngineScope() {
     CfBridge_Attach(nullptr);
     s_instance = nullptr;
-    this->m_allocator->deallocate(this->m_allocatorId, this->m_storage);
-    this->m_storage = nullptr;
-    this->m_allocator = nullptr;
+    engineLock().unLock();
+}
+
+Os::Mutex& CfCfdpManager ::engineLock() {
+    static Os::Mutex lock;
+    return lock;
 }
 
 CfCfdpManager* CfCfdpManager ::shimInstance() {
@@ -205,6 +228,7 @@ CfCfdpManager* CfCfdpManager ::shimInstance() {
 // ----------------------------------------------------------------------
 
 void CfCfdpManager ::run1Hz_handler(FwIndexType portNum, U32 context) {
+    const EngineScope scope(*this);
     if (!this->m_engineReady) {
         return;
     }
@@ -233,6 +257,7 @@ void CfCfdpManager ::dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuf
 }
 
 void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
+    const EngineScope scope(*this);
     FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
     const U8 channel = static_cast<U8>(portNum);
     const FwSizeType bufferSize = fwBuffer.getSize();
@@ -371,6 +396,7 @@ void CfCfdpManager ::SendFile_cmdHandler(FwOpcodeType opCode,
                                          U8 priority,
                                          const Fw::CmdStringArg& sourceFileName,
                                          const Fw::CmdStringArg& destFileName) {
+    const EngineScope scope(*this);
     if (!this->admitCommand(opCode, cmdSeq, channelId)) {
         return;
     }
@@ -396,6 +422,7 @@ void CfCfdpManager ::PlaybackDirectory_cmdHandler(FwOpcodeType opCode,
                                                   U8 priority,
                                                   const Fw::CmdStringArg& sourceDirectory,
                                                   const Fw::CmdStringArg& destDirectory) {
+    const EngineScope scope(*this);
     if (!this->admitCommand(opCode, cmdSeq, channelId)) {
         return;
     }
@@ -421,6 +448,7 @@ void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
                                               U32 interval,
                                               const Fw::CmdStringArg& sourceDirectory,
                                               const Fw::CmdStringArg& destDirectory) {
+    const EngineScope scope(*this);
     if (!this->admitCommand(opCode, cmdSeq, channelId)) {
         return;
     }
@@ -442,6 +470,7 @@ void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
 }
 
 void CfCfdpManager ::StopPollDirectory_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId, U8 pollId) {
+    const EngineScope scope(*this);
     if (!this->admitCommand(opCode, cmdSeq, channelId)) {
         return;
     }
@@ -459,6 +488,7 @@ void CfCfdpManager ::StopPollDirectory_cmdHandler(FwOpcodeType opCode, U32 cmdSe
 }
 
 void CfCfdpManager ::SetChannelFlow_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId, const Flow& freeze) {
+    const EngineScope scope(*this);
     if (!this->admitCommand(opCode, cmdSeq, channelId)) {
         return;
     }
@@ -473,6 +503,7 @@ void CfCfdpManager ::transactionCommand(FwOpcodeType opCode,
                                         TransactionSeq transactionSeq,
                                         EntityId entityId,
                                         CfBridge_Action action) {
+    const EngineScope scope(*this);
     if (!this->admitCommand(opCode, cmdSeq, channelId)) {
         return;
     }
@@ -529,6 +560,7 @@ void CfCfdpManager ::AbandonTransaction_cmdHandler(FwOpcodeType opCode,
 }
 
 void CfCfdpManager ::ResetCounters_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) {
+    const EngineScope scope(*this);
     if (!this->m_engineReady) {
         this->log_WARNING_LO_EngineNotReady();
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);

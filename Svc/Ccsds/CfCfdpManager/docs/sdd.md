@@ -133,7 +133,7 @@ A full message queue asserts for `run1Hz`, `dataIn`, `dataReturnIn` and commands
 All engine entry is on the component thread: every port that reaches the engine is async, and `fileIn` only queues.
 The engine reaches its state through the one name `CF_AppData` (`cf/fsw/src/cf_app.h`).
 The build defines `CF_AppData` as `(*CfCfdp_Shim_AppData())` for the engine and shim sources only, so the state is the allocator's memory and no engine file is edited.
-One instance may exist per process; `configure` asserts on a second, because the shim holds one current-instance pointer. `cleanup` releases it.
+A process may hold several instances. Each instance owns its engine storage. The engine reaches its state through `CF_AppData` and calls the shim without naming an instance, so every handler that enters the engine first attaches its own instance to both, under one process-wide mutex held for that handler. Instances on different threads therefore take turns in the engine; a handler is bounded by the per-cycle PDU limits, so one instance delays another by at most one handler.
 
 ### 3.4 Configuration and Setup
 
@@ -424,7 +424,7 @@ The table is provisional until those tests have run: a difference they find is a
 | Temporary files after a reset | Left in `tmp_dir` | Left in `tmp_dir`; the deployment clears `tmp_dir` at start |
 | Largest file | 2^32 - 1 octets | 2^31 - 1 octets sent or received, the engine's signed file offset |
 | Zero-length source file | Refused | Sent |
-| Instances per process | Any | One |
+| Instances per process | Any, running in parallel | Any, one at a time inside the engine |
 | Engine storage | From the allocator | From the allocator, `sizeof(CF_AppData_t)`, 351 600 octets at the default configuration on a 64-bit host |
 | Linking | Any | Not together with cFE or OSAL |
 

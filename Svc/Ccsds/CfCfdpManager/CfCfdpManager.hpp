@@ -13,6 +13,7 @@
 #include <Fw/Types/MemAllocator.hpp>
 #include <Os/Directory.hpp>
 #include <Os/File.hpp>
+#include <Os/Mutex.hpp>
 #include <Os/Queue.hpp>
 #include <Svc/Ccsds/CfCfdpManager/CfCfdpManagerComponentAc.hpp>
 
@@ -36,7 +37,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     ~CfCfdpManager();
 
     //! Allocate the engine storage and the fileIn request queue, and initialize the engine.
-    //! One configured instance may exist per process. Call after the parameters are loaded.
+    //! Call after the parameters are loaded.
     void configure(Fw::MemAllocator& allocator,  //!< Allocator of the engine storage
                    FwSizeType fileQueueDepth,    //!< Depth of the fileIn request queue
                    FwEnumStoreType memId = 0     //!< Memory ID passed to the allocator
@@ -230,7 +231,22 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     // Member variables
     // ----------------------------------------------------------------------
 
-    static CfCfdpManager* s_instance;  //!< The configured instance
+    //! Attaches an instance to the engine and the shim for the life of the object
+    class EngineScope {
+      public:
+        explicit EngineScope(CfCfdpManager& manager);
+        ~EngineScope();
+        EngineScope(const EngineScope&) = delete;
+        EngineScope& operator=(const EngineScope&) = delete;
+    };
+
+    //! Lock that EngineScope holds
+    static Os::Mutex& engineLock();
+
+    //! Disable the engine and close what it left open; called inside an EngineScope
+    void closeEngine();
+
+    static CfCfdpManager* s_instance;  //!< The instance attached to the engine, if any
 
     void* m_storage;                //!< Engine and bridge storage from the allocator
     Fw::MemAllocator* m_allocator;  //!< Allocator of m_storage

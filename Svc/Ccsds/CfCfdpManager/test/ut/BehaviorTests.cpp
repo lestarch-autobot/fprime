@@ -1057,6 +1057,61 @@ TEST(Parameters, ChunkSizeChangeAppliesToTheNextFile) {
     EXPECT_EQ(pair.peer->buffersOutstanding, 0U);
 }
 
+// ----------------------------------------------------------------------
+// Two instances in one process
+// ----------------------------------------------------------------------
+
+TEST(Instances, TwoInstancesExchangeBothClassesBothDirections) {
+    ScratchDir scratch;
+    NodeConfig configA;
+    configA.localEid = UNIT_EID;
+    configA.tmpDir = scratch.mkdir("a_tmp");
+    NodeConfig configB;
+    configB.localEid = PEER_EID;
+    configB.tmpDir = scratch.mkdir("b_tmp");
+    CfCfdpManagerTester nodeA(configA);
+    CfCfdpManagerTester nodeB(configB);
+    Link link(nodeA, nodeB);
+
+    struct Case {
+        Node* sender;
+        Node* receiver;
+        Class cfdpClass;
+        const char* name;
+    };
+    const Case cases[] = {{&nodeA, &nodeB, Class::CLASS_1, "ab1"},
+                          {&nodeA, &nodeB, Class::CLASS_2, "ab2"},
+                          {&nodeB, &nodeA, Class::CLASS_1, "ba1"},
+                          {&nodeB, &nodeA, Class::CLASS_2, "ba2"}};
+    // all four in flight together, so the engine state of each instance is swapped mid-transfer
+    for (const Case& c : cases) {
+        const std::string src = scratch.path(std::string(c.name) + ".src");
+        writeFile(src, 5000);
+        ASSERT_TRUE(c.sender->sendFile(0, c.receiver->eid(), c.cfdpClass, Keep::KEEP, src.c_str(),
+                                       scratch.path(std::string(c.name) + ".dst").c_str()));
+    }
+    const bool done = link.run(120, [&]() {
+        for (const Case& c : cases) {
+            if (!fileExists(scratch.path(std::string(c.name) + ".dst"))) {
+                return false;
+            }
+        }
+        return true;
+    });
+    ASSERT_TRUE(done);
+    for (U32 i = 0; i < 10; i++) {
+        link.step();
+    }
+    for (const Case& c : cases) {
+        bool srcExists = false;
+        bool dstExists = false;
+        EXPECT_EQ(readFile(scratch.path(std::string(c.name) + ".dst"), dstExists),
+                  readFile(scratch.path(std::string(c.name) + ".src"), srcExists))
+            << c.name;
+        EXPECT_TRUE(srcExists && dstExists) << c.name;
+    }
+}
+
 }  // namespace Cfdp
 }  // namespace Ccsds
 }  // namespace Svc
