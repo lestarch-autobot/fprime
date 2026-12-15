@@ -396,8 +396,11 @@ TEST(RxLimits, DeclaredAndReceivedSizeAboveTheLimitFailTheReception) {
         pair.peerSends(src, dst, Class::CLASS_2, 1);
         pair.steps(10);
         ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
-        // condition codes: 6 file size error, 4 filestore rejection
-        EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, declared ? 6 : 4);
+        // condition code 6, file size error: for the declared size, and for the seek past the size declared
+        EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 6);
+        if (!declared) {
+            EXPECT_EQ(pair.unit->telemetry(1).get_faultFileSeek(), 1U);
+        }
         EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
         EXPECT_FALSE(fileExists(dst));
         EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
@@ -1192,6 +1195,42 @@ TEST(RxPath, FileDataAfterTheChecksumIsNotGivenToTheEngine) {
     EXPECT_EQ(pair.unit->telemetry(0).get_recvDropped(), dropped + 1U);
     EXPECT_EQ(pair.unit->telemetry(0).get_recvFileDataBytes(), octets);
     EXPECT_TRUE(sameContent(src, dst));
+}
+
+TEST(RxLimits, FileDataPastTheDeclaredSizeFailsTheReception) {
+    for (const bool withMetadata : {true, false}) {
+        SCOPED_TRACE(withMetadata);
+        Pair pair;
+        pair.peerConfig.maxPdusPerCycle = 1;
+        pair.unitConfig.rxKeepIncomplete = Keep::KEEP;
+        pair.start();
+        const std::string src = pair.src("a.src", 3000);
+        pair.link->filter = [withMetadata](LinkDirection d, Pdu& pdu) {
+            if ((d == LinkDirection::B_TO_A) && PduField::isFileData(pdu)) {
+                // far beyond the 3000 octets declared, and within the receive limit
+                put32(pdu, PduField::headerSize(pdu), 0x7FFFFF00U - 981U);
+            }
+            return (d != LinkDirection::B_TO_A) || withMetadata || PduField::isFileData(pdu);
+        };
+        pair.peerSends(src, pair.scratch.path("a.dst"), Class::CLASS_1);
+        pair.steps(3);
+        const std::string temporary = pair.unitConfig.tmpDir + "/" + std::to_string(PEER_EID) + "_1.tmp";
+        struct stat status;
+        ASSERT_EQ(::stat(temporary.c_str(), &status), 0);
+        if (withMetadata) {
+            // as CfdpManager: the temporary file does not grow, and the reception has failed
+            EXPECT_EQ(status.st_size, 0);
+            pair.steps(3);
+            ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+            EXPECT_GE(pair.unit->telemetry(0).get_faultFileSeek() + pair.unit->telemetry(0).get_faultFileWrite(), 1U);
+        } else {
+            // no size is declared yet: the receive limit applies
+            EXPECT_GT(status.st_size, 0x7FFF0000);
+            (void)pair.unit->abandonCmd(0, 1, PEER_EID);
+            pair.steps(2);
+        }
+        (void)::remove(temporary.c_str());
+    }
 }
 
 TEST(RxLimits, LargestDeclaredSizeIsNotRefused) {

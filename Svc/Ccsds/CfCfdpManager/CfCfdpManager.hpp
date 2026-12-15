@@ -253,6 +253,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     FileSlot* fileSlot(U32 id);
     DirectorySlot* directorySlot(U32 id);
 
+    //! Largest position of the temporary file of a reception
+    U32 rxPositionLimit(const FileSlot& slot) const;
+
     //! Reopen a file slot for reading or writing at its position
     bool reopen(FileSlot& slot, bool writing);
 

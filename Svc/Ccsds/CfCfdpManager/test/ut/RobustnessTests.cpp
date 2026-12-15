@@ -68,8 +68,16 @@ TEST(EngineNotReady, CommandsFileInAndBuffersAreRejected) {
     EXPECT_EQ(pair.unit->cancelCmd(0, 1, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->resetCountersCmd(0), Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->n_EngineNotReady(), 4U);
+    // every other command
+    EXPECT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, pair.scratch.root().c_str(), "d"),
+              Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->stopPollCmd(0, 0), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->flowCmd(0, Flow::FROZEN), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->suspendResumeCmd(0, 1, UNIT_EID, SuspendResume::SUSPEND), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->abandonCmd(0, 1, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->n_EngineNotReady(), 9U);
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), dst.c_str()).get_status(), Svc::SendFileStatus::STATUS_INVALID);
-    EXPECT_EQ(pair.unit->n_EngineNotReady(), 5U);
+    EXPECT_EQ(pair.unit->n_EngineNotReady(), 10U);
     EXPECT_EQ(pair.unit->fileDone().size(), 0U);
 
     // a PDU from the peer is returned and has no effect
@@ -81,6 +89,12 @@ TEST(EngineNotReady, CommandsFileInAndBuffersAreRejected) {
     EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
     // the event is limited to 10 in 60 seconds
     EXPECT_EQ(pair.unit->n_EngineNotReady(), 10U);
+    EXPECT_EQ(pair.unit->resetCountersCmd(0), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->n_EngineNotReady(), 10U);
+    // and is reported again after them
+    pair.unit->setTestTime(Fw::Time(TimeBase::TB_NONE, 200, 0));
+    EXPECT_EQ(pair.unit->resetCountersCmd(0), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->n_EngineNotReady(), 11U);
 }
 
 // ----------------------------------------------------------------------

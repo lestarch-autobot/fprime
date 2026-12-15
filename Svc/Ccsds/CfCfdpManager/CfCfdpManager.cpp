@@ -425,7 +425,8 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             // source entity and sequence number of a send of this component, and the PDUs and commands
             // of that send would then find the reception. A PDU of a sender is not for a send either.
             reason = CfRxDropReason::SOURCE_IS_LOCAL;
-        } else if ((srcEid == localEid) && CfBridge_TxNotStarted(srcEid, seqNum)) {
+        } else if (CfBridge_TxNotStarted(srcEid, seqNum)) {
+            // Whatever LocalEid is now: a send queued before a change of it carries the entity ID of then.
             // The peer cannot know a send that has sent nothing. The engine would dispatch the PDU to it,
             // and a Finished PDU would end it without an end-of-transaction packet.
             reason = CfRxDropReason::SEND_NOT_STARTED;
@@ -1020,8 +1021,8 @@ void CfCfdpManager ::failFileInRequests() {
 // ----------------------------------------------------------------------
 
 void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool success, U8 conditionCode, U32 fileSize) {
-    Fw::ParamValid valid;
-    const EntityId localEid = this->paramGet_LocalEid(valid);
+    // the entity ID the engine holds, which received the PDUs of a reception
+    const EntityId localEid = CfBridge_LocalEid();
     const Class cfdpClass = info.isClass2 ? Class::CLASS_2 : Class::CLASS_1;
     const Fw::String srcFile = printable(info.srcFile);
     const Fw::String dstFile = printable(info.dstFile);
@@ -1221,6 +1222,18 @@ bool CfCfdpManager ::reopen(FileSlot& slot, bool writing) {
     return status == Os::File::OP_OK;
 }
 
+U32 CfCfdpManager ::rxPositionLimit(const FileSlot& slot) const {
+    // As CfdpManager: File Data ends within the size the Metadata PDU declared once it has arrived, and
+    // within the receive limit before. Without this one File Data PDU of a few octets at a large offset
+    // would grow the temporary file to the receive limit.
+    U32 limit = rxFileSizeLimit(MaxRxFileSize);
+    U32 declared = 0;
+    if (CfBridge_RxDeclaredSize(slot.path, &declared) && (declared < limit)) {
+        limit = declared;
+    }
+    return limit;
+}
+
 I32 CfCfdpManager ::shimFileOpen(U32& id, const char* path, bool create, bool readOnly) {
     FileSlot* slot = nullptr;
     U32 index = 0;
@@ -1286,8 +1299,8 @@ I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
     if ((slot == nullptr) || slot->readOnly || (size > MAX_ENGINE_FILE_SIZE)) {
         return SHIM_ERROR;
     }
-    if (slot->limited && ((static_cast<U64>(slot->position) + size) > rxFileSizeLimit(MaxRxFileSize))) {
-        // A reception may not grow its temporary file past the receive limit
+    if (slot->limited && ((static_cast<U64>(slot->position) + size) > this->rxPositionLimit(*slot))) {
+        // A reception may not grow its temporary file past the receive limit, nor past its declared size
         return SHIM_ERROR;
     }
     if (!slot->writing && !this->reopen(*slot, true)) {
@@ -1332,7 +1345,7 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
         // the engine seeks to an offset from the start and to the end, and no other way
         return SHIM_ERROR;
     }
-    const U64 limit = slot->limited ? rxFileSizeLimit(MaxRxFileSize) : MAX_ENGINE_FILE_SIZE;
+    const U64 limit = slot->limited ? this->rxPositionLimit(*slot) : MAX_ENGINE_FILE_SIZE;
     if (target > limit) {
         return SHIM_ERROR;
     }
@@ -1360,7 +1373,10 @@ I32 CfCfdpManager ::shimFileRemove(const char* path) {
         Fw::ParamValid valid;
         const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
         if (channels[info.channel].get_rx_keep_incomplete() == Keep::KEEP) {
-            this->log_ACTIVITY_LO_RxIncompleteFileKept(info.channel, Fw::String(path));
+            // A reception abandoned after its file was stored has no temporary file left to keep
+            if (Os::FileSystem::exists(path)) {
+                this->log_ACTIVITY_LO_RxIncompleteFileKept(info.channel, Fw::String(path));
+            }
             return SHIM_SUCCESS;
         }
     }

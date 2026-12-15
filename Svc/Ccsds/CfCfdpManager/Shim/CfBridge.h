@@ -55,7 +55,7 @@ typedef struct {
     CfBridge_TxnInfo txn;
     uint32 status;   /* CF_TxnStatus_t; zero is success */
     uint32 fileSize; /* octets */
-    bool abandoned;  /* ended by CfBridge_Abandon */
+    bool abandoned;  /* ended by CfBridge_TxnAction with CFBRIDGE_ACTION_ABANDON */
 } CfBridge_Eot;
 
 /* What CfBridge_ReceivePdu found */
@@ -140,6 +140,10 @@ bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum
 
 //! True when (srcEid, seqNum) is a send that waits on a pending queue and has sent nothing
 bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum);
+
+//! True if `path` is the temporary file of an active reception whose Metadata PDU has arrived;
+//! `size` is then the file size that PDU declared
+bool CfBridge_RxDeclaredSize(const char* path, uint32* size);
 
 //! True if the engine holds a transaction with this source entity and sequence number on the channel
 bool CfBridge_TransactionKnown(uint8 channel, uint32 srcEid, uint32 seqNum);

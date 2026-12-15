@@ -741,10 +741,21 @@ TEST(RxCapacity, Class1FilesStoredByCfdpManagerAndByCfCfdpManager) {
     const Row rows[] = {
         {2, 1, 2, 20, 20},  // one file in two cycles: both store all
         {2, 1, 1, 20, 10},  // one file a cycle
-        {2, 2, 1, 14, 5},  {2, 3, 1, 10, 5},
+        {2, 2, 1, 14, 5},
+        {2, 3, 1, 10, 5},
         {2, 6, 1, 5, 5},  // more files than MaxSimultaneousRx between two cycles: both store five
-        {1, 1, 1, 20, 14}, {1, 3, 1, 17, 5},
+        {1, 1, 1, 20, 14},
+        {1, 3, 1, 17, 5},
         {3, 1, 1, 17, 10},  // CfdpManager loses files too
+        // a reception holds its place 2 * ack_timer + 6 cycles: five files in 15 cycles are one too
+        // many, five in 20 are not
+        {5, 1, 3, 20, 17},
+        {5, 1, 4, 20, 20},
+        {3, 1, 2, 20, 17},
+        {3, 1, 3, 20, 20},
+        // files in groups: a group of MaxSimultaneousRx is stored whole when 2 * ack_timer + 6 cycles follow it
+        {2, 5, 9, 20, 10},
+        {2, 5, 10, 20, 20},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.ackTimer);

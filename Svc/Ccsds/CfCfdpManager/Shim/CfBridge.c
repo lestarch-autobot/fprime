@@ -493,6 +493,24 @@ void CfBridge_SourceFileFault(uint32 fd) {
     }
 }
 
+bool CfBridge_RxDeclaredSize(const char* path, uint32* size) {
+    CfBridge_Storage* s = CfBridge_Get();
+    char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
+    bool found = false;
+    CF_Assert((path != NULL) && (size != NULL));
+    for (uint32 i = 0; (i < CF_NUM_TRANSACTIONS) && !found; i++) {
+        const CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (CfBridge_IsActiveRx(txn) && txn->flags.rx.md_recv) {
+            CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
+            if (strncmp(tempName, path, sizeof(tempName)) == 0) {
+                *size = txn->fsize;
+                found = true;
+            }
+        }
+    }
+    return found;
+}
+
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
@@ -990,6 +1008,8 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
 
     CfBridge_Pending* pending = &s->pending[eot.txn.channel];
     if (pending->valid && eot.txn.isTx && (pending->info.seqNum == eot.txn.seqNum)) {
+        /* Defensive: no unit test makes the engine end the head of a pending queue with this packet
+         * in the cycle that recorded it */
         pending->eotSeen = true;
     }
     CfShim_Eot(&eot);

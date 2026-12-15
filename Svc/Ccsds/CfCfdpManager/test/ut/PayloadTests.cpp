@@ -1384,6 +1384,29 @@ TEST(Input, BuffersBeyondThoseHeldForReturnTakeTheReserveOfTheQueue) {
         queueFull += (unit.ev_RxBufferDropped().at(i).reason == CfRxDropReason::QUEUE_FULL) ? 1 : 0;
     }
     EXPECT_EQ(queueFull, 10U) << "the event is throttled";
+    // after its 60 seconds the event is reported again
+    unit.setTestTime(Fw::Time(TimeBase::TB_NONE, 61, 0));
+    unit.clear();
+    unit.burst(1, data, depth);
+    unit.dispatchAll();
+    queueFull = 0;
+    for (U32 i = 0; i < unit.ev_RxBufferDropped().size(); i++) {
+        queueFull += (unit.ev_RxBufferDropped().at(i).reason == CfRxDropReason::QUEUE_FULL) ? 1 : 0;
+    }
+    EXPECT_EQ(queueFull, 4U);
+}
+
+TEST(Input, BufferBeyondTheQueueAndThoseHeldForReturnAsserts) {
+    EXPECT_DEATH(
+        {
+            Pair pair;
+            pair.start();
+            std::vector<U8> data(40, 0);
+            const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
+            pair.unit->burst(1, data, depth + 33);
+        },
+        // the assertion of pduIn_overflowHook, with the channel and the size of the buffer
+        "CfCfdpManager\\.cpp:[0-9]+\" 1 40");
 }
 
 TEST(Cleanup, BuffersHeldForReturnAreReturned) {
