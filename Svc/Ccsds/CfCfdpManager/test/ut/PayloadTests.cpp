@@ -999,7 +999,7 @@ TEST(FileIn, CommandedSendOnTheChannelOfAFileInTransferIsNotReportedOnFileDoneOu
     EXPECT_EQ(unit.fileDone().size(), 1U);
 }
 
-TEST(FileIn, ControlOctetsOfTheSourceNameAreReplacedInTxFileQueued) {
+TEST(FileIn, ControlOctetsOfTheSourceNameAreReplacedInEvents) {
     Pair pair;
     pair.start();
     Unit& unit = *pair.unit;
@@ -1015,6 +1015,14 @@ TEST(FileIn, ControlOctetsOfTheSourceNameAreReplacedInTxFileQueued) {
     std::string expected = src;
     expected.replace(expected.find('\x01'), 1, "?");
     EXPECT_STREQ(unit.ev_TxFileQueued().at(0).sourceFileName.toChar(), expected.c_str());
+    // and in the report of a request that is refused
+    std::string tooLong(MaxFilePathSize, 'n');
+    tooLong[1] = '\x01';
+    EXPECT_EQ(unit.fileIn(tooLong.c_str(), pair.scratch.path("d").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_INVALID);
+    ASSERT_EQ(unit.ev_SendFileInitiateFail().size(), 1U);
+    const std::string reported = unit.ev_SendFileInitiateFail().at(0).sourceFileName.toChar();
+    EXPECT_EQ(reported.substr(0, 3), "n?n");
 }
 
 TEST(FileIn, FileDoneOutIsForTheFileInTransferOnly) {
@@ -1561,6 +1569,23 @@ TEST(Cleanup, BuffersHeldForReturnAreReturned) {
     pair.steps(3);
     EXPECT_TRUE(pair.link->fromA.empty());
     EXPECT_EQ(unit.fileDone().size(), 0U);
+}
+
+TEST(Cleanup, EveryRequestOfAFullFileInQueueIsReportedFailed) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    const std::string src = pair.src("a.src", 500);
+    const U32 depth = static_cast<U32>(pair.unitConfig.fileQueueDepth);
+    for (U32 i = 0; i < depth; i++) {
+        ASSERT_EQ(unit.fileIn(src.c_str(), pair.scratch.path("d" + std::to_string(i)).c_str()).get_status(),
+                  Svc::SendFileStatus::STATUS_OK);
+    }
+    unit.component.cleanup();
+    ASSERT_EQ(unit.fileDone().size(), depth);
+    for (U32 i = 0; i < depth; i++) {
+        EXPECT_EQ(unit.fileDone().at(i).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR) << i;
+    }
 }
 
 TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {

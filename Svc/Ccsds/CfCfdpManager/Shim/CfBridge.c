@@ -403,6 +403,7 @@ void CfBridge_Cycle(void) {
 
 bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uint32* seqNum, uint32* destEid) {
     CF_Assert((pdu != NULL) && (srcEid != NULL) && (seqNum != NULL) && (destEid != NULL));
+    /* Defensive: the caller has checked the size against the length the fixed header declares */
     if (size < CFBRIDGE_FIXED_HEADER_SIZE) {
         return false;
     }
@@ -643,6 +644,7 @@ bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_Assert(info != NULL);
     const CfBridge_Pending* pending = &s->pending[s->currentChannel];
+    /* inCycle is defensive: the shim asks only from calls the engine makes in its cycle */
     if (!s->inCycle || !pending->valid) {
         return false;
     }

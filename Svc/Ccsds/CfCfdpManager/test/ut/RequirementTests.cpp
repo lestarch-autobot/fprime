@@ -981,8 +981,17 @@ TEST(Parameters, RxCrcCalcBytesPerCycleSetsTheCyclesToTheFin) {
     const U32 fast = cyclesFromEofToFin(20000);
     const U32 slow = cyclesFromEofToFin(2000);
     const U32 byDefault = cyclesFromEofToFin(0);
-    // one cycle for each further part of the file
-    EXPECT_EQ(slow - fast, (20000U / 2000U) - 1);
+    // One cycle for each further part of the file. The engine checksums whole chunks of R2CrcChunkSize:
+    // a part is the value rounded up to a multiple of it, 2048 for 2000
+    const auto further = [](U32 value) {
+        const U32 part = ((value + R2CrcChunkSize - 1) / R2CrcChunkSize) * R2CrcChunkSize;
+        return ((20000U + part - 1) / part) - 1;
+    };
+    EXPECT_EQ(slow - fast, further(2000));
+    EXPECT_EQ(further(2000), 9U);
+    // values that tell the rounded part from the value itself: 20000 / 4444 and 20000 / 100 are 5 and 200 parts
+    EXPECT_EQ(cyclesFromEofToFin(4444) - fast, 3U);
+    EXPECT_EQ(cyclesFromEofToFin(100) - fast, 19U);
     EXPECT_EQ(byDefault - fast, ((20000U + R2CrcChunkSize - 1) / R2CrcChunkSize) - 1) << "0 is R2CrcChunkSize";
 }
 

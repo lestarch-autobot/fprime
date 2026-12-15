@@ -284,6 +284,11 @@ TEST(FileIn, QueueFullReturnsError) {
               Svc::SendFileStatus::STATUS_OK);
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("z").c_str()).get_status(),
               Svc::SendFileStatus::STATUS_BUSY);
+    // one cycle takes the whole queue off
+    pair.unit->cycle();
+    EXPECT_EQ(pair.unit->ev_TxFileQueued().size(), 2U);
+    EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("z").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
 }
 
 TEST(FileIn, MissingSourceReportsError) {
@@ -1486,12 +1491,13 @@ TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {
     pair.unitConfig.rxDir = pair.scratch.mkdir("rx");
     pair.start();
     const std::string src = pair.src("p.src");
-    pair.peerSends(src, "../e\x1b[2J\nEVIL\x07\x7f\xc3.dst");
+    // 0x1F and 0x7F are replaced; a space and ~, the first and last octets kept, are not
+    pair.peerSends(src, "../e\x1b[2J\nEVIL\x07\x7f\xc3\x1f ~.dst");
     pair.steps(30);
     ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
-    EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "../e?[2J?EVIL???.dst");
+    EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "../e?[2J?EVIL???? ~.dst");
     ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
-    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "../e?[2J?EVIL???.dst");
+    EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "../e?[2J?EVIL???? ~.dst");
     // the text of the engine carries the name too
     U32 named = 0;
     const auto printableText = [&named](const Fw::StringBase& text) {

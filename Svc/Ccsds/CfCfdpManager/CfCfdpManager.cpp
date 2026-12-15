@@ -56,7 +56,8 @@ namespace {
 //! A file name for an event: names of received transactions come from the remote entity, and their
 //! octets outside 0x20 to 0x7E are replaced, as in engine event text
 Fw::String printable(const char* name) {
-    char text[MaxFilePathSize];
+    // holds the MaxFilePathSize characters an event argument holds: a refused name can be that long
+    char text[MaxFilePathSize + 1];
     FwSizeType i = 0;
     for (; (i < sizeof(text) - 1) && (name[i] != 0); i++) {
         text[i] = ((name[i] < 0x20) || (name[i] > 0x7E)) ? '?' : name[i];
@@ -489,7 +490,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
     if ((sourceFileName.length() >= sizeof(request.sourceFileName)) ||
         (destFileName.length() >= sizeof(request.destFileName))) {
         response.set_status(Svc::SendFileStatus::STATUS_INVALID);
-        this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
+        this->log_WARNING_LO_SendFileInitiateFail(printable(sourceFileName.toChar()));
         return response;
     }
     (void)::memset(&request, 0, sizeof(request));
@@ -502,7 +503,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
     if (status != Os::Queue::Status::OP_OK) {
         // Not configured or full: the caller may retry
         response.set_status(Svc::SendFileStatus::STATUS_BUSY);
-        this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
+        this->log_WARNING_LO_SendFileInitiateFail(printable(sourceFileName.toChar()));
     } else {
         response.set_status(Svc::SendFileStatus::STATUS_OK);
     }
@@ -977,7 +978,7 @@ void CfCfdpManager ::drainFileInQueue() {
 
         if (!started) {
             // The caller was told the request was accepted; report that it did not start
-            this->log_WARNING_LO_SendFileInitiateFail(Fw::String(request.sourceFileName));
+            this->log_WARNING_LO_SendFileInitiateFail(printable(request.sourceFileName));
             Svc::SendFileResponse response;
             response.set_status((channel >= NumChannels) ? Svc::SendFileStatus::STATUS_INVALID
                                                          : Svc::SendFileStatus::STATUS_ERROR);
@@ -1266,6 +1267,7 @@ I32 CfCfdpManager ::shimFileOpen(U32& id, const char* path, bool create, bool re
             index = i;
         }
     }
+    // The length term is defensive: the engine holds no path longer than a slot does
     if ((slot == nullptr) || (Fw::StringUtils::string_length(path, sizeof(slot->path)) >= sizeof(slot->path))) {
         return SHIM_ERROR;
     }
@@ -1365,6 +1367,7 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
         if (fileSize > MAX_ENGINE_FILE_SIZE) {
             // The engine measures a source file this way before sending it
             CfBridge_TxnInfo info;
+            // readOnly is defensive: the engine measures no file it writes while a send is being set up
             if (slot->readOnly && CfBridge_CurrentPendingSend(&info)) {
                 this->log_WARNING_HI_TxFileTooLarge(info.isClass2 ? Class::CLASS_2 : Class::CLASS_1, info.srcEid,
                                                     info.seqNum, Fw::String(slot->path), fileSize,
