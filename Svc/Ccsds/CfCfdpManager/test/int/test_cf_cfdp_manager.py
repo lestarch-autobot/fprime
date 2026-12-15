@@ -176,15 +176,27 @@ def test_flow_freeze_holds_a_send(fprime_test_api):
     dest = destination("frozen.dst")
     api.clear_histories()
     api.send_and_assert_command(f"{SENDER}.SetChannelFlow", [0, "FROZEN"], timeout=10)
+    api.send_and_assert_command(f"{SENDER}.ResetCounters", [0xFF], timeout=10)
     try:
         api.send_and_assert_command(
             f"{SENDER}.SendFile",
             [0, DEST_EID, "CLASS_2", "KEEP", 0, str(source), str(dest)],
             timeout=10,
         )
+        api.send_and_assert_command(f"{RECEIVER}.ResetCounters", [0xFF], timeout=10)
         time.sleep(8)
         api.assert_event_count(0, f"{RECEIVER}.RxFileTransferCompleted")
         assert not dest.exists()
+        # nothing of the send arrived: a transfer that is only slow would have delivered PDUs
+        api.clear_histories()
+        receiver = api.assert_telemetry(
+            f"{RECEIVER}.ChannelTelemetry", timeout=10
+        ).get_val()
+        assert receiver[0]["recvPdu"] == 0
+        sender = api.assert_telemetry(
+            f"{SENDER}.ChannelTelemetry", timeout=10
+        ).get_val()
+        assert sender[0]["sentPdu"] == 0
     finally:
         api.send_and_assert_command(
             f"{SENDER}.SetChannelFlow", [0, "NOT_FROZEN"], timeout=10
@@ -212,4 +224,5 @@ def test_telemetry_counts_a_transfer(fprime_test_api):
     assert receiver[0]["recvFileDataBytes"] == 5000
     assert receiver[0]["recvPdu"] >= 4
     assert receiver[0]["recvErrors"] == 0
-    assert sender[1]["sentPdu"] == 0
+    if NUM_CHANNELS > 1:
+        assert sender[1]["sentPdu"] == 0

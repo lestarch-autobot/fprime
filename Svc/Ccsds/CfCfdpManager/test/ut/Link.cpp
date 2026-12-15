@@ -17,7 +17,10 @@ namespace Cfdp {
 
 namespace {
 void removeTree(const std::string& path) {
-    DIR* const dir = ::opendir(path.c_str());
+    // a link is removed, not followed
+    struct stat status;
+    const bool isDirectory = (::lstat(path.c_str(), &status) == 0) && S_ISDIR(status.st_mode);
+    DIR* const dir = isDirectory ? ::opendir(path.c_str()) : nullptr;
     if (dir != nullptr) {
         for (struct dirent* entry = ::readdir(dir); entry != nullptr; entry = ::readdir(dir)) {
             const std::string name(entry->d_name);

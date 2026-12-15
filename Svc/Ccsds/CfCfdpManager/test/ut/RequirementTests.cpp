@@ -408,6 +408,8 @@ TEST(RxLimits, DeclaredAndReceivedSizeAboveTheLimitFailTheReception) {
             EXPECT_EQ(pair.unit->ev_RxFileTooLarge().at(0).channelId, 1U);
             EXPECT_EQ(pair.unit->ev_RxFileTooLarge().at(0).srcEid, PEER_EID);
             EXPECT_EQ(pair.unit->ev_RxFileTooLarge().at(0).seqNum, 77U);
+            EXPECT_EQ(pair.unit->telemetry(1).get_faultFileSizeMismatch(), 1U);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSizeMismatch(), 0U);
         }
     }
 }
@@ -1092,6 +1094,93 @@ TEST(Parameters, TmpDirTooLongIsReplacedByTheDefault) {
     pair.peerSends(src, dst);
     pair.steps(20);
     EXPECT_TRUE(sameContent(src, dst));
+}
+
+TEST(Parameters, LongestTmpDirIsUsed) {
+    Pair pair;
+    // one character shorter than the first that is replaced
+    const std::string longest = "/tmp/" + std::string(MaxFilePathSize - 32 - 5, 'u');
+    ASSERT_EQ(longest.size(), static_cast<size_t>(MaxFilePathSize - 32));
+    pair.unitConfig.tmpDir = longest;
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.start();
+    pair.steps(2);
+    EXPECT_EQ(pair.unit->ev_ConfigUnsupported().size(), 0U);
+    const std::string src = pair.src("a.src", 5000);
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst);
+    pair.steps(3);
+    EXPECT_EQ(countEntries(longest), 1U) << "the temporary file is in it";
+    pair.steps(30);
+    EXPECT_TRUE(sameContent(src, dst));
+    EXPECT_EQ(countEntries(longest), 0U);
+    EXPECT_EQ(::rmdir(longest.c_str()), 0);
+}
+
+TEST(RxLimits, LargestDeclaredSizeIsNotRefused) {
+    Pair pair;
+    pair.start();
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        if ((d == LinkDirection::B_TO_A) && (PduField::directive(pdu) == PduField::METADATA)) {
+            put32(pdu, PduField::headerSize(pdu) + 2, 0x7FFFFFFFU);
+        }
+        return true;
+    };
+    pair.peerSends(pair.src("a.src", 500), pair.scratch.path("a.dst"), Class::CLASS_1);
+    pair.steps(3);
+    EXPECT_EQ(pair.unit->ev_RxFileTooLarge().size(), 0U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSizeMismatch(), 0U);
+    EXPECT_GT(pair.unit->telemetry(0).get_recvFileDataBytes(), 0U) << "the reception goes on";
+    (void)pair.unit->abandonCmd(0, 1, PEER_EID);
+    pair.steps(2);
+}
+
+TEST(Directories, PollStoppedDuringItsScanClosesTheDirectoryAndIsBusyUntilItsTransfersEnd) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    Unit& unit = *pair.unit;
+    const std::string first = pair.scratch.mkdir("p1");
+    const std::string second = pair.scratch.mkdir("p2");
+    const std::string dstDir = pair.scratch.mkdir("pd");
+    // more files than the engine starts from one directory at a time: it keeps the directory open
+    const U32 files = NumTransactionsPerPlayback + 3;
+    for (U32 i = 0; i < files; i++) {
+        writeFile(first + "/f" + std::to_string(i), 3000);
+    }
+    ASSERT_EQ(unit.pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, first.c_str(), dstDir.c_str()), Fw::CmdResponse::OK);
+    pair.steps(4);
+    ASSERT_EQ(unit.openDirectories(), 1U);
+    ASSERT_EQ(unit.stopPollCmd(0, 0), Fw::CmdResponse::OK);
+    EXPECT_EQ(unit.openDirectories(), 0U);
+    // its transfers still run: the slot cannot be started again
+    writeFile(second + "/g", 500);
+    EXPECT_EQ(unit.pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, second.c_str(), dstDir.c_str()),
+              Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(unit.ev_PollDirBusy().size(), 1U);
+    pair.steps(60);
+    const U32 sentOfFirst = static_cast<U32>(unit.ev_TxFileTransferCompleted().size());
+    EXPECT_GE(sentOfFirst, 1U);
+    EXPECT_LE(sentOfFirst, static_cast<U32>(NumTransactionsPerPlayback));
+    EXPECT_EQ(countEntries(first), files - sentOfFirst) << "the files not started stay";
+    // free again, and only the files of the second directory are sent
+    unit.clear();
+    ASSERT_EQ(unit.pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, second.c_str(), dstDir.c_str()), Fw::CmdResponse::OK);
+    pair.steps(20);
+    ASSERT_EQ(unit.ev_TxFileTransferCompleted().size(), 1U);
+    EXPECT_STREQ(unit.ev_TxFileTransferCompleted().at(0).srcFile.toChar(), (second + "/g").c_str());
+    EXPECT_EQ(countEntries(first), files - sentOfFirst);
+    ASSERT_EQ(unit.stopPollCmd(0, 0), Fw::CmdResponse::OK);
+    pair.steps(pair.unitConfig.ackTimer * 2 + 3);
+    EXPECT_EQ(unit.openDirectories(), 0U);
+    // no directory slot is left in use
+    for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
+        const std::string empty = pair.scratch.mkdir("e" + std::to_string(i));
+        EXPECT_EQ(unit.playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, empty.c_str(), dstDir.c_str()),
+                  Fw::CmdResponse::OK)
+            << i;
+    }
+    pair.steps(5);
 }
 
 TEST(Parameters, FileInDefaultChannelOutOfRangeFailsTheRequest) {

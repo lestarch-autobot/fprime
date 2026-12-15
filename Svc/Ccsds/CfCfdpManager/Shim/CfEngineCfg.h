@@ -21,7 +21,10 @@
 #define CFCFDP_NUM_TRANSACTIONS_PER_PLAYBACK 5               /* NumTransactionsPerPlayback */
 #define CFCFDP_NUM_HISTORIES_PER_CHANNEL 256                 /* NumHistoriesPerChannel */
 
-/* Longest directory entry name. The engine bounds every joined path by its buffer size, MaxFilePathSize. */
+/* Longest directory entry name. The engine bounds every joined path by its buffer size, MaxFilePathSize.
+ * With the name as long as the path the engine's CF_FILENAME_MAX_PATH is 0, and the precision it gives
+ * the directory part of a joined name (CF_FILENAME_MAX_PATH - 1) is negative, which C takes as none: the
+ * size of the buffer and the length checks of the wrapper bound these names. */
 #define CFCFDP_MAX_FILE_NAME_SIZE CFCFDP_MAX_FILE_PATH_SIZE
 
 /* Transactions and directory slots of the engine, for the shim's file and directory tables.

@@ -73,10 +73,11 @@ constexpr I32 SHIM_ERROR = -1;
 constexpr U32 SHIM_SEEK_SET = 0;
 constexpr U32 SHIM_SEEK_END = 2;
 
-// CFE_EVS event types (Shim/cfe.h)
 // File directive codes of the PDUs a reception can start with
 constexpr U8 DIRECTIVE_EOF = 0x04;
 constexpr U8 DIRECTIVE_METADATA = 0x07;
+
+// CFE_EVS event types (Shim/cfe.h)
 constexpr U16 SHIM_EVENT_DEBUG = 1;
 constexpr U16 SHIM_EVENT_INFORMATION = 2;
 
@@ -1452,11 +1453,11 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
         const FwSizeType srcLength = srcDirLength + 1 + entryLength;
         const FwSizeType dstLength = dstDirLength + 1 + entryLength;
         if ((srcLength >= MaxFilePathSize) || (entryLength >= nameSize)) {
-            this->log_WARNING_LO_PlaybackSourcePathTooLong(srcLength, MaxFilePathSize, Fw::String(srcDir),
-                                                           Fw::String(entry));
+            this->log_WARNING_LO_PlaybackSourcePathTooLong(srcLength, MaxFilePathSize, printable(srcDir),
+                                                           printable(entry));
         } else if (dstLength >= MaxFilePathSize) {
-            this->log_WARNING_LO_PlaybackDestinationPathTooLong(dstLength, MaxFilePathSize, Fw::String(dstDir),
-                                                                Fw::String(entry));
+            this->log_WARNING_LO_PlaybackDestinationPathTooLong(dstLength, MaxFilePathSize, printable(dstDir),
+                                                                printable(entry));
         } else {
             Fw::String path;
             // fits: the lengths were checked above

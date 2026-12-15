@@ -17,6 +17,15 @@ uint32 CfCfdpTest_RxCrcBytesPerCycle(void) {
     return CF_GetEngine()->config.rx_crc_calc_bytes_per_wakeup;
 }
 
+void CfCfdpTest_AddToDroppedCounter(uint8 channel, uint16 count);
+
+/* The counter of the engine is 16 bits wide and wraps */
+void CfCfdpTest_AddToDroppedCounter(uint8 channel, uint16 count) {
+    CF_Engine_t* engine = CF_GetEngine();
+    engine->channels[channel].stat.counters.recv.dropped =
+        (uint16)(engine->channels[channel].stat.counters.recv.dropped + count);
+}
+
 uint32 CfCfdpTest_UnaccountedChunkLists(void);
 
 static CF_CListTraverse_Status_t CfCfdpTest_CountNode(CF_CListNode_t* node, void* context) {

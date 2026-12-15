@@ -1130,6 +1130,31 @@ TEST(RxPath, AckOfFinAfterAnInactivityFailureOpensNoSecondReception) {
     EXPECT_FALSE(fileExists(dst));
 }
 
+TEST(RxPath, FinishedClass1ReceptionsMakeRoomForNewOnes) {
+    Pair pair;
+    pair.start();
+    // more Class 1 files than MaxSimultaneousRx, one a cycle: each has ended when the next starts,
+    // and the engine still holds it
+    const U32 files = 3 * MaxSimultaneousRx;
+    for (U32 i = 0; i < files; i++) {
+        const std::string name = std::to_string(i);
+        pair.peerSends(pair.src(name + ".s", 300), pair.scratch.path(name + ".d"), Class::CLASS_1);
+        pair.steps(1);
+    }
+    pair.steps(10);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), files);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
+    for (U32 i = 0; i < files; i++) {
+        const std::string name = std::to_string(i);
+        EXPECT_TRUE(sameContent(pair.scratch.path(name + ".s"), pair.scratch.path(name + ".d"))) << i;
+    }
+    EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
+    pair.steps(pair.unitConfig.ackTimer * 2 + 2);
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+    EXPECT_EQ(pair.unit->unaccountedChunkLists(), 0U);
+}
+
 TEST(Admission, OnlyAPduOfASenderStartsAReception) {
     Pair pair;
     pair.start();
@@ -1196,6 +1221,8 @@ TEST(SourceFile, LargerThanTheEngineLimitIsRefused) {
     pair.steps(5);
     ASSERT_EQ(pair.unit->ev_TxFileTooLarge().size(), 1U);
     EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSeek(), 1U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSizeMismatch(), 0U);
     EXPECT_EQ(pair.link->fromA.size(), 0U) << "no PDU is sent for it";
     EXPECT_TRUE(fileExists(src)) << "a refused source file is not deleted";
     // the channel is free for the next file

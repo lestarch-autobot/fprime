@@ -6,6 +6,7 @@
 
 extern "C" void CfCfdpTest_SetSequenceNumber(U32 value);
 extern "C" U32 CfCfdpTest_UnaccountedChunkLists(void);
+extern "C" void CfCfdpTest_AddToDroppedCounter(U8 channel, U16 count);
 extern "C" U32 CfCfdpTest_RxCrcBytesPerCycle(void);
 
 namespace Svc {
@@ -68,6 +69,11 @@ U32 CfCfdpManagerTester ::openDirectories() const {
 void CfCfdpManagerTester ::engineEvent(U16 eventId, U16 eventType, const char* text) {
     const CfCfdpManager::EngineScope scope(this->component);
     this->component.shimEvent(eventId, eventType, text);
+}
+
+void CfCfdpManagerTester ::addToEngineDroppedCounter(U8 channel, U16 count) {
+    const CfCfdpManager::EngineScope scope(this->component);
+    CfCfdpTest_AddToDroppedCounter(channel, count);
 }
 
 U32 CfCfdpManagerTester ::engineRxCrcBytesPerCycle() {

@@ -464,9 +464,68 @@ TEST(PerChannel, MoveDirIsThatOfTheChannel) {
     EXPECT_TRUE(fileExists(moveDir + "/one.src"));
 }
 
+TEST(PerChannel, RxDirIsThatOfTheChannel) {
+    Pair pair;
+    const std::string rxDir = pair.scratch.mkdir("rx");
+    pair.unitConfig.adjust = [&rxDir](U8 channel, ChannelParams& params) {
+        params.set_rx_dir(Fw::String((channel == 1) ? rxDir.c_str() : ""));
+    };
+    pair.start();
+    const std::string src = pair.src("a.src", 500);
+    // outside the receive directory of channel 1; channel 0 has none
+    const std::string dst0 = pair.scratch.path("zero.dst");
+    const std::string dst1 = pair.scratch.path("one.dst");
+    pair.peerSends(src, dst0, Class::CLASS_1, 0);
+    pair.peerSends(src, dst1, Class::CLASS_1, 1);
+    pair.steps(15);
+    EXPECT_TRUE(sameContent(src, dst0));
+    EXPECT_FALSE(fileExists(dst1));
+    ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(0).channelId, 1U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+}
+
+TEST(PerChannel, KeepIncompleteIsThatOfTheChannel) {
+    Pair pair;
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.unitConfig.adjust = [](U8 channel, ChannelParams& params) {
+        params.set_rx_keep_incomplete((channel == 1) ? Keep::KEEP : Keep::DELETE);
+    };
+    pair.start();
+    const std::string src0 = pair.src("zero.src", 9000);
+    const std::string src1 = pair.src("one.src", 9000);
+    pair.peer->setNextSequenceNumber(10);
+    pair.peerSends(src0, pair.scratch.path("zero.dst"), Class::CLASS_2, 0);
+    pair.peerSends(src1, pair.scratch.path("one.dst"), Class::CLASS_2, 1);
+    pair.steps(4);
+    ASSERT_EQ(countEntries(pair.unitConfig.tmpDir), 2U);
+    ASSERT_EQ(pair.unit->abandonCmd(0, 10, PEER_EID), Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->abandonCmd(1, 11, PEER_EID), Fw::CmdResponse::OK);
+    pair.unit->cycle();
+    ASSERT_EQ(pair.unit->ev_RxIncompleteFileKept().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxIncompleteFileKept().at(0).channelId, 1U);
+    EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 1U);
+    EXPECT_TRUE(fileExists(pair.unitConfig.tmpDir + "/" + std::to_string(PEER_EID) + "_11.tmp"));
+}
+
 // ----------------------------------------------------------------------
 // Telemetry (CFCFDP-020, Table 3)
 // ----------------------------------------------------------------------
+
+TEST(TelemetryValues, CounterOfTheEngineThatWrapsIsAccumulated) {
+    Pair pair;
+    pair.start();
+    pair.steps(1);
+    ASSERT_EQ(pair.unit->telemetry(1).get_recvDropped(), 0U);
+    // the engine counts in 16 bits: 65530, then 10 more, which wraps its counter to 4
+    pair.unit->addToEngineDroppedCounter(1, 65530);
+    pair.steps(1);
+    EXPECT_EQ(pair.unit->telemetry(1).get_recvDropped(), 65530U);
+    pair.unit->addToEngineDroppedCounter(1, 10);
+    pair.steps(1);
+    EXPECT_EQ(pair.unit->telemetry(1).get_recvDropped(), 65540U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_recvDropped(), 0U);
+}
 
 TEST(TelemetryValues, PlaybackAndPollCountersCountActiveDirectories) {
     Pair pair;
@@ -596,6 +655,22 @@ TEST(Commands, ResetCountersOfOneChannelLeavesTheOther) {
     EXPECT_EQ(pair.unit->telemetry(1).get_sentFileDataBytes(), 0U);
     EXPECT_EQ(pair.unit->telemetry(0).get_sentPdu(), 6U);
     EXPECT_EQ(pair.unit->telemetry(0).get_sentFileDataBytes(), 3000U);
+    // the counters the shim keeps beside those of the engine: a source file that does not exist
+    for (U8 channel = 0; channel < 2; channel++) {
+        ASSERT_EQ(pair.unit->sendFileCmd(channel, PEER_EID, Class::CLASS_1, Keep::KEEP, "/nonexistent/a", "x"),
+                  Fw::CmdResponse::OK);
+    }
+    pair.steps(3);
+    ASSERT_EQ(pair.unit->telemetry(0).get_faultFileOpen(), 1U);
+    ASSERT_EQ(pair.unit->telemetry(1).get_faultFileOpen(), 1U);
+    ASSERT_EQ(pair.unit->resetCountersCmd(1), Fw::CmdResponse::OK);
+    pair.steps(1);
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultFileOpen(), 1U);
+    EXPECT_EQ(pair.unit->telemetry(1).get_faultFileOpen(), 0U);
+    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_1, Keep::KEEP, "/nonexistent/a", "x"),
+              Fw::CmdResponse::OK);
+    pair.steps(3);
+    EXPECT_EQ(pair.unit->telemetry(1).get_faultFileOpen(), 1U) << "counts from zero again";
 }
 
 // ----------------------------------------------------------------------
@@ -1317,7 +1392,19 @@ TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {
     ASSERT_EQ(unit.fileIn(queued.c_str(), pair.scratch.path("queued.dst").c_str()).get_status(),
               Svc::SendFileStatus::STATUS_OK);
     ASSERT_EQ(unit.fileDone().size(), 0U);
+    // a playback whose directory the engine holds open, beside the source file of the send
+    const std::string srcDir = pair.scratch.mkdir("pb");
+    for (U32 i = 0; i < 8; i++) {
+        writeFile(srcDir + "/f" + std::to_string(i), 3000);
+    }
+    ASSERT_EQ(unit.playbackCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, srcDir.c_str(), "d"), Fw::CmdResponse::OK);
+    pair.steps(2);
+    ASSERT_GE(unit.openDirectories(), 1U);
+    const U32 descriptorsOpen = countEntries("/proc/self/fd");
     unit.component.cleanup();
+    EXPECT_EQ(unit.openDirectories(), 0U);
+    // the source file of the send, one of the playback at least, and the directory are closed
+    EXPECT_LE(countEntries("/proc/self/fd") + 3U, descriptorsOpen);
     ASSERT_EQ(unit.fileDone().size(), 2U);
     EXPECT_EQ(unit.fileDone().at(0).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR);
     EXPECT_EQ(unit.fileDone().at(1).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR);

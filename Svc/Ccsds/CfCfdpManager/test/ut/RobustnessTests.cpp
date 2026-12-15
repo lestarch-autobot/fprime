@@ -146,6 +146,7 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
         Pair pair;
         pair.unitConfig.maxPdusPerCycle = 2;
         pair.peerConfig.maxPdusPerCycle = 2;
+        pair.unitConfig.rxDir = pair.scratch.mkdir("rx");
         pair.start();
         const std::string src = pair.src("a.src", 5000);
         U32 n = 0;
@@ -153,8 +154,11 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
             n++;
             return (n % 5) != 3;
         };
-        pair.peerSends(src, pair.scratch.path("a2.dst"), Class::CLASS_2);
-        pair.peerSends(src, pair.scratch.path("a1.dst"), Class::CLASS_1);
+        // relative destinations, which the fuzzed unit stores in its rx_dir; the Class 1 file is one
+        // File Data PDU, so that a reception of it can complete in the mutated stream
+        const std::string small = pair.src("small.src", 400);
+        pair.peerSends(src, "a2.dst", Class::CLASS_2);
+        pair.peerSends(small, "a1.dst", Class::CLASS_1);
         ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
                                          pair.scratch.path("b.dst").c_str()),
                   Fw::CmdResponse::OK);
@@ -178,7 +182,9 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
     writeFile(src, 5000);
     U32 queued = 0;
     U32 receptions = 0;
+    U32 stored = 0;
     for (U32 i = 0; i < BUFFERS; i++) {
+        stored += static_cast<U32>(unit.ev_RxFileTransferCompleted().size());
         unit.clear();
         unit.outbox.clear();
         if ((i % 97) == 0) {
@@ -208,6 +214,7 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
                     (void)unit.suspendResumeCmd(channel, seq, eid, SuspendResume::RESUME);
                     break;
             }
+            stored += static_cast<U32>(unit.ev_RxFileTransferCompleted().size());
             unit.clear();
         }
         const Pdu pdu = mutated(corpus, random);
@@ -222,6 +229,8 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
     // the input reached transactions in both directions
     EXPECT_GT(queued, BUFFERS / 400) << "seed " << seed;
     EXPECT_GT(receptions, BUFFERS / 400) << "seed " << seed;
+    // and receptions were stored: the write, checksum and move of a file ran on mutated input
+    EXPECT_GT(stored, 0U) << "seed " << seed;
 
     // every transaction ends, and the unit then transfers a file in each direction
     for (U8 channel = 0; channel < NumChannels; channel++) {
