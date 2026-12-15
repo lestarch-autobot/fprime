@@ -1030,11 +1030,18 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
     if (eot.txn.isTx) {
         /* CF_CFDP_FinishTransaction is ending this send. A NAK may have asked it for its Metadata
          * PDU since its last tick; CF_CFDP_S_Tick would then call CF_CFDP_SendMd after the end,
-         * which asserts that the send is active. The peer no longer needs the Metadata. */
-        CF_Transaction_t* txn =
-            CF_FindTransactionBySequenceNumber(CfBridge_Channel(eot.txn.channel), eot.txn.seqNum, eot.txn.srcEid);
-        if ((txn != NULL) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
-            txn->flags.tx.send_md = false;
+         * which asserts that the send is active. The peer no longer needs the Metadata.
+         * The send is not found with CF_FindTransactionBySequenceNumber: that returns the first match
+         * and looks at the pending queue first, where a send may wait with the same sequence number
+         * (the counter wrapped), and that send needs its flag. */
+        const CF_Channel_t* chan = CfBridge_Channel(eot.txn.channel);
+        for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+            CF_Transaction_t* txn = &s->app.engine.transactions[i];
+            if ((txn->chan_ptr == chan) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
+                (txn->history->seq_num == eot.txn.seqNum) && (txn->history->src_eid == eot.txn.srcEid) &&
+                (txn->flags.com.q_index != CF_QueueIdx_PEND) && (txn->flags.com.q_index != CF_QueueIdx_FREE)) {
+                txn->flags.tx.send_md = false;
+            }
         }
     }
 

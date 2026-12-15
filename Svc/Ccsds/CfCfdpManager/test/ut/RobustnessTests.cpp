@@ -146,10 +146,23 @@ Pdu mutated(const std::vector<Pdu>& corpus, Random& random) {
     return pdu;
 }
 
+void fuzzReceive(U32 seed);
+
 TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
-    constexpr U32 BUFFERS = 100000;
     const U32 seed = STest::Pick::any();
-    std::printf("[   INFO   ] FuzzReceive seed %u\n", seed);
+    fuzzReceive(seed);
+}
+
+TEST(FuzzReceive, SeedThatEndsASendWhileAnotherWithItsSequenceNumberWaits) {
+    // With this seed a send ended while a send with the same sequence number waited on the pending
+    // queue; the engine then asserted in CF_CFDP_SendMd
+    fuzzReceive(1474329122U);
+}
+
+void fuzzReceive(U32 seed) {
+    constexpr U32 BUFFERS = 100000;
+    // to standard error, which is not buffered: the seed of a run that ends in an assertion is kept
+    std::fprintf(stderr, "[   INFO   ] FuzzReceive seed %u\n", seed);
     ::testing::Test::RecordProperty("seed", std::to_string(seed));
     Random random(seed);
 
