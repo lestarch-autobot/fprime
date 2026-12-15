@@ -112,7 +112,7 @@ A good pattern:
 ```md
 Scaffold with `fprime-util new --rule-based-test`. For file layout,
 implementation patterns, and full examples see the
-[rules-based testing guide](https://github.com/nasa/fprime/blob/devel/docs/how-to/rule-based-testing.md).
+[rules-based testing guide](https://github.com/nasa/fprime/blob/devel/docs/how-to/test/rule-based-testing.md).
 ```
 
 A bad pattern: copy-pasting the entire guide into the skill.
