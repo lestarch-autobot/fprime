@@ -1397,13 +1397,17 @@ TEST(Input, BuffersBeyondThoseHeldForReturnTakeTheReserveOfTheQueue) {
 }
 
 TEST(Input, BufferBeyondTheQueueAndThoseHeldForReturnAsserts) {
+    // the scratch directory is of the test, not of the process that dies
+    ScratchDir scratch;
+    NodeConfig config;
+    config.localEid = UNIT_EID;
+    config.tmpDir = scratch.mkdir("tmp");
     EXPECT_DEATH(
         {
-            Pair pair;
-            pair.start();
+            Unit unit(config);
             std::vector<U8> data(40, 0);
             const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
-            pair.unit->burst(1, data, depth + 33);
+            unit.burst(1, data, depth + 33);
         },
         // the assertion of pduIn_overflowHook, with the channel and the size of the buffer
         "CfCfdpManager\\.cpp:[0-9]+\" 1 40");

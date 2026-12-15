@@ -474,6 +474,34 @@ TEST(FuzzReceive, DirectiveForASendThatHasNotStarted) {
     }
 }
 
+TEST(FuzzReceive, FinForASendQueuedBeforeAChangeOfTheLocalEntityIsDropped) {
+    Pair pair;
+    // the first send takes several cycles; it is Class 1 and needs no PDU of the peer
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    const std::string first = pair.src("a.src", 5000);
+    const std::string second = pair.src("b.src");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, first.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, second.c_str(),
+                                     pair.scratch.path("b.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(1).transactionSeq;
+    // the pending send keeps the entity ID it was queued under
+    ASSERT_EQ(pair.unit->setLocalEid(77), Fw::CmdResponse::OK);
+    pair.unit->cycle();
+    pair.unit->clear();
+    pair.unit->receive(fin(seq));
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::SEND_NOT_STARTED);
+    // and the send takes place
+    pair.steps(60);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 2U);
+    EXPECT_TRUE(sameContent(second, pair.scratch.path("b.dst")));
+}
+
 TEST(FuzzReceive, FinForASendQueuedBehindAnotherIsDropped) {
     Pair pair;
     pair.start();

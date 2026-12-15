@@ -253,6 +253,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     FileSlot* fileSlot(U32 id);
     DirectorySlot* directorySlot(U32 id);
 
+    //! True if the temporary file of a reception is larger than the size its Metadata PDU declares
+    bool rxReceivedPast(const CfBridge_TxnInfo& info, U32 declaredSize);
+
     //! Largest position of the temporary file of a reception
     U32 rxPositionLimit(const FileSlot& slot) const;
 

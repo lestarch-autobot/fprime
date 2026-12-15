@@ -425,7 +425,7 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             // source entity and sequence number of a send of this component, and the PDUs and commands
             // of that send would then find the reception. A PDU of a sender is not for a send either.
             reason = CfRxDropReason::SOURCE_IS_LOCAL;
-        } else if (CfBridge_TxNotStarted(srcEid, seqNum)) {
+        } else if (CfBridge_TxNotStarted(channel, srcEid, seqNum)) {
             // Whatever LocalEid is now: a send queued before a change of it carries the entity ID of then.
             // The peer cannot know a send that has sent nothing. The engine would dispatch the PDU to it,
             // and a Finished PDU would end it without an end-of-transaction packet.
@@ -1186,6 +1186,10 @@ void CfCfdpManager ::applyMetadataPolicy(const CfBridge_RxResult& result) {
     } else if (result.fileSize > limit) {
         this->log_WARNING_LO_RxFileTooLarge(info.channel, info.srcEid, info.seqNum, result.fileSize, limit);
         CfBridge_RejectRx(info.channel, info.srcEid, info.seqNum, true);
+    } else if (this->rxReceivedPast(info, result.fileSize)) {
+        // As CfdpManager: File Data that arrived before the Metadata PDU ended past the size it declares.
+        // The engine would checksum the declared size only and store the whole temporary file.
+        CfBridge_RejectRx(info.channel, info.srcEid, info.seqNum, true);
     } else {
         // The engine moves the file to the resolved path
         CfBridge_SetRxDestination(info.channel, info.srcEid, info.seqNum, destination.toChar());
@@ -1220,6 +1224,24 @@ bool CfCfdpManager ::reopen(FileSlot& slot, bool writing) {
     }
     slot.writing = writing;
     return status == Os::File::OP_OK;
+}
+
+bool CfCfdpManager ::rxReceivedPast(const CfBridge_TxnInfo& info, U32 declaredSize) {
+    char name[MaxFilePathSize];
+    CfBridge_RxTempName(info.channel, info.srcEid, info.seqNum, name);
+    bool past = false;
+    for (U32 i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
+        FileSlot& slot = this->m_files[i];
+        if (slot.used && slot.limited &&
+            (Fw::StringUtils::string_length(slot.path, sizeof(slot.path)) ==
+             Fw::StringUtils::string_length(name, sizeof(name))) &&
+            (::strncmp(slot.path, name, sizeof(name)) == 0)) {
+            FwSizeType size = 0;
+            // a file whose size cannot be read is taken as past the declared size
+            past = (slot.file.size(size) != Os::File::OP_OK) || (size > declaredSize);
+        }
+    }
+    return past;
 }
 
 U32 CfCfdpManager ::rxPositionLimit(const FileSlot& slot) const {
@@ -1301,6 +1323,9 @@ I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
     }
     if (slot->limited && ((static_cast<U64>(slot->position) + size) > this->rxPositionLimit(*slot))) {
         // A reception may not grow its temporary file past the receive limit, nor past its declared size
+        if ((static_cast<U64>(slot->position) + size) <= rxFileSizeLimit(MaxRxFileSize)) {
+            CfBridge_RxPastDeclaredSize(slot->path);
+        }
         return SHIM_ERROR;
     }
     if (!slot->writing && !this->reopen(*slot, true)) {
@@ -1347,6 +1372,9 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
     }
     const U64 limit = slot->limited ? this->rxPositionLimit(*slot) : MAX_ENGINE_FILE_SIZE;
     if (target > limit) {
+        if (slot->limited && (target <= rxFileSizeLimit(MaxRxFileSize))) {
+            CfBridge_RxPastDeclaredSize(slot->path);
+        }
         return SHIM_ERROR;
     }
     if (slot->file.seek(static_cast<FwSignedSizeType>(target), Os::File::SeekType::ABSOLUTE) != Os::File::OP_OK) {

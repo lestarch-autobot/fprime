@@ -380,6 +380,10 @@ TEST(RxLimits, DeclaredAndReceivedSizeAboveTheLimitFailTheReception) {
             if (d != LinkDirection::B_TO_A) {
                 return true;
             }
+            if (!declared && !PduField::isFileData(pdu) && (PduField::directive(pdu) == PduField::METADATA)) {
+                // no size is declared: the receive limit is what bounds the file
+                return false;
+            }
             if (declared && (PduField::directive(pdu) == PduField::METADATA)) {
                 put32(pdu, header + 2, 0x80000000U);
             } else if (!declared && PduField::isFileData(pdu)) {
@@ -396,10 +400,13 @@ TEST(RxLimits, DeclaredAndReceivedSizeAboveTheLimitFailTheReception) {
         pair.peerSends(src, dst, Class::CLASS_2, 1);
         pair.steps(10);
         ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
-        // condition code 6, file size error: for the declared size, and for the seek past the size declared
-        EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 6);
+        // condition codes: 6 file size error for the declared size, 4 filestore rejection for the write
+        // that would pass the receive limit
+        EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, declared ? 6 : 4);
         if (!declared) {
-            EXPECT_EQ(pair.unit->telemetry(1).get_faultFileSeek(), 1U);
+            EXPECT_EQ(pair.unit->telemetry(1).get_faultFileWrite(), 1U);
+            EXPECT_EQ(pair.unit->telemetry(1).get_faultFileSeek(), 0U);
+            EXPECT_EQ(pair.unit->telemetry(1).get_faultFileSizeMismatch(), 0U);
         }
         EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
         EXPECT_FALSE(fileExists(dst));
@@ -1222,7 +1229,10 @@ TEST(RxLimits, FileDataPastTheDeclaredSizeFailsTheReception) {
             EXPECT_EQ(status.st_size, 0);
             pair.steps(3);
             ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
-            EXPECT_GE(pair.unit->telemetry(0).get_faultFileSeek() + pair.unit->telemetry(0).get_faultFileWrite(), 1U);
+            // as CfdpManager: file size error
+            EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 6);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSizeMismatch(), 1U);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSeek(), 1U);
         } else {
             // no size is declared yet: the receive limit applies
             EXPECT_GT(status.st_size, 0x7FFF0000);
@@ -1230,6 +1240,146 @@ TEST(RxLimits, FileDataPastTheDeclaredSizeFailsTheReception) {
             pair.steps(2);
         }
         (void)::remove(temporary.c_str());
+    }
+}
+
+TEST(RxPath, AbandonAfterTheFileIsStoredReportsNoKeptFile) {
+    Pair pair;
+    pair.unitConfig.rxKeepIncomplete = Keep::KEEP;
+    pair.start();
+    // the ACK of the unit's FIN is lost: the reception waits with its file stored
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        return !((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+                 (PduField::directive(pdu) == PduField::ACK));
+    };
+    const std::string src = pair.src("a.src", 3000);
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst);
+    for (U32 i = 0; (i < 20) && !fileExists(dst); i++) {
+        pair.steps(1);
+    }
+    ASSERT_TRUE(sameContent(src, dst));
+    ASSERT_EQ(pair.unit->telemetry(0).get_queueRx(), 1U);
+    ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    ASSERT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::OK);
+    pair.steps(2);
+    // reported failed, as the SDD table of differences says, and no temporary file is said to be kept
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxIncompleteFileKept().size(), 0U);
+    EXPECT_TRUE(sameContent(src, dst));
+    EXPECT_EQ(countEntries(pair.unitConfig.tmpDir), 0U);
+}
+
+TEST(EventPayloads, ReceptionThatEndsBeforeANewLocalEidReachesTheEngineReportsTheOld) {
+    Pair pair;
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.start();
+    pair.peerSends(pair.src("a.src", 9000), pair.scratch.path("a.dst"));
+    pair.steps(4);
+    ASSERT_EQ(pair.unit->setLocalEid(77), Fw::CmdResponse::OK);
+    // no cycle between: the engine still holds, and received for, the old entity ID
+    ASSERT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).destEid, UNIT_EID);
+}
+
+TEST(RxLimits, ZeroLengthFileIsReceived) {
+    // CfdpManager sends no empty file: its one-octet transfer is made one, the checksum of no octets is 0
+    for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
+        SCOPED_TRACE(cfdpClass == Class::CLASS_2);
+        Pair pair;
+        pair.start();
+        pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+            if (d != LinkDirection::B_TO_A) {
+                return true;
+            }
+            if (PduField::isFileData(pdu)) {
+                return false;
+            }
+            const FwSizeType header = PduField::headerSize(pdu);
+            if (PduField::directive(pdu) == PduField::METADATA) {
+                put32(pdu, header + 2, 0);
+            } else if (PduField::directive(pdu) == PduField::EOF_PDU) {
+                put32(pdu, header + 2, 0);
+                put32(pdu, header + 6, 0);
+            } else {
+                // unchanged
+            }
+            return true;
+        };
+        const std::string dst = pair.scratch.path("empty.dst");
+        pair.peerSends(pair.src("one.src", 1), dst, cfdpClass);
+        pair.steps(20);
+        ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+        EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
+        bool exists = false;
+        EXPECT_TRUE(readFile(dst, exists).empty());
+        EXPECT_TRUE(exists);
+    }
+}
+
+TEST(RxLimits, FileDataInSequencePastTheDeclaredSizeFailsTheReception) {
+    Pair pair;
+    pair.start();
+    // the Metadata PDU declares 2000 octets of the 3000 that follow: the write of the third PDU fails
+    pair.link->filter = [](LinkDirection d, Pdu& pdu) {
+        if ((d == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+            (PduField::directive(pdu) == PduField::METADATA)) {
+            put32(pdu, PduField::headerSize(pdu) + 2, 2000U);
+        }
+        return true;
+    };
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(pair.src("a.src", 3000), dst, Class::CLASS_1);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 6) << "as CfdpManager";
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSizeMismatch(), 1U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultFileWrite(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    EXPECT_FALSE(fileExists(dst));
+}
+
+TEST(RxLimits, MetadataThatDeclaresLessThanWasReceivedFailsTheReception) {
+    // File Data past the size of the file arrives before the Metadata PDU; and as a control, does not
+    for (const bool past : {true, false}) {
+        SCOPED_TRACE(past);
+        Pair pair;
+        pair.start();
+        auto withheld = std::make_shared<bool>(true);
+        pair.link->filter = [withheld](LinkDirection d, Pdu& pdu) {
+            return !((d == LinkDirection::B_TO_A) && *withheld && !PduField::isFileData(pdu) &&
+                     (PduField::directive(pdu) == PduField::METADATA));
+        };
+        const std::string src = pair.src("a.src", 3000);
+        const std::string dst = pair.scratch.path("a.dst");
+        pair.peerSends(src, dst);
+        pair.steps(2);
+        ASSERT_EQ(pair.unit->telemetry(0).get_queueRx(), 1U);
+        if (past) {
+            Pdu data;
+            for (const Pdu& pdu : pair.link->fromB) {
+                if (PduField::isFileData(pdu)) {
+                    data = pdu;
+                }
+            }
+            ASSERT_FALSE(data.bytes.empty());
+            put32(data, PduField::headerSize(data), 100000U);
+            pair.unit->receive(data);
+        }
+        *withheld = false;
+        pair.steps(40);
+        if (past) {
+            EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+            ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+            EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().at(0).conditionCode, 6);
+            EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSizeMismatch(), 1U);
+            EXPECT_FALSE(fileExists(dst));
+        } else {
+            // Metadata last, as in reference transfer R12: the file is stored
+            EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+            EXPECT_TRUE(sameContent(src, dst));
+        }
     }
 }
 

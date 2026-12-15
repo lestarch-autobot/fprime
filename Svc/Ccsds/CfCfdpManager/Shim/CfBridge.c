@@ -389,10 +389,14 @@ uint32 CfBridge_LocalEid(void) {
     return CfBridge_Get()->app.engine.config.local_eid;
 }
 
-bool CfBridge_TxNotStarted(uint32 srcEid, uint32 seqNum) {
+bool CfBridge_TxNotStarted(uint8 channel, uint32 srcEid, uint32 seqNum) {
+    const bool local = (srcEid == CfBridge_Get()->app.engine.config.local_eid);
     bool found = false;
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
-        const CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(i), seqNum, srcEid);
+        /* The engine gives a PDU to a transaction of its channel. A PDU of the local entity is for no
+         * other channel either; one of another entity may start a reception there. */
+        const CF_Transaction_t* txn =
+            ((i == channel) || local) ? CF_FindTransactionBySequenceNumber(CfBridge_Channel(i), seqNum, srcEid) : NULL;
         if ((txn != NULL) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
             (txn->flags.com.q_index == CF_QueueIdx_PEND)) {
             found = true;
@@ -453,6 +457,12 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
     }
 }
 
+void CfBridge_RxTempName(uint8 channel, uint32 srcEid, uint32 seqNum, char* name) {
+    const CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
+    CF_Assert((txn != NULL) && (name != NULL));
+    CF_CFDP_GetTempName(txn->history, name, CFCFDP_MAX_FILE_PATH_SIZE);
+}
+
 void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeError) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
@@ -509,6 +519,23 @@ bool CfBridge_RxDeclaredSize(const char* path, uint32* size) {
         }
     }
     return found;
+}
+
+void CfBridge_RxPastDeclaredSize(const char* path) {
+    CfBridge_Storage* s = CfBridge_Get();
+    char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
+    CF_Assert(path != NULL);
+    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (CfBridge_IsActiveRx(txn)) {
+            CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
+            if ((strncmp(tempName, path, sizeof(tempName)) == 0) && CF_CFDP_TxnIsOK(txn)) {
+                /* the status the engine sets for the failed write or seek comes second and is not taken */
+                ++s->extra[CfBridge_ChannelIndex(txn->chan_ptr)].faultFileSizeMismatch;
+                CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_FILE_SIZE_ERROR);
+            }
+        }
+    }
 }
 
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info) {
