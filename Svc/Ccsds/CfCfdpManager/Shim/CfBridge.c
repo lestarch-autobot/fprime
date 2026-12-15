@@ -245,10 +245,9 @@ bool CfBridge_SetConfig(const CfBridge_EngineConfig* engineConfig, const CfBridg
  * a history returns to a queue, and after every received PDU, and a channel starts no more than
  * CF_NUM_TRANSACTIONS_PER_CHANNEL transactions between two cycles. Inside a cycle a playback or a
  * poll can take the history that a transaction recycled earlier in that cycle has just returned:
- * see CfBridge_ClearPendingStatus. Unit tests decide each queue and each channel; the walk past the
- * first history of a queue is not decided: it is for two receptions that start between two cycles
- * and take histories that ended in error (a send that waits is covered by
- * CfBridge_ClearPendingStatus). */
+ * see CfBridge_ClearPendingStatus. The engine returns no history to a queue outside
+ * its cycle, so the call after the cycle is enough; every history of the bound is cleared, for the
+ * receptions that start between two cycles. */
 static void CfBridge_ClearUnusedHistories(uint8 channel) {
     static const CF_QueueIdx_t queues[] = {CF_QueueIdx_HIST_FREE, CF_QueueIdx_HIST};
     for (uint32 q = 0; q < (sizeof(queues) / sizeof(queues[0])); q++) {
@@ -512,9 +511,6 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
     CF_CFDP_DecodeStart(&engine->in.decode, pdu, ph, 0, size);
     CF_CFDP_ReceivePdu(chan, ph);
     CfShim_TxBufferRelease();
-    /* Defensive: the engine returns no history to a queue outside its cycle, and no unit test needs
-     * this call */
-    CfBridge_ClearUnusedHistories(channel);
 
     /* The EOF fields are zero unless a transaction decoded the PDU */
     if ((ph->pdu_header.pdu_type == 0) && (ph->fdirective.directive_code == CF_CFDP_FileDirective_EOF)) {

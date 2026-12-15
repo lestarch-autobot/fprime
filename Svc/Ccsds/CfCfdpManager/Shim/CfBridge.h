@@ -3,8 +3,8 @@
 // \brief  C interface between the CfCfdpManager wrapper (C++) and the vendored CF engine (C)
 //
 // The engine headers are C99 and are not included by C++ code. CfBridge.c is the only
-// new file that includes them; the wrapper reaches the engine through the CfBridge_
-// functions, and the engine reaches the wrapper through the CfShim_ functions and the
+// new file of the component that includes them (test/ut/EngineAccess.c does for the unit tests); the wrapper reaches
+// the engine through the CfBridge_ functions, and the engine reaches the wrapper through the CfShim_ functions and the
 // cFE and OSAL functions of cfe.h.
 // ======================================================================
 #ifndef SVC_CCSDS_CFCFDPMANAGER_CFBRIDGE_H
@@ -16,9 +16,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/* Value of a channel argument when no channel applies */
-#define CFBRIDGE_NO_CHANNEL 0xFF
 
 /* Engine-wide configuration (CF_EngineConfig_t). Strings are copied. */
 typedef struct {
