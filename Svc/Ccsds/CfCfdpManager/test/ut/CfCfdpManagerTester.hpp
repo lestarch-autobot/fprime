@@ -13,7 +13,7 @@ namespace Svc {
 namespace Ccsds {
 namespace Cfdp {
 
-class CfCfdpManagerTester final : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerGTestBase> {
+class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerGTestBase> {
   public:
     static constexpr FwSizeType TEST_INSTANCE_QUEUE_DEPTH = 10;
     static constexpr FwEnumStoreType TEST_INSTANCE_ID = 0;

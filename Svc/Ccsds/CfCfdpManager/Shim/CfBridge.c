@@ -551,6 +551,13 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
                 CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
                 (void)OS_remove(tempName);
             }
+            /* The engine runs the inactivity timer that recycles a closed send only after its
+             * data sub-state (CF_CFDP_S_Tick), so a send abandoned in it would hold its
+             * transaction for ever. CF_CFDP_S_CheckState leaves the sub-state the same way. */
+            if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
+                (txn->state_data.sub_state == CF_TxSubState_DATA_NORMAL)) {
+                txn->state_data.sub_state = CF_TxSubState_COMPLETE;
+            }
             s->abandoning = true;
             CF_CFDP_FinishTransaction(txn, false);
             s->abandoning = false;

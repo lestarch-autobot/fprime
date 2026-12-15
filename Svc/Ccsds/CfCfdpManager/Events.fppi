@@ -338,10 +338,10 @@ event RxBufferDropped(
     severity warning low \
     id 0x87 \
     format "Channel {} dropped received buffer: {}, {} bytes" \
-    throttle 10
+    throttle 10 every { seconds = 60 }
 
 @ A command, fileIn request or received buffer arrived while the CF engine is not initialized
 event EngineNotReady severity warning low \
     id 0x88 \
     format "CF engine is not initialized" \
-    throttle 10
+    throttle 10 every { seconds = 60 }

@@ -272,7 +272,7 @@ The last check exists because the engine has one temporary directory: without it
 Always admitted. It forwards the buffer to `bufferDeallocate` of the same index.
 
 #### fileIn
-Admitted when the engine is ready, offset and length are zero, the names fit `MaxFilePathSize` and the request queue has room. It queues the request and returns `STATUS_OK`; otherwise it returns `STATUS_INVALID`, or `STATUS_ERROR` when the queue is full, as `CfdpManager` does.
+Admitted when the engine is ready, offset and length are zero, the names fit `MaxFilePathSize` and the request queue has room. It queues the request and returns `STATUS_OK`; otherwise it returns `STATUS_INVALID`, or `STATUS_BUSY` when the queue is full, as `CfdpManager` does.
 
 #### pingIn
 Always admitted. It returns the key on `pingOut`.
@@ -359,7 +359,7 @@ Events retained from `CfdpManager` keep their identifier; new events are 0x80 an
 | `EngineNotReady` | WARNING_LO | A request arrived before the engine was initialized |
 | `ConfigUnsupported` | WARNING_HI | A Table 1 unsupported value is set |
 | `RxIncompleteFileKept` | ACTIVITY_LO | A failed reception's file was kept |
-| `RxBufferDropped` | WARNING_LO | A `dataIn` buffer failed Table 5 |
+| `RxBufferDropped` | WARNING_LO | A `dataIn` buffer failed Table 5; at most 10 are reported in 60 seconds, as for `EngineNotReady` |
 
 ## 6. Example Uses
 
@@ -410,6 +410,8 @@ The table is provisional until those tests have run: a difference they find is a
 | Temporary names | Per channel | One `tmp_dir`; a reception whose source EID and sequence number are active on another channel is dropped |
 | FIN for a transaction no longer held | Acknowledged with status unrecognized | Acknowledged while the engine holds the finished transaction; dropped after it is recycled, so a peer that lost every ACK of FIN ends at its ACK limit |
 | Cancel of a Class 2 send before its EOF | EOF with condition code cancel request received | No EOF: the engine stops sending and closes the transaction. The receiving peer ends the reception at its own NAK or inactivity limit, and its FIN is acknowledged (reference transfer R4) |
+| Abandon of a send before its EOF | Transaction freed | The unmodified engine would hold the transaction for ever: `CF_CFDP_S_Tick` does not run the recycling timer in the data sub-state. The shim sets the sub-state to complete before `CF_CFDP_FinishTransaction`, as `CF_CFDP_S_CheckState` does, and the transaction is recycled after `inactivity_timer` |
+| Closed transaction | Freed at once | Held in the channel's queue (`queueTxActive`, `queueRx`) until the engine's hold timer passes: twice `ack_timer` after a normal end, `inactivity_timer` after a cancel or abandon |
 | Too-large polled file | Refused each interval | Refused each interval, with `TxFileTooLarge` and `TxFileTransferFailed` each time |
 | Received PDU with the CRC flag or a version other than 1 | Dropped | Dropped by the wrapper, Table 5 |
 | `tmp_dir`, `fail_dir` | Per channel | Channel 0 value for all channels |
