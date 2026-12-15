@@ -322,6 +322,7 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
     // Received PDUs leave part of the queue to run1Hz, dataReturnIn and commands, so that PDUs alone
     // cannot fill it and make the next message of another port assert
     const FwSizeType depth = this->m_queue.getDepth();
+    // FW_MIN is defensive: configure() asserts a queue deeper than the least reserve
     const FwSizeType reserve = FW_MIN(depth, FW_MAX(depth / PDU_QUEUE_RESERVE_DIVISOR, PDU_QUEUE_RESERVE_MIN));
     // The count is read while the component thread may take a message off the queue: it is then at most
     // one too high, and one PDU that would have fit is held for return
@@ -1301,6 +1302,7 @@ I32 CfCfdpManager ::shimFileClose(U32 id) {
 
 I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
     FileSlot* const slot = this->fileSlot(id);
+    // The size term is defensive: the engine reads no more than a PDU or a checksum chunk
     if ((slot == nullptr) || (size > MAX_ENGINE_FILE_SIZE)) {
         return SHIM_ERROR;
     }
@@ -1317,6 +1319,7 @@ I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
 
 I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
     FileSlot* const slot = this->fileSlot(id);
+    // The size term is defensive: the engine writes no more than a PDU
     if ((slot == nullptr) || slot->readOnly || (size > MAX_ENGINE_FILE_SIZE)) {
         return SHIM_ERROR;
     }
@@ -1499,6 +1502,7 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
         // '/' between directory and entry
         const FwSizeType srcLength = srcDirLength + 1 + entryLength;
         const FwSizeType dstLength = dstDirLength + 1 + entryLength;
+        // The second term is defensive: the engine's name buffer is as long as the entry read here
         if ((srcLength >= MaxFilePathSize) || (entryLength >= nameSize)) {
             this->log_WARNING_LO_PlaybackSourcePathTooLong(srcLength, MaxFilePathSize, printable(srcDir),
                                                            printable(entry));

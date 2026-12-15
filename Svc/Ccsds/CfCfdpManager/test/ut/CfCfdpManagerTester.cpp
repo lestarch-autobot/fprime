@@ -16,7 +16,9 @@ namespace Cfdp {
 CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     : NodeMixin("CfCfdpManagerTester", config), component("CfCfdpManager") {
     this->connectPorts();
-    this->initComponents();
+    // as initComponents(), with the queue depth of the configuration
+    this->init();
+    this->component.init(config.queueDepth, TEST_INSTANCE_ID);
     this->setParameters();
     if (config.configure && config.configureFirst) {
         this->component.configure(this->m_allocator, config.fileQueueDepth);

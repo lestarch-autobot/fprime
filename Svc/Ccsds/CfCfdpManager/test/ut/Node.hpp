@@ -39,6 +39,7 @@ const std::string& defaultTmpDir();
 
 //! Parameters a node is constructed with
 struct NodeConfig {
+    FwSizeType queueDepth = 10;  //!< depth of the component queue (CfCfdpManager instances only)
     EntityId localEid = 42;
     U32 chunkSize = 981;
     U8 ackLimit = 10;

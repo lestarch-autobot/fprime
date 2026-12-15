@@ -1385,14 +1385,14 @@ TEST(Control, SuspendedThenAbandonedReceptionsDoNotExhaustTheChannel) {
 // Burst of received buffers beyond the component queue
 // ----------------------------------------------------------------------
 
-TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
+// Received PDUs leave a quarter of the queue, and no fewer than four messages, to the other ports
+static void buffersBeyondTheShareOfTheQueueAreReturnedAndReported(const U32 depth, const U32 share) {
     Pair pair;
+    pair.unitConfig.queueDepth = depth;
     pair.start();
     std::vector<U8> data(40, 0);
-    const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
-    // received PDUs leave a quarter of the queue, and no fewer than four messages, to the other ports
-    const U32 share = depth - 4;
-    const U32 total = depth + 3;
+    // seven beyond the share: the event history of the tester keeps ten
+    const U32 total = share + 7;
     pair.unit->clear();
     pair.unit->burst(1, data, total);
     EXPECT_EQ(pair.unit->m_dataInReturned, 0U) << "nothing is returned by the sender's call";
@@ -1420,6 +1420,17 @@ TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
     pair.steps(20);
     EXPECT_TRUE(sameContent(src, dst));
     EXPECT_EQ(pair.unit->m_returnedInDataIn, 0U);
+}
+
+TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
+    {
+        SCOPED_TRACE("the reserve is the four messages");
+        buffersBeyondTheShareOfTheQueueAreReturnedAndReported(10, 6);
+    }
+    {
+        SCOPED_TRACE("the reserve is the quarter");
+        buffersBeyondTheShareOfTheQueueAreReturnedAndReported(40, 30);
+    }
 }
 
 TEST(Input, BuffersHeldForReturnAreReturnedByTheCycleWhenNoPduIsQueued) {
