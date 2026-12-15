@@ -45,9 +45,9 @@ void CfShim_Eot(const CfBridge_Eot* eot) {
     instance().shimEot(*eot);
 }
 
-void CfShim_SetupFailed(const CfBridge_TxnInfo* info) {
+void CfShim_SetupFailed(const CfBridge_TxnInfo* info, bool canceled) {
     FW_ASSERT(info != nullptr);
-    instance().shimSetupFailed(*info);
+    instance().shimSetupFailed(*info, canceled);
 }
 
 void CfShim_Event(uint16 eventId, uint16 eventType, const char* text) {
@@ -84,7 +84,10 @@ int32 OS_write(osal_id_t filedes, const void* buffer, size_t nbytes) {
 }
 
 int32 OS_lseek(osal_id_t filedes, int32 offset, uint32 whence) {
-    return instance().shimFileSeek(filedes, offset, whence);
+    const int32 result = instance().shimFileSeek(filedes, offset, whence);
+    // The engine takes a result equal to the offset it asked for as success, and it asks with a
+    // 32-bit unsigned File Data offset: 0xFFFFFFFF arrives here as -1, the usual error value
+    return ((result < 0) && (result == offset)) ? (result - 1) : result;
 }
 
 int32 OS_remove(const char* path) {

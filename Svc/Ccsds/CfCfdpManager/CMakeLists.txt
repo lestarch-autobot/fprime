@@ -72,6 +72,7 @@ register_fprime_ut(
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/CfdpManagerTester.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/EngineAccess.c"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/BehaviorTests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/RobustnessTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/Link.cpp"
     DEPENDS
         STest

@@ -10,3 +10,26 @@ void CfCfdpTest_SetSequenceNumber(uint32 value);
 void CfCfdpTest_SetSequenceNumber(uint32 value) {
     CF_GetEngine()->seq_num = value;
 }
+
+uint32 CfCfdpTest_UnaccountedChunkLists(void);
+
+static CF_CListTraverse_Status_t CfCfdpTest_CountNode(CF_CListNode_t* node, void* context) {
+    (void)node;
+    ++*(uint32*)context;
+    return CF_CLIST_CONT;
+}
+
+/* Chunk lists that are neither free nor owned by a transaction */
+uint32 CfCfdpTest_UnaccountedChunkLists(void) {
+    CF_Engine_t* engine = CF_GetEngine();
+    uint32 accounted = 0;
+    for (uint32 i = 0; i < CF_NUM_CHANNELS; i++) {
+        for (uint8 dir = 0; dir < CF_Direction_NUM; dir++) {
+            CF_CList_Traverse(engine->channels[i].cs[dir], CfCfdpTest_CountNode, &accounted);
+        }
+    }
+    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        accounted += (engine->transactions[i].chunks != NULL) ? 1 : 0;
+    }
+    return (uint32)(sizeof(engine->chunks) / sizeof(engine->chunks[0])) - accounted;
+}

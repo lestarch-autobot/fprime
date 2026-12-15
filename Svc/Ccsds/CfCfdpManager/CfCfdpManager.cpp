@@ -14,6 +14,8 @@
 #include <Svc/Ccsds/CfCfdpManager/FppConstantsAc.hpp>
 #include <cstring>
 #include <limits>
+#include <new>
+#include <type_traits>
 
 namespace Svc {
 namespace Ccsds {
@@ -64,6 +66,12 @@ constexpr U32 MAX_ENGINE_FILE_SIZE = 0x7FFFFFFF;
 // CCSDS 727.0-B-5 condition codes used by the wrapper
 constexpr U8 CONDITION_FILESTORE_REJECTION = 4;
 constexpr U8 CONDITION_CANCEL_REQUEST_RECEIVED = 15;
+
+//! The engine copies paths into MaxFilePathSize buffers and would cut a longer one short
+bool pathsFit(const Fw::StringBase& source, const Fw::StringBase& destination) {
+    return (source.length() < Svc::Ccsds::Cfdp::MaxFilePathSize) &&
+           (destination.length() < Svc::Ccsds::Cfdp::MaxFilePathSize);
+}
 
 // Octets of the fixed part of a PDU header
 constexpr FwSizeType FIXED_HEADER_SIZE = 4;
@@ -124,6 +132,7 @@ CfCfdpManager ::CfCfdpManager(const char* const compName)
     }
     for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_directories); i++) {
         this->m_directories[i].used = false;
+        this->m_directories[i].entriesThisCycle = 0;
     }
 }
 
@@ -215,8 +224,11 @@ CfCfdpManager::EngineScope ::~EngineScope() {
 }
 
 Os::Mutex& CfCfdpManager ::engineLock() {
-    static Os::Mutex lock;
-    return lock;
+    // Never destroyed: an instance with static storage may run cleanup() from its destructor after
+    // any object with a destructor created here would be gone
+    static std::aligned_storage<sizeof(Os::Mutex), alignof(Os::Mutex)>::type storage;
+    static Os::Mutex* const lock = new (&storage) Os::Mutex();
+    return *lock;
 }
 
 CfCfdpManager* CfCfdpManager ::shimInstance() {
@@ -232,17 +244,21 @@ void CfCfdpManager ::run1Hz_handler(FwIndexType portNum, U32 context) {
     if (!this->m_engineReady) {
         return;
     }
+    // The budget of engine events covers one period: this cycle and the buffers and commands
+    // handled until the next. What the last period dropped is reported before the count restarts.
+    if (this->m_engineEventCount > EngineEventsPerCycle) {
+        this->log_WARNING_LO_EngineEventsSuppressed(this->m_engineEventCount - EngineEventsPerCycle);
+    }
     this->m_engineEventCount = 0;
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_directories); i++) {
+        this->m_directories[i].entriesThisCycle = 0;
+    }
 
     if (this->m_paramsDirty) {
         this->writeEngineConfig(false);
     }
     this->drainFileInQueue();
     CfBridge_Cycle();
-
-    if (this->m_engineEventCount > EngineEventsPerCycle) {
-        this->log_WARNING_LO_EngineEventsSuppressed(this->m_engineEventCount - EngineEventsPerCycle);
-    }
     this->writeTelemetry();
 }
 
@@ -338,6 +354,12 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
     Svc::SendFileResponse response;
     response.set_context(static_cast<U32>(portNum));
 
+    if (!this->m_engineReady) {
+        // Set by configure() and cleanup() only, which do not run beside port calls
+        response.set_status(Svc::SendFileStatus::STATUS_INVALID);
+        this->log_WARNING_LO_EngineNotReady();
+        return response;
+    }
     if ((offset > 0) || (length > 0)) {
         // The engine sends whole files
         response.set_status(Svc::SendFileStatus::STATUS_INVALID);
@@ -402,6 +424,11 @@ void CfCfdpManager ::SendFile_cmdHandler(FwOpcodeType opCode,
     }
     Fw::CmdResponse::T response = Fw::CmdResponse::OK;
     U32 seqNum = 0;
+    if (!pathsFit(sourceFileName, destFileName)) {
+        this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+        return;
+    }
     const I32 status = CfBridge_TxFile(channelId, sourceFileName.toChar(), destFileName.toChar(),
                                        cfdpClass == Class::CLASS_2, keep == Keep::KEEP, priority, destId, &seqNum);
     if (status == SHIM_SUCCESS) {
@@ -427,6 +454,11 @@ void CfCfdpManager ::PlaybackDirectory_cmdHandler(FwOpcodeType opCode,
         return;
     }
     Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    if (!pathsFit(sourceDirectory, destDirectory)) {
+        this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+        return;
+    }
     const I32 status = CfBridge_PlaybackDir(channelId, sourceDirectory.toChar(), destDirectory.toChar(),
                                             cfdpClass == Class::CLASS_2, keep == Keep::KEEP, priority, destId);
     if (status == SHIM_SUCCESS) {
@@ -458,6 +490,9 @@ void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
         response = Fw::CmdResponse::VALIDATION_ERROR;
     } else if (interval == 0) {
         this->log_WARNING_LO_InvalidPollInterval(interval);
+        response = Fw::CmdResponse::VALIDATION_ERROR;
+    } else if (!pathsFit(sourceDirectory, destDirectory)) {
+        this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
         response = Fw::CmdResponse::VALIDATION_ERROR;
     } else if (CfBridge_PollStart(channelId, pollId, sourceDirectory.toChar(), destDirectory.toChar(),
                                   cfdpClass == Class::CLASS_2, priority, destId, interval)) {
@@ -698,7 +733,9 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
         this->m_paramsDirty = false;
     } else {
         // tmp_dir waits until no reception is active; try again next cycle
-        this->m_paramsDirty = !CfBridge_SetConfig(&engineConfig, channelConfigs);
+        if (!CfBridge_SetConfig(&engineConfig, channelConfigs)) {
+            this->m_paramsDirty = true;
+        }
     }
 }
 
@@ -858,8 +895,9 @@ void CfCfdpManager ::shimEot(const CfBridge_Eot& eot) {
     this->reportTransferEnd(eot.txn, success, conditionCode, eot.fileSize);
 }
 
-void CfCfdpManager ::shimSetupFailed(const CfBridge_TxnInfo& info) {
-    this->reportTransferEnd(info, false, CONDITION_FILESTORE_REJECTION, 0);
+void CfCfdpManager ::shimSetupFailed(const CfBridge_TxnInfo& info, bool canceled) {
+    this->reportTransferEnd(info, false, canceled ? CONDITION_CANCEL_REQUEST_RECEIVED : CONDITION_FILESTORE_REJECTION,
+                            0);
 }
 
 void CfCfdpManager ::shimEvent(U16 eventId, U16 eventType, const char* text) {
@@ -1190,6 +1228,7 @@ I32 CfCfdpManager ::shimDirectoryOpen(U32& id, const char* path) {
                 return SHIM_ERROR;
             }
             slot.used = true;
+            slot.entriesThisCycle = 0;
             id = i + 1;
             return SHIM_SUCCESS;
         }
@@ -1218,8 +1257,10 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
     const FwSizeType dstDirLength = Fw::StringUtils::string_length(dstDir, MaxFilePathSize);
 
     // Return the next entry the engine can send: a regular file whose source and destination
-    // paths fit. The bound keeps one call from scanning a directory of any size.
-    for (U32 i = 0; i < DirectoryEntriesPerRead; i++) {
+    // paths fit. At most DirectoryEntriesPerRead entries of one directory are read in a cycle,
+    // so a directory of any size or content cannot extend the cycle.
+    while (slot->entriesThisCycle < DirectoryEntriesPerRead) {
+        slot->entriesThisCycle++;
         char entry[MaxFilePathSize];
         if (slot->directory.read(entry, sizeof(entry)) != Os::Directory::OP_OK) {
             return SHIM_ERROR;
@@ -1244,7 +1285,9 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
             }
         }
     }
-    // Not the end of the directory: "." is an entry the engine skips before it reads again
+    // Not the end of the directory. The engine skips "." and would read again at once, so the
+    // bridge makes it leave this directory until the next cycle.
+    CfBridge_PausePlaybackByDir(id);
     copyString(name, ".", nameSize);
     return SHIM_SUCCESS;
 }

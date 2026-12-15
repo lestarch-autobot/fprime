@@ -5,6 +5,7 @@
 #include <Svc/Ccsds/CfCfdpManager/test/ut/CfCfdpManagerTester.hpp>
 
 extern "C" void CfCfdpTest_SetSequenceNumber(U32 value);
+extern "C" U32 CfCfdpTest_UnaccountedChunkLists(void);
 
 namespace Svc {
 namespace Ccsds {
@@ -16,7 +17,9 @@ CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     this->initComponents();
     this->setParameters();
     this->component.loadParameters();
-    this->component.configure(this->m_allocator, config.fileQueueDepth);
+    if (config.configure) {
+        this->component.configure(this->m_allocator, config.fileQueueDepth);
+    }
 }
 
 CfCfdpManagerTester ::~CfCfdpManagerTester() {
@@ -32,6 +35,11 @@ void CfCfdpManagerTester ::dispatchAll() {
 void CfCfdpManagerTester ::setNextSequenceNumber(TransactionSeq next) {
     const CfCfdpManager::EngineScope scope(this->component);
     CfCfdpTest_SetSequenceNumber(next - 1);
+}
+
+U32 CfCfdpManagerTester ::unaccountedChunkLists() {
+    const CfCfdpManager::EngineScope scope(this->component);
+    return CfCfdpTest_UnaccountedChunkLists();
 }
 
 }  // namespace Cfdp

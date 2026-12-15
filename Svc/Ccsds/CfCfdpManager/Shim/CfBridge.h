@@ -155,6 +155,9 @@ bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info);
 //! Source and destination directory of the playback or poll that reads directory handle dirId
 bool CfBridge_FindPlaybackByDir(uint32 dirId, const char** srcDir, const char** dstDir);
 
+//! Make the engine stop reading the directory of handle dirId for the rest of the cycle
+void CfBridge_PausePlaybackByDir(uint32 dirId);
+
 //! Start a file send; returns zero and the sequence number on success
 int32 CfBridge_TxFile(uint8 channel,
                       const char* src,
@@ -216,7 +219,7 @@ void CfShim_TxBufferRelease(void);
 void CfShim_Eot(const CfBridge_Eot* eot);
 
 //! The engine freed a pending send without starting it
-void CfShim_SetupFailed(const CfBridge_TxnInfo* info);
+void CfShim_SetupFailed(const CfBridge_TxnInfo* info, bool canceled);
 
 //! An engine event; text is terminated and printable
 void CfShim_Event(uint16 eventId, uint16 eventType, const char* text);

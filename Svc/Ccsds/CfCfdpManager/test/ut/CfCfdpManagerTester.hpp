@@ -25,6 +25,8 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
 
     //! Make the next transaction this entity starts use sequence number `next`
     void setNextSequenceNumber(TransactionSeq next);
+    //! Number of engine chunk lists that are neither free nor owned by a transaction
+    U32 unaccountedChunkLists();
 
     CfCfdpManager component;
 

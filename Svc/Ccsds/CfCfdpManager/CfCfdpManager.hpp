@@ -16,6 +16,7 @@
 #include <Os/Mutex.hpp>
 #include <Os/Queue.hpp>
 #include <Svc/Ccsds/CfCfdpManager/CfCfdpManagerComponentAc.hpp>
+#include <atomic>
 
 namespace Svc {
 namespace Ccsds {
@@ -61,7 +62,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void shimTxBufferSend(U8 channel, FwSizeType size);
     void shimTxBufferRelease();
     void shimEot(const CfBridge_Eot& eot);
-    void shimSetupFailed(const CfBridge_TxnInfo& info);
+    void shimSetupFailed(const CfBridge_TxnInfo& info, bool canceled);
     void shimEvent(U16 eventId, U16 eventType, const char* text);
 
     I32 shimFileOpen(U32& id, const char* path, bool create, bool readOnly);
@@ -109,6 +110,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     //! A directory the engine has open
     struct DirectorySlot {
         Os::Directory directory;
+        U32 entriesThisCycle;  //!< Entries read in the current cycle
         bool used;
     };
 
@@ -248,11 +250,11 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
 
     static CfCfdpManager* s_instance;  //!< The instance attached to the engine, if any
 
-    void* m_storage;                //!< Engine and bridge storage from the allocator
-    Fw::MemAllocator* m_allocator;  //!< Allocator of m_storage
-    FwEnumStoreType m_allocatorId;  //!< Memory ID of m_storage
-    bool m_engineReady;             //!< CF_CFDP_InitEngine succeeded
-    bool m_paramsDirty;             //!< A parameter changed since the engine configuration was written
+    void* m_storage;                  //!< Engine and bridge storage from the allocator
+    Fw::MemAllocator* m_allocator;    //!< Allocator of m_storage
+    FwEnumStoreType m_allocatorId;    //!< Memory ID of m_storage
+    bool m_engineReady;               //!< CF_CFDP_InitEngine succeeded
+    std::atomic<bool> m_paramsDirty;  //!< A parameter changed since the engine configuration was written
 
     Os::Queue m_fileInQueue;        //!< fileIn requests awaiting the component thread
     FwSizeType m_fileInQueueDepth;  //!< Depth of m_fileInQueue

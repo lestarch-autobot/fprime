@@ -197,7 +197,8 @@ event PlaybackSourcePathTooLong(
 ) \
     severity warning low \
     id 0x49 \
-    format "Source path length {} exceeds maximum {}, skipped playback entry {}/{}"
+    format "Source path length {} exceeds maximum {}, skipped playback entry {}/{}" \
+    throttle 10 every { seconds = 60 }
 
 @ Lengths precede the path so a truncated text log keeps the numbers. The entry
 @ is read into a MaxFilePathSize buffer, so length is a lower bound for longer names.
@@ -209,7 +210,8 @@ event PlaybackDestinationPathTooLong(
 ) \
     severity warning low \
     id 0x4A \
-    format "Destination path length {} exceeds maximum {}, skipped playback entry {}/{}"
+    format "Destination path length {} exceeds maximum {}, skipped playback entry {}/{}" \
+    throttle 10 every { seconds = 60 }
 
 @ Transaction was suspended
 event TransactionSuspended(

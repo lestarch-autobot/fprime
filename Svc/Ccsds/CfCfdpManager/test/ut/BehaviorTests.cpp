@@ -4,81 +4,13 @@
 // ======================================================================
 #include <unistd.h>
 #include <Os/FileSystem.hpp>
-#include <Svc/Ccsds/CfCfdpManager/test/ut/CfdpManagerTester.hpp>
-#include <Svc/Ccsds/CfCfdpManager/test/ut/Link.hpp>
-#include <Svc/Ccsds/CfCfdpManager/test/ut/Unit.hpp>
+#include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>
 #include <algorithm>
 #include <memory>
 
 namespace Svc {
 namespace Ccsds {
 namespace Cfdp {
-
-namespace {
-
-constexpr EntityId UNIT_EID = 42;
-constexpr EntityId PEER_EID = 100;  // default of FileInDefaultDestEntityId
-
-//! CfCfdpManager and a CfdpManager peer on one link
-struct Pair {
-    ScratchDir scratch;
-    NodeConfig unitConfig;
-    NodeConfig peerConfig;
-    std::unique_ptr<Unit> unit;
-    std::unique_ptr<CfdpManagerTester> peer;
-    std::unique_ptr<Link> link;
-
-    Pair() {
-        unitConfig.localEid = UNIT_EID;
-        unitConfig.tmpDir = scratch.mkdir("unit_tmp");
-        peerConfig.localEid = PEER_EID;
-        peerConfig.tmpDir = scratch.mkdir("peer_tmp");
-    }
-
-    void start() {
-        unit.reset(new Unit(unitConfig));
-        peer.reset(new CfdpManagerTester(peerConfig));
-        link.reset(new Link(*unit, *peer));
-    }
-
-    void steps(U32 count) {
-        for (U32 i = 0; i < count; i++) {
-            link->step();
-        }
-    }
-
-    std::string src(const std::string& name, FwSizeType size = 3000) {
-        const std::string path = scratch.path(name);
-        writeFile(path, size);
-        return path;
-    }
-
-    //! Have the peer send a file to the unit
-    void peerSends(const std::string& from, const std::string& to, Class cfdpClass = Class::CLASS_2, U8 channel = 0) {
-        ASSERT_TRUE(peer->sendFile(channel, UNIT_EID, cfdpClass, Keep::KEEP, from.c_str(), to.c_str()));
-    }
-};
-
-bool sameContent(const std::string& a, const std::string& b) {
-    bool existsA = false;
-    bool existsB = false;
-    const std::vector<U8> contentA = readFile(a, existsA);
-    const std::vector<U8> contentB = readFile(b, existsB);
-    return existsA && existsB && (contentA == contentB);
-}
-
-U32 count(const std::vector<Pdu>& pdus, bool fileData, U8 directive = 0) {
-    U32 n = 0;
-    for (const Pdu& pdu : pdus) {
-        if (fileData ? PduField::isFileData(pdu)
-                     : (!PduField::isFileData(pdu) && (PduField::directive(pdu) == directive))) {
-            n++;
-        }
-    }
-    return n;
-}
-
-}  // namespace
 
 // ----------------------------------------------------------------------
 // Transfers, events, telemetry (CFCFDP-001, 002, 020, 021)
@@ -306,8 +238,10 @@ TEST(FileIn, RejectsOffsetAndLength) {
     Pair pair;
     pair.start();
     const std::string src = pair.src("a.src");
-    EXPECT_EQ(pair.unit->fileIn(src.c_str(), "x", 1, 0).get_status(), Svc::SendFileStatus::STATUS_INVALID);
-    EXPECT_EQ(pair.unit->fileIn(src.c_str(), "x", 0, 1).get_status(), Svc::SendFileStatus::STATUS_INVALID);
+    EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("x").c_str(), 1, 0).get_status(),
+              Svc::SendFileStatus::STATUS_INVALID);
+    EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("x").c_str(), 0, 1).get_status(),
+              Svc::SendFileStatus::STATUS_INVALID);
     EXPECT_EQ(pair.unit->ev_UnsupportedSendFileArguments().size(), 2U);
     pair.steps(5);
     EXPECT_EQ(pair.unit->fileDone().size(), 0U);
@@ -319,7 +253,8 @@ TEST(FileIn, QueueFullReturnsError) {
     pair.unitConfig.fileQueueDepth = 2;
     pair.start();
     const std::string src = pair.src("a.src", 10);
-    EXPECT_EQ(pair.unit->fileIn(src.c_str(), "x").get_status(), Svc::SendFileStatus::STATUS_OK);
+    EXPECT_EQ(pair.unit->fileIn(src.c_str(), pair.scratch.path("x").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), "y").get_status(), Svc::SendFileStatus::STATUS_OK);
     EXPECT_EQ(pair.unit->fileIn(src.c_str(), "z").get_status(), Svc::SendFileStatus::STATUS_BUSY);
 }
@@ -327,7 +262,8 @@ TEST(FileIn, QueueFullReturnsError) {
 TEST(FileIn, MissingSourceReportsError) {
     Pair pair;
     pair.start();
-    const Svc::SendFileResponse response = pair.unit->fileIn(pair.scratch.path("absent").c_str(), "x");
+    const Svc::SendFileResponse response =
+        pair.unit->fileIn(pair.scratch.path("absent").c_str(), pair.scratch.path("x").c_str());
     EXPECT_EQ(response.get_status(), Svc::SendFileStatus::STATUS_OK);
     pair.steps(5);
     ASSERT_EQ(pair.unit->fileDone().size(), 1U);
@@ -347,7 +283,8 @@ TEST(SetupFailure, MissingSourceFilesDoNotBlockTheChannel) {
     pair.start();
     const std::string absent = pair.scratch.path("absent");
     for (U32 i = 0; i < (MaxCommandedPlaybackFilesPerChan * 2); i++) {
-        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, absent.c_str(), "x"),
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, absent.c_str(),
+                                         pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK)
             << i;
         pair.steps(2);
@@ -418,7 +355,9 @@ TEST(Commands, ResetCountersClearsTelemetry) {
     Pair pair;
     pair.start();
     const std::string src = pair.src("a.src");
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), "x"), Fw::CmdResponse::OK);
+    ASSERT_EQ(
+        pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), pair.scratch.path("x").c_str()),
+        Fw::CmdResponse::OK);
     pair.steps(10);
     EXPECT_GT(pair.unit->telemetry(0).get_sentPdu(), 0U);
     EXPECT_EQ(pair.unit->resetCountersCmd(0xFF), Fw::CmdResponse::OK);
@@ -509,6 +448,77 @@ TEST(Control, AbandonedSendStopsWithoutPdu) {
     EXPECT_TRUE(fileExists(src));
 }
 
+// A ground command may not reach an engine assertion, whatever the state of the transaction
+TEST(Control, AbandonOfPendingHeldAndRepeatedTransactions) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 2;
+    pair.unitConfig.inactivityTimer = 10;
+    pair.start();
+    std::string src[3];
+    std::string dst[3];
+    for (U32 i = 0; i < 3; i++) {
+        src[i] = pair.src("s" + std::to_string(i), 20000);
+        dst[i] = pair.scratch.path("d" + std::to_string(i));
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src[i].c_str(), dst[i].c_str()),
+                  Fw::CmdResponse::OK);
+    }
+    const TransactionSeq first = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+    const TransactionSeq third = pair.unit->ev_TxFileQueued().at(2).transactionSeq;
+    pair.steps(2);
+    // the third send has not started
+    EXPECT_EQ(pair.unit->abandonCmd(0, third, UNIT_EID), Fw::CmdResponse::OK);
+    // the first is active: abandon it, then again while the engine holds it
+    EXPECT_EQ(pair.unit->abandonCmd(0, first, UNIT_EID), Fw::CmdResponse::OK);
+    EXPECT_EQ(pair.unit->abandonCmd(0, first, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->cancelCmd(0, first, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->suspendResumeCmd(0, first, UNIT_EID, SuspendResume::SUSPEND),
+              Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->ev_TransactionAbandoned().size(), 2U);
+    EXPECT_EQ(pair.unit->ev_TransactionNotFound().size(), 3U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 2U);
+    pair.steps(60 + pair.unitConfig.inactivityTimer);
+    // the second send is delivered, the abandoned ones are not, and every transaction is recycled
+    EXPECT_TRUE(sameContent(src[1], dst[1]));
+    EXPECT_FALSE(fileExists(dst[2]));
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 2U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 0U);
+    // a completed send in its hold period is not found either, and later sends still work
+    const std::string src4 = pair.src("s4", 3000);
+    const std::string dst4 = pair.scratch.path("d4");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src4.c_str(), dst4.c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq fourth = pair.unit->ev_TxFileQueued().at(3).transactionSeq;
+    for (U32 i = 0; (i < 30) && (pair.unit->ev_TxFileTransferCompleted().size() < 2U); i++) {
+        pair.steps(1);
+    }
+    ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 2U);
+    EXPECT_EQ(pair.unit->abandonCmd(0, fourth, UNIT_EID), Fw::CmdResponse::EXECUTION_ERROR);
+    const std::string src5 = pair.src("s5", 3000);
+    const std::string dst5 = pair.scratch.path("d5");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src5.c_str(), dst5.c_str()),
+              Fw::CmdResponse::OK);
+    pair.steps(40);
+    EXPECT_TRUE(sameContent(src4, dst4));
+    EXPECT_TRUE(sameContent(src5, dst5));
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 2U);
+}
+
+TEST(Control, RepeatedAbandonOfReceptionReportsOneFailure) {
+    Pair pair;
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.start();
+    const std::string src = pair.src("a.src", 9000);
+    pair.peerSends(src, pair.scratch.path("a.dst"));
+    pair.steps(4);
+    pair.link->filter = [](LinkDirection d, Pdu&) { return d == LinkDirection::A_TO_B; };
+    EXPECT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::OK);
+    EXPECT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::EXECUTION_ERROR);
+    EXPECT_EQ(pair.unit->abandonCmd(0, 1, PEER_EID), Fw::CmdResponse::EXECUTION_ERROR);
+    pair.steps(5);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+}
+
 TEST(Control, AbandonedReceptionRemovesTemporaryFile) {
     Pair pair;
     pair.peerConfig.maxPdusPerCycle = 1;
@@ -582,7 +592,8 @@ TEST(Output, AtMostMaxPdusPerCycleOnEachChannel) {
         pair.start();
         for (U8 channel = 0; channel < NumChannels; channel++) {
             const std::string src = pair.src("a" + std::to_string(channel), 20000);
-            ASSERT_EQ(pair.unit->sendFileCmd(channel, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), "x"),
+            ASSERT_EQ(pair.unit->sendFileCmd(channel, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                             pair.scratch.path("x").c_str()),
                       Fw::CmdResponse::OK);
         }
         U32 total = 0;
@@ -934,7 +945,8 @@ TEST(Directories, PlaybackOfMissingDirectoryFails) {
     Pair pair;
     pair.start();
     const std::string missing = pair.scratch.path("no_such_dir");
-    EXPECT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, missing.c_str(), "x"),
+    EXPECT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, missing.c_str(),
+                                     pair.scratch.path("x").c_str()),
               Fw::CmdResponse::EXECUTION_ERROR);
     EXPECT_EQ(pair.unit->ev_SendFileInitiateFail().size(), 1U);
     pair.steps(5);

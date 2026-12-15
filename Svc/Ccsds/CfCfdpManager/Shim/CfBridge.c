@@ -46,6 +46,7 @@ typedef struct {
     bool valid;
     bool eotSeen;
     bool cmdTx;        /* counted in the channel's num_cmd_tx */
+    bool canceled;     /* canceled before it started */
     CF_Playback_t* pb; /* playback or poll slot counting it in num_ts, or NULL */
     const CF_Transaction_t* txn;
     CfBridge_TxnInfo info;
@@ -75,6 +76,9 @@ typedef struct {
     uint16 lastSpurious;
 } CfBridge_ChannelExtra;
 
+#define CFBRIDGE_NUM_PLAYBACKS \
+    (CF_NUM_CHANNELS * (CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN + CF_MAX_POLLING_DIR_PER_CHAN))
+
 typedef struct {
     CF_AppData_t app;
     /* The one end-of-transaction packet the engine builds at a time */
@@ -85,6 +89,10 @@ typedef struct {
     CfBridge_Pending pending[CF_NUM_CHANNELS];
     CfBridge_ChannelExtra extra[CF_NUM_CHANNELS];
     uint32 maxOutgoingPdus[CF_NUM_CHANNELS];
+    /* Playbacks made to look full for the rest of a cycle, and by how much */
+    CF_Playback_t* paused[CFBRIDGE_NUM_PLAYBACKS];
+    uint16 pausedBy[CFBRIDGE_NUM_PLAYBACKS];
+    uint32 numPaused;
     uint8 currentChannel; /* channel the engine is working on */
     bool inCycle;
     bool abandoning;
@@ -219,6 +227,27 @@ bool CfBridge_SetConfig(const CfBridge_EngineConfig* engineConfig, const CfBridg
     return rxIdle;
 }
 
+/* CF_FindUnusedTransaction gives a new transaction a history that an earlier transaction used:
+ * the first of the free histories, where CF_CFDP_RecycleTransaction puts the history of a
+ * transaction without keep_history, or else the oldest kept one. Nothing in the engine clears
+ * that history's txn_stat. A history that ended in error then makes CF_CFDP_TxnIsOK false for
+ * the new transaction from its start: a send is recycled by CF_CFDP_SetupTxTransaction and a
+ * reception drops its File Data PDUs. No more than CF_NUM_TRANSACTIONS_PER_CHANNEL histories
+ * leave a queue, from its head, before this runs again: it runs after every call that ends or
+ * starts transactions. */
+static void CfBridge_ClearUnusedHistories(uint8 channel) {
+    static const CF_QueueIdx_t queues[] = {CF_QueueIdx_HIST_FREE, CF_QueueIdx_HIST};
+    for (uint32 q = 0; q < (sizeof(queues) / sizeof(queues[0])); q++) {
+        CF_CListNode_t* const head = CfBridge_Channel(channel)->qs[queues[q]];
+        CF_CListNode_t* node = head;
+        for (uint32 i = 0; (node != NULL) && (i < CF_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
+            /* as in a history never used */
+            container_of(node, CF_History_t, cl_node)->txn_stat = CF_TxnStatus_NO_ERROR;
+            node = (node->next == head) ? NULL : node->next;
+        }
+    }
+}
+
 void CfBridge_Cycle(void) {
     CfBridge_Storage* s = CfBridge_Get();
 
@@ -231,15 +260,23 @@ void CfBridge_Cycle(void) {
             const CF_Transaction_t* txn = container_of(head, CF_Transaction_t, cl_node);
             pending->txn = txn;
             pending->cmdTx = txn->flags.tx.cmd_tx;
+            pending->canceled = txn->flags.com.canceled;
             pending->pb = txn->pb;
             pending->valid = true;
             CfBridge_FillInfo(txn, &pending->info);
         }
     }
 
+    s->numPaused = 0;
     s->inCycle = true;
     CF_CFDP_CycleEngine();
     s->inCycle = false;
+    /* Transactions of a paused playback that ended in the cycle have been counted down already */
+    for (uint32 i = 0; i < s->numPaused; i++) {
+        CF_Assert(s->paused[i]->num_ts >= s->pausedBy[i]);
+        s->paused[i]->num_ts = (uint16)(s->paused[i]->num_ts - s->pausedBy[i]);
+    }
+    s->numPaused = 0;
     CfShim_TxBufferRelease();
 
     /* A recorded send that is gone without an end-of-transaction packet failed its setup:
@@ -263,10 +300,11 @@ void CfBridge_Cycle(void) {
                     --pending->pb->num_ts;
                 }
                 s->currentChannel = i;
-                CfShim_SetupFailed(&pending->info);
+                CfShim_SetupFailed(&pending->info, pending->canceled);
             }
         }
         pending->valid = false;
+        CfBridge_ClearUnusedHistories(i);
     }
 }
 
@@ -330,6 +368,7 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
     CF_CFDP_DecodeStart(&engine->in.decode, pdu, ph, 0, size);
     CF_CFDP_ReceivePdu(chan, ph);
     CfShim_TxBufferRelease();
+    CfBridge_ClearUnusedHistories(channel);
 
     /* The EOF fields are zero unless a transaction decoded the PDU */
     if ((ph->pdu_header.pdu_type == 0) && (ph->fdirective.directive_code == CF_CFDP_FileDirective_EOF)) {
@@ -422,6 +461,34 @@ bool CfBridge_FindPlaybackByDir(uint32 dirId, const char** srcDir, const char** 
     *srcDir = match->fnames.src_filename;
     *dstDir = match->fnames.dst_filename;
     return true;
+}
+
+void CfBridge_PausePlaybackByDir(uint32 dirId) {
+    CfBridge_Storage* s = CfBridge_Get();
+    CF_Playback_t* match = NULL;
+    for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
+        CF_LocalChanStat_t* stat = &s->app.engine.channels[i].stat;
+        for (uint32 j = 0; j < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; j++) {
+            if (stat->playback[j].diropen && (stat->playback[j].dir_id == dirId)) {
+                match = &stat->playback[j];
+            }
+        }
+        for (uint32 j = 0; j < CF_MAX_POLLING_DIR_PER_CHAN; j++) {
+            if (stat->poll[j].pb.diropen && (stat->poll[j].pb.dir_id == dirId)) {
+                match = &stat->poll[j].pb;
+            }
+        }
+    }
+    /* CF_CFDP_ProcessPlaybackDirectory reads on while the playback has fewer than
+     * CF_NUM_TRANSACTIONS_PER_PLAYBACK transactions. The count is raised to that limit here and
+     * lowered by the same amount when the cycle ends. Outside a cycle nothing would lower it. */
+    if ((match != NULL) && s->inCycle && (match->num_ts < CF_NUM_TRANSACTIONS_PER_PLAYBACK) &&
+        (s->numPaused < CFBRIDGE_NUM_PLAYBACKS)) {
+        s->paused[s->numPaused] = match;
+        s->pausedBy[s->numPaused] = (uint16)(CF_NUM_TRANSACTIONS_PER_PLAYBACK - match->num_ts);
+        s->numPaused++;
+        match->num_ts = CF_NUM_TRANSACTIONS_PER_PLAYBACK;
+    }
 }
 
 int32 CfBridge_TxFile(uint8 channel,
@@ -531,9 +598,18 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
     CfBridge_Storage* s = CfBridge_Get();
     CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid);
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
+    bool pending;
     if (txn == NULL) {
         return false;
     }
+    /* A transaction that has ended is held until its timer recycles it. The engine functions below
+     * are not written for one: a second CF_CFDP_FinishTransaction counts the send down twice, and a
+     * suspended one would never be recycled. It is reported as not found. */
+    if ((txn->state == CF_TxnState_HOLD) || (txn->state == CF_TxnState_UNDEF) ||
+        (txn->flags.com.q_index == CF_QueueIdx_FREE)) {
+        return false;
+    }
+    pending = (txn->flags.com.q_index == CF_QueueIdx_PEND);
     s->currentChannel = channel;
     switch (action) {
         case CFBRIDGE_ACTION_SUSPEND:
@@ -561,6 +637,11 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
             s->abandoning = true;
             CF_CFDP_FinishTransaction(txn, false);
             s->abandoning = false;
+            /* CF_CFDP_StartFirstPending would start a held transaction left on the pending queue;
+             * on the active queue the engine only runs its timer */
+            if (pending) {
+                CF_MoveTransaction(txn, CF_QueueIdx_TX);
+            }
             break;
         default:
             CF_Assert(0);
@@ -795,6 +876,17 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
     eot.status = payload->txn_stat;
     eot.fileSize = payload->fsize;
     eot.abandoned = s->abandoning;
+
+    if (eot.txn.isTx) {
+        /* CF_CFDP_FinishTransaction is ending this send. A NAK may have asked it for its Metadata
+         * PDU since its last tick; CF_CFDP_S_Tick would then call CF_CFDP_SendMd after the end,
+         * which asserts that the send is active. The peer no longer needs the Metadata. */
+        CF_Transaction_t* txn =
+            CF_FindTransactionBySequenceNumber(CfBridge_Channel(eot.txn.channel), eot.txn.seqNum, eot.txn.srcEid);
+        if ((txn != NULL) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
+            txn->flags.tx.send_md = false;
+        }
+    }
 
     CfBridge_Pending* pending = &s->pending[eot.txn.channel];
     if (pending->valid && eot.txn.isTx && (pending->info.seqNum == eot.txn.seqNum)) {

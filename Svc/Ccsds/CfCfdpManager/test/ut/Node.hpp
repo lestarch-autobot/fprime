@@ -53,6 +53,8 @@ struct NodeConfig {
     Fw::Enabled dequeueEnabled = Fw::Enabled::ENABLED;
     U8 postInactivitySendRetries = 3;
     FwSizeType fileQueueDepth = 4;
+    //! When false, configure() is not called: the engine is not initialized
+    bool configure = true;
 
     ChannelArrayParams channels() const {
         ChannelArrayParams array;
