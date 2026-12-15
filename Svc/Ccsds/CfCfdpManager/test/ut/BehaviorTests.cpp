@@ -557,6 +557,29 @@ TEST(Control, CanceledReceptionSendsFin) {
     EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
 }
 
+TEST(Control, CancelOfASuspendedSendEndsIt) {
+    for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
+        Pair pair;
+        pair.unitConfig.maxPdusPerCycle = 1;
+        pair.start();
+        const std::string src = pair.src("a.src", 9000);
+        ASSERT_EQ(
+            pair.unit->sendFileCmd(0, PEER_EID, cfdpClass, Keep::KEEP, src.c_str(), pair.scratch.path("a.dst").c_str()),
+            Fw::CmdResponse::OK);
+        const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+        pair.steps(4);
+        ASSERT_EQ(pair.unit->suspendResumeCmd(0, seq, UNIT_EID, SuspendResume::SUSPEND), Fw::CmdResponse::OK);
+        pair.steps(2);
+        const U32 dataSent = count(pair.link->fromA, true);
+        EXPECT_EQ(pair.unit->cancelCmd(0, seq, UNIT_EID), Fw::CmdResponse::OK);
+        pair.steps(5);
+        EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U) << "ended without a resume";
+        EXPECT_EQ(count(pair.link->fromA, true), dataSent);
+        pair.steps(pair.unitConfig.inactivityTimer + 2);
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 0U);
+    }
+}
+
 TEST(Control, CanceledSendStopsAndReportsFailure) {
     for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
         Pair pair;

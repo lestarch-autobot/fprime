@@ -811,7 +811,7 @@ TEST(Parameters, TmpDirChangeWaitsForTheActiveReception) {
     pair.peerConfig.maxPdusPerCycle = 1;
     pair.start();
     const std::string oldTmp = pair.unitConfig.tmpDir;
-    const std::string newTmp = pair.scratch.mkdir("tmp-new");
+    const std::string newTmp = pair.scratch.path("tmp-new");
     const std::string src = pair.src("a.src", 5000);
     const std::string dst = pair.scratch.path("a.dst");
     pair.peerSends(src, dst);
@@ -822,12 +822,13 @@ TEST(Parameters, TmpDirChangeWaitsForTheActiveReception) {
     ASSERT_EQ(pair.unit->setChannels(changed), Fw::CmdResponse::OK);
     pair.steps(2);
     EXPECT_EQ(countEntries(oldTmp), 1U) << "the reception keeps its temporary file";
-    EXPECT_EQ(countEntries(newTmp), 0U);
+    EXPECT_FALSE(fileExists(newTmp)) << "not applied yet";
     pair.steps(30);
     ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
     EXPECT_TRUE(sameContent(src, dst));
     EXPECT_EQ(countEntries(oldTmp), 0U);
-    // the next reception uses the new directory
+    // the next reception uses the new directory, which the component creates
+    EXPECT_TRUE(fileExists(newTmp)) << "created when the parameter was applied";
     const std::string dst2 = pair.scratch.path("b.dst");
     pair.peerSends(src, dst2);
     pair.steps(3);

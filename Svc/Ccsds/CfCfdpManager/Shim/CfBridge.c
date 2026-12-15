@@ -163,8 +163,10 @@ static void CfBridge_ApplyConfig(const CfBridge_EngineConfig* engineConfig,
     config->rx_crc_calc_bytes_per_wakeup = engineConfig->rxCrcCalcBytesPerCycle;
     config->outgoing_file_chunk_size = engineConfig->outgoingFileChunkSize;
     CfBridge_CopyString(config->fail_dir, engineConfig->failDir, sizeof(config->fail_dir));
-    if (writeTmpDir) {
+    if (writeTmpDir && (strncmp(config->tmp_dir, engineConfig->tmpDir, sizeof(config->tmp_dir)) != 0)) {
         CfBridge_CopyString(config->tmp_dir, engineConfig->tmpDir, sizeof(config->tmp_dir));
+        /* as CF_CFDP_InitEngine does for the directory it starts with; it may exist */
+        (void)OS_mkdir(config->tmp_dir, 0);
     }
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         CF_LocalChanConfig_t* cc = &s->app.engine.channels[i].config;
@@ -672,6 +674,9 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
             txn->flags.com.suspended = false;
             break;
         case CFBRIDGE_ACTION_CANCEL:
+            /* The engine only sets a flag, and its state machine, which closes the transaction, does
+             * not run for a suspended one */
+            txn->flags.com.suspended = false;
             CF_CFDP_CancelTransaction(txn);
             break;
         case CFBRIDGE_ACTION_ABANDON:

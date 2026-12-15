@@ -157,6 +157,9 @@ void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueue
     // An instance is configured once: cleanup() does not return it to the state before configure()
     FW_ASSERT(!this->m_configured);
     this->m_configured = true;
+    // dataIn keeps PDU_QUEUE_RESERVE_MIN messages of the queue for the other ports: a queue no deeper
+    // than that would take no PDU
+    FW_ASSERT(this->m_queue.getDepth() > PDU_QUEUE_RESERVE_MIN, static_cast<FwAssertArgType>(this->m_queue.getDepth()));
 
     const FwSizeType required = static_cast<FwSizeType>(CfBridge_StorageSize());
     FwSizeType actual = required;

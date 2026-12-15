@@ -470,6 +470,17 @@ TEST(FuzzReceive, FinForASendQueuedBehindAnotherIsDropped) {
     EXPECT_TRUE(sameContent(second, pair.scratch.path("b.dst")));
 }
 
+TEST(Instances, QueueNoDeeperThanTheReserveAsserts) {
+    EXPECT_DEATH(
+        {
+            Fw::MallocAllocator allocator;
+            CfCfdpManager component("shallow");
+            component.init(4, 8);
+            component.configure(allocator, 2);
+        },
+        "");
+}
+
 // ----------------------------------------------------------------------
 // Transaction ended before it started
 // ----------------------------------------------------------------------
@@ -515,7 +526,7 @@ TEST(Instances, StaticInstanceIsCleanedUpAtExit) {
         {
             static Fw::MallocAllocator allocator;
             static CfCfdpManager component("staticCfCfdpManager");
-            component.init(4, 7);
+            component.init(5, 7);
             component.configure(allocator, 2);
             std::exit(0);
         },

@@ -165,7 +165,7 @@ void cleanup();
 instance cfdpManager: Svc.Ccsds.Cfdp.CfCfdpManager base id 0x1000 queue size 30 stack size 64 * 1024 priority 20
 ```
 
-`configure` asserts when the allocator returns less than `CfBridge_StorageSize()` or is called twice; an instance is configured once, also after `cleanup`.
+`configure` is called after `init`. It asserts when the allocator returns less than `CfBridge_StorageSize()`, when the component queue holds 4 messages or fewer (`dataIn` keeps that many for the other ports, section 3.2), or when it is called twice; an instance is configured once, also after `cleanup`.
 `CF_CFDP_InitEngine` failure raises `EngineInitFailed` and leaves the engine not ready. With the shim of this component the engine functions it calls cannot fail, so the branch is defensive and no unit test reaches it; the not-ready behavior of CFCFDP-042 is tested before `configure` and after `cleanup`.
 
 **Build.** The engine and the C part of the shim compile as C99 in the component's module; the wrapper and `CfShim.cpp` as C++14. The C++ sources include only `Shim/CfBridge.h` and `Shim/cfe.h`, never an engine header; `Shim/CfBridge.c` is the only new file that includes engine headers.
@@ -205,7 +205,7 @@ A project that overrides `CfdpCfg.fpp` with other sizes therefore gets a compile
 
 Names, types and defaults are `CfdpManager/Parameters.fppi`, included by the model.
 A changed value is written to the engine at the start of the next cycle; the engine reads its configuration live, so running transactions see it too.
-`tmp_dir` is the exception: the engine rebuilds temporary names from it, so it is written only while no reception is active.
+`tmp_dir` is the exception: the engine rebuilds temporary names from it, so it is written only while no reception is active. The directory is then created when it does not exist, as the engine does at initialization for the value it starts with.
 
 | Parameter | Engine field | Observable effect | Range handling |
 |---|---|---|---|
@@ -346,6 +346,7 @@ Containment is textual, as in `CfdpManager`: the destination is normalized and m
 | An abandoned reception still sends the NAK, FIN or ACK of EOF it owes, and `CF_CFDP_SendNak` asserts for a held transaction | Abandon clears `flags.rx.send_nak` and `send_fin` and sets `eof_ack_count` to `eof_count` | `Control.AbandonedReceptionThatOwes*` |
 | `CF_CFDP_FinishTransaction` leaves the temporary file of a reception | Abandon removes it first | `Control.AbandonedReceptionRemovesTemporaryFile` |
 | The timer that recycles a held transaction does not run while it is suspended | Abandon clears `flags.com.suspended`, and so does every cycle for each held transaction | `Control.SuspendedThenAbandoned*`, `Control.SuspendedReceptionCanceledByThePeerIsFreedOnceResumed` |
+| `CF_CFDP_CancelTransaction` sets a flag that the state machine acts on, and the state machine does not run for a suspended transaction | Cancel clears `flags.com.suspended` first, so a suspended transaction is canceled at once, as in `CfdpManager` | `Control.CancelOfASuspendedSendEndsIt` |
 | A held transaction left on the pending queue would be started | An abandoned pending send is moved to the active queue with `CF_MoveTransaction`; a transaction that is held, undefined or free is reported as not found to every transaction command | `Control.AbandonOfPendingHeldAndRepeatedTransactions`, `Control.RepeatedAbandonOfReceptionReportsOneFailure` |
 | The inactivity timer of a reception keeps counting while the engine checksums the received file, `rx_crc_calc_bytes_per_wakeup` octets per cycle, so a file of more than that times `inactivity_timer` octets would fail with every octet received; `CfdpManager` restarts the timer for each checksum step | Each cycle restarts the inactivity timer (`CF_CFDP_ArmInactTimer`) of a reception in the validate sub-state whose checksum is not complete | `Parameters.ChecksumOfAReceivedFileMayTakeLongerThanTheInactivityTimer` |
 | The playback and poll functions take a 16-bit destination entity ID | `dest_id` of the slot is written after the call | `EntityId.PlaybackAndPollCarryADestinationAbove16Bits` |
