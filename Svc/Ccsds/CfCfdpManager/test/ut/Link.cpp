@@ -37,7 +37,8 @@ ScratchDir ::ScratchDir() {
     const char* const base = ::getenv("TMPDIR");
     std::string pattern = std::string(((base != nullptr) && (base[0] != 0)) ? base : "/tmp") + "/cfcfdp_ut_XXXXXX";
     // No test runs without a directory of its own
-    FW_ASSERT(::mkdtemp(&pattern[0]) != nullptr);
+    const char* const created = ::mkdtemp(&pattern[0]);
+    FW_ASSERT(created != nullptr);
     m_root = pattern;
 }
 

@@ -113,6 +113,8 @@ class Node {
     std::vector<Pdu> outbox;
     //! When set, bufferAllocate returns no buffer
     bool failAllocation = false;
+    //! When set, bufferAllocate returns a buffer one octet smaller than asked for
+    bool shortAllocation = false;
     //! Buffers allocated and not yet deallocated
     U32 buffersOutstanding = 0;
 };
@@ -153,6 +155,16 @@ class NodeMixin : public GTestBase, public Node {
             (void)::memcpy(&data[sizeof(FwPacketDescriptorType)], pdu.bytes.data(), pdu.bytes.size());
         }
         this->receiveRaw(pdu.channel, data);
+    }
+
+    //! Put `count` buffers on dataIn and dispatch nothing; returns how many came back at once
+    U32 burst(U8 channel, std::vector<U8>& data, U32 count) {
+        const U32 returnedBefore = this->m_dataInReturned;
+        for (U32 i = 0; i < count; i++) {
+            Fw::Buffer buffer(data.data(), static_cast<FwSizeType>(data.size()));
+            this->invoke_to_dataIn(channel, buffer);
+        }
+        return this->m_dataInReturned - returnedBefore;
     }
 
     //! Put `count` buffers on dataIn without dispatching; returns how many came back at once
@@ -214,6 +226,9 @@ class NodeMixin : public GTestBase, public Node {
             return Fw::Buffer();
         }
         this->buffersOutstanding++;
+        if (this->shortAllocation) {
+            return Fw::Buffer(new U8[size], size - 1, static_cast<U32>(portNum));
+        }
         return Fw::Buffer(new U8[size], size, static_cast<U32>(portNum));
     }
 

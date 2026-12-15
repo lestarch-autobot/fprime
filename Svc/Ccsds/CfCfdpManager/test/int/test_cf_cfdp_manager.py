@@ -1,0 +1,167 @@
+"""test_cf_cfdp_manager.py:
+
+Integration tests of CfCfdpManager for any deployment that holds two CFDP entities wired to each other, such as a
+cross-wired pair. They use only the interface CfCfdpManager shares with CfdpManager, so they also run against
+CfdpManager and against a pair of one of each.
+
+Environment (defaults in parentheses):
+    CFCFDP_SENDER    instance name of the sending entity (cfdpA)
+    CFCFDP_RECEIVER  instance name of the receiving entity (cfdpB)
+    CFCFDP_DEST_EID  entity ID of the receiving entity (43)
+    CFCFDP_DIR       directory the flight software can read and write, also writable by this test (/tmp/cfcfdp_int)
+"""
+
+import os
+import time
+import zlib
+from pathlib import Path
+
+import pytest
+
+SENDER = os.environ.get("CFCFDP_SENDER", "cfdpA")
+RECEIVER = os.environ.get("CFCFDP_RECEIVER", "cfdpB")
+DEST_EID = int(os.environ.get("CFCFDP_DEST_EID", "43"))
+DIRECTORY = Path(os.environ.get("CFCFDP_DIR", "/tmp/cfcfdp_int"))
+TRANSFER_TIMEOUT = 120
+NUM_CHANNELS = 2
+
+
+def make_source(name, size):
+    """Write a source file with a content that depends on its name and return its path"""
+    DIRECTORY.mkdir(parents=True, exist_ok=True)
+    path = DIRECTORY / name
+    seed = zlib.crc32(name.encode())
+    path.write_bytes(bytes(((seed + 31 * i) >> (i % 7)) & 0xFF for i in range(size)))
+    return path
+
+
+def destination(name):
+    """Path of a destination that does not exist"""
+    path = DIRECTORY / name
+    if path.exists():
+        path.unlink()
+    return path
+
+
+def transfer(api, cfdp_class, channel, size):
+    """Send one file from SENDER to RECEIVER and check both completion events and the stored file"""
+    tag = f"c{cfdp_class[-1]}_{channel}_{size}"
+    source = make_source(f"{tag}.src", size)
+    dest = destination(f"{tag}.dst")
+    api.clear_histories()
+    api.send_and_assert_command(
+        f"{SENDER}.SendFile", [channel, DEST_EID, cfdp_class, "KEEP", 0, str(source), str(dest)], timeout=10
+    )
+    sent = api.get_event_pred(f"{SENDER}.TxFileTransferCompleted")
+    received = api.get_event_pred(f"{RECEIVER}.RxFileTransferCompleted")
+    tx = api.await_event(sent, start=0, timeout=TRANSFER_TIMEOUT)
+    rx = api.await_event(received, start=0, timeout=TRANSFER_TIMEOUT)
+    assert tx is not None, "the sender reported no completion"
+    assert rx is not None, "the receiver reported no completion"
+    for event in (tx, rx):
+        args = [arg.val for arg in event.get_args()]
+        assert args[0] == cfdp_class
+        assert args[3] == str(source)
+        assert args[4] == DEST_EID
+        assert args[5] == str(dest)
+        assert args[6] == size
+    assert dest.read_bytes() == source.read_bytes()
+    assert source.exists(), "KEEP leaves the source file"
+    failures = [
+        event
+        for event in api.get_event_test_history().retrieve()
+        if event.get_template().get_name() in ("TxFileTransferFailed", "RxFileTransferFailed")
+    ]
+    assert not failures, failures
+
+
+@pytest.mark.parametrize("cfdp_class", ["CLASS_1", "CLASS_2"])
+@pytest.mark.parametrize("channel", range(NUM_CHANNELS))
+def test_transfer(fprime_test_api, cfdp_class, channel):
+    """A file of several PDUs is transferred in each class on each channel"""
+    transfer(fprime_test_api, cfdp_class, channel, 5000)
+
+
+@pytest.mark.parametrize("size", [0, 1, 65536])
+def test_transfer_sizes(fprime_test_api, size):
+    """An empty file, a one-octet file and a file of many PDUs are transferred acknowledged"""
+    transfer(fprime_test_api, "CLASS_2", 0, size)
+
+
+def test_missing_source_fails_once(fprime_test_api):
+    """A send of a file that does not exist is reported failed and sends nothing to the peer"""
+    api = fprime_test_api
+    source = DIRECTORY / "absent.src"
+    if source.exists():
+        source.unlink()
+    api.clear_histories()
+    api.send_and_assert_command(
+        f"{SENDER}.SendFile", [0, DEST_EID, "CLASS_2", "KEEP", 0, str(source), str(destination("absent.dst"))], timeout=10
+    )
+    api.assert_event(f"{SENDER}.TxFileTransferFailed", timeout=30)
+    time.sleep(5)
+    api.assert_event_count(0, f"{RECEIVER}.RxFileTransferCompleted")
+    api.assert_event_count(0, f"{RECEIVER}.RxFileTransferFailed")
+    # the channel still transfers
+    transfer(api, "CLASS_2", 0, 981)
+
+
+def test_invalid_channel_is_rejected(fprime_test_api):
+    """A command for a channel that does not exist fails validation with InvalidChannel"""
+    api = fprime_test_api
+    api.clear_histories()
+    api.send_command(
+        f"{SENDER}.SendFile", [NUM_CHANNELS, DEST_EID, "CLASS_1", "KEEP", 0, "/tmp/a", "/tmp/b"]
+    )
+    event = api.assert_event(f"{SENDER}.InvalidChannel", timeout=10)
+    assert [arg.val for arg in event.get_args()] == [NUM_CHANNELS, NUM_CHANNELS]
+    api.assert_event_count(0, f"{SENDER}.TxFileQueued")
+
+
+def test_unknown_transaction_is_reported(fprime_test_api):
+    """Cancel of a transaction that does not exist reports TransactionNotFound"""
+    api = fprime_test_api
+    api.clear_histories()
+    api.send_command(f"{SENDER}.CancelTransaction", [0, 0x7FFFFFF0, DEST_EID])
+    event = api.assert_event(f"{SENDER}.TransactionNotFound", timeout=10)
+    assert [arg.val for arg in event.get_args()] == [0x7FFFFFF0, DEST_EID]
+
+
+def test_flow_freeze_holds_a_send(fprime_test_api):
+    """A frozen channel sends nothing; the send completes after the thaw"""
+    api = fprime_test_api
+    source = make_source("frozen.src", 3000)
+    dest = destination("frozen.dst")
+    api.clear_histories()
+    api.send_and_assert_command(f"{SENDER}.SetChannelFlow", [0, "FROZEN"], timeout=10)
+    try:
+        api.send_and_assert_command(
+            f"{SENDER}.SendFile", [0, DEST_EID, "CLASS_2", "KEEP", 0, str(source), str(dest)], timeout=10
+        )
+        time.sleep(8)
+        api.assert_event_count(0, f"{RECEIVER}.RxFileTransferCompleted")
+        assert not dest.exists()
+    finally:
+        api.send_and_assert_command(f"{SENDER}.SetChannelFlow", [0, "NOT_FROZEN"], timeout=10)
+    api.assert_event(f"{RECEIVER}.RxFileTransferCompleted", timeout=TRANSFER_TIMEOUT)
+    assert dest.read_bytes() == source.read_bytes()
+
+
+def test_telemetry_counts_a_transfer(fprime_test_api):
+    """ChannelTelemetry counts the PDUs of a transfer after ResetCounters"""
+    api = fprime_test_api
+    api.send_and_assert_command(f"{SENDER}.ResetCounters", [0xFF], timeout=10)
+    api.send_and_assert_command(f"{RECEIVER}.ResetCounters", [0xFF], timeout=10)
+    transfer(api, "CLASS_2", 0, 5000)
+    time.sleep(3)
+    api.clear_histories()
+    sender = api.assert_telemetry(f"{SENDER}.ChannelTelemetry", timeout=10).get_val()
+    receiver = api.assert_telemetry(f"{RECEIVER}.ChannelTelemetry", timeout=10).get_val()
+    # Metadata, File Data, EOF and the ACK of FIN leave the sender; ACK of EOF and FIN arrive
+    assert sender[0]["sentFileDataBytes"] == 5000
+    assert sender[0]["sentPdu"] >= 4
+    assert sender[0]["recvPdu"] >= 2
+    assert receiver[0]["recvFileDataBytes"] == 5000
+    assert receiver[0]["recvPdu"] >= 4
+    assert receiver[0]["recvErrors"] == 0
+    assert sender[1]["sentPdu"] == 0

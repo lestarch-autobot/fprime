@@ -851,6 +851,48 @@ TEST(Admission, PduOfASenderWithTheLocalEntityAsSourceIsDropped) {
     EXPECT_EQ(pair.unit->telemetry(0).get_recvPdu(), 0U);
 }
 
+TEST(Admission, PduWithTheLocalEntityAsSourceAndDestinationOpensNoReception) {
+    for (const bool towardSender : {false, true}) {
+        Pair pair;
+        pair.start();
+        pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+        pair.peerSends(pair.src("a.src"), pair.scratch.path("a.dst"));
+        pair.steps(2);
+        ASSERT_GE(pair.link->fromB.size(), 1U);
+        Pdu forged = pair.link->fromB.at(0);
+        ASSERT_EQ(PduField::directive(forged), PduField::METADATA);
+        // source and destination entity are the unit, with the sequence number of its next send
+        const size_t eidSize = static_cast<size_t>((forged.bytes.at(3) >> 4) & 0x7) + 1;
+        const size_t seqSize = static_cast<size_t>(forged.bytes.at(3) & 0x7) + 1;
+        for (size_t i = 0; i < eidSize; i++) {
+            const U8 octet = static_cast<U8>(UNIT_EID >> (8 * (eidSize - 1 - i)));
+            forged.bytes.at(4 + i) = octet;
+            forged.bytes.at(4 + eidSize + seqSize + i) = octet;
+        }
+        if (towardSender) {
+            // the direction bit is the sender's to set, and the engine does not read it
+            forged.bytes.at(0) |= 0x08;
+        }
+        pair.link->filter = nullptr;
+        pair.link->fromB.clear();
+        pair.unit->clear();
+        pair.unit->receive(forged);
+        ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 1U) << towardSender;
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(0).reason, CfRxDropReason::SOURCE_IS_LOCAL);
+        pair.unit->cycle();
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+        // the send with that sequence number is not disturbed
+        const std::string src = pair.src("b.src");
+        const std::string dst = pair.scratch.path("b.dst");
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), dst.c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(40);
+        EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U) << towardSender;
+        EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U) << towardSender;
+        EXPECT_TRUE(sameContent(src, dst));
+    }
+}
+
 // ----------------------------------------------------------------------
 // Received file placement (CFCFDP-037 to 040)
 // ----------------------------------------------------------------------

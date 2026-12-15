@@ -55,7 +55,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     // Calls made by the shim on behalf of the CF engine, on the component thread
     // ----------------------------------------------------------------------
 
-    //! The configured instance, or nullptr
+    //! The instance attached to the engine by the current EngineScope, or nullptr
     static CfCfdpManager* shimInstance();
 
     U8* shimTxBufferGet(U8 channel, FwSizeType size);
@@ -125,8 +125,12 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void pingIn_handler(FwIndexType portNum, U32 key) override;
     void dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
     void dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
+    //! A received PDU buffer on the component thread
+    void pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer& buffer) override;
     //! Return a buffer that found the component queue full, instead of asserting
-    void dataIn_overflowHook(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
+    void pduIn_overflowHook(U8 channel, const Fw::Buffer& buffer) override;
+    //! Report and return a received buffer that is not queued
+    void returnUnqueuedPdu(U8 channel, Fw::Buffer& fwBuffer);
     Svc::SendFileResponse fileIn_handler(FwIndexType portNum,
                                          const Fw::StringBase& sourceFileName,
                                          const Fw::StringBase& destFileName,
@@ -196,6 +200,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
 
     //! Start the queued fileIn requests
     void drainFileInQueue();
+    //! Report STATUS_ERROR on fileDoneOut for every fileIn request and transfer that cleanup() ends
+    void failFileInRequests();
 
     //! Write ChannelTelemetry
     void writeTelemetry();

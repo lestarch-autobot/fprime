@@ -471,6 +471,75 @@ TEST(Output, BuffersExhaustedIsReportedAgainAfterABufferWasGranted) {
     pair.unit->failAllocation = false;
 }
 
+TEST(Output, BufferSmallerThanAskedForIsReturnedAndTheSendContinues) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    const std::string src = pair.src("a.src", 5000);
+    const std::string dst = pair.scratch.path("a.dst");
+    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), dst.c_str()),
+              Fw::CmdResponse::OK);
+    pair.unit->shortAllocation = true;
+    // the send starts in the cycle after its command
+    pair.steps(4);
+    EXPECT_EQ(pair.unit->n_BuffersExhausted(), 3U);
+    EXPECT_EQ(pair.link->fromA.size(), 0U);
+    EXPECT_EQ(pair.unit->buffersOutstanding, 0U);
+    ASSERT_EQ(pair.unit->deallocatedOn.size(), 3U);
+    for (const FwIndexType port : pair.unit->deallocatedOn) {
+        EXPECT_EQ(port, 1);
+    }
+    pair.unit->shortAllocation = false;
+    pair.steps(40);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+    EXPECT_TRUE(sameContent(src, dst));
+}
+
+TEST(Commands, SendFileBeyondTheCommandedSendsOfAChannelIsRefused) {
+    Pair pair;
+    pair.start();
+    pair.link->filter = unitIsNotHeard();
+    const std::string src = pair.src("a.src");
+    for (U32 i = 0; i < MaxCommandedPlaybackFilesPerChan; i++) {
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"),
+                  Fw::CmdResponse::OK)
+            << i;
+    }
+    pair.unit->clear();
+    EXPECT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"),
+              Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EQ(pair.unit->ev_SendFileInitiateFail().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_SendFileInitiateFail().at(0).sourceFileName.toChar(), src.c_str());
+    EXPECT_EQ(pair.unit->ev_TxFileQueued().size(), 0U);
+    // the other channel has its own count
+    EXPECT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"), Fw::CmdResponse::OK);
+    // and one that ends makes room
+    ASSERT_EQ(pair.unit->abandonCmd(0, 1, UNIT_EID), Fw::CmdResponse::OK);
+    EXPECT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "d"), Fw::CmdResponse::OK);
+}
+
+// A received file is checksummed over several cycles; the inactivity timer does not run out meanwhile
+TEST(Parameters, ChecksumOfAReceivedFileMayTakeLongerThanTheInactivityTimer) {
+    for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
+        Pair pair;
+        pair.unitConfig.inactivityTimer = 10;
+        pair.start();
+        ASSERT_EQ(pair.unit->setRxCrcCalcBytesPerCycle(1024), Fw::CmdResponse::OK);
+        // 40 cycles of checksum
+        const std::string src = pair.src("a.src", 40000);
+        const std::string dst = pair.scratch.path("a.dst");
+        pair.peerSends(src, dst, cfdpClass);
+        pair.steps(80);
+        EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
+        ASSERT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+        EXPECT_TRUE(sameContent(src, dst));
+        EXPECT_EQ(pair.unit->telemetry(0).get_faultInactivityTimer(), 0U);
+        // the transaction is still recycled
+        pair.steps(30);
+        EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
+    }
+}
+
 // ----------------------------------------------------------------------
 // Order and class of transfers (CFCFDP-037)
 // ----------------------------------------------------------------------
@@ -882,15 +951,17 @@ TEST(Control, SuspendedThenAbandonedReceptionsDoNotExhaustTheChannel) {
 // Burst of received buffers beyond the component queue
 // ----------------------------------------------------------------------
 
-TEST(Input, BuffersBeyondTheQueueAreReturnedAndReported) {
+TEST(Input, BuffersBeyondTheShareOfTheQueueAreReturnedAndReported) {
     Pair pair;
     pair.start();
     std::vector<U8> data(40, 0);
-    const U32 extra = 3;
-    const U32 total = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH) + extra;
+    const U32 depth = static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
+    // received PDUs leave a quarter of the queue, and no fewer than four messages, to the other ports
+    const U32 share = depth - 4;
+    const U32 total = depth + 3;
     pair.unit->clear();
     const U32 atOnce = pair.unit->flood(1, data, total);
-    EXPECT_EQ(atOnce, extra) << "returned by the sender's call, the queue being full";
+    EXPECT_EQ(atOnce, total - share) << "returned by the sender's call";
     U32 queueFull = 0;
     for (U32 i = 0; i < pair.unit->ev_RxBufferDropped().size(); i++) {
         if (pair.unit->ev_RxBufferDropped().at(i).reason == CfRxDropReason::QUEUE_FULL) {
@@ -899,13 +970,84 @@ TEST(Input, BuffersBeyondTheQueueAreReturnedAndReported) {
             queueFull++;
         }
     }
-    EXPECT_EQ(queueFull, extra);
+    EXPECT_EQ(queueFull, total - share);
     // and the unit still receives
     const std::string src = pair.src("a.src");
     const std::string dst = pair.scratch.path("a.dst");
     pair.peerSends(src, dst);
     pair.steps(20);
     EXPECT_TRUE(sameContent(src, dst));
+}
+
+TEST(Input, BurstOfBuffersLeavesRoomForTheCycleACommandAndAReturnedBuffer) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    std::vector<U8> data(40, 0);
+    const U32 total = 3 * static_cast<U32>(CfCfdpManagerTester::TEST_INSTANCE_QUEUE_DEPTH);
+    unit.clear();
+    // nothing is dispatched between the burst and the messages of the other ports
+    const U32 atOnce = unit.burst(0, data, total);
+    EXPECT_GT(atOnce, 0U);
+    unit.queueCycleCommandAndPing();
+    unit.dispatchAll();
+    EXPECT_EQ(unit.m_dataInReturned, total) << "every buffer is returned once";
+    ASSERT_GT(unit.n_ChannelTelemetry(), 0U) << "the cycle ran";
+    ASSERT_EQ(unit.responses().size(), 1U);
+    EXPECT_EQ(unit.responses().at(0).response, Fw::CmdResponse::OK);
+}
+
+TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {
+    Pair pair;
+    pair.unitConfig.maxPdusPerCycle = 1;
+    pair.start();
+    Unit& unit = *pair.unit;
+    ASSERT_EQ(unit.setFileInDefaults(0, PEER_EID, Class::CLASS_2, Keep::KEEP), Fw::CmdResponse::OK);
+    const std::string running = pair.src("running.src", 20000);
+    const std::string queued = pair.src("queued.src", 500);
+    ASSERT_EQ(unit.fileIn(running.c_str(), pair.scratch.path("running.dst").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
+    pair.steps(2);
+    ASSERT_EQ(unit.fileIn(queued.c_str(), pair.scratch.path("queued.dst").c_str()).get_status(),
+              Svc::SendFileStatus::STATUS_OK);
+    ASSERT_EQ(unit.fileDone().size(), 0U);
+    unit.component.cleanup();
+    ASSERT_EQ(unit.fileDone().size(), 2U);
+    EXPECT_EQ(unit.fileDone().at(0).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR);
+    EXPECT_EQ(unit.fileDone().at(1).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR);
+    // and not a second time
+    unit.component.cleanup();
+    EXPECT_EQ(unit.fileDone().size(), 2U);
+}
+
+TEST(MoveDir, TargetThatDoesNotFitAFilePathLeavesTheSourceInPlace) {
+    Pair pair;
+    // a directory whose path leaves room for "/a" and no more
+    std::string moveDir = pair.scratch.path("m");
+    ASSERT_EQ(::mkdir(moveDir.c_str(), 0700), 0);
+    while (moveDir.size() < (MaxFilePathSize - 4)) {
+        const size_t room = (MaxFilePathSize - 4) - moveDir.size();
+        moveDir += "/" + std::string(std::min<size_t>(room - 1, 60), 'd');
+        ASSERT_EQ(::mkdir(moveDir.c_str(), 0700), 0);
+    }
+    ASSERT_EQ(moveDir.size(), static_cast<size_t>(MaxFilePathSize - 4));
+    // the parameter holds one directory of this length, not two
+    pair.unitConfig.adjust = [&moveDir](U8 channel, ChannelParams& params) {
+        params.set_move_dir(Fw::String((channel == 0) ? moveDir.c_str() : ""));
+    };
+    pair.start();
+    const std::string first = pair.src("abcdefgh.src");
+    const std::string second = pair.src("abcdefgi.src");
+    for (const std::string& src : {first, second}) {
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::DELETE, src.c_str(),
+                                         pair.scratch.path("d").c_str()),
+                  Fw::CmdResponse::OK);
+        pair.steps(15);
+    }
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 2U);
+    EXPECT_EQ(countEntries(moveDir), 0U) << "no file under a shortened name";
+    EXPECT_TRUE(fileExists(first));
+    EXPECT_TRUE(fileExists(second));
 }
 
 // ----------------------------------------------------------------------

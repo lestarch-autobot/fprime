@@ -131,8 +131,9 @@ void CfBridge_Cycle(void);
 //! Give one PDU to the engine. pdu is the first PDU octet; size counts PDU octets only.
 void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_RxResult* result);
 
-//! Read the source entity and sequence number of a PDU; false when the header is short or either is wider than 32 bits
-bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uint32* seqNum);
+//! Read the source entity, sequence number and destination entity of a PDU; false when the header is short
+//! or an entity ID or the sequence number is wider than 32 bits
+bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uint32* seqNum, uint32* destEid);
 
 //! True when a reception of (srcEid, seqNum) is in progress on a channel other than the one given
 bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum);

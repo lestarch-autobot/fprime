@@ -61,7 +61,11 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     set(CF_VISIBILITY -fvisibility=hidden)
     # The engine files may not be edited, so the warning classes they raise under the project
     # flags are turned off for them alone; any other diagnostic still stops the build.
-    set(CF_ENGINE_WARNINGS -Wno-conversion -Wno-sign-conversion -Wno-sign-compare -Wno-format-truncation)
+    set(CF_ENGINE_WARNINGS -Wno-conversion -Wno-sign-conversion -Wno-sign-compare)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        # Clang before 18 does not know this warning group
+        list(APPEND CF_ENGINE_WARNINGS -Wno-format-truncation)
+    endif()
     set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "${CF_ENGINE_WARNINGS};${CF_VISIBILITY}")
     set_source_files_properties(
         "${CMAKE_CURRENT_LIST_DIR}/Shim/CfBridge.c" "${CMAKE_CURRENT_LIST_DIR}/Shim/CfShim.cpp"

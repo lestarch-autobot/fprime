@@ -82,7 +82,13 @@ constexpr FwSizeType FIXED_HEADER_SIZE = 4;
 constexpr U8 DEFAULT_POST_INACTIVITY_SEND_RETRIES = 3;
 //! Largest number of octets of a received file checksummed in one cycle
 constexpr U32 MAX_RX_CRC_BYTES_PER_CYCLE = 1024U * 1024U;
+//! Share of the component queue that received PDUs leave to the other ports: one in this many slots,
+//! and no fewer than the minimum
+constexpr FwSizeType PDU_QUEUE_RESERVE_DIVISOR = 4;
+constexpr FwSizeType PDU_QUEUE_RESERVE_MIN = 4;
 const char* const DEFAULT_TMP_DIR = "/tmp";
+//! Last character of a path the engine cut short (CF_FILENAME_TRUNCATED)
+constexpr char TRUNCATED_PATH_MARK = '$';
 
 // Octets CF_CFDP_GetTempName appends to tmp_dir: '/', two 32-bit decimals, '_', ".tmp" and the terminator
 constexpr FwSizeType TEMP_NAME_SUFFIX_SIZE = 32;
@@ -187,6 +193,7 @@ void CfCfdpManager ::cleanup() {
         const EngineScope scope(*this);
         this->closeEngine();
     }
+    this->failFileInRequests();
     this->m_allocator->deallocate(this->m_allocatorId, this->m_storage);
     this->m_storage = nullptr;
     this->m_allocator = nullptr;
@@ -280,17 +287,36 @@ void CfCfdpManager ::dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuf
     this->bufferDeallocate_out(portNum, fwBuffer);
 }
 
-void CfCfdpManager ::dataIn_overflowHook(FwIndexType portNum, Fw::Buffer& fwBuffer) {
-    // Runs in the context of the sender: no engine or component state is used
+void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
+    // Runs in the context of the sender, under the guard: no engine state is used
     FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
-    this->log_WARNING_LO_RxBufferDropped(static_cast<U8>(portNum), CfRxDropReason::QUEUE_FULL, fwBuffer.getSize());
-    this->dataInReturn_out(portNum, fwBuffer);
+    // Received PDUs leave part of the queue to run1Hz, dataReturnIn and commands, so that PDUs alone
+    // cannot fill it and make the next message of another port assert
+    const FwSizeType depth = this->m_queue.getDepth();
+    const FwSizeType reserve = FW_MIN(depth, FW_MAX(depth / PDU_QUEUE_RESERVE_DIVISOR, PDU_QUEUE_RESERVE_MIN));
+    if (this->m_queue.getMessagesAvailable() >= (depth - reserve)) {
+        this->returnUnqueuedPdu(static_cast<U8>(portNum), fwBuffer);
+    } else {
+        this->pduIn_internalInterfaceInvoke(static_cast<U8>(portNum), fwBuffer);
+    }
 }
 
-void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
+void CfCfdpManager ::pduIn_overflowHook(U8 channel, const Fw::Buffer& buffer) {
+    // Only when other ports took the reserve between the check and the send
+    Fw::Buffer returned = buffer;
+    this->returnUnqueuedPdu(channel, returned);
+}
+
+void CfCfdpManager ::returnUnqueuedPdu(U8 channel, Fw::Buffer& fwBuffer) {
+    this->log_WARNING_LO_RxBufferDropped(channel, CfRxDropReason::QUEUE_FULL, fwBuffer.getSize());
+    this->dataInReturn_out(channel, fwBuffer);
+}
+
+void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer& buffer) {
     const EngineScope scope(*this);
-    FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
-    const U8 channel = static_cast<U8>(portNum);
+    FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
+    Fw::Buffer fwBuffer = buffer;
+    const FwIndexType portNum = static_cast<FwIndexType>(channel);
     const FwSizeType bufferSize = fwBuffer.getSize();
     const U8* const data = fwBuffer.getData();
     constexpr FwSizeType descriptorSize = sizeof(FwPacketDescriptorType);
@@ -301,6 +327,7 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
     FwSizeType pduSize = 0;
     U32 srcEid = 0;
     U32 seqNum = 0;
+    U32 destEid = 0;
 
     if (!this->m_engineReady) {
         this->log_WARNING_LO_EngineNotReady();
@@ -323,6 +350,7 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
         // direction in bit 3: 0 is toward the file receiver, so the PDU is of the file sender
         const bool towardReceiver = (pdu[0] & 0x08) == 0;
         Fw::ParamValid valid = Fw::ParamValid::INVALID;
+        const U32 localEid = this->paramGet_LocalEid(valid);
         const FwSizeType dataLength = (static_cast<FwSizeType>(pdu[1]) << 8) | pdu[2];
         const FwSizeType headerSize = FIXED_HEADER_SIZE + (2 * (static_cast<FwSizeType>((pdu[3] >> 4) & 0x7) + 1)) +
                                       (static_cast<FwSizeType>(pdu[3] & 0x7) + 1);
@@ -339,12 +367,14 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
             reason = CfRxDropReason::LENGTH_MISMATCH;
         } else if (pduSize > MaxPduSize) {
             reason = CfRxDropReason::TOO_LONG;
-        } else if (!CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum)) {
+        } else if (!CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum, &destEid)) {
             // the engine drops it: an entity ID or sequence number longer than it holds
             admitted = true;
-        } else if (towardReceiver && (srcEid == this->paramGet_LocalEid(valid))) {
-            // It would open a reception with the source entity and sequence number of a send of this
-            // component, and a transaction command would then find the reception in place of the send
+        } else if ((srcEid == localEid) && (towardReceiver || (destEid == localEid))) {
+            // The engine opens a reception for an unknown transaction whose destination is the local
+            // entity, whatever the direction bit says. With the local entity as source it would have the
+            // source entity and sequence number of a send of this component, and the PDUs and commands
+            // of that send would then find the reception. A PDU of a sender is not for a send either.
             reason = CfRxDropReason::SOURCE_IS_LOCAL;
         } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
             reason = CfRxDropReason::DUPLICATE_TRANSACTION;
@@ -874,6 +904,35 @@ void CfCfdpManager ::drainFileInQueue() {
     }
 }
 
+void CfCfdpManager ::failFileInRequests() {
+    // The engine is closed: no accepted request can still be served, and its caller is told so
+    Svc::SendFileResponse response;
+    response.set_status(Svc::SendFileStatus::STATUS_ERROR);
+    response.set_context(0);
+    for (FwSizeType drained = 0; drained < this->m_fileInQueueDepth; drained++) {
+        FileInRequest request;
+        FwSizeType actualSize = 0;
+        FwQueuePriorityType queuePriority = 0;
+        const Os::Queue::Status status =
+            this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
+                                        Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
+        if (status != Os::Queue::Status::OP_OK) {
+            break;
+        }
+        if (this->isConnected_fileDoneOut_OutputPort(0)) {
+            this->fileDoneOut_out(0, response);
+        }
+    }
+    for (FwSizeType i = 0; i < NUM_FILE_IN_TRANSACTIONS; i++) {
+        if (this->m_fileInTransactions[i].active) {
+            this->m_fileInTransactions[i].active = false;
+            if (this->isConnected_fileDoneOut_OutputPort(0)) {
+                this->fileDoneOut_out(0, response);
+            }
+        }
+    }
+}
+
 // ----------------------------------------------------------------------
 // Transfer results
 // ----------------------------------------------------------------------
@@ -1229,6 +1288,13 @@ I32 CfCfdpManager ::shimFileRemove(const char* path) {
 
 I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
     CfBridge_TxnInfo info;
+    // The engine cuts a move_dir or fail_dir target that does not fit to the longest path it holds and
+    // marks its last character; files would then be renamed and overwrite one another
+    const FwSizeType length = Fw::StringUtils::string_length(destination, MaxFilePathSize);
+    if ((length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) &&
+        (destination[length - 1] == TRUNCATED_PATH_MARK)) {
+        return SHIM_ERROR;
+    }
     if (CfBridge_FindRxByTempName(source, &info)) {
         // Repeats the check made when the Metadata PDU arrived, for one that arrived last
         Fw::String resolved(destination);

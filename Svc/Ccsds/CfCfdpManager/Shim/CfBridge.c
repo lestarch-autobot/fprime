@@ -274,6 +274,13 @@ void CfBridge_Cycle(void) {
         if (txn->state == CF_TxnState_HOLD) {
             txn->flags.com.suspended = false;
         }
+        /* The engine checksums a received file over several cycles, rx_crc_calc_bytes_per_wakeup at a
+         * time, and keeps counting the inactivity timer down meanwhile: a file that needs more cycles
+         * than the timer would fail although every octet arrived. The entity is not inactive. */
+        if (CfBridge_IsActiveRx(txn) && (txn->state_data.sub_state == CF_RxSubState_VALIDATE) &&
+            !txn->flags.com.crc_complete && !txn->flags.com.inactivity_fired && !txn->flags.com.suspended) {
+            CF_CFDP_ArmInactTimer(txn);
+        }
     }
 
     s->numPaused = 0;
@@ -321,8 +328,8 @@ void CfBridge_Cycle(void) {
 // Reception
 // ----------------------------------------------------------------------
 
-bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uint32* seqNum) {
-    CF_Assert((pdu != NULL) && (srcEid != NULL) && (seqNum != NULL));
+bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uint32* seqNum, uint32* destEid) {
+    CF_Assert((pdu != NULL) && (srcEid != NULL) && (seqNum != NULL) && (destEid != NULL));
     if (size < CFBRIDGE_FIXED_HEADER_SIZE) {
         return false;
     }
@@ -330,7 +337,7 @@ bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uin
     const size_t eidSize = (size_t)((pdu[3] >> 4) & 0x7) + 1;
     const size_t seqSize = (size_t)(pdu[3] & 0x7) + 1;
     if ((eidSize > sizeof(uint32)) || (seqSize > sizeof(uint32)) ||
-        (size < (CFBRIDGE_FIXED_HEADER_SIZE + eidSize + seqSize))) {
+        (size < (CFBRIDGE_FIXED_HEADER_SIZE + (2 * eidSize) + seqSize))) {
         return false;
     }
     uint32 value = 0;
@@ -343,6 +350,11 @@ bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uin
         value = (value << 8) | pdu[CFBRIDGE_FIXED_HEADER_SIZE + eidSize + i];
     }
     *seqNum = value;
+    value = 0;
+    for (size_t i = 0; i < eidSize; i++) {
+        value = (value << 8) | pdu[CFBRIDGE_FIXED_HEADER_SIZE + eidSize + seqSize + i];
+    }
+    *destEid = value;
     return true;
 }
 
@@ -363,11 +375,12 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
     CF_Logical_PduBuffer_t* ph = &engine->in.rx_pdudata;
     uint32 srcEid = 0;
     uint32 seqNum = 0;
+    uint32 destEid = 0;
     bool metadataBefore = false;
     CF_Assert((pdu != NULL) && (result != NULL));
     result->metadataNew = false;
 
-    const bool peeked = CfBridge_PeekTransaction(pdu, size, &srcEid, &seqNum);
+    const bool peeked = CfBridge_PeekTransaction(pdu, size, &srcEid, &seqNum, &destEid);
     if (peeked) {
         const CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
         metadataBefore = (txn != NULL) && txn->flags.rx.md_recv;
@@ -548,7 +561,7 @@ int32 CfBridge_PlaybackDir(uint8 channel,
             slot = &chan->stat.playback[i];
         }
     }
-    s_storage->currentChannel = channel;
+    CfBridge_Get()->currentChannel = channel;
     const CFE_Status_t status = CF_CFDP_PlaybackDir(src, dst, class2 ? CF_CFDP_Class_2 : CF_CFDP_Class_1, keep ? 1 : 0,
                                                     chan, priority, (uint16)destEid);
     if ((status == CFE_SUCCESS) && (slot != NULL)) {

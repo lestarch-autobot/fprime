@@ -42,8 +42,12 @@ module Svc {
 #Input ports : PDUs from the remote entity
 #-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
-        @ Port for input PDU data
-        async input port dataIn: [NumChannels] Fw.BufferSend hook
+        @ Port for input PDU data. The handler only queues the buffer for the component thread, and returns
+        @ it when received PDUs already hold their share of the component queue
+        guarded input port dataIn: [NumChannels] Fw.BufferSend
+
+        @ A received PDU buffer on its way to the component thread
+        internal port pduIn(channel: U8, buffer: Fw.Buffer) hook
 
         @ Port for returning ownership of Fw::Buffer to the dataIn sender
         output port dataInReturn: [NumChannels] Fw.BufferSend

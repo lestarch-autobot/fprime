@@ -75,6 +75,8 @@ class Unit : public CfCfdpManagerTester {
     U32 n_EngineNotReady() const { return this->eventsSize_EngineNotReady; }
     U32 n_events() const { return this->eventsSize; }
 
+    auto& responses() { return *this->cmdResponseHistory; }
+    U32 n_ChannelTelemetry() const { return static_cast<U32>(this->tlmHistory_ChannelTelemetry->size()); }
     auto& fileDone() { return *this->fromPortHistory_fileDoneOut; }
     auto& pings() { return *this->fromPortHistory_pingOut; }
 
@@ -156,6 +158,14 @@ class Unit : public CfCfdpManagerTester {
         return this->invoke_to_fileIn(0, Fw::String(src), Fw::String(dst), offset, length);
     }
 
+    //! Queue a cycle, a returned buffer, a command and a ping, and dispatch nothing
+    void queueCycleCommandAndPing() {
+        this->invoke_to_run1Hz(0, 0);
+        Fw::Buffer sent = this->from_bufferAllocate_handler(0, 16);
+        this->invoke_to_dataReturnIn(0, sent);
+        this->sendCmd_SetChannelFlow(0, COMMAND_SEQUENCE, 0, Flow::NOT_FROZEN);
+        this->invoke_to_pingIn(0, 1);
+    }
     void ping(U32 key) {
         this->invoke_to_pingIn(0, key);
         this->dispatchAll();

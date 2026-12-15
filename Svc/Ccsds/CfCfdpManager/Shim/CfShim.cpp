@@ -2,8 +2,8 @@
 // \title  CfShim.cpp
 // \brief  OSAL functions and bridge callbacks of the CF engine, forwarded to CfCfdpManager
 //
-// The engine runs only inside calls the component makes on its own thread,
-// so the configured instance is always present when these are called.
+// The engine runs only inside an EngineScope of one component instance,
+// so the attached instance is always present when these are called.
 // ======================================================================
 #include <Fw/Types/Assert.hpp>
 #include <Svc/Ccsds/CfCfdpManager/CfCfdpManager.hpp>
