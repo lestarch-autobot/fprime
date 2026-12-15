@@ -5,7 +5,7 @@
 `CfCfdpManager` transfers files with the CCSDS File Delivery Protocol, Class 1 and Class 2.
 Its protocol engine is the NASA cFS CF application engine, release `v7.0.2-rc2-oss`, compiled from unmodified source files.
 The component presents the ports, commands, parameters and telemetry of `Svc::Ccsds::Cfdp::CfdpManager`, so a topology replaces one with the other by changing the instance type.
-It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field values that differ are listed in Table 6.
+It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field values that differ in the Table 7 reference transfers are listed in Table 6.
 
 ## 2. Requirements
 
@@ -17,7 +17,7 @@ It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field va
 | CFCFDP-004 | The component shall report a reception whose checksum does not match as failed and not store it at its destination path. | Unit Test |
 | CFCFDP-005 | The component shall run at least one send and one receive transfer at once on each of `NumChannels` channels. | Unit Test, System Test |
 | CFCFDP-006 | The component shall send every regular file of a commanded directory. | Unit Test |
-| CFCFDP-007 | The component shall send each file present in a polled directory every commanded interval. | Unit Test |
+| CFCFDP-007 | The component shall send each file present in a polled directory every commanded interval and remove it from the directory after a successful transfer. | Unit Test |
 | CFCFDP-008 | The component shall end, as failed, a transaction whose ACK timer expires `ack_limit` times. | Unit Test |
 | CFCFDP-009 | The component shall end, as failed, a transaction idle longer than `inactivity_timer`. | Unit Test |
 | CFCFDP-010 | The component shall move a sent file requested with `DELETE` to `move_dir` when `move_dir` is set, else delete it. | Unit Test |
@@ -26,7 +26,7 @@ It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field va
 | CFCFDP-013 | The component shall process any received buffer without raising a FATAL assertion. | Unit Test |
 | CFCFDP-014 | The component shall skip and report a playback or poll entry whose source or destination path exceeds `MaxFilePathSize`, and continue with the remaining entries. | Unit Test |
 | CFCFDP-015 | The component shall treat an `ack_timer` or `inactivity_timer` of zero as expired on the first cycle after it is armed. | Unit Test |
-| CFCFDP-016 | The component shall refuse a source file larger than 2^31 - 1 octets without sending a PDU, reporting completion, or deleting or moving the file. | Unit Test |
+| CFCFDP-016 | The component shall refuse a source file larger than 2^31 - 1 octets without sending a PDU, reporting success, or deleting or moving the file, whether started by command, `fileIn`, playback or polling. | Unit Test |
 | CFCFDP-017 | The component shall stop sending PDUs for a suspended transaction until it is resumed. | Unit Test |
 | CFCFDP-018 | The component shall end a canceled transaction with the protocol close-out PDUs. | Unit Test |
 | CFCFDP-019 | The component shall end an abandoned transaction without sending a PDU. | Unit Test |
@@ -44,19 +44,21 @@ It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field va
 | CFCFDP-031 | The component shall emit PDUs octet-identical to `CfdpManager` in the Table 7 reference transfers, except the Table 6 fields. | Unit Test |
 | CFCFDP-032 | The component shall complete reception of the Table 7 reference transfers from PDUs recorded from `CfdpManager`. | Unit Test |
 | CFCFDP-033 | The component shall complete transfers with a `CfdpManager` peer in both directions and both classes. | System Test |
-| CFCFDP-034 | A topology shall build and run with `CfCfdpManager` substituted for `CfdpManager` with no other change. | System Test |
+| CFCFDP-034 | A topology with one `CfdpManager` instance shall build and run with `CfCfdpManager` substituted for it with no other change. | System Test |
 | CFCFDP-035 | The commands, parameters and telemetry channels shall have the names, identifiers, types and defaults of `CfdpManager`. | Unit Test |
 | CFCFDP-036 | Each event retained from `CfdpManager` shall have its name, identifier, arguments and severity. | Unit Test |
-| CFCFDP-037 | Each parameter shall have the effect stated in Table 1. | Unit Test |
+| CFCFDP-037 | Each parameter shall have the observable effect stated in Table 1. | Unit Test |
 | CFCFDP-038 | The component shall report a parameter value Table 1 marks unsupported, and continue. | Unit Test |
 | CFCFDP-039 | The `cf/` source files shall be octet-identical to `nasa/CF` commit `c94f2f3f15db237e117ce7a13c58b4b645b2be39`. | Inspection |
-| CFCFDP-040 | The component shall report each CF engine event with its CF event identifier, at most `EngineEventsPerCycle` per cycle. | Unit Test |
-| CFCFDP-041 | The component shall apply a changed parameter to transactions started after the next cycle. | Unit Test |
+| CFCFDP-040 | The component shall report each CF engine event with its CF event identifier, at most `EngineEventsPerCycle` (8, `Types.fpp`) per cycle. | Unit Test |
+| CFCFDP-041 | The component shall apply a changed parameter no later than the next cycle. | Unit Test |
 | CFCFDP-042 | The component shall report an engine initialization failure and reject commands, `fileIn` requests and received buffers until initialized. | Unit Test |
 | CFCFDP-043 | The component shall end, as failed, a transfer on a file open, read, write, seek or rename error. | Unit Test |
 | CFCFDP-044 | The component shall respond to `pingIn` on `pingOut` with the same key. | Unit Test |
+| CFCFDP-045 | The component shall move the source file of a failed playback or poll transfer to `fail_dir` when `fail_dir` is set, else leave it in place, except as CFCFDP-016 states. | Unit Test |
 
-CFCFDP-039 is verified by inspection because it is a property of the source tree: the `cf-vendor-check` test compares `cf/` with `cf/SHA256SUMS`, and the delivery record compares it with a fresh clone of the commit.
+CFCFDP-039 covers the 48 files taken from the tag and its `LICENSE`; `cf/.clang-format` and `cf/SHA256SUMS` are additions.
+It is verified by inspection because it is a property of the source tree: the `cf-vendor-check` test compares `cf/` with `cf/SHA256SUMS`, and the delivery record compares it with a fresh clone of the commit.
 
 ### External References
 
@@ -124,12 +126,14 @@ A full message queue asserts for `run1Hz`, `dataIn`, `dataReturnIn` and commands
 | `m_fileInSeq[]` | `NumChannels * MaxCommandedPlaybackFilesPerChan` sequence numbers | Transactions started from `fileIn`, to route `fileDoneOut` |
 | `m_txBuffer` | `Fw::Buffer` | Buffer of the one PDU the engine is encoding; returned on `bufferDeallocate` if the engine asks for another before sending, and at `cleanup` |
 | `m_paramsDirty` | bool | A parameter changed since the engine configuration was last written |
+| `m_pendingSend[]` | per channel: sequence number, class, destination, names of the head of the pending queue | Sends the engine may start this cycle, to report a setup failure |
+| `m_eotSeen[]` | per channel: bool | The engine reported the end of the recorded pending send this cycle |
 | `m_engineEventCount` | 0 to `EngineEventsPerCycle`, then counts suppressed | Engine events forwarded this cycle |
 
 All engine entry is on the component thread: every port that reaches the engine is async, and `fileIn` only queues.
 The engine reaches its state through the one name `CF_AppData` (`cf/fsw/src/cf_app.h`).
 The build defines `CF_AppData` as `(*CfCfdp_Shim_AppData())` for the engine and shim sources only, so the state is the allocator's memory and no engine file is edited.
-One instance may exist per process; `configure` asserts on a second, because the shim holds one current-instance pointer.
+One instance may exist per process; `configure` asserts on a second, because the shim holds one current-instance pointer. `cleanup` releases it.
 
 ### 3.4 Configuration and Setup
 
@@ -179,21 +183,24 @@ Each is derived from the `CfdpCfg.fpp` constant of the same meaning, with a `sta
 **Table 1 - Parameters**
 
 Names, types and defaults are `CfdpManager/Parameters.fppi`, included by the model.
-A changed value is written to the engine at the start of the next cycle and applies to transactions started after that.
+A changed value is written to the engine at the start of the next cycle; the engine reads its configuration live, so running transactions see it too.
+`tmp_dir` is the exception: the engine rebuilds temporary names from it, so it is written only while no reception is active.
 
-| Parameter | Effect | Range handling |
-|---|---|---|
-| `LocalEid` | `config.local_eid` | |
-| `OutgoingFileChunkSize` | `config.outgoing_file_chunk_size` | clamped to 1 and the File Data capacity of `MaxPduSize` |
-| `RxCrcCalcBytesPerCycle` | `config.rx_crc_calc_bytes_per_wakeup` | 0 is replaced by `R2CrcChunkSize` |
-| `PostInactivitySendRetries` | Unsupported: no effect | a non-default value raises `ConfigUnsupported` |
-| `FileInDefault*` | Arguments of `fileIn` transfers | channel at or above `NumChannels` fails the request |
-| `ChannelConfig[ch].ack_limit`, `ack_timer`, `inactivity_timer`, `move_dir` | `channels[ch].config` | |
-| `ChannelConfig[ch].max_outgoing_pdus_per_cycle` | Enforced in the shim's `CF_CFDP_MsgOutGet` | 0 sends nothing, as in `CfdpManager` |
-| `ChannelConfig[ch].nack_limit` | Unsupported: the engine bounds NAK rounds with `ack_limit` | a value other than `ack_limit` raises `ConfigUnsupported` |
-| `ChannelConfig[ch].dequeue_enabled` | Unsupported: the engine always dequeues | `DISABLED` raises `ConfigUnsupported` |
-| `ChannelConfig[ch].tmp_dir`, `fail_dir` | `config.tmp_dir`, `config.fail_dir` from channel 0 | a channel that differs from channel 0 raises `ConfigUnsupported` |
-| `ChannelConfig[ch].rx_dir`, `rx_keep_incomplete` | Enforced by the wrapper and shim, section 3.6 | |
+| Parameter | Engine field | Observable effect | Range handling |
+|---|---|---|---|
+| `LocalEid` | `config.local_eid` | Source entity ID of sent PDUs; destination ID accepted on receive | |
+| `OutgoingFileChunkSize` | `config.outgoing_file_chunk_size` | Data octets per File Data PDU | clamped to 1 and the File Data capacity of `MaxPduSize` |
+| `RxCrcCalcBytesPerCycle` | `config.rx_crc_calc_bytes_per_wakeup` | Cycles between the last PDU of a Class 2 reception and its FIN | 0 is replaced by `R2CrcChunkSize` |
+| `PostInactivitySendRetries` | none | Unsupported: no effect | a non-default value raises `ConfigUnsupported` with channel 0 |
+| `FileInDefault*` | none | Channel, destination, class, keep and priority of `fileIn` transfers | channel at or above `NumChannels` fails the request |
+| `ChannelConfig[ch].ack_limit` | `channels[ch].config.ack_limit` | ACK timer expiries before the transaction fails | |
+| `ChannelConfig[ch].ack_timer`, `inactivity_timer` | `channels[ch].config` | Cycles before retransmission and before the inactivity failure | |
+| `ChannelConfig[ch].move_dir` | `channels[ch].config.move_dir` | CFCFDP-010 | |
+| `ChannelConfig[ch].max_outgoing_pdus_per_cycle` | none; shim `CF_CFDP_MsgOutGet` | CFCFDP-029 | 0 sends nothing, as in `CfdpManager` |
+| `ChannelConfig[ch].nack_limit` | none | Unsupported: the engine bounds NAK rounds with `ack_limit` | a value other than `ack_limit` raises `ConfigUnsupported` |
+| `ChannelConfig[ch].dequeue_enabled` | none | Unsupported: the engine always dequeues | `DISABLED` raises `ConfigUnsupported` |
+| `ChannelConfig[ch].tmp_dir`, `fail_dir` | `config.tmp_dir`, `config.fail_dir` from channel 0 | Directory of reception temporary files; CFCFDP-045 | a channel that differs from channel 0 raises `ConfigUnsupported`; a `tmp_dir` longer than `MaxFilePathSize` - 32 is replaced by the default and raises `ConfigUnsupported` |
+| `ChannelConfig[ch].rx_dir`, `rx_keep_incomplete` | none; section 3.6 | CFCFDP-024 to 026 | |
 
 `ConfigUnsupported` is raised once per change of the offending value.
 
@@ -216,14 +223,14 @@ The engine has no command layer once `cf_cmd.c` is left out, so the wrapper perf
 **Table 3 - Telemetry**
 
 Channel names, identifiers and types are `CfdpManager/Telemetry.fppi`, included by the model.
-`ChannelTelemetry[ch]` is written every cycle; the `PRM_` channels mirror parameters on change.
+`ChannelTelemetry[ch]` is written every cycle. Engine counters that are 16-bit are accumulated by difference, modulo 2^16, into the 32-bit fields each cycle, so the fields do not wrap at 65 536; the `PRM_` channels mirror parameters on change.
 
 | `ChannelTelemetry` field | Source |
 |---|---|
 | `sentPdu`, `sentFileDataBytes`, `sentNakSegmentRequests`, `recvPdu`, `recvFileDataBytes`, `recvNakSegmentRequests` | `channels[ch].stat.counters.sent`, `.recv` |
-| `recvErrors`, `recvDropped`, `recvSpurious` | `counters.recv.error`, `.dropped`, `.spurious` (16-bit in the engine) |
-| `faultFileOpen`, `faultFileRead`, `faultFileSeek`, `faultFileWrite`, `faultDirectoryRead`, `faultCrcMismatch`, `faultAckLimit`, `faultInactivityTimer` | `counters.fault` (16-bit in the engine) |
-| `faultFileRename`, `faultFileSizeMismatch` | counted by the shim from the CF event identifiers of those faults |
+| `recvErrors`, `recvDropped`, `recvSpurious` | `counters.recv.error`, `.dropped`, `.spurious` |
+| `faultFileOpen`, `faultFileRead`, `faultFileSeek`, `faultFileWrite`, `faultDirectoryRead`, `faultCrcMismatch`, `faultAckLimit`, `faultInactivityTimer` | `counters.fault` |
+| `faultFileRename`, `faultFileSizeMismatch` | counted by the shim from the CF event identifiers of those faults, before the per-cycle event limit is applied |
 | `faultNakLimit` | always 0; the engine counts NAK exhaustion in `faultAckLimit` |
 | `recvEofCanceled`, `sentEofCanceled`, `faultRxEofError`, `faultTxEofError` | counted per EOF PDU by the wrapper in `dataIn` and by the shim in `CF_CFDP_Send` |
 | `queueFree`, `queueTxActive`, `queueTxWaiting`, `queueRx`, `queueHistory` | lengths of the channel's engine queues |
@@ -232,7 +239,11 @@ Channel names, identifiers and types are `CfdpManager/Telemetry.fppi`, included 
 ### 3.5 Port Handlers
 
 #### run1Hz
-Admitted when the engine is ready. It writes changed parameters to the engine configuration, starts queued `fileIn` requests, calls `CF_CFDP_CycleEngine`, raises `EngineEventsSuppressed` if the cycle's limit was passed, and writes telemetry.
+Admitted when the engine is ready. It writes changed parameters to the engine configuration, starts queued `fileIn` requests, records the head of each channel's pending queue, calls `CF_CFDP_CycleEngine`, reports setup failures, raises `EngineEventsSuppressed` if the cycle's limit was passed, and writes telemetry.
+
+The engine starts at most the head of each channel's pending queue per cycle, and frees it without an end-of-transaction packet when its source file cannot be opened, is already open, cannot be sought or is too large.
+After the cycle, a recorded send that `CF_FindTransactionBySequenceNumber` no longer finds and for which no end-of-transaction packet was seen is a setup failure: the wrapper raises `TxFileTransferFailed` with condition code filestore rejection and, for a `fileIn` transaction, reports `STATUS_ERROR` on `fileDoneOut`.
+Every started send therefore ends in exactly one transfer event. A too-large file raises `TxFileTooLarge` and then `TxFileTransferFailed`.
 A `fileIn` request the engine refuses raises `SendFileInitiateFail` and reports `STATUS_ERROR` on `fileDoneOut`.
 
 #### dataIn
@@ -249,21 +260,23 @@ It starts the engine decoder on the PDU octets with `CF_CFDP_DecodeStart`, calls
 | Version field is 1 | `BAD_VERSION` |
 | CRC flag is 0 | `CRC_FLAG` |
 | Large-file flag is 0 | `LARGE_FILE_FLAG` |
-| Header length plus data-length field equals the PDU size | `LENGTH_MISMATCH` |
+| Header length plus data-length field is at most the PDU size; only that many octets are given to the engine | `LENGTH_MISMATCH` |
+| No reception with the same source entity and sequence number is active on another channel | `DUPLICATE_TRANSACTION` |
 
-The engine does not check the version or the CRC flag; these checks keep `CfdpManager`'s header validation.
+The engine does not check the version or the CRC flag; those two checks keep `CfdpManager`'s header validation.
+The last check exists because the engine has one temporary directory: without it two channels would write one temporary file.
 
 #### dataReturnIn
 Always admitted. It forwards the buffer to `bufferDeallocate` of the same index.
 
 #### fileIn
-Admitted when the engine is ready, offset and length are zero, the names fit `MaxFilePathSize` and the request queue has room. It queues the request and returns the acceptance status.
+Admitted when the engine is ready, offset and length are zero, the names fit `MaxFilePathSize` and the request queue has room. It queues the request and returns `STATUS_OK`; otherwise it returns `STATUS_INVALID`, or `STATUS_ERROR` when the queue is full, as `CfdpManager` does.
 
 #### pingIn
 Always admitted. It returns the key on `pingOut`.
 
 #### Commands
-Each command is admitted when the engine is ready and its channel, poll slot and interval arguments are in range, else it raises the Table 4 event and responds `VALIDATION_ERROR`. It performs the Table 2 engine call and responds `OK`, or `EXECUTION_ERROR` when the engine refuses or the transaction or poll slot is in the wrong state.
+Each command is admitted when the engine is ready, else it raises `EngineNotReady` and responds `EXECUTION_ERROR`; and when its channel, poll slot and interval arguments are in range, else it raises the Table 4 event and responds `VALIDATION_ERROR`. It performs the Table 2 engine call and responds `OK`, or `EXECUTION_ERROR` when the engine refuses or the transaction or poll slot is in the wrong state.
 
 ### 3.6 Shim
 
@@ -277,11 +290,11 @@ The shim is the engine's only way out of the component.
 | `CFE_EVS_SendEvent` | Formats the text with `vsnprintf` into 160 octets, replaces non-printable octets, raises `EngineError`, `EngineInfo` or `EngineDebug` up to `EngineEventsPerCycle` (8) per cycle, counts the rest. |
 | End-of-transaction packet (`CFE_SB_TransmitBuffer` of `CF_EOT_TLM_MID`) | Raises the Table 4 transfer event and, for a `fileIn` transaction, `fileDoneOut`. |
 | Housekeeping and other software-bus calls | Nothing; `CFE_SB_CreatePipe` and `CFE_SB_SubscribeLocal` return success. |
-| `OS_OpenCreate`, `OS_read`, `OS_write`, `OS_lseek`, `OS_close` | `Os::File` in a table of `CF_NUM_TRANSACTIONS` handles. `OS_lseek` to the end fails above 2^31 - 1 octets and raises `TxFileTooLarge`. `OS_lseek` and `OS_write` fail when the position would pass the receive limit of CFCFDP-027. |
-| `OS_mv`, `OS_remove`, `OS_FileOpenCheck` | `Os::FileSystem`, after the receive policy below. |
+| `OS_OpenCreate`, `OS_read`, `OS_write`, `OS_lseek`, `OS_close` | `Os::File` in a table of `CF_NUM_TRANSACTIONS` handles. `OS_lseek` to the end of a file above 2^31 - 1 octets fails, raises `TxFileTooLarge` and records the path as refused. `OS_lseek` and `OS_write` fail when the position would pass the receive limit of CFCFDP-027. |
+| `OS_mv`, `OS_remove`, `OS_FileOpenCheck` | `Os::FileSystem`, after the receive policy below. `OS_mv` and `OS_remove` of the refused path fail and clear the record, so an oversize source file stays in place. |
 | `OS_DirectoryOpen`, `OS_DirectoryRead`, `OS_DirectoryClose` | `Os::Directory` in a table sized for every playback and poll slot. An entry whose source or destination path would exceed `MaxFilePathSize` is skipped with `PlaybackSourcePathTooLong` or `PlaybackDestinationPathTooLong`; the destination directory is that of the playback whose directory handle matches. |
 | `CFE_TIME_GetTime`, `CFE_ES_PerfLog*`, `OS_TaskDelay`, counting semaphores | Time from `timeCaller`; the rest do nothing. |
-| `CF_Assert` | `FW_ASSERT`. |
+| `CF_Assert` | `Shim/assert.h` maps `assert` to `FW_CASSERT` of `Fw/Types/CAssert.h`. `Shim/` is a private include directory of the module. |
 
 **Receive policy.** The shim finds the receive transaction of a path by comparing it with `CF_CFDP_GetTempName` of each active receive transaction, a loop bounded by `CF_NUM_TRANSACTIONS`. A path that matches none is a send-side path and is not subject to the policy.
 
@@ -304,6 +317,7 @@ The unit test `FuzzReceive` drives random, truncated and field-mutated PDUs thro
 3. Compare `cf_cmd.c` and `cf_cfdp_sbintf.c` of the new tag with the previous one and carry changes into Table 2 and the three transport functions.
 4. Run the unit tests and the Table 8 system tests; they are the re-validation procedure.
 
+Besides Table 2, the wrapper calls `CF_CFDP_InitEngine`, `CF_CFDP_CycleEngine`, `CF_CFDP_DisableEngine`, `CF_CFDP_DecodeStart`, `CF_CFDP_ReceivePdu`, `CF_FindTransactionBySequenceNumber`, `CF_CFDP_GetTempName`, `CF_CFDP_SetTxnStatus` and `CF_CFDP_FinishTransaction` (to end a rejected reception).
 The wrapper reads or writes these engine internals: `CF_AppData.engine`, `config`, `channels[].config`, `channels[].stat`, `seq_num`, `in.rx_pdudata`, `in.decode`, `out`, and `flags.com.suspended` and `history` of a transaction.
 
 ## 4. Data Product Format
@@ -372,12 +386,14 @@ sequenceDiagram
 
 **Table 6 - PDU field values that differ from `CfdpManager`**
 
-Framing, header layout and every other field are the same. The table is closed by the octet-comparison unit tests: a difference not listed fails them.
+Framing, header layout and every other field are the same in the Table 7 reference transfers, and so is the order of PDUs within a transaction. The octet-comparison unit tests fail on a difference of value or order that is not listed here.
+The table is provisional until those tests have run: a difference they find is added here and reported at delivery, and the engine's octets are not rewritten.
 
 | PDU | Field | `CfdpManager` | `CfCfdpManager` | CCSDS 727.0-B-5 |
 |---|---|---|---|---|
 | ACK of EOF | Directive subtype code | 1 | 0 | 0 |
 | Metadata, Class 2 | Closure requested | 1 | 0 | 0 in acknowledged mode |
+| FIN after a checksum failure with all data received | Delivery code | 1 (incomplete) | 0 (complete) | not constrained for a failed transaction |
 | EOF and FIN with an error condition | Fault-location entity ID TLV length | `sizeof(EntityId)` | smallest that holds the ID | either |
 
 **Other differences a deployment can observe**
@@ -387,16 +403,24 @@ Framing, header layout and every other field are the same. The table is closed b
 | Events | 84 typed events | 28 of them retained with the same identifier; protocol detail arrives as `EngineError`, `EngineInfo`, `EngineDebug` with the CF event identifier and text |
 | Reception file | Destination opened directly when Metadata arrives first | Always a temporary file in `tmp_dir`, moved to the destination after the checksum passes; `tmp_dir` needs room for every reception in progress |
 | `rx_keep_incomplete = KEEP` | Incomplete file kept at the destination or temporary path | Kept at `<tmp_dir>/<source EID>_<sequence>.tmp`; a later reception with the same source and sequence number overwrites it |
-| Temporary names | Per channel | One `tmp_dir`; two channels receiving the same source EID and sequence number at once share a file |
+| Temporary names | Per channel | One `tmp_dir`; a reception whose source EID and sequence number are active on another channel is dropped |
+| FIN for a transaction no longer held | Acknowledged with status unrecognized | Acknowledged while the engine holds the finished transaction; dropped after it is recycled, so a peer that lost every ACK of FIN ends at its ACK limit |
+| Too-large polled file | Refused each interval | Refused each interval, with `TxFileTooLarge` and `TxFileTransferFailed` each time |
+| Received PDU with the CRC flag or a version other than 1 | Dropped | Dropped by the wrapper, Table 5 |
 | `tmp_dir`, `fail_dir` | Per channel | Channel 0 value for all channels |
 | `nack_limit` | Bounds NAK rounds | No effect; `ack_limit` bounds them and `faultNakLimit` stays 0 |
 | `dequeue_enabled` | Gates pending transfers | No effect |
 | `PostInactivitySendRetries` | Extra send attempts after inactivity | No effect |
+| Failed playback file | Left in place | Moved to `fail_dir` when set |
+| Failed polled file, `fail_dir` empty | Deleted | Left in place and sent again every interval |
+| Temporary files after a reset | Left in `tmp_dir` | Left in `tmp_dir`; the deployment clears `tmp_dir` at start |
 | Largest file | 2^32 - 1 octets | 2^31 - 1 octets sent or received, the engine's signed file offset |
 | Zero-length source file | Refused | Sent |
 | Instances per process | Any | One |
 | Engine storage | From the allocator | From the allocator, `sizeof(CF_AppData_t)`, 351 600 octets at the default configuration on a 64-bit host |
 | Linking | Any | Not together with cFE or OSAL |
+
+The 56 `CfdpManager` events with no `CfCfdpManager` counterpart: `FailKeepFileMove`, `FailPollFileMove`, `FailPduHeaderDeserialization`, `FailPduSerialization`, `FailMetadataPduDeserialization`, `FailFileDataPduDeserialization`, `FailEofPduDeserialization`, `FailAckPduDeserialization`, `FailFinPduDeserialization`, `FailNakPduDeserialization`, `RxAckLimitReached`, `RxTempFileCreated`, `RxFileCreateFailed`, `RxCrcMismatch`, `RxNakLimitReached`, `RxSeekFailed`, `RxWriteFailed`, `RxFileDataOutOfBounds`, `RxFileSizeMismatch`, `RxEofCancelReceived`, `RxEofWithError`, `RxSeekCrcFailed`, `RxReadCrcFailed`, `RxEofMdSizeMismatch`, `RxDataPastMdSize`, `RxFileRenameFailed`, `RxFileReopenFailed`, `RxInactivityTimeout`, `RxInvalidDirectiveCode`, `TxAckLimitReached`, `TxInactivityTimeout`, `TxZeroLengthFile`, `TxFileOpenFailed`, `TxFileShortRead`, `TxFileSeekFailed`, `TxSendMetadataFailed`, `TxEarlyFinReceived`, `TxInvalidNakPdu`, `TxInvalidSegmentRequests`, `TxNonFileDirectivePduReceived`, `TxInvalidDirectiveCode`, `TxFileTransferStarted`, `MetadataReceived`, `FileDataSegmentMetadata`, `ChunklistUnavailable`, `UnhandledPduInIdleState`, `RxTransactionLimitReached`, `InvalidDestinationEid`, `MaxTxTransactionsReached`, `PlaybackDirOpenFailed`, `PlaybackDirSlotUnavailable`, `DanglingFileHandleClosed`, `PlaybackDirReadFailed`, `ResetFreedTransaction`, `FileRemoveFailed`, `TxLateFinAcked`.
 
 **Security**
 
@@ -415,7 +439,9 @@ Unit tests are in `test/ut`; system tests are in `test/int`.
 
 **Table 7 - Reference transfers**
 
-Each is run on `CfdpManager` and on `CfCfdpManager` with the same parameters, local entity 42, peer 43, first sequence number, and the same scripted peer PDUs; the emitted PDUs are compared octet by octet in order.
+Each is run on `CfdpManager` and on `CfCfdpManager` with the same parameters, local entity 42, peer 43, first sequence number, and the same scripted peer PDUs.
+`OutgoingFileChunkSize` is 981, `max_outgoing_pdus_per_cycle` is 1, `ack_timer` is 3, `ack_limit` is 2 and `inactivity_timer` is 10, so each implementation emits at most one PDU per cycle.
+The emitted PDUs of each transaction are compared octet by octet in order; the cycle on which each is emitted is not compared.
 
 | # | Role | Class | File | Scripted peer behavior |
 |---|---|---|---|---|
@@ -428,6 +454,10 @@ Each is run on `CfdpManager` and on `CfCfdpManager` with the same parameters, lo
 | R7 | Receiver | 2 | 3000 octets | second File Data PDU withheld until NAK |
 | R8 | Receiver | 2 | 3000 octets | EOF with a wrong checksum |
 | R9 | Sender, Receiver | 2 | 100 octets | entity IDs 255, 256, 65535, 65536; sequence numbers 255, 256, 65535, 65536 |
+| R10 | Sender | 2 | 3000 octets | no response, until the ACK limit ends the transaction |
+| R11 | Receiver | 2 | 3000 octets | Metadata and one File Data PDU, then silence until inactivity ends the transaction |
+| R12 | Receiver | 2 | 3000 octets | File Data and EOF first, Metadata after the NAK |
+| R13 | Sender | 2 | 3000 octets | as R2, then the FIN repeated on the next cycle |
 
 **Table 8 - System tests**
 
@@ -444,21 +474,24 @@ Each is run on `CfdpManager` and on `CfCfdpManager` with the same parameters, lo
 |---|---|
 | `cf-vendor-check`: `cf/` equals `cf/SHA256SUMS` | 039 |
 | Dictionary comparison of commands, parameters, telemetry and retained events with `CfdpManager` | 035, 036 |
-| Table 7 R1 to R4, R9: emitted octets | 001, 002, 018, 031 |
-| Table 7 R5 to R9: emitted octets and stored file | 001, 002, 003, 004, 031, 032 |
+| Table 7 R1 to R4, R9, R10, R13: emitted octets | 001, 002, 008, 018, 031 |
+| Table 7 R5 to R9, R11, R12: emitted octets and stored file | 001, 002, 003, 004, 009, 031, 032 |
 | Two channels sending and receiving at once | 005 |
-| Directory playback and polling, `move_dir`, `DELETE` | 006, 007, 010 |
+| Directory playback and polling, `move_dir`, `DELETE`, failed entry with and without `fail_dir` | 006, 007, 010, 045 |
 | ACK limit, inactivity, zero timers | 008, 009, 015 |
 | `fileIn` success, engine refusal, queue full, partial file | 011, 022 |
 | Freeze, suspend, resume, cancel, abandon, reset counters, telemetry | 012, 017, 018, 019, 020 |
 | `FuzzReceive`: 100 000 random, truncated and mutated PDUs; zero-length File Data; offset plus length overflow | 013 |
 | Table 5, one test per row | 028 |
 | Over-long playback source and destination entries | 014 |
-| Source file of 2^31 octets (sparse) | 016 |
+| Source file of 2^31 octets (sparse) by `SendFile`, `fileIn`, playback and polling, with `fail_dir` set | 016 |
 | Command argument validation, wrong-state commands | 023 |
 | `rx_dir` at Metadata and at move, `rx_keep_incomplete`, receive limit declared and received | 024, 025, 026, 027 |
 | PDU limit per cycle including 0, buffer exhaustion | 029, 030 |
 | Completion events, engine event forwarding and cap | 021, 040 |
 | Table 1, one test per row including unsupported values | 037, 038, 041 |
 | Engine not initialized; file open, read, write, seek, rename errors | 042, 043 |
-| Ping, `EngineStorage` | 044 |
+| `SendFile` and `fileIn` of a missing file and of a 2^31-octet file: exactly one failure report each | 016, 021, 022, 043 |
+| Same source entity and sequence number on two channels | 028 |
+| Ping | 044 |
+| `EngineStorage`: `sizeof(CF_AppData_t)` at most 512 KiB | design bound, no requirement |

@@ -2,9 +2,12 @@ module Svc {
 module Ccsds {
 module Cfdp {
 
+    @ Largest number of CF engine events forwarded as F Prime events in one run1Hz cycle
+    constant EngineEventsPerCycle = 8
+
     @ Configuration values that CfCfdpManager accepts and the CF engine cannot honor
     enum CfUnsupportedConfig: U8 {
-        TMP_DIR = 0 @< tmp_dir differs from channel 0: the CF engine has one temporary directory
+        TMP_DIR = 0 @< tmp_dir differs from channel 0 or is too long: the CF engine has one temporary directory
         FAIL_DIR = 1 @< fail_dir differs from channel 0: the CF engine has one failed-poll directory
         NACK_LIMIT = 2 @< nack_limit differs from ack_limit: the CF engine bounds NAK rounds with ack_limit
         DEQUEUE_ENABLED = 3 @< dequeue_enabled is DISABLED: the CF engine always dequeues pending transfers
@@ -19,7 +22,8 @@ module Cfdp {
         BAD_VERSION = 3 @< CFDP version field is not 1
         CRC_FLAG = 4 @< PDU CRC flag is set
         LARGE_FILE_FLAG = 5 @< Large-file flag is set
-        LENGTH_MISMATCH = 6 @< PDU data length field disagrees with the buffer size
+        LENGTH_MISMATCH = 6 @< PDU data length field exceeds the buffer size
+        DUPLICATE_TRANSACTION = 7 @< Source entity and sequence number are in reception on another channel
     }
 
 }
