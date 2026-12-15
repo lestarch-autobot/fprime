@@ -155,7 +155,8 @@ TEST(FuzzReceive, MutatedPdusRaiseNoAssertion) {
 
 TEST(FuzzReceive, SeedThatEndsASendWhileAnotherWithItsSequenceNumberWaits) {
     // With this seed a send ended while a send with the same sequence number waited on the pending
-    // queue; the engine then asserted in CF_CFDP_SendMd
+    // queue; the engine then asserted in CF_CFDP_SendMd. A change of the order of the random draws of
+    // fuzzReceive voids this test: no shorter sequence of events was found that reaches the state.
     fuzzReceive(1474329122U);
 }
 
@@ -398,6 +399,97 @@ struct Sender {
 };
 
 }  // namespace
+
+TEST(FuzzReceive, EndOfASendLeavesTheMetadataOfAnotherSendToBeSent) {
+    Pair pair;
+    pair.start();
+    // send A waits for the peer, which hears nothing yet
+    const std::string asrc = pair.src("a.src", 9000);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, asrc.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq aseq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+    for (U32 i = 0; i < 12; i++) {
+        pair.unit->cycle();
+    }
+    // send B starts and has no buffer for its Metadata PDU
+    pair.unit->failAllocation = true;
+    const std::string bsrc = pair.src("b.src", 2000);
+    const std::string bdst = pair.scratch.path("b.dst");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, bsrc.c_str(), bdst.c_str()),
+              Fw::CmdResponse::OK);
+    for (U32 i = 0; i < 3; i++) {
+        pair.unit->cycle();
+    }
+    // A ends: B keeps its Metadata request
+    pair.unit->outbox.clear();
+    ASSERT_EQ(pair.unit->abandonCmd(0, aseq, UNIT_EID), Fw::CmdResponse::OK);
+    pair.unit->failAllocation = false;
+    pair.steps(40);
+    EXPECT_GE(count(pair.link->fromA, false, PduField::METADATA), 1U);
+    EXPECT_TRUE(sameContent(bsrc, bdst)) << "the peer stored B";
+}
+
+TEST(FuzzReceive, EndOfASendLeavesASendWithItsSequenceNumber) {
+    // after the sequence counter wraps two sends of a channel may have one number
+    {
+        // the second has started: it keeps its Metadata request when the first ends
+        Pair pair;
+        pair.start();
+        pair.unit->setNextSequenceNumber(1);
+        const std::string asrc = pair.src("a.src", 3000);
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, asrc.c_str(),
+                                         pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        pair.unit->cycle();
+        pair.unit->cycle();
+        pair.unit->setNextSequenceNumber(1);
+        const std::string bsrc = pair.src("b.src", 2000);
+        const std::string bdst = pair.scratch.path("b.dst");
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, bsrc.c_str(), bdst.c_str()),
+                  Fw::CmdResponse::OK);
+        pair.unit->cycle();
+        ASSERT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 2U);
+        pair.unit->outbox.clear();
+        ASSERT_EQ(pair.unit->abandonCmd(0, 1, UNIT_EID), Fw::CmdResponse::OK);
+        for (U32 i = 0; i < 12; i++) {
+            pair.unit->cycle();
+        }
+        EXPECT_EQ(count(pair.unit->outbox, false, PduField::METADATA), 1U) << "of the second send";
+        EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+    }
+    for (U32 before = 1; before <= 5; before++) {
+        // the second fails its setup in a cycle in which the first may end: it is reported, and the
+        // channel keeps its count of commanded sends
+        SCOPED_TRACE(before);
+        Pair pair;
+        pair.start();
+        pair.unit->setNextSequenceNumber(1);
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.src("a.src", 400).c_str(),
+                                         pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        for (U32 i = 0; i < before; i++) {
+            pair.unit->cycle();
+        }
+        pair.unit->setNextSequenceNumber(1);
+        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.path("none.src").c_str(),
+                                         pair.scratch.path("b.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        for (U32 i = 0; i < 30; i++) {
+            pair.unit->cycle();
+        }
+        EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+        U32 accepted = 0;
+        const std::string src = pair.src("c.src", 10);
+        for (U32 i = 0; i < 10; i++) {
+            accepted += (pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                                pair.scratch.path("c.dst").c_str()) == Fw::CmdResponse::OK)
+                            ? 1
+                            : 0;
+        }
+        EXPECT_EQ(accepted, 10U);
+    }
+}
 
 TEST(FuzzReceive, NakForMetadataAroundTheEndOfASend) {
     // FIN, then the NAK 0 to 3 cycles later; FIN sent 0 to 4 cycles into the send

@@ -282,8 +282,8 @@ void CfBridge_Cycle(void) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (txn->state == CF_TxnState_HOLD) {
             txn->flags.com.suspended = false;
-            /* As in the end-of-transaction packet below, which finds the send by its sequence number;
-             * this does not depend on that search */
+            /* As for the end-of-transaction packet below, which matches the send that ends by channel,
+             * sequence number and source entity; this does not depend on that match */
             if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
                 txn->flags.tx.send_md = false;
             }
@@ -1031,25 +1031,33 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
         /* CF_CFDP_FinishTransaction is ending this send. A NAK may have asked it for its Metadata
          * PDU since its last tick; CF_CFDP_S_Tick would then call CF_CFDP_SendMd after the end,
          * which asserts that the send is active. The peer no longer needs the Metadata.
-         * The send is not found with CF_FindTransactionBySequenceNumber: that returns the first match
-         * and looks at the pending queue first, where a send may wait with the same sequence number
-         * (the counter wrapped), and that send needs its flag. */
+         * The send is not found with CF_FindTransactionBySequenceNumber: after the sequence counter
+         * wraps, another send of the channel may have the same number, and that returns the first match,
+         * the pending queue first. The send that ends is the one that is neither free nor held and whose
+         * file CF_CFDP_FinishTransaction has just closed; a send that waits or has started keeps its
+         * Metadata request. */
         const CF_Channel_t* chan = CfBridge_Channel(eot.txn.channel);
+        CfBridge_Pending* pending = &s->pending[eot.txn.channel];
+        const bool headHasNumber = pending->valid && (pending->info.seqNum == eot.txn.seqNum);
+        bool ended = false;
+        bool headEnded = false;
         for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
             CF_Transaction_t* txn = &s->app.engine.transactions[i];
             if ((txn->chan_ptr == chan) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
                 (txn->history->seq_num == eot.txn.seqNum) && (txn->history->src_eid == eot.txn.srcEid) &&
-                (txn->flags.com.q_index != CF_QueueIdx_PEND) && (txn->flags.com.q_index != CF_QueueIdx_FREE)) {
+                (txn->flags.com.q_index != CF_QueueIdx_PEND) && (txn->flags.com.q_index != CF_QueueIdx_FREE) &&
+                (txn->state != CF_TxnState_HOLD) && !OS_ObjectIdDefined(txn->fd)) {
                 txn->flags.tx.send_md = false;
+                ended = true;
+                headEnded = headEnded || (headHasNumber && (txn == pending->txn));
             }
         }
-    }
-
-    CfBridge_Pending* pending = &s->pending[eot.txn.channel];
-    if (pending->valid && eot.txn.isTx && (pending->info.seqNum == eot.txn.seqNum)) {
-        /* Defensive: no unit test makes the engine end the head of a pending queue with this packet
-         * in the cycle that recorded it */
-        pending->eotSeen = true;
+        if (headHasNumber && (headEnded || !ended)) {
+            /* The packet is that of the recorded head of the pending queue, not of another send with
+             * its sequence number. Defensive: no unit test makes the engine end the head with this
+             * packet in the cycle that recorded it. */
+            pending->eotSeen = true;
+        }
     }
     CfShim_Eot(&eot);
     return CFE_SUCCESS;

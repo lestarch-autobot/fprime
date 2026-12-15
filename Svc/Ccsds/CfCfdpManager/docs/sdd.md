@@ -33,7 +33,7 @@ It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field va
 | CFCFDP-020 | The component shall report the Table 3 counters of each channel every cycle. | Unit Test |
 | CFCFDP-021 | The component shall report every transfer completion and failure with a Table 5 transfer event. | Unit Test |
 | CFCFDP-022 | The component shall report the result of each accepted `fileIn` request on `fileDoneOut`. | Unit Test |
-| CFCFDP-023 | The component shall reject, with `VALIDATION_ERROR` and a Table 5 event, a command whose channel is at or above `NumChannels`, whose poll slot is at or above `MaxPollingDirPerChan`, or whose poll interval is zero. | Unit Test |
+| CFCFDP-023 | The component shall reject, with `VALIDATION_ERROR` and a Table 5 event, a command whose channel is at or above `NumChannels` (except `ResetCounters` with channel `0xFF`, which resets every channel, as in `CfdpManager`), whose poll slot is at or above `MaxPollingDirPerChan`, or whose poll interval is zero. | Unit Test |
 | CFCFDP-024 | The component shall move a received file to its destination only when the destination resolves inside `rx_dir`, when `rx_dir` is set. | Unit Test |
 | CFCFDP-025 | The component shall end, as failed, a reception whose destination resolves outside a set `rx_dir` when its Metadata PDU is processed. | Unit Test |
 | CFCFDP-026 | The component shall leave the temporary file of a failed reception in `tmp_dir` when `rx_keep_incomplete` is `KEEP`, else delete it. | Unit Test |
@@ -241,7 +241,7 @@ The engine has no command layer once `cf_cmd.c` is left out, so the wrapper perf
 | `SuspendResumeTransaction` | `CF_FindTransactionBySequenceNumber`, `flags.com.suspended` | `CF_DoSuspRes` |
 | `CancelTransaction` | `CF_CFDP_CancelTransaction` | `CF_CancelCmd` |
 | `AbandonTransaction` | `CF_CFDP_FinishTransaction` | `CF_AbandonCmd` |
-| `ResetCounters` | `channels[ch].stat.counters` | `CF_ResetCountersCmd` |
+| `ResetCounters` | `channels[ch].stat.counters`; channel `0xFF` resets every channel | `CF_ResetCountersCmd` |
 
 **Table 3 - Telemetry**
 
@@ -343,7 +343,7 @@ Containment is textual, as in `CfdpManager`: the destination is normalized and m
 | Engine behavior | Correction | Test |
 |---|---|---|
 | A history taken for a new transaction keeps the status of the transaction that used it last, so a send can start as failed | The status of every history not in use is cleared after each cycle and each received PDU | `HistoryReuse` |
-| A NAK for Metadata that arrives after the end-of-transaction report of a send makes the engine encode into a transaction that is closing, which asserts | `flags.tx.send_md` is cleared when the end-of-transaction report of a send is taken | `FuzzReceive.NakForMetadata*` |
+| A NAK for Metadata that arrives after the end-of-transaction report of a send makes the engine encode into a transaction that is closing, which asserts | `flags.tx.send_md` is cleared when the end-of-transaction report of a send is taken, for the send that ends (of the channel, with its sequence number, neither waiting nor held, its file just closed; after the sequence counter wraps another send may have the number), and each cycle for a held send | `FuzzReceive.NakForMetadata*`, `FuzzReceive.SeedThat*` |
 | A retransmission that cannot seek or read is tried again at every PDU of every cycle until the peer gives up | The send is failed with read failure and `flags.tx.fd_nak_pending` is cleared | `FileErrors.SeekErrorFailsTheSend` |
 | A first transmission of File Data that cannot seek or read is tried again in the same cycle while the count of buffers the engine got rises, up to `max_outgoing_pdus_per_cycle` times (`CF_CFDP_S_Tick_SendFileData`) | The buffer of the PDU that is not sent is returned and taken off `outgoing_counter`, so the engine tries once and the send fails at the next cycle | `FileErrors.ReadErrorFailsTheSend` |
 | A send abandoned in its data sub-state is never recycled | Abandon sets `state_data.sub_state` to complete before `CF_CFDP_FinishTransaction` | `Control.AbandonedSendStopsWithoutPdu` |
@@ -370,7 +370,7 @@ The tag `v7.0.2-rc2-oss` is a release candidate. When `nasa/CF` releases 7.0.2 t
 3. Compare `cf_cmd.c` and `cf_cfdp_sbintf.c` of the new tag with the previous one and carry changes into Table 2 and the three transport functions.
 4. Run the unit tests, `ctest -R cf-vendor-check` in the unit-test build directory (the same check also runs in every build of the module, so a build of a tree with a changed, removed or added file fails) and the Table 8 system tests; they are the re-validation procedure.
 
-Besides Table 2, the bridge calls `CF_CFDP_ArmInactTimer`, `CF_CFDP_InitEngine`, `CF_CFDP_CycleEngine`, `CF_CFDP_DisableEngine`, `CF_CFDP_DecodeStart`, `CF_CFDP_EncodeStart`, `CF_CFDP_ReceivePdu`, `CF_FindTransactionBySequenceNumber`, `CF_CFDP_GetTempName`, `CF_GetChannelFromTxn`, `CF_MoveTransaction`, `CF_CFDP_SetTxnStatus` (to end a rejected reception), `CF_CFDP_FinishTransaction` (for Abandon only).
+Besides Table 2, the bridge calls `CF_CFDP_ArmInactTimer`, `CF_CFDP_InitEngine`, `CF_CFDP_CycleEngine`, `CF_CFDP_DisableEngine`, `CF_CFDP_DecodeStart`, `CF_CFDP_EncodeStart`, `CF_CFDP_ReceivePdu`, `CF_FindTransactionBySequenceNumber`, `CF_CFDP_GetTempName`, `CF_GetChannelFromTxn`, `CF_MoveTransaction`, `CF_CFDP_SetTxnStatus` (to end a rejected reception), `CF_CFDP_TxnIsOK`, `CF_CFDP_FinishTransaction` (for Abandon only).
 The bridge reads or writes these engine internals: `CF_AppData.engine`, `config`, `config.polldir[]`, `transactions[]`, `channels[].qs[]`, `channels[].config`, `channels[].stat`, `channels[].stat.num_cmd_tx`, `channels[].stat.outgoing_counter`, `seq_num`, `in.rx_pdudata`, `in.decode`, `out`; of a playback or poll slot `busy`, `diropen`, `dir_id`, `dest_id`, `pending_file`, `timer_set` and `num_ts`; of a transaction `state`, `state_data.sub_state`, `state_data.cached_pos`, `fd`, `fsize`, `pb`, `history`, `flags.com.suspended`, `flags.com.q_index`, `flags.com.canceled`, `flags.com.crc_complete`, `flags.com.inactivity_fired`, `flags.tx.cmd_tx`, `flags.tx.send_md`, `flags.tx.fd_nak_pending`, `flags.rx.md_recv`, `flags.rx.tempfile_created`, `flags.rx.send_nak`, `flags.rx.send_fin`, `flags.rx.eof_count` and `flags.rx.eof_ack_count`; of a transaction also `chan_ptr` and `reliable_mode`; of a history `txn_stat`, `dir`, `seq_num`, `src_eid`, `peer_eid` and `fnames`; and `fnames` of a playback slot.
 The unit tests also use `CF_GetEngine`, `CF_CList_Traverse`, `channels[].cs[]`, `chunks` and `channels[].stat.counters` (`test/ut/EngineAccess.c`). `Shim/CfBridge.c`, and `test/ut/EngineAccess.c` for the unit tests, are the complete list: step 3 above also covers every engine name those files use.
 
