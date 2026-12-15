@@ -45,6 +45,22 @@ void CfCfdpManagerTester ::failOpenFiles() {
     }
 }
 
+U32 CfCfdpManagerTester ::directoryEntriesThisCycle() const {
+    U32 most = 0;
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->component.m_directories); i++) {
+        most = FW_MAX(most, this->component.m_directories[i].entriesThisCycle);
+    }
+    return most;
+}
+
+U32 CfCfdpManagerTester ::openDirectories() const {
+    U32 open = 0;
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->component.m_directories); i++) {
+        open += this->component.m_directories[i].used ? 1 : 0;
+    }
+    return open;
+}
+
 U32 CfCfdpManagerTester ::unaccountedChunkLists() {
     const CfCfdpManager::EngineScope scope(this->component);
     return CfCfdpTest_UnaccountedChunkLists();

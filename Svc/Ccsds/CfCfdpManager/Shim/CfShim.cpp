@@ -9,6 +9,7 @@
 #include <Svc/Ccsds/CfCfdpManager/CfCfdpManager.hpp>
 
 extern "C" {
+#include "CfBridge.h"
 #include "cfe.h"
 }
 
@@ -75,7 +76,11 @@ int32 OS_close(osal_id_t filedes) {
 
 int32 OS_read(osal_id_t filedes, void* buffer, size_t nbytes) {
     FW_ASSERT(buffer != nullptr);
-    return instance().shimFileRead(filedes, static_cast<U8*>(buffer), static_cast<FwSizeType>(nbytes));
+    const int32 result = instance().shimFileRead(filedes, static_cast<U8*>(buffer), static_cast<FwSizeType>(nbytes));
+    if ((result < 0) || (static_cast<size_t>(result) != nbytes)) {
+        CfBridge_SourceFileFault(filedes);
+    }
+    return result;
 }
 
 int32 OS_write(osal_id_t filedes, const void* buffer, size_t nbytes) {
@@ -85,6 +90,9 @@ int32 OS_write(osal_id_t filedes, const void* buffer, size_t nbytes) {
 
 int32 OS_lseek(osal_id_t filedes, int32 offset, uint32 whence) {
     const int32 result = instance().shimFileSeek(filedes, offset, whence);
+    if ((whence == OS_SEEK_SET) && (result != offset)) {
+        CfBridge_SourceFileFault(filedes);
+    }
     // The engine takes a result equal to the offset it asked for as success, and it asks with a
     // 32-bit unsigned File Data offset: 0xFFFFFFFF arrives here as -1, the usual error value
     return ((result < 0) && (result == offset)) ? (result - 1) : result;

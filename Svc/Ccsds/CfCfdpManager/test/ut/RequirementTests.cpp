@@ -8,8 +8,14 @@
 #include <Os/FileSystem.hpp>
 #include <Svc/Ccsds/CfCfdpManager/FppConstantsAc.hpp>
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>
+extern "C" {
+#include <Svc/Ccsds/CfCfdpManager/Shim/CfBridge.h>
+}
 #include <cstdio>
+#include <fstream>
+#include <map>
 #include <memory>
+#include <sstream>
 #include <vector>
 
 namespace Svc {
@@ -202,6 +208,36 @@ TEST(Directories, OverLongEntriesAreSkippedAndReported) {
         EXPECT_EQ(countEntries(dstDir), 1U);
         EXPECT_EQ(countEntries(srcDir), poll ? 2U : 3U) << "the skipped entries stay";
     }
+}
+
+TEST(Directories, AtMostDirectoryEntriesPerReadAreReadInACycle) {
+    constexpr U32 SUBDIRECTORIES = 200;
+    Pair pair;
+    pair.start();
+    const std::string srcDir = pair.scratch.mkdir("s");
+    const std::string dstDir = pair.scratch.mkdir("d");
+    for (U32 i = 0; i < SUBDIRECTORIES; i++) {
+        ASSERT_EQ(::mkdir((srcDir + "/sub" + std::to_string(i)).c_str(), 0700), 0);
+    }
+    writeFile(srcDir + "/file", 100);
+    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, srcDir.c_str(), dstDir.c_str()),
+              Fw::CmdResponse::OK);
+    // 201 entries and ".", "..": four cycles of 64
+    U32 cyclesReading = 0;
+    U32 entries = 0;
+    for (U32 i = 0; (i < 20) && ((i == 0) || (pair.unit->openDirectories() > 0)); i++) {
+        pair.link->step();
+        const U32 read = pair.unit->directoryEntriesThisCycle();
+        EXPECT_LE(read, static_cast<U32>(DirectoryEntriesPerRead));
+        entries += read;
+        cyclesReading += (read > 0) ? 1 : 0;
+    }
+    EXPECT_EQ(pair.unit->openDirectories(), 0U);
+    EXPECT_GE(entries, SUBDIRECTORIES + 1);
+    EXPECT_GE(cyclesReading, (SUBDIRECTORIES + 1) / DirectoryEntriesPerRead + 1);
+    pair.steps(5);
+    EXPECT_TRUE(sameContent(srcDir + "/file", dstDir + "/file"));
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
 }
 
 TEST(Directories, FailedEntryMovesToFailDirOnlyWhenSet) {
@@ -639,6 +675,321 @@ TEST(TelemetryValues, AckLimitOfAReceptionIsCounted) {
     EXPECT_GE(t.get_sentNakSegmentRequests(), 1U);
     EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
     EXPECT_FALSE(fileExists(pair.scratch.path("a.dst")));
+}
+
+}  // namespace Cfdp
+}  // namespace Ccsds
+}  // namespace Svc
+
+// ----------------------------------------------------------------------
+// Parameters (CFCFDP-037, 038, 041)
+// ----------------------------------------------------------------------
+
+namespace Svc {
+namespace Ccsds {
+namespace Cfdp {
+
+namespace {
+
+U32 unsupported(Unit& unit, CfUnsupportedConfig::T field, U8 channel) {
+    U32 n = 0;
+    for (U32 i = 0; i < unit.ev_ConfigUnsupported().size(); i++) {
+        const auto& entry = unit.ev_ConfigUnsupported().at(i);
+        n += ((entry.field == field) && (entry.channelId == channel)) ? 1 : 0;
+    }
+    return n;
+}
+
+//! Cycles from the EOF of a Class 2 reception of 20 000 octets to the FIN
+U32 cyclesFromEofToFin(U32 crcBytesPerCycle) {
+    Pair pair;
+    pair.start();
+    EXPECT_EQ(pair.unit->setRxCrcCalcBytesPerCycle(crcBytesPerCycle), Fw::CmdResponse::OK);
+    pair.peerSends(pair.src("a.src", 20000), pair.scratch.path("a.dst"));
+    pair.steps(60);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+    U32 eof = 0;
+    U32 fin = 0;
+    for (const Pdu& pdu : pair.link->fromB) {
+        if ((PduField::directive(pdu) == PduField::EOF_PDU) && (eof == 0)) {
+            eof = pdu.step;
+        }
+    }
+    for (const Pdu& pdu : pair.link->fromA) {
+        if ((PduField::directive(pdu) == PduField::FIN) && (fin == 0)) {
+            fin = pdu.step;
+        }
+    }
+    EXPECT_GT(eof, 0U);
+    EXPECT_GT(fin, eof);
+    return fin - eof;
+}
+
+}  // namespace
+
+TEST(Parameters, RxCrcCalcBytesPerCycleSetsTheCyclesToTheFin) {
+    const U32 fast = cyclesFromEofToFin(20000);
+    const U32 slow = cyclesFromEofToFin(2000);
+    const U32 byDefault = cyclesFromEofToFin(0);
+    // one cycle for each further part of the file
+    EXPECT_EQ(slow - fast, (20000U / 2000U) - 1);
+    EXPECT_EQ(byDefault - fast, ((20000U + R2CrcChunkSize - 1) / R2CrcChunkSize) - 1) << "0 is R2CrcChunkSize";
+}
+
+TEST(Parameters, LocalEidChangeAppliesToTheNextCycle) {
+    Pair pair;
+    pair.start();
+    ASSERT_EQ(pair.unit->setLocalEid(77), Fw::CmdResponse::OK);
+    const std::string src = pair.src("a.src", 500);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    pair.steps(5);
+    ASSERT_FALSE(pair.link->fromA.empty());
+    for (const Pdu& pdu : pair.link->fromA) {
+        // source entity ID: the four octets after the fixed header
+        // source entity ID: the octet after the fixed header, at the identifier width of these entities
+        ASSERT_EQ(pdu.bytes.at(3), 0);
+        EXPECT_EQ(pdu.bytes.at(4), 77);
+    }
+    // a PDU for the old entity ID is no longer accepted
+    pair.unit->clear();
+    pair.peerSends(src, pair.scratch.path("b.dst"), Class::CLASS_1);
+    pair.steps(10);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    EXPECT_FALSE(fileExists(pair.scratch.path("b.dst")));
+}
+
+TEST(Parameters, AckLimitAndTimerChangeApplyToARunningTransaction) {
+    Pair pair;
+    pair.unitConfig.ackTimer = 100;
+    pair.unitConfig.ackLimit = 10;
+    pair.start();
+    pair.link->filter = unitIsNotHeard();
+    const std::string src = pair.src("a.src", 500);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), "a.dst"),
+              Fw::CmdResponse::OK);
+    pair.steps(5);
+    ASSERT_EQ(count(pair.link->fromA, false, PduField::EOF_PDU), 1U);
+    NodeConfig changed = pair.unitConfig;
+    changed.ackTimer = 1;
+    changed.ackLimit = 2;
+    changed.nackLimit = 2;
+    ASSERT_EQ(pair.unit->setChannels(changed), Fw::CmdResponse::OK);
+    // the timer armed with 100 runs out first; the new limit then ends the send
+    pair.steps(110);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(count(pair.link->fromA, false, PduField::EOF_PDU), 1U + changed.ackLimit);
+    EXPECT_EQ(pair.unit->telemetry(0).get_faultAckLimit(), 1U);
+}
+
+TEST(Parameters, TmpDirAndFailDirOfChannel0ServeEveryChannel) {
+    Pair pair;
+    const std::string tmp0 = pair.unitConfig.tmpDir;
+    pair.unitConfig.tmpDirChannel1 = pair.scratch.mkdir("tmp1");
+    pair.unitConfig.failDirChannel1 = pair.scratch.mkdir("fail1");
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.start();
+    pair.steps(2);
+    EXPECT_EQ(unsupported(*pair.unit, CfUnsupportedConfig::TMP_DIR, 1), 1U);
+    EXPECT_EQ(unsupported(*pair.unit, CfUnsupportedConfig::FAIL_DIR, 1), 1U);
+    EXPECT_EQ(pair.unit->ev_ConfigUnsupported().size(), 2U);
+    // a reception on channel 1 uses the directory of channel 0
+    pair.peerSends(pair.src("a.src", 3000), pair.scratch.path("a.dst"), Class::CLASS_2, 1);
+    pair.steps(3);
+    EXPECT_EQ(countEntries(tmp0), 1U);
+    EXPECT_EQ(countEntries(pair.unitConfig.tmpDirChannel1), 0U);
+    pair.steps(20);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+}
+
+TEST(Parameters, TmpDirTooLongIsReplacedByTheDefault) {
+    Pair pair;
+    pair.unitConfig.tmpDir = "/" + std::string(MaxFilePathSize - 32, 't');
+    pair.start();
+    pair.steps(2);
+    EXPECT_EQ(unsupported(*pair.unit, CfUnsupportedConfig::TMP_DIR, 0), 1U);
+    const std::string src = pair.src("a.src", 500);
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst);
+    pair.steps(20);
+    EXPECT_TRUE(sameContent(src, dst));
+}
+
+TEST(Parameters, FileInDefaultChannelOutOfRangeFailsTheRequest) {
+    Pair pair;
+    pair.start();
+    ASSERT_EQ(pair.unit->setFileInDefaults(NumChannels, PEER_EID, Class::CLASS_1, Keep::KEEP), Fw::CmdResponse::OK);
+    const std::string src = pair.src("a.src", 500);
+    const Svc::SendFileResponse response = pair.unit->fileIn(src.c_str(), "a.dst");
+    pair.steps(5);
+    EXPECT_EQ(response.get_status(), Svc::SendFileStatus::STATUS_OK)
+        << "queued; the parameter is read when it is taken";
+    ASSERT_EQ(pair.unit->fileDone().size(), 1U);
+    EXPECT_EQ(pair.unit->fileDone().at(0).resp.get_status(), Svc::SendFileStatus::STATUS_INVALID);
+    ASSERT_EQ(pair.unit->ev_InvalidChannel().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_InvalidChannel().at(0).channelId, NumChannels);
+    EXPECT_TRUE(pair.link->fromA.empty());
+}
+
+// ----------------------------------------------------------------------
+// Seek error (CFCFDP-043)
+// ----------------------------------------------------------------------
+
+TEST(FileErrors, SeekErrorFailsTheSend) {
+    Pair pair;
+    pair.start();
+    pair.link->filter = loseFileData(LinkDirection::A_TO_B, 1);
+    const std::string src = pair.src("a.src", 5000);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    // the file is sent in the first cycle; the NAK then asks for a segment before the file position
+    for (U32 i = 0; (i < 5) && (count(pair.link->fromA, true) < 6U); i++) {
+        pair.link->step();
+    }
+    ASSERT_EQ(count(pair.link->fromA, true), 6U);
+    ASSERT_EQ(count(pair.link->fromB, false, PduField::NAK), 0U);
+    pair.unit->failOpenFiles();
+    pair.steps(30);
+    const ChannelTelemetry t = pair.unit->telemetry(0);
+    // a retransmission fails once for a NAK, not at every PDU of every cycle until the peer gives up
+    ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+    EXPECT_GE(t.get_faultFileSeek(), 1U);
+    EXPECT_LE(t.get_faultFileSeek(), count(pair.link->fromB, false, PduField::NAK));
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 0U);
+    EXPECT_EQ(count(pair.link->fromA, true), 6U) << "no File Data after the error";
+}
+
+// ----------------------------------------------------------------------
+// Engine storage (design bound)
+// ----------------------------------------------------------------------
+
+TEST(EngineStorage, FitsTheDesignBound) {
+    const size_t size = CfBridge_StorageSize();
+    ::testing::Test::RecordProperty("engineStorageOctets", std::to_string(size));
+    std::printf("[   INFO   ] engine storage %zu octets\n", size);
+    EXPECT_LE(size, 512U * 1024U);
+}
+
+// ----------------------------------------------------------------------
+// Ground dictionary (CFCFDP-035, 036)
+// ----------------------------------------------------------------------
+
+namespace {
+
+struct EventModel {
+    std::string name;
+    std::string arguments;
+    std::string severity;
+    std::string format;
+    I64 id = -1;
+};
+
+std::string squeezed(const std::string& text) {
+    std::string out;
+    for (const char c : text) {
+        if ((c != ' ') && (c != '\t') && (c != '\n') && (c != '\\')) {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+//! The event definitions of an .fppi file, in order, without annotations
+std::vector<EventModel> eventsOf(const std::string& path) {
+    std::ifstream in(path);
+    EXPECT_TRUE(in.good()) << path;
+    std::string text;
+    std::string line;
+    while (std::getline(in, line)) {
+        // a format string holds no '@' and no '#' in either file
+        const size_t comment = line.find_first_of("@#");
+        text += line.substr(0, comment) + "\n";
+    }
+    std::vector<EventModel> events;
+    size_t at = 0;
+    while ((at = text.find("event ", at)) != std::string::npos) {
+        if ((at != 0) && (text[at - 1] != '\n')) {
+            at += 6;
+            continue;
+        }
+        size_t end = text.find("\nevent ", at);
+        end = (end == std::string::npos) ? text.size() : end;
+        const std::string block = text.substr(at, end - at);
+        EventModel event;
+        const size_t nameEnd = block.find_first_of("( ", 6);
+        event.name = block.substr(6, nameEnd - 6);
+        const size_t severity = block.find("severity ");
+        const size_t open = block.find('(');
+        if ((open != std::string::npos) && (open < severity)) {
+            event.arguments = squeezed(block.substr(open, block.find(')', open) - open + 1));
+        }
+        const size_t severityEnd = block.find_first_of("\\\n", severity);
+        event.severity = squeezed(block.substr(severity + 9, severityEnd - severity - 9));
+        const size_t format = block.find("format \"");
+        event.format = block.substr(format + 8, block.find('"', format + 8) - format - 8);
+        const size_t id = block.find(" id ");
+        if (id != std::string::npos) {
+            event.id = std::stol(block.substr(id + 4), nullptr, 0);
+        }
+        events.push_back(event);
+        at = end;
+    }
+    return events;
+}
+
+std::string componentDir() {
+    const std::string file(__FILE__);
+    return file.substr(0, file.rfind("/test/ut/"));
+}
+
+}  // namespace
+
+TEST(Dictionary, RetainedEventsEqualThoseOfCfdpManager) {
+    const std::vector<EventModel> reference = eventsOf(componentDir() + "/../CfdpManager/Events.fppi");
+    const std::vector<EventModel> own = eventsOf(componentDir() + "/Events.fppi");
+    ASSERT_EQ(reference.size(), 84U);
+    U32 retained = 0;
+    for (const EventModel& event : own) {
+        SCOPED_TRACE(event.name);
+        ASSERT_GE(event.id, 0) << "every event states its identifier";
+        if (event.id >= 0x80) {
+            continue;
+        }
+        retained++;
+        // CfdpManager numbers its events by position
+        ASSERT_LT(static_cast<size_t>(event.id), reference.size());
+        const EventModel& same = reference[static_cast<size_t>(event.id)];
+        EXPECT_EQ(same.id, -1);
+        EXPECT_EQ(event.name, same.name);
+        EXPECT_EQ(event.arguments, same.arguments);
+        EXPECT_EQ(event.severity, same.severity);
+        EXPECT_EQ(event.format, same.format);
+    }
+    EXPECT_EQ(retained, 28U);
+}
+
+TEST(Dictionary, CommandsParametersAndTelemetryAreTheModelOfCfdpManager) {
+    std::ifstream in(componentDir() + "/CfCfdpManager.fpp");
+    ASSERT_TRUE(in.good());
+    std::stringstream text;
+    text << in.rdbuf();
+    const std::string model = text.str();
+    for (const char* shared : {"Commands.fppi", "Parameters.fppi", "Telemetry.fppi"}) {
+        EXPECT_NE(model.find(std::string("include \"../CfdpManager/") + shared + "\""), std::string::npos) << shared;
+    }
+    // and defines none of its own
+    std::stringstream lines(model);
+    std::string line;
+    while (std::getline(lines, line)) {
+        line = line.substr(0, line.find_first_of("@#"));
+        EXPECT_EQ(line.find(" command "), std::string::npos) << line;
+        const size_t param = line.find("param ");
+        EXPECT_TRUE((param == std::string::npos) || (line.find(" port ", param) != std::string::npos)) << line;
+        const size_t telemetry = line.find("telemetry ");
+        EXPECT_TRUE((telemetry == std::string::npos) || (line.find(" port ", telemetry) != std::string::npos)) << line;
+    }
 }
 
 }  // namespace Cfdp

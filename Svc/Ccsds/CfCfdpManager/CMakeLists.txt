@@ -49,8 +49,12 @@ set(CF_ENGINE_INCLUDES
     "${CMAKE_CURRENT_LIST_DIR}/cf/config"
 )
 target_include_directories(Svc_Ccsds_CfCfdpManager BEFORE PRIVATE ${CF_ENGINE_INCLUDES})
-# The engine files may not be edited, so they are compiled with their own warning set
-set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+# The engine files may not be edited, so the warning classes they raise under the project flags
+# are turned off for them alone; any other diagnostic still stops the build.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    set(CF_ENGINE_WARNINGS -Wno-conversion -Wno-sign-conversion -Wno-sign-compare -Wno-format-truncation)
+    set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "${CF_ENGINE_WARNINGS}")
+endif()
 
 ### Unit Tests ###
 # The tests run the existing CfdpManager beside CfCfdpManager, as reference and as peer. Its tester
@@ -88,9 +92,15 @@ if (TARGET Svc_Ccsds_CfCfdpManager_ut_exe)
         PROPERTIES
             COMPILE_DEFINITIONS "${CF_ENGINE_DEFINITIONS}"
             INCLUDE_DIRECTORIES "${CF_ENGINE_INCLUDES}"
-            COMPILE_OPTIONS "-w"
+            # the inline functions of the engine headers
+            COMPILE_OPTIONS "${CF_ENGINE_WARNINGS}"
     )
     set_source_files_properties(${CFDPMANAGER_UT_GENERATED} PROPERTIES GENERATED TRUE)
     target_sources(Svc_Ccsds_CfCfdpManager_ut_exe PRIVATE ${CFDPMANAGER_UT_GENERATED})
     add_dependencies(Svc_Ccsds_CfCfdpManager_ut_exe Svc_Ccsds_CfdpManager_ut_exe)
+    # The vendored engine tree is the tree recorded in cf/SHA256SUMS
+    add_test(
+        NAME cf-vendor-check
+        COMMAND "${CMAKE_COMMAND}" "-DCF_DIR=${CMAKE_CURRENT_LIST_DIR}/cf" -P "${CMAKE_CURRENT_LIST_DIR}/VendorCheck.cmake"
+    )
 endif()

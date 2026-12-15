@@ -29,6 +29,10 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     U32 unaccountedChunkLists();
     //! Close the Os::File of every file the engine has open, so that its next read, write or seek fails
     void failOpenFiles();
+    //! The most entries read from one open directory in the cycle so far
+    U32 directoryEntriesThisCycle() const;
+    //! Number of directories the engine has open
+    U32 openDirectories() const;
 
     CfCfdpManager component;
 

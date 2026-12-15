@@ -144,6 +144,14 @@ class Unit : public CfCfdpManagerTester {
         this->paramSet_ChannelConfig(config.channels(), Fw::ParamValid::VALID);
         return this->command([&]() { this->paramSend_ChannelConfig(0, 0); });
     }
+    Fw::CmdResponse setLocalEid(EntityId eid) {
+        this->paramSet_LocalEid(eid, Fw::ParamValid::VALID);
+        return this->command([&]() { this->paramSend_LocalEid(0, 0); });
+    }
+    Fw::CmdResponse setRxCrcCalcBytesPerCycle(U32 bytes) {
+        this->paramSet_RxCrcCalcBytesPerCycle(bytes, Fw::ParamValid::VALID);
+        return this->command([&]() { this->paramSend_RxCrcCalcBytesPerCycle(0, 0); });
+    }
     Fw::CmdResponse setChunkSize(U32 size) {
         this->paramSet_OutgoingFileChunkSize(size, Fw::ParamValid::VALID);
         return this->command([&]() { this->paramSend_OutgoingFileChunkSize(0, 0); });

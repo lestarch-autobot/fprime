@@ -405,6 +405,20 @@ void CfBridge_SetRxDestination(uint8 channel, uint32 srcEid, uint32 seqNum, cons
     CfBridge_CopyString(txn->history->fnames.dst_filename, path, sizeof(txn->history->fnames.dst_filename));
 }
 
+void CfBridge_SourceFileFault(uint32 fd) {
+    CfBridge_Storage* s = CfBridge_Get();
+    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2)) && (txn->history != NULL) &&
+            (txn->history->dir == CF_Direction_TX) && OS_ObjectIdDefined(txn->fd) && (txn->fd == fd)) {
+            /* as the engine does for the first transmission of File Data */
+            CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_READ_FAILURE);
+            /* the engine repeats a retransmission that sent nothing until the cycle's PDU limit */
+            txn->flags.tx.fd_nak_pending = false;
+        }
+    }
+}
+
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];

@@ -143,6 +143,10 @@ void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeErr
 //! Replace the destination path of the reception (srcEid, seqNum)
 void CfBridge_SetRxDestination(uint8 channel, uint32 srcEid, uint32 seqNum, const char* path);
 
+//! Fail the send that reads file fd: the engine does not fail a send whose retransmission cannot
+//! seek or read, and would try again every cycle until the peer gives up
+void CfBridge_SourceFileFault(uint32 fd);
+
 //! Find the active reception whose temporary file is path
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info);
 
