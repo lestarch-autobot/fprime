@@ -1532,6 +1532,9 @@ TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {
     EXPECT_STREQ(pair.unit->ev_RxFileTransferCompleted().at(0).destFile.toChar(),
                  (pair.unitConfig.rxDir + "/in?side.dst").c_str());
     EXPECT_TRUE(sameContent(src, pair.unitConfig.rxDir + "/in\x01side.dst"));
+    // announced under the name it is stored with
+    ASSERT_EQ(pair.unit->announced().size(), 1U);
+    EXPECT_STREQ(pair.unit->announced().at(0).file_name.toChar(), (pair.unitConfig.rxDir + "/in\x01side.dst").c_str());
 }
 
 TEST(RxPath, IncompleteFileIsKeptWhenConfigured) {
@@ -1901,6 +1904,18 @@ TEST(EngineEvents, TypeOfTheEngineSelectsTheEvent) {
     EXPECT_STREQ(unit.ev_EngineError().at(0).message.toChar(), "error text");
     EXPECT_EQ(unit.ev_EngineError().at(1).cfEventId, 14U);
     EXPECT_STREQ(unit.ev_EngineError().at(1).message.toChar(), "critical text");
+}
+
+TEST(EngineEvents, TextLongerThanTheEventHoldsIsCut) {
+    Pair pair;
+    pair.start();
+    Unit& unit = *pair.unit;
+    unit.clear();
+    const std::string text(400, 'x');
+    unit.engineEvent(15, 3, text.c_str());
+    ASSERT_EQ(unit.ev_EngineError().size(), 1U);
+    // CFCFDP_EVENT_TEXT_SIZE octets with the terminator
+    EXPECT_STREQ(unit.ev_EngineError().at(0).message.toChar(), text.substr(0, 159).c_str());
 }
 
 TEST(Directories, PollWaitsItsIntervalBetweenReads) {

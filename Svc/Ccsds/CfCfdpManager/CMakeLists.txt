@@ -53,7 +53,7 @@ endif()
 
 # The engine reaches its state through the one name CF_AppData; redirect it to the allocator's
 # storage. CF_DEBUG_BUILD enables CF_Assert, which Shim/assert.h maps to FW_CASSERT.
-set(CF_ENGINE_DEFINITIONS "CF_AppData=(*CfCfdp_Shim_AppData())" CF_DEBUG_BUILD)
+set(CF_ENGINE_DEFINITIONS "CF_AppData=(*CfBridge_AppData())" CF_DEBUG_BUILD)
 # Shim/ comes first so that its cfe.h, assert.h and cf_*.h configuration headers are the ones
 # the engine includes by name. A file of one of those names beside the including engine file would be
 # read first; the vendor check refuses a file that cf/SHA256SUMS does not list.

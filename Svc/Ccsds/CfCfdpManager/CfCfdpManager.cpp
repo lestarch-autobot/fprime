@@ -99,7 +99,7 @@ bool pathsFit(const Fw::StringBase& source, const Fw::StringBase& destination) {
 // Octets of the fixed part of a PDU header
 constexpr FwSizeType FIXED_HEADER_SIZE = 4;
 
-// Default of PostInactivitySendRetries and of tmp_dir (Parameters.fppi)
+// Default of PostInactivitySendRetries (Parameters.fppi): another value is reported as unsupported
 constexpr U8 DEFAULT_POST_INACTIVITY_SEND_RETRIES = 3;
 //! Largest number of octets of a received file checksummed in one cycle
 constexpr U32 MAX_RX_CRC_BYTES_PER_CYCLE = 1024U * 1024U;
@@ -107,6 +107,7 @@ constexpr U32 MAX_RX_CRC_BYTES_PER_CYCLE = 1024U * 1024U;
 //! and no fewer than the minimum
 constexpr FwSizeType PDU_QUEUE_RESERVE_DIVISOR = 4;
 constexpr FwSizeType PDU_QUEUE_RESERVE_MIN = 4;
+//! Used when tmp_dir is empty or does not fit the engine
 const char* const DEFAULT_TMP_DIR = "/tmp";
 //! Last character of a path the engine cut short (CF_FILENAME_TRUNCATED)
 constexpr U8 TRUNCATED_PATH_MARK = '$';
@@ -322,6 +323,7 @@ void CfCfdpManager ::run_handler(FwIndexType portNum, U32 context) {
     if (this->m_paramsDirty.exchange(false)) {
         this->writeEngineConfig(false);
     }
+    this->stopSendsToOtherEntities();
     this->drainFileInQueue();
     CfBridge_Cycle();
     this->writeTelemetry();
@@ -449,10 +451,6 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
         } else if (!peeked) {
             // the engine drops it: an entity ID or sequence number longer than it holds
             admitted = true;
-        } else if (this->boundElsewhere(channel, towardReceiver ? srcEid : destEid)) {
-            // The remote entity is the source of a PDU of a file sender and the destination of one of a
-            // file receiver
-            reason = CfRxDropReason::OTHER_ENTITY;
         } else if ((srcEid == localEid) && (towardReceiver || (destEid == localEid))) {
             // The engine opens a reception for an unknown transaction whose destination is the local
             // entity, whatever the direction bit says. With the local entity as source it would have the
@@ -464,6 +462,10 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             // The peer cannot know a send that has sent nothing. The engine would dispatch the PDU to it,
             // and a Finished PDU would end it without an end-of-transaction packet.
             reason = CfRxDropReason::SEND_NOT_STARTED;
+        } else if (this->boundElsewhere(channel, towardReceiver ? srcEid : destEid)) {
+            // The remote entity is the source of a PDU of a file sender and the destination of one of a
+            // file receiver
+            reason = CfRxDropReason::OTHER_ENTITY;
         } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
             reason = CfRxDropReason::DUPLICATE_TRANSACTION;
         } else if (!CfBridge_TransactionKnown(channel, srcEid, seqNum) &&
@@ -919,11 +921,10 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
     for (U8 i = 0; i < NumChannels; i++) {
         const ChannelParams& channel = channels[i];
         moveDirs[i] = channel.get_move_dir();
-        // The engine holds a timer as a 32-bit count of cycles, and a finished transaction for twice the
-        // ACK timer: a longer time is limited to what that count holds
-        const U32 longestTimer = this->longestTime() / 2;
-        channelConfigs[i].ackTimerSec = FW_MIN(channel.get_ack_timer(), longestTimer);
-        channelConfigs[i].inactivityTimerSec = FW_MIN(channel.get_inactivity_timer(), longestTimer);
+        // The engine holds a timer as a 32-bit count of cycles: a longer time is limited to what that
+        // count holds. It holds a finished transaction for twice the ACK timer, so that timer has half.
+        channelConfigs[i].ackTimerSec = FW_MIN(channel.get_ack_timer(), this->longestTime() / 2);
+        channelConfigs[i].inactivityTimerSec = FW_MIN(channel.get_inactivity_timer(), this->longestTime());
         channelConfigs[i].ackLimit = channel.get_ack_limit();
         channelConfigs[i].maxOutgoingPdusPerCycle = channel.get_max_outgoing_pdus_per_cycle();
         channelConfigs[i].moveDir = moveDirs[i].toChar();
@@ -1135,15 +1136,30 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
     } else if (success) {
         this->log_ACTIVITY_HI_RxFileTransferCompleted(cfdpClass, info.seqNum, info.srcEid, srcFile, localEid, dstFile,
                                                       fileSize);
-        // The file is stored under its destination name: the engine moved it there before it ended the reception
-        if (this->isConnected_fileAnnounce_OutputPort(0)) {
-            // the name as stored, not as printed in the event
-            Fw::String fileName(info.dstFile);
-            this->fileAnnounce_out(0, fileName);
-        }
     } else {
         this->log_WARNING_LO_RxFileTransferFailed(cfdpClass, info.seqNum, info.srcEid, srcFile, localEid, dstFile,
                                                   conditionCode);
+    }
+}
+
+void CfCfdpManager ::stopSendsToOtherEntities() {
+    Fw::ParamValid valid;
+    const CfChannelPeers peers = this->paramGet_ChannelPeers(valid);
+    for (U8 channel = 0; channel < NumChannels; channel++) {
+        if (peers[channel].get_bound() != Fw::Enabled::ENABLED) {
+            continue;
+        }
+        const EntityId entity = peers[channel].get_entity();
+        U32 destEid = 0;
+        // Each pass stops one poll, playback or waiting send for good, so the passes end; the bound is
+        // every one a channel can hold
+        bool stopped = true;
+        for (U32 i = 0; (i < MAX_SENDS_TO_STOP) && stopped; i++) {
+            stopped = CfBridge_StopSendToOther(channel, entity, &destEid);
+            if (stopped) {
+                this->log_WARNING_LO_ChannelEntityMismatch(channel, entity, destEid);
+            }
+        }
     }
 }
 
@@ -1567,7 +1583,15 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
     } else {
         // a move of a sent or failed file to a target that fits
     }
-    return (Os::FileSystem::moveFile(source, destination) == Os::FileSystem::OP_OK) ? SHIM_SUCCESS : SHIM_ERROR;
+    const bool moved = (Os::FileSystem::moveFile(source, destination) == Os::FileSystem::OP_OK);
+    // The received file is now stored under its destination name. It is announced here and not with
+    // RxFileTransferCompleted: a Class 2 reception can still end as failed while it waits for the ACK of
+    // its FIN, and its file stays stored.
+    if (moved && isReception && this->isConnected_fileAnnounce_OutputPort(0)) {
+        Fw::String fileName(destination);
+        this->fileAnnounce_out(0, fileName);
+    }
+    return moved ? SHIM_SUCCESS : SHIM_ERROR;
 }
 
 // ----------------------------------------------------------------------

@@ -171,7 +171,7 @@ void CfBridge_SourceFileFault(uint32_t fd);
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info);
 
 //! The engine storage; the engine's CF_AppData names its result. Declared by the engine's cf_app.h.
-//! CF_AppData_t* CfCfdp_Shim_AppData(void);
+//! CF_AppData_t* CfBridge_AppData(void);
 
 //! The send the engine may start in the current cycle on the channel being cycled
 bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info);
@@ -213,6 +213,11 @@ bool CfBridge_PollStart(uint8_t channel,
 
 //! Disable a poll slot and close its directory; returns false when it is not enabled
 bool CfBridge_PollStop(uint8_t channel, uint8_t pollId);
+
+//! Stop one source of sends of the channel to an entity other than `entity`: a poll slot, the reading of
+//! a playback directory, or a send that waits on the pending queue, which is abandoned. Returns false
+//! when there is none left; else `destEid` is the entity it sent to. Sends that have started go on.
+bool CfBridge_StopSendToOther(uint8_t channel, uint32_t entity, uint32_t* destEid);
 
 //! Freeze or thaw a channel
 void CfBridge_SetFrozen(uint8_t channel, bool frozen);

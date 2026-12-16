@@ -228,9 +228,9 @@ TEST_P(TickRate, Class1FilesAtOneASecondAreStored) {
     for (U32 i = 0; i < files; i++) {
         stored += sameContent(src, two.scratch.path("f" + std::to_string(i))) ? 1 : 0;
     }
-    // A reception holds one of the MaxSimultaneousRx (5) places for 2 * ack_timer seconds and 8 cycles:
-    // 12 seconds at one cycle a second, where one file a second fills the places and files are lost,
-    // and 4.8 and 4.08 seconds at 10 and 100, where it does not (SDD section 7)
+    // A reception holds one of the MaxSimultaneousRx (5) places for 2 * ack_timer seconds and 6 cycles:
+    // 10 seconds at one cycle a second, where one file a second fills the places and files are lost,
+    // and 4.6 and 4.06 seconds at 10 and 100, where it does not (SDD section 7)
     if (rate == 1) {
         EXPECT_LT(stored, files);
     } else {
@@ -257,6 +257,43 @@ TEST(TickRateLimits, TimerLongerThanTheEngineCountsIsLimited) {
     }
     EXPECT_EQ(stepsOf(two.link->fromA, PduField::EOF_PDU).size(), 1U) << "the EOF is not sent again";
     EXPECT_EQ(two.a->ev_TxFileTransferFailed().size(), 0U);
+}
+
+TEST(TickRateLimits, AckTimerIsLimitedToHalfSoThatTheHoldOfTwiceItFits) {
+    const U32 rate = 100;
+    Two two(rate);
+    // fits the count itself; twice it, the hold of a finished transaction, is 104 cycles more than 2^32
+    two.configA.ackTimer = 21474837;
+    two.start();
+    const std::string src = two.src("a.src", 500);
+    ASSERT_EQ(two.b->sendFileCmd(0, A_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), two.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    for (U32 i = 0; i < 400; i++) {
+        two.link->step();
+    }
+    ASSERT_EQ(two.a->ev_RxFileTransferCompleted().size(), 1U);
+    EXPECT_EQ(two.a->telemetry(0).get_queueRx(), 1U) << "the finished reception is still held after 104 cycles";
+}
+
+TEST(TickRateLimits, InactivityTimerLongerThanTheEngineCountsIsLimited) {
+    const U32 rate = 100;
+    Two two(rate);
+    // times the rate this is 4 cycles more than 2^32
+    two.configA.inactivityTimer = 42949673;
+    two.start();
+    // the Metadata PDU arrives, then nothing
+    two.link->filter = [](LinkDirection d, Pdu& pdu) {
+        return (d == LinkDirection::A_TO_B) ||
+               (!PduField::isFileData(pdu) && (PduField::directive(pdu) == PduField::METADATA));
+    };
+    const std::string src = two.src("a.src", 500);
+    ASSERT_EQ(two.b->sendFileCmd(0, A_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), two.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    for (U32 i = 0; i < 300; i++) {
+        two.link->step();
+    }
+    EXPECT_EQ(two.a->telemetry(0).get_queueRx(), 1U);
+    EXPECT_EQ(two.a->ev_RxFileTransferFailed().size(), 0U) << "the reception does not time out after 4 cycles";
 }
 
 TEST(TickRateLimits, PollIntervalLongerThanTheEngineCountsIsLimited) {

@@ -64,6 +64,10 @@ struct NodeConfig {
     std::map<U8, EntityId> boundPeers;
     //! When false, ChannelConfig is not set: the component takes the default of its model
     bool setChannelConfig = true;
+    //! False leaves the fileAnnounce port of a CfCfdpManager unconnected, as a topology wired for CfdpManager does
+    bool connectFileAnnounce = true;
+    //! False leaves ChannelPeers at the default of the model
+    bool setChannelPeers = true;
     //! Rate of the run port given to configure(), in cycles per second (CfCfdpManager instances only)
     U32 ticksPerSecond = 1;
     //! Applied to each channel last, to give channels different values
@@ -103,7 +107,7 @@ struct NodeConfig {
 class Node {
   public:
     virtual ~Node() = default;
-    //! Run one 1 Hz cycle and everything it queues
+    //! Run one cycle of the schedule port and everything it queues
     virtual void cycle() = 0;
     //! Deliver one PDU to dataIn, with fill octets after it
     virtual void receive(const Pdu& pdu, FwSizeType fill = 0) = 0;

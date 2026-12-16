@@ -133,6 +133,13 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     //! Largest number of dataIn buffers awaiting their return
     static constexpr FwSizeType REFUSED_PDU_DEPTH = 32;
 
+    //! Polls, playbacks and waiting sends a channel can hold: what stopSendsToOtherEntities can stop
+    static constexpr U32 MAX_SENDS_TO_STOP =
+        CFCFDP_MAX_POLLING_DIR_PER_CHAN + CFCFDP_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN +
+        CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN +
+        ((CFCFDP_MAX_POLLING_DIR_PER_CHAN + CFCFDP_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN) *
+         CFCFDP_NUM_TRANSACTIONS_PER_PLAYBACK);
+
     static constexpr FwSizeType NUM_FILE_IN_TRANSACTIONS =
         static_cast<FwSizeType>(CFCFDP_NUM_CHANNELS) * CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN;
 
@@ -253,6 +260,10 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
 
     //! True when the channel may send to the entity; raises ChannelEntityMismatch otherwise
     bool admitSend(U8 channel, EntityId destEid);
+
+    //! On each bound channel, stop the polls, playbacks and waiting sends to another entity, each with
+    //! ChannelEntityMismatch: those accepted before the channel was bound
+    void stopSendsToOtherEntities();
 
     //! Longest time in seconds that the engine counts in cycles at the configured rate
     U32 longestTime() const;

@@ -227,7 +227,7 @@ size_t CfBridge_StorageSize(void) {
     return sizeof(CfBridge_Storage);
 }
 
-CF_AppData_t* CfCfdp_Shim_AppData(void) {
+CF_AppData_t* CfBridge_AppData(void) {
     return &CfBridge_Get()->app;
 }
 
@@ -622,61 +622,53 @@ void CfBridge_SourceFileFault(uint32 fd) {
     }
 }
 
-bool CfBridge_RxDeclaredSize(const char* path, uint32* size) {
+/* The active reception whose temporary file is `path`, or NULL */
+static CF_Transaction_t* CfBridge_RxOfTempName(const char* path) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
-    bool found = false;
+    CF_Transaction_t* match = NULL;
     CF_Assert(path != NULL);
-    CF_Assert(size != NULL);
-    for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && !found; i++) {
-        const CF_Transaction_t* txn = &s->app.engine.transactions[i];
-        if (CfBridge_IsActiveRx(txn) && txn->flags.rx.md_recv) {
+    for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && (match == NULL); i++) {
+        CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (CfBridge_IsActiveRx(txn)) {
             CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
             if (strncmp(tempName, path, sizeof(tempName)) == 0) {
-                *size = txn->fsize;
-                found = true;
+                match = txn;
             }
         }
+    }
+    return match;
+}
+
+bool CfBridge_RxDeclaredSize(const char* path, uint32* size) {
+    CF_Assert(size != NULL);
+    const CF_Transaction_t* txn = CfBridge_RxOfTempName(path);
+    const bool found = (txn != NULL) && txn->flags.rx.md_recv;
+    if (found) {
+        *size = txn->fsize;
     }
     return found;
 }
 
 void CfBridge_RxPastSizeBound(const char* path) {
     CfBridge_Storage* s = CfBridge_Get();
-    char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
-    CF_Assert(path != NULL);
-    for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
-        CF_Transaction_t* txn = &s->app.engine.transactions[i];
-        if (CfBridge_IsActiveRx(txn)) {
-            CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
-            if ((strncmp(tempName, path, sizeof(tempName)) == 0) && CF_CFDP_TxnIsOK(txn)) {
-                /* the status the engine sets for the failed write or seek comes second and is not taken;
-                 * the engine makes no second write or seek for a reception that has failed, so no unit
-                 * test reaches this with one */
-                ++s->extra[CfBridge_ChannelIndex(txn->chan_ptr)].faultFileSizeMismatch;
-                CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_FILE_SIZE_ERROR);
-            }
-        }
+    CF_Transaction_t* txn = CfBridge_RxOfTempName(path);
+    /* the status the engine sets for the failed write or seek comes second and is not taken;
+     * the engine makes no second write or seek for a reception that has failed, so no unit
+     * test reaches this with one */
+    if ((txn != NULL) && CF_CFDP_TxnIsOK(txn)) {
+        ++s->extra[CfBridge_ChannelIndex(txn->chan_ptr)].faultFileSizeMismatch;
+        CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_FILE_SIZE_ERROR);
     }
 }
 
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info) {
-    CfBridge_Storage* s = CfBridge_Get();
-    char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
-    bool found = false;
-    CF_Assert(path != NULL);
     CF_Assert(info != NULL);
-    for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && !found; i++) {
-        const CF_Transaction_t* txn = &s->app.engine.transactions[i];
-        if (CfBridge_IsActiveRx(txn)) {
-            CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
-            if (strncmp(tempName, path, sizeof(tempName)) == 0) {
-                CfBridge_FillInfo(txn, info);
-                found = true;
-            }
-        }
+    const CF_Transaction_t* txn = CfBridge_RxOfTempName(path);
+    if (txn != NULL) {
+        CfBridge_FillInfo(txn, info);
     }
-    return found;
+    return txn != NULL;
 }
 
 // ----------------------------------------------------------------------
@@ -696,35 +688,11 @@ bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info) {
     return true;
 }
 
-bool CfBridge_FindPlaybackByDir(uint32 dirId, const char** srcDir, const char** dstDir) {
-    CfBridge_Storage* s = CfBridge_Get();
-    const CF_Playback_t* match = NULL;
-    CF_Assert(srcDir != NULL);
-    CF_Assert(dstDir != NULL);
-    for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
-        const CF_LocalChanStat_t* stat = &s->app.engine.channels[i].stat;
-        for (uint32 j = 0; j < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; j++) {
-            if (stat->playback[j].diropen && (stat->playback[j].dir_id == dirId)) {
-                match = &stat->playback[j];
-            }
-        }
-        for (uint32 j = 0; j < CF_MAX_POLLING_DIR_PER_CHAN; j++) {
-            if (stat->poll[j].pb.diropen && (stat->poll[j].pb.dir_id == dirId)) {
-                match = &stat->poll[j].pb;
-            }
-        }
-    }
-    if (match == NULL) {
-        return false;
-    }
-    *srcDir = match->fnames.src_filename;
-    *dstDir = match->fnames.dst_filename;
-    return true;
-}
-
-void CfBridge_PausePlaybackByDir(uint32 dirId) {
+/* The playback, commanded or of a poll, that has the directory open, or NULL */
+static CF_Playback_t* CfBridge_PlaybackOfDir(uint32 dirId) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_Playback_t* match = NULL;
+    CF_Assert(s != NULL);
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         CF_LocalChanStat_t* stat = &s->app.engine.channels[i].stat;
         for (uint32 j = 0; j < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; j++) {
@@ -738,6 +706,24 @@ void CfBridge_PausePlaybackByDir(uint32 dirId) {
             }
         }
     }
+    return match;
+}
+
+bool CfBridge_FindPlaybackByDir(uint32 dirId, const char** srcDir, const char** dstDir) {
+    const CF_Playback_t* match = CfBridge_PlaybackOfDir(dirId);
+    CF_Assert(srcDir != NULL);
+    CF_Assert(dstDir != NULL);
+    if (match == NULL) {
+        return false;
+    }
+    *srcDir = match->fnames.src_filename;
+    *dstDir = match->fnames.dst_filename;
+    return true;
+}
+
+void CfBridge_PausePlaybackByDir(uint32 dirId) {
+    CfBridge_Storage* s = CfBridge_Get();
+    CF_Playback_t* match = CfBridge_PlaybackOfDir(dirId);
     /* CF_CFDP_ProcessPlaybackDirectory reads on while the playback has fewer than
      * CF_NUM_TRANSACTIONS_PER_PLAYBACK transactions. The count is raised to that limit here and
      * lowered by the same amount when the cycle ends. Outside a cycle nothing would lower it. */
@@ -854,6 +840,43 @@ bool CfBridge_PollStop(uint8 channel, uint8 pollId) {
         poll->pb.busy = false;
     }
     return true;
+}
+
+bool CfBridge_StopSendToOther(uint8 channel, uint32 entity, uint32* destEid) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
+    CF_Assert(destEid != NULL);
+    CfBridge_Storage* s = CfBridge_Get();
+    CF_Channel_t* chan = CfBridge_Channel(channel);
+    bool stopped = false;
+    for (uint8 i = 0; (i < CF_MAX_POLLING_DIR_PER_CHAN) && !stopped; i++) {
+        if (chan->config.polldir[i].enabled && (chan->config.polldir[i].dest_eid != entity)) {
+            *destEid = chan->config.polldir[i].dest_eid;
+            stopped = CfBridge_PollStop(channel, i);
+        }
+    }
+    for (uint32 i = 0; (i < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN) && !stopped; i++) {
+        CF_Playback_t* pb = &chan->stat.playback[i];
+        /* With its directory closed the engine starts no further file of the playback, and frees
+         * the slot once the files it has started have ended (CF_CFDP_ProcessPlaybackDirectory) */
+        if (pb->busy && pb->diropen && (pb->dest_id != entity)) {
+            *destEid = pb->dest_id;
+            (void)OS_DirectoryClose(pb->dir_id);
+            pb->diropen = false;
+            pb->pending_file[0] = 0;
+            stopped = true;
+        }
+    }
+    for (uint32 i = 0; (i < CF_NUM_TRANSACTIONS) && !stopped; i++) {
+        const CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if ((txn->chan_ptr == chan) && (txn->flags.com.q_index == CF_QueueIdx_PEND) && (txn->history != NULL) &&
+            (txn->history->dir == CF_Direction_TX) && (txn->history->peer_eid != entity)) {
+            *destEid = txn->history->peer_eid;
+            /* false for a send that is held, which is not one that waits: the search goes on */
+            stopped =
+                CfBridge_TxnAction(channel, txn->history->seq_num, txn->history->src_eid, CFBRIDGE_ACTION_ABANDON);
+        }
+    }
+    return stopped;
 }
 
 // ----------------------------------------------------------------------

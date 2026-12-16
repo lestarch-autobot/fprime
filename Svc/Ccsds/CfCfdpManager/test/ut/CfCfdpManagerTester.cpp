@@ -31,14 +31,33 @@ ChannelArrayParams CfCfdpManagerTester ::channelConfigParameter() {
     return this->component.paramGet_ChannelConfig(valid);
 }
 
+namespace {
+
+//! Undoes a connection made by connectPorts(), which connects every port
+struct PortAccess : public Fw::PortBase {
+    static void disconnect(Fw::PortBase& port) { port.*(&PortAccess::m_connObj) = nullptr; }
+};
+
+}  // namespace
+
+CfChannelPeers CfCfdpManagerTester ::channelPeersParameter() {
+    Fw::ParamValid valid;
+    return this->component.paramGet_ChannelPeers(valid);
+}
+
 CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     : NodeMixin("CfCfdpManagerTester", config), component("CfCfdpManager") {
     this->connectPorts();
+    if (!config.connectFileAnnounce) {
+        PortAccess::disconnect(this->component.m_fileAnnounce_OutputPort[0]);
+    }
     // as initComponents(), with the queue depth of the configuration
     this->init();
     this->component.init(config.queueDepth, TEST_INSTANCE_ID);
     this->setParameters();
-    this->paramSet_ChannelPeers(peersOf(config.boundPeers), Fw::ParamValid::VALID);
+    if (config.setChannelPeers) {
+        this->paramSet_ChannelPeers(peersOf(config.boundPeers), Fw::ParamValid::VALID);
+    }
     if (config.configure && config.configureFirst) {
         this->component.configure(this->m_allocator, config.fileQueueDepth, 0, config.ticksPerSecond);
     }

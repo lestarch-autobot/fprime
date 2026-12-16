@@ -29,6 +29,9 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     static CfChannelPeers peersOf(const std::map<U8, EntityId>& bound);
     //! The ChannelConfig parameter as the component holds it
     ChannelArrayParams channelConfigParameter();
+
+    //! The ChannelPeers parameter as the component reads it
+    CfChannelPeers channelPeersParameter();
     //! Make the next transaction this entity starts use sequence number `next`
     void setNextSequenceNumber(TransactionSeq next);
     //! Number of engine chunk lists that are neither free nor owned by a transaction

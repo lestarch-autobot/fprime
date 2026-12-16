@@ -8,6 +8,11 @@ cmake_minimum_required(VERSION 3.16)
 # cf/, so that a change of the engine tree cannot pass without a change of this file.
 set(CF_MANIFEST_SHA256 "d0023c1d2d90e67f1d7ee8cdbd971b8a4d2b128ce5401c6e6e7102fe5193e828")
 set(CF_CLANG_FORMAT_SHA256 "f8405bf75d1ab2ed2e69b525a538b409b801812a7c71225da7bb46434f7dcc18")
+if(NOT DEFINED CF_DIR)
+    message(FATAL_ERROR "cf-vendor-check: give the engine tree with -DCF_DIR=<cf>")
+endif()
+# file(GLOB_RECURSE ... RELATIVE) below needs an absolute path
+get_filename_component(CF_DIR "${CF_DIR}" ABSOLUTE)
 set(FAILED FALSE)
 if(NOT EXISTS "${CF_DIR}/.clang-format" OR IS_SYMLINK "${CF_DIR}/.clang-format")
     message(SEND_ERROR "cf-vendor-check: .clang-format is missing or a symbolic link")
