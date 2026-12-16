@@ -131,7 +131,7 @@ TEST(ExternalRedBlackTreeMap, CopyDataFrom) {
 
 TEST(ExternalRedBlackTreeMap, AscendingIteration) {
     ImplTester::Node nodes[State::capacity];
-    ImplTester::Index freeNodes[State::capacity];
+    ImplTester::Index freeNodes[State::capacity] = {};
     Map map(nodes, freeNodes, State::capacity);
     const State::KeyType keys[] = {40, 10, 30, 50, 20};
     for (const auto key : keys) {

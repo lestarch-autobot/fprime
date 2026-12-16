@@ -131,7 +131,7 @@ TEST(ExternalRedBlackTreeSet, CopyDataFrom) {
 
 TEST(ExternalRedBlackTreeSet, AscendingIteration) {
     ImplTester::Node nodes[State::capacity];
-    ImplTester::Index freeNodes[State::capacity];
+    ImplTester::Index freeNodes[State::capacity] = {};
     Set set(nodes, freeNodes, State::capacity);
     const State::ElementType elements[] = {40, 10, 30, 50, 20};
     for (const auto e : elements) {
