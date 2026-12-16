@@ -564,7 +564,7 @@ The emitted PDUs of each transaction are compared octet by octet in order after 
 
 **Unit tests**
 
-The unit tests run in the default configuration: `FwPacketDescriptorType` of two octets (the `CfdpManager` peer of the tests writes two) and `FileNameStringSize` not below `MaxFilePathSize` - 1. In it the checks of section 3.6 against `FileNameStringSize` cannot refuse and the `tmp_dir` bound is `MaxFilePathSize` - 32, so no unit test decides the branch for a smaller Os path limit; the lengths of the `tmp_dir` tests follow the bound of the configuration they are built in.
+The unit tests run in the default configuration: `FwPacketDescriptorType` of two octets (the `CfdpManager` peer of the tests writes two), `FileNameStringSize` 240 and `MaxFilePathSize` 200. In it the shim's refusal of an engine file or directory call for a path longer than `FileNameStringSize` (section 3.6) cannot occur, and the `tmp_dir` bound is `MaxFilePathSize` - 32, so no unit test decides those two branches for a smaller Os path limit; the lengths of the `tmp_dir` tests follow the bound of the configuration they are built in. The `rx_dir` and destination buffers of `FileNameStringSize` octets do refuse in the default configuration, and `RxPath.ReceiveDirectoryThatCannotBeResolvedRejectsTheReception` tests it.
 
 | Test | Requirements |
 |---|---|
