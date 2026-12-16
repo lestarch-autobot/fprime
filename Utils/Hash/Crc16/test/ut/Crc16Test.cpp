@@ -51,7 +51,7 @@ TEST(Crc16Test, testEveryTableEntry) {
 }
 
 TEST(Crc16Test, testRandomBuffers) {
-    U8 input[1024];
+    U8 input[1024] = {};
     for (U32 iteration = 0; iteration < 1000; iteration++) {
         const U32 length = STest::Pick::lowerUpper(0, sizeof(input));
         for (U32 i = 0; i < length; i++) {
@@ -69,7 +69,7 @@ TEST(Crc16Test, testRandomBuffers) {
 
 // A frame followed by its big-endian CRC has a CRC of zero, as CCSDS receivers rely on
 TEST(Crc16Test, testAppendedCrcYieldsZero) {
-    U8 frame[66];
+    U8 frame[66] = {};
     for (U32 i = 0; i < sizeof(frame) - 2; i++) {
         frame[i] = static_cast<U8>(i * 7 + 3);
     }

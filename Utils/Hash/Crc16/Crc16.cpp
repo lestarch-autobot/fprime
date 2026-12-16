@@ -31,7 +31,7 @@ static const U16 crc16_ccitt_false_lookup[256] = {
 };
 
 U16 crc16_ccitt_false_update(const U8* data, FwSizeType length, U16 crc) {
-    FW_ASSERT(data != nullptr, FwAssertArgType(length));
+    FW_ASSERT(data != nullptr, static_cast<FwAssertArgType>(length));
 
     for (FwSizeType i = 0; i < length; i++) {
         const U8 index = static_cast<U8>((crc >> 8) ^ data[i]);
