@@ -45,7 +45,7 @@ class ExternalSortedArraySet final : public SetBase<T> {
     // ----------------------------------------------------------------------
 
     //! Zero-argument constructor
-    ExternalSortedArraySet() = default;
+    ExternalSortedArraySet() : SetBase<T>() {}
 
     //! Constructor providing typed backing storage.
     //! entries must point to at least capacity elements of type Entry.

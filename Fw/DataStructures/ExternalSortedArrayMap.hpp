@@ -44,7 +44,7 @@ class ExternalSortedArrayMap final : public MapBase<K, V> {
     // ----------------------------------------------------------------------
 
     //! Zero-argument constructor
-    ExternalSortedArrayMap() = default;
+    ExternalSortedArrayMap() : MapBase<K, V>() {}
 
     //! Constructor providing typed backing storage.
     //! entries must point to at least capacity elements of type Entry.

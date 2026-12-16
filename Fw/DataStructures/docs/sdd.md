@@ -186,9 +186,13 @@ Notes:
 
 * Do not insert into or remove from a map while iterating over it.
   A sorted array shifts its entries, so the iterator can visit an entry
-  twice or skip an entry. After a removal or a clear, a sorted-array
-  iterator may be out of range, and dereferencing it then fails an
-  assertion.
+  twice or skip an entry. An array moves its last entry into the slot
+  of a removed entry, so the iterator can skip an entry. After a
+  removal or a clear, an iterator of either array may be out of range,
+  and dereferencing it then fails an assertion. A red-black tree
+  iterator holds a node index: after a removal or a clear it can refer
+  to a freed or reused node, so dereferencing it can return a stale
+  entry without failing an assertion.
 
 ## 5. Sets
 
@@ -274,6 +278,10 @@ Notes:
 
 * Do not insert into or remove from a set while iterating over it.
   A sorted array shifts its entries, so the iterator can visit an entry
-  twice or skip an entry. After a removal or a clear, a sorted-array
-  iterator may be out of range, and dereferencing it then fails an
-  assertion.
+  twice or skip an entry. An array moves its last entry into the slot
+  of a removed entry, so the iterator can skip an entry. After a
+  removal or a clear, an iterator of either array may be out of range,
+  and dereferencing it then fails an assertion. A red-black tree
+  iterator holds a node index: after a removal or a clear it can refer
+  to a freed or reused node, so dereferencing it can return a stale
+  entry without failing an assertion.
