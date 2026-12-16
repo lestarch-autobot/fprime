@@ -25,3 +25,5 @@ jobs:
         run: python3 .agents/tools/generate_agent_wrappers.py --check
       - name: Skill symlinks are complete
         run: python3 .agents/tools/check_skill_layout.py
+      - name: Review planner can read the registry
+        run: python3 .agents/tools/review_plan.py --check

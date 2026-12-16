@@ -886,7 +886,8 @@ output, not posted to the PR; the hidden metadata records only its
 size: `<!-- ledger_rows: N -->`. The ledger fixes *what is examined*;
 it does not lower the bar for *what is reported* — Priority 1 (§8) and
 §1a apply to every row exactly as before. Safety lenses keep the ledger
-too: it is a completeness device, not a budget.
+too: it is a completeness device, not a budget. On a large PR the
+ledger of a non-safety lens is trimmed per §13g.
 
 ### 13f. Scripted diff and fixed reading order (every lens)
 
@@ -906,6 +907,56 @@ The list and the hunks are extracted by the orchestrator once (`gh pr
 diff`, `gh api .../files`), not re-derived by each lens. A lens that
 finds a file the list omits reads it anyway and notes the omission in
 its session output; the list bounds order, never scope.
+
+### 13g. Large-PR ledger limit (non-safety lenses)
+
+The ledger grows with the diff — about 180 rows on a 2-file PR, over
+1,000 on a 28-file PR — and most of the growth is rows that can at
+worst yield a `could fix`. On a **large** PR a lens without
+`contributes_to_ci_safety: true` therefore enumerates the
+**must-fix-capable ledger** only.
+
+A PR is large when `.agents/tools/review_plan.py` reports
+`size: large`, from the limits in `agent-registry.yml` (`routing.large_pr`):
+
+| A PR is large when it… | Limit |
+|---|---|
+| changes more files than | 40 |
+| changes more lines (additions + deletions) than | 2,000 |
+| is cross-cutting: touches at least | 4 components, in more than 20 files |
+
+A component is the directory of a changed `.fpp` model or C/C++ file,
+cut before any `test` or `docs` directory. Topologies, subtopologies
+and deployments a component change drags along are affected, not
+counted. Of the 300 PRs before these limits were set, 7 % were large.
+The orchestrator never judges size itself.
+
+The must-fix-capable ledger keeps, within the lens's scope:
+
+1. every changed or newly reachable `FW_ASSERT`, bound, index and
+   array write;
+2. every ground- or hardware-settable value the PR introduces or
+   re-routes;
+3. every status, event or telemetry report of an operation's outcome,
+   and every error path that changes state;
+4. every documented claim the diff could falsify, and every new
+   ground-facing command, event, channel or parameter;
+5. every behavior change to an existing topology or deployment;
+6. every rule of the lens's agent file whose violation that file or
+   §1a tags `must fix`.
+
+It drops the per-hunk rows and the checklist rules that can at worst
+yield a `could fix`. Rows 1–5 are the §14 decision table, one row
+per consequence; a row added there is added here.
+
+- Reading is unchanged: every file in §13f order, whole file first.
+  A problem found while reading a dropped row is still reported
+  (Priority 1, §8); the limit bounds what is enumerated, not what may
+  be raised.
+- The lens records `<!-- ledger: must-fix-capable -->` beside
+  `ledger_rows`, and the summary states that below-must-fix coverage
+  was reduced for size.
+- A safety lens keeps the full ledger at every size (§13d).
 
 ---
 

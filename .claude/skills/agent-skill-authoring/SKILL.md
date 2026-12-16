@@ -63,7 +63,9 @@ differ per tool. The label is advisory — no tool reads it. The person
 or orchestrator starting the session picks a model that meets the
 highest tier among the skills it will run; an agent that finds itself
 below a skill's tier says so before proceeding. Annotate only skills
-that need `high`. The label is for skills only: an agent file takes
+that need `high`. An agent that starts other sessions starts each at
+the tier its work needs rather than at its own: the review
+orchestrator reads `model_tier` per lens from `agent-registry.yml`. The label is for skills only: an agent file takes
 Claude Code's frontmatter, which has no `metadata` map.
 
 ---
@@ -132,6 +134,14 @@ source of truth; the agent file is a lookup index.
 Bump the scope range in `scope_summary` (e.g., "CPP-33" → "CPP-34").
 No other changes needed for a new rule — the registry describes
 agent scope, not individual rules.
+
+A reviewer entry also carries what the review planner
+(`.agents/tools/review_plan.py`) reads: `routes_on`, the file patterns
+that make the lens run (omit it for a lens that always runs; never
+give one to a safety lens), and `model_tier`, the tier its session is
+started at (§Model tier). When a lens's scope gains a file type, add
+the pattern. Run `python3 .agents/tools/review_plan.py --check` after
+editing either field.
 
 ## 4. Prefer linking existing documentation
 

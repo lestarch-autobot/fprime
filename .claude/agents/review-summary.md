@@ -225,10 +225,15 @@ Duplicates consolidated this run: N (threads closed by the §5h post-pass)
 - <agent name> — not invoked.
 
 ### Lenses skipped on this PR
-- <agent name> — no touched surface: <predicate>.
+- <agent name> — no touched surface: <planner reason>.
 
 (omit unless the orchestrator routed at least one lens out; a skipped
 lens forces no verdict)
+
+### Large PR
+Large PR (<size reasons>): non-safety lenses enumerated must-fix-capable rows only; could-fix coverage is reduced.
+
+(omit unless the orchestrator reported the PR as large)
 
 ---
 
@@ -411,11 +416,18 @@ skip.
 ### Lenses skipped on this PR
 
 One bullet per reviewer the orchestrator reported as
-`skipped: no touched surface`, naming the `routing_skip_when`
-predicate that held. Omitted when nothing was routed out. A skip is a
-declared scope decision, not a coverage failure, so it forces no
-verdict — but it is always disclosed, so a maintainer can see which
+`skipped: no touched surface`, naming the planner's reason (the
+`routes_on` patterns no changed file matched). Omitted when nothing
+was routed out. A skip is a declared scope decision, not a coverage
+failure, so it forces no verdict — but it is always disclosed, so a maintainer can see which
 lens did not look at the PR and why.
+
+### Large PR
+
+When the orchestrator reports the PR as large (contract §13g), one
+line: `Large PR (<size reasons>): non-safety lenses enumerated
+must-fix-capable rows only; could-fix coverage is reduced.` Omitted
+otherwise. It forces no verdict.
 
 ---
 

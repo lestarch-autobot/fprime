@@ -39,11 +39,25 @@ lenses are packed into one session per `review_group`.
 
 For a PR `#N` in repo `owner/repo` at head SHA `<sha>`:
 
-1. Read `.github/agents/_shared/agent-registry.yml`, filter entries to
-   `role: reviewer`, and assemble the review sessions per
-   §"Session assembly" below. Never hardcode the reviewer set — it
-   changes over time, and the registry is its only source of truth.
-   With today's registry the assembly yields eight sessions:
+1. **Extract the diff once**: fetch the changed-file list and the
+   hunks (`gh api repos/<owner>/<repo>/pulls/<N>/files`, `gh pr diff`).
+   Then run the planner on the file list, one
+   `<additions><TAB><deletions><TAB><path>` line per file:
+
+   ```
+   python3 .agents/tools/review_plan.py --files <file-list>
+   ```
+
+   It reads `.github/agents/_shared/agent-registry.yml` and prints,
+   as JSON, each lens's `status`, `model_tier` and `ledger`, the
+   `sessions` in run order, the `reading_order` of contract §13f and
+   the PR `size`. **Obey that output.** Do not re-derive routing,
+   session packing, reading order or size from the registry or the
+   diff; §"Session assembly" and §"Routing" below describe what the
+   planner does, and apply by hand only when it cannot be run. Never
+   hardcode the reviewer set — it changes over time, and the registry
+   is its only source of truth. With today's registry and no lens
+   routed out, the plan has eight sessions:
 
    | Session | Lenses, in registry order |
    |---|---|
@@ -61,12 +75,8 @@ For a PR `#N` in repo `owner/repo` at head SHA `<sha>`:
    makes the first-poster-wins concurrence rule (contract §6a)
    deterministic.
 
-   Then **extract the diff once**: fetch the changed-file list and the
-   hunks (`gh api repos/<owner>/<repo>/pulls/<N>/files`, `gh pr diff`)
-   and sort the files into the fixed reading order of contract §13f —
-   `.fpp`, documentation, headers, sources, tests, build/CI, other;
-   alphabetical within each class. Every session's kickoff prompt
-   carries this same ordered list; no lens re-derives it.
+   Every session's kickoff prompt carries the planner's
+   `reading_order` list; no lens re-derives it.
 2. Compute the run ordinal for each reviewer from its newest prior
    metadata review on PR `#N` (the review whose HTML marker matches
    that reviewer's name): ordinal = that review's `run` line + 1, or
@@ -114,7 +124,7 @@ For a PR `#N` in repo `owner/repo` at head SHA `<sha>`:
    - `completed` — the lens finished, posted (or edited) its metadata
      review on the PR, and reported no fatal error.
    - `skipped: no touched surface` — the lens was routed out per
-     §"Routing", with the predicate that held.
+     §"Routing", with the planner's `reason`.
    - `FAILED: <one-line reason>` — the lens raised a fatal error
      (e.g., TOKEN missing, GitHub API outage, unrecoverable internal
      error). If a session dies without per-lens statuses, every lens
@@ -166,21 +176,39 @@ than proceeding (P1).
 
 ## Routing
 
-A lens may be skipped only when it declares a `routing_skip_when`
-predicate in the registry **and** that predicate holds for this PR's
-file list. A lens with no predicate always runs. A CI-safety lens is
-never skipped, whatever its diff looks like.
+Routing is decided by `.agents/tools/review_plan.py`, not by you. A
+lens is skipped only when the planner reports
+`skipped: no touched surface` for it:
 
-Evaluate predicates against the PR's changed-file list only — never
-against the content of the diff, and never against "this looks like a
-small PR". When a predicate is ambiguous for a given file, the lens
-runs. Record each skip as `skipped: no touched surface` plus the
-predicate text, and pass it to the aggregation step: a routed-out lens
-is **not** a did-not-run lens and does not force
+- A lens with `routes_on` patterns in the registry runs when any
+  changed file matches any of them.
+- A lens without `routes_on` always runs. A CI-safety lens is never
+  skipped, whatever its diff looks like.
+- A changed file that matches no lens pattern and no `routing.inert`
+  pattern is unrecognized, and every lens runs.
+
+The planner sees the changed-file list only — never the content of
+the diff. Do not skip a lens it marks `run`, and do not run one it
+skips. Record each skip as `skipped: no touched surface` plus the
+planner's `reason`, and pass it to the aggregation step: a routed-out
+lens is **not** a did-not-run lens and does not force
 `Merge readiness: No-Go` (`review-summary` §5c).
 
-Routing is the smallest of the cost levers and the easiest to get
-wrong. When in doubt, run the lens.
+If the planner cannot be run, run every lens.
+
+---
+
+## Model tier
+
+Each session in the plan carries a `model_tier`, the highest
+`model_tier` among its lenses in the registry: `standard` or `high`
+(`agent-skill-authoring` §Model tier). When the tool that starts
+review sessions lets you choose a model or mode per session, start
+each session on the least expensive one that meets its tier. When it
+offers the choice only per batch, start one batch per tier. When it
+offers no choice, or none below your own, start every session as
+today. Never start a session below its tier, and never lower a tier
+to save cost: a missing or unrecognized `model_tier` is `high`.
 
 ---
 
@@ -203,7 +231,10 @@ in it — each block names the lenses it binds:
   omitted — re-review needs contract §6, §6a, §7 and §11 in full.
 - **All lenses**: the tag-by-consequence block (§1a), the ledger block
   (§13e) and the reading-order block (§13f) with the ordered file list
-  from sequence step 1. The budget governs investigation, never
+  from sequence step 1. When the planner reports `size: large`, each
+  lens whose `ledger` is `must-fix-capable` gets the large-PR ledger
+  block (§13g) in place of the ledger block; safety lenses keep the
+  full one. The budget governs investigation, never
   tagging; the ledger and the reading order govern completeness and
   order, never what is reported.
 
@@ -327,6 +358,26 @@ never posted. Record its size in the hidden metadata as
 `<!-- ledger_rows: N -->`. The ledger fixes what you examine, not the
 bar for what you report -- Priority 1 and contract 1a apply to every
 row.
+```
+
+### Large-PR ledger block (non-safety lenses on a large PR; contract §13g)
+
+```
+LEDGER (large PR): this PR is large (<planner size reasons>). For
+<lens list>, enumerate the must-fix-capable ledger only -- within the
+lens's scope every changed or newly reachable FW_ASSERT / bound /
+index / array write; every ground- or hardware-settable value the PR
+introduces or re-routes; every status, event or telemetry report of
+an operation's outcome and every error path that changes state; every
+documented claim the diff could falsify and every new ground-facing
+command, event, channel or parameter; every behavior change to an
+existing topology or deployment; every rule of the lens's agent file
+whose violation is tagged must fix. Do not enumerate the remaining
+hunks or rules. Still read every file in the reading order, and still
+report anything you find on the way -- Priority 1 applies. Disposition
+each row as `finding (<tag>)`, `clean (<why>)` or `out of scope
+(<lens>)`; leave none blank. Record `<!-- ledger_rows: N -->` and
+`<!-- ledger: must-fix-capable -->` in the hidden metadata.
 ```
 
 ### Per-lens directive blocks
@@ -552,7 +603,9 @@ Inputs the orchestrator already holds and passes into the role:
 - **Per-lens status** for every `role: reviewer` entry:
   `completed`, `skipped: no touched surface (<predicate>)`, or
   `FAILED: <reason>`. Render FAILED lenses as ERROR rows and skipped
-  lenses per `review-summary` §5b. Force `CI safety: No-Go`
+  lenses per `review-summary` §5b. When the planner reported
+  `size: large`, also pass its size reasons, so the summary states
+  that below-must-fix coverage was reduced (contract §13g). Force `CI safety: No-Go`
   and `Merge readiness: No-Go` whenever a CI-safety lens FAILED or did
   not run; force `Merge readiness: No-Go` whenever any lens FAILED,
   did not run, or has outstanding must-fix findings. A routed-out lens
@@ -706,8 +759,8 @@ run N — it reads each prior `run` ordinal and increments.
 - **P1 (no omission):** the orchestrator must run every lens in the
   registry's reviewer set, in some session; never skip one to "save
   time" or "because it didn't matter last run". The only permitted
-  omission is a declared `routing_skip_when` predicate that holds
-  (§Routing), recorded as such in the summary. Packing lenses into
+  omission is a lens the planner routed out (§Routing), recorded as
+  such in the summary. Packing lenses into
   fewer sessions is not an omission — dropping a lens, shortening its
   directive, or letting one lens speak for another is.
 - **P2 (concrete fix):** N/A for the orchestrator (it does not
