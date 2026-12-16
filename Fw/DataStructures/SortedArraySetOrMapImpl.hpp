@@ -164,8 +164,8 @@ class SortedArraySetOrMapImpl final {
     //! Shallow copy: shares the backing storage. See the SortedArraySetOrMapImpl copy constructor.
     SortedArraySetOrMapImpl<KE, VN>& operator=(const SortedArraySetOrMapImpl<KE, VN>& impl) {
         if (&impl != this) {
-            m_entries = impl.m_entries;
-            m_size = impl.m_size;
+            this->m_entries = impl.m_entries;
+            this->m_size = impl.m_size;
         }
         return *this;
     }

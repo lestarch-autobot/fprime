@@ -45,14 +45,21 @@ struct State {
     bool useStoredKey = false;
     //! The stored key
     KeyType storedKey = 0;
-    //! Whether to pick keys from a range of twice the capacity, so that
-    //! picked keys are often already stored
+    //! The size of the small key range: twice the capacity.
+    //! The dense random scenario stores the even keys below it.
+    static constexpr U32 smallKeyRange = 2 * static_cast<U32>(capacity);
+    //! Whether to pick keys from the small key range, so that picked keys
+    //! are often already stored
     bool useSmallKeys = false;
     //! Get a key
     KeyType getKey() const {
         KeyType key = storedKey;
-        if (!useStoredKey) {
-            key = static_cast<KeyType>(useSmallKeys ? STest::Pick::startLength(0, 2 * capacity) : STest::Pick::any());
+        if (useStoredKey) {
+            // Keep the stored key
+        } else if (useSmallKeys) {
+            key = static_cast<KeyType>(STest::Pick::startLength(0, smallKeyRange));
+        } else {
+            key = static_cast<KeyType>(STest::Pick::any());
         }
         return key;
     }

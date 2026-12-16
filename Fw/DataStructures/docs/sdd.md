@@ -194,6 +194,12 @@ Notes:
   to a freed or reused node, so dereferencing it can return a stale
   entry without failing an assertion.
 
+* The const iterator of a map holds one iterator per implementation, so
+  code that iterates over a map also instantiates the iterators of the
+  other implementations for its key and value types. This costs program
+  memory (tens to hundreds of bytes per instantiation on a 64-bit
+  host), not RAM.
+
 ## 5. Sets
 
 A **set** is a data structure that contains elements.
@@ -285,3 +291,9 @@ Notes:
   iterator holds a node index: after a removal or a clear it can refer
   to a freed or reused node, so dereferencing it can return a stale
   entry without failing an assertion.
+
+* The const iterator of a set holds one iterator per implementation, so
+  code that iterates over a set also instantiates the iterators of the
+  other implementations for its element type. This costs program
+  memory (tens to hundreds of bytes per instantiation on a 64-bit
+  host), not RAM.

@@ -40,8 +40,8 @@ void random(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
 }
 
 void randomDense(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
-    // Start from a full container holding the even keys, so that the rules
-    // act on a large container
+    // Start from a full container holding the even keys below
+    // State::smallKeyRange, so that the rules act on a large container
     state.impl.clear();
     state.modelMap.clear();
     for (FwSizeType i = 0; i < State::capacity; i++) {
@@ -50,8 +50,8 @@ void randomDense(const Fw::StringBase& name, State& state, U32 maxNumSteps) {
         ASSERT_EQ(state.impl.insert(key, value), Success::SUCCESS);
         state.modelMap[key] = value;
     }
-    // Pick keys from a small range, so that a picked key is stored about
-    // half the time
+    // Pick keys from the small key range, so that a picked key is stored
+    // about half the time
     const bool useSmallKeys = state.useSmallKeys;
     state.useSmallKeys = true;
     // Omit the clear and remove-existing rules, so that the container does

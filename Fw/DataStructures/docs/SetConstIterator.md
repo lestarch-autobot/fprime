@@ -22,6 +22,8 @@ See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
 |`RedBlackTreeIterator`|Alias of [`RedBlackTreeSetOrMapImpl<T, Nil>::ConstIterator`](RedBlackTreeSetOrMapImpl.md)|
 |`SortedArrayIterator`|Alias of [`SortedArraySetOrMapImpl<T, Nil>::ConstIterator`](SortedArraySetOrMapImpl.md)|
 
+The type `Nil` is defined [in this file](Nil.md).
+
 ## 3. Constructors and Destructors
 
 `SetConstIterator` provides the following constructors and destructors:
