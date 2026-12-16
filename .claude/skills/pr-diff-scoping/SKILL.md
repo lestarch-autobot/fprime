@@ -93,7 +93,7 @@ On run ordinal ≥ 2 the same three rules are applied a second time
 with the diff `<last_reviewed_head>...<head>` in place of the PR
 diff, to decide whether a **new** below-must-fix finding is *in
 scope for this run* (`re-review-state` §2a, review contract §7
-Phase B). Terms map as:
+"Scope of a re-run"). Terms map as:
 
 | Full-PR question | Incremental question |
 |---|---|

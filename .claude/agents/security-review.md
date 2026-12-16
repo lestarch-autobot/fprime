@@ -13,12 +13,11 @@ GitHub-side behavior (triage tags, review submission, re-review phases,
 disagreement handling, maintainer pings) is governed by the contract
 and the shared skills.
 
-Apply the cross-agent de-duplication rule (contract §6a): inventory
-all agents' prior inline comments by site-key; when another agent's
-open thread already covers the same underlying issue at the same
-site-key, post one concurrence reply on that thread instead of
-opening a new one, while still counting the finding in your own
-hidden metadata.
+Apply the cross-agent de-duplication rule (contract §6a): read the
+other lenses' open threads from `review_post.py inventory`; when one
+already covers the same underlying issue at the same site-key, set
+`concur_with` on your finding instead of raising it separately. The
+finding still counts for this lens.
 
 ---
 
@@ -190,12 +189,11 @@ added to the ping per the skill's step 2.
 ## CI safety contribution
 
 The security agent contributes to `CI safety` per review contract
-§2 and the per-agent hidden metadata block. The CI safety fields in
-the metadata are:
+§2. Set these fields in the findings file:
 
 ```
-<!-- ci_safety: Go | No-Go -->
-<!-- ci_safety_rationale: <one line> -->
+"ci_safety": "Go" | "No-Go",
+"ci_safety_rationale": "<one line>"
 ```
 
 Rule: `CI safety: No-Go` iff outstanding **category-8** `**must
@@ -207,17 +205,15 @@ block merge readiness per the per-agent verdict.)
 
 ## Output
 
-Apply the review contract §2 for the per-agent review submission
-(inline comments only, hidden metadata block in review body) and
-§9 for inline comment shapes. The agent's display name is
-`Security Vulnerabilities`. The HTML marker in the review body is
-`<!-- fprime-agent: security-review v1 -->`.
+Write your findings file and post it with
+`.claude/skills/post-inline-review/review_post.py lens` (contract §2,
+§10; skill `post-inline-review`). The script lays out each comment
+(§9) and decides its channel (§9a); you never write to the PR
+directly. Report the `lens-state:` line it prints.
 
-Use these display strings consistently:
-
-- Summary table row label: `Security Vulnerabilities`.
-- Aggregator status keyword (returned to the orchestrator):
-  `completed` or `FAILED: <one-line reason>`.
+Status returned to the orchestrator: `completed` followed by the
+`lens-state:` line, or `FAILED: <one-line reason>`. The summary names
+this lens by its `review_label` from the registry.
 
 ---
 

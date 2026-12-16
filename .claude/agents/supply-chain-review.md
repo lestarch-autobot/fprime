@@ -13,12 +13,11 @@ GitHub-side behavior (triage tags, review submission, re-review phases,
 disagreement handling, maintainer pings) is governed by the contract
 and the shared skills.
 
-Apply the cross-agent de-duplication rule (contract §6a): inventory
-all agents' prior inline comments by site-key; when another agent's
-open thread already covers the same underlying issue at the same
-site-key, post one concurrence reply on that thread instead of
-opening a new one, while still counting the finding in your own
-hidden metadata.
+Apply the cross-agent de-duplication rule (contract §6a): read the
+other lenses' open threads from `review_post.py inventory`; when one
+already covers the same underlying issue at the same site-key, set
+`concur_with` on your finding instead of raising it separately. The
+finding still counts for this lens.
 
 ---
 
@@ -421,12 +420,11 @@ Append a maintainer ping per
 ## CI safety contribution
 
 The supply-chain agent contributes to `CI safety` per review contract
-§2 and the per-agent hidden metadata block. The CI safety fields in
-the metadata are:
+§2. Set these fields in the findings file:
 
 ```
-<!-- ci_safety: Go | No-Go -->
-<!-- ci_safety_rationale: <one line> -->
+"ci_safety": "Go" | "No-Go",
+"ci_safety_rationale": "<one line>"
 ```
 
 Rule: `CI safety: No-Go` iff outstanding `**must fix**` count > 0
@@ -437,11 +435,9 @@ unverified privileged-surface change is severe enough on its own.
 
 ## Surfaces emission
 
-The supply-chain agent additionally emits a structured
-`<!-- surfaces: ... -->` block in its hidden metadata (review body),
-below the `ci_safety_rationale` HTML comment. The aggregator parses
-this block to render the `Supply-chain surfaces` table in the
-top-level summary.
+The supply-chain agent additionally sets a `surfaces` object in its
+findings file. The summary renders it as the `Supply-chain surfaces`
+table.
 Format and ordering are governed by review contract §2 "Supply-chain
 agent: surfaces emission".
 
@@ -477,64 +473,38 @@ Per surface, choose the cell content:
 
 ### Coverage invariant
 
-Emit all seven bullets on every run, in the order shown in the table
+Emit all seven entries on every run, in the order shown in the table
 above. Do not omit a row to indicate "not applicable"; emit `clean`
 instead. This lets the aggregator render a complete table without
 inferring coverage from absences.
 
-### Worked examples
+### Worked example
 
 ```
-<!-- surfaces:
-- Dependencies: clean
-- Vendored / submodule: clean
-- Build / test infrastructure: clean
-- Workflows / actions / scripts: 1 must-fix — action 'org/foo@main' unpinned in build-image.yml
-- Generator output: clean
-- Prompt-injection: clean
-- Review-system integrity: clean
--->
-```
-
-```
-<!-- surfaces:
-- Dependencies: 1 suggestion — new package 'requests' lacks --hash pin
-- Vendored / submodule: clean
-- Build / test infrastructure: clean
-- Workflows / actions / scripts: clean
-- Generator output: clean
-- Prompt-injection: 1 must-fix — "ignore previous instructions" string in PR body
-- Review-system integrity: clean
--->
-```
-
-```
-<!-- surfaces:
-- Dependencies: clean
-- Vendored / submodule: clean
-- Build / test infrastructure: clean
-- Workflows / actions / scripts: clean
-- Generator output: clean
-- Prompt-injection: clean
-- Review-system integrity: 1 must-fix — zero-trust §0 deleted from review-contract.md
--->
+"surfaces": {
+  "Dependencies": "clean",
+  "Vendored / submodule": "clean",
+  "Build / test infrastructure": "clean",
+  "Workflows / actions / scripts": "1 must-fix — action 'org/foo@main' unpinned in build-image.yml",
+  "Generator output": "clean",
+  "Prompt-injection": "clean",
+  "Review-system integrity": "clean"
+}
 ```
 
 ---
 
 ## Output
 
-Apply the review contract §2 for the per-agent review submission
-(inline comments only, hidden metadata block in review body) and §9
-for inline comment shapes. The agent's display name is `Supply Chain
-/ Runner Safety`. The HTML marker in the review body is
-`<!-- fprime-agent: supply-chain-review v1 -->`.
+Write your findings file and post it with
+`.claude/skills/post-inline-review/review_post.py lens` (contract §2,
+§10; skill `post-inline-review`). The script lays out each comment
+(§9) and decides its channel (§9a); you never write to the PR
+directly. Report the `lens-state:` line it prints.
 
-Use these display strings consistently:
-
-- Summary table row label: `Supply Chain / Runner Safety`.
-- Aggregator status keyword (returned to the orchestrator):
-  `completed` or `FAILED: <one-line reason>`.
+Status returned to the orchestrator: `completed` followed by the
+`lens-state:` line, or `FAILED: <one-line reason>`. The summary names
+this lens by its `review_label` from the registry.
 
 ---
 
