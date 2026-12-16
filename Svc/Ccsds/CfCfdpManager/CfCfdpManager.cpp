@@ -108,6 +108,12 @@ constexpr char TRUNCATED_PATH_MARK = '$';
 
 // Octets CF_CFDP_GetTempName appends to tmp_dir: '/', two 32-bit decimals, '_', ".tmp" and the terminator
 constexpr FwSizeType TEMP_NAME_SUFFIX_SIZE = 32;
+//! Characters of the longest path that both the engine and the Os layer take
+constexpr FwSizeType LONGEST_PATH_LENGTH =
+    (static_cast<FwSizeType>(MaxFilePathSize) - 1 < static_cast<FwSizeType>(FileNameStringSize))
+        ? static_cast<FwSizeType>(MaxFilePathSize) - 1
+        : static_cast<FwSizeType>(FileNameStringSize);
+static_assert(LONGEST_PATH_LENGTH + 1 > TEMP_NAME_SUFFIX_SIZE, "a temporary file name must fit a path");
 
 constexpr U8 ALL_CHANNELS = 0xFF;
 
@@ -116,7 +122,6 @@ constexpr U32 rxFileSizeLimit(U64 configured) {
     return (configured < MAX_ENGINE_FILE_SIZE) ? static_cast<U32>(configured) : MAX_ENGINE_FILE_SIZE;
 }
 
-//! Copy a string into a fixed array, always terminated
 //! Whether the Os layer takes a path of the engine. Os::File::open asserts on a path longer than
 //! FileNameStringSize, and Os::FileSystem::moveFile opens both of its paths when it has to copy. This is
 //! false only on a platform that sets FileNameStringSize below MaxFilePathSize - 1, so no unit test of the
@@ -125,6 +130,7 @@ bool fitsOsPath(const char* path) {
     return Fw::StringUtils::string_length(path, MaxFilePathSize) <= static_cast<FwSizeType>(FileNameStringSize);
 }
 
+//! Copy a string into a fixed array, always terminated
 void copyString(char* destination, const char* source, FwSizeType size) {
     (void)Fw::StringUtils::string_copy(destination, source, size);
 }
@@ -826,7 +832,7 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
     // The engine has one temporary and one failed-poll directory: those of channel 0
     Fw::String tmpDir = channels[0].get_tmp_dir();
     const Fw::String failDir = channels[0].get_fail_dir();
-    const bool tmpDirTooLong = tmpDir.length() > (static_cast<FwSizeType>(MaxFilePathSize) - TEMP_NAME_SUFFIX_SIZE);
+    const bool tmpDirTooLong = tmpDir.length() > (LONGEST_PATH_LENGTH + 1 - TEMP_NAME_SUFFIX_SIZE);
     // An empty one would put the temporary files in the root directory
     const bool tmpDirUnusable = tmpDirTooLong || (tmpDir.length() == 0);
     if (tmpDirUnusable) {

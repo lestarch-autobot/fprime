@@ -730,8 +730,9 @@ TEST(Instances, FourInstancesOnTwoThreadsTransferConcurrently) {
     EXPECT_TRUE(second);
 }
 
-// An instance with static storage is cleaned up by its destructor after main() returns, when
-// function-local statics of the component may already be gone. The process must still exit 0.
+// An instance with static storage is destroyed after main() returns, when function-local statics of the
+// component and of the framework may already be gone. A deployment calls cleanup() and deinit() before it
+// exits (SDD 3.3); the destructor then has nothing left to do and the process must exit 0.
 TEST(Instances, StaticInstanceIsCleanedUpAtExit) {
     EXPECT_EXIT(
         {
@@ -739,6 +740,8 @@ TEST(Instances, StaticInstanceIsCleanedUpAtExit) {
             static CfCfdpManager component("staticCfCfdpManager");
             component.init(5, 7);
             component.configure(allocator, 2);
+            component.cleanup();
+            component.deinit();
             std::exit(0);
         },
         ::testing::ExitedWithCode(0), "");

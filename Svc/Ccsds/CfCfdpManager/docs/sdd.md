@@ -9,53 +9,57 @@ It frames PDUs as `CfdpManager` does and interoperates with it; the PDU field va
 
 ## 2. Requirements
 
-| ID | Requirement | Verification |
-|---|---|---|
-| CFCFDP-001 | The component shall send and receive files using CFDP Class 1 per CCSDS 727.0-B-5. | Unit Test, System Test |
-| CFCFDP-002 | The component shall send and receive files using CFDP Class 2 per CCSDS 727.0-B-5. | Unit Test, System Test |
-| CFCFDP-003 | The component shall request retransmission of missing file data with NAK PDUs. | Unit Test |
-| CFCFDP-004 | The component shall report a reception whose checksum does not match as failed and not store it at its destination path. | Unit Test |
-| CFCFDP-005 | The component shall run at least one send and one receive transfer at once on each of `NumChannels` channels. | Unit Test, System Test |
-| CFCFDP-006 | The component shall send every regular file of a commanded directory. | Unit Test |
-| CFCFDP-007 | The component shall send each file present in a polled directory every commanded interval and remove it from the directory after a successful transfer. | Unit Test |
-| CFCFDP-008 | The component shall end, as failed, a transaction whose ACK timer expires `ack_limit` times. | Unit Test |
-| CFCFDP-009 | The component shall end, as failed, a transaction idle longer than `inactivity_timer`. | Unit Test |
-| CFCFDP-010 | The component shall move a sent file requested with `DELETE` to `move_dir` when `move_dir` is set, else delete it. | Unit Test |
-| CFCFDP-011 | The component shall start transfers from the `SendFile` command and from the `fileIn` port. | Unit Test, System Test |
-| CFCFDP-012 | The component shall send no PDU on a channel while it is frozen by `SetChannelFlow`. | Unit Test |
-| CFCFDP-013 | The component shall process any received buffer without raising a FATAL assertion. | Unit Test |
-| CFCFDP-014 | The component shall skip and report a playback or poll entry whose source or destination path is longer than `MaxFilePathSize` - 1 characters, and continue with the remaining entries. | Unit Test |
-| CFCFDP-015 | The component shall treat an `ack_timer` or `inactivity_timer` of zero as expired on the first cycle after it is armed. | Unit Test |
-| CFCFDP-016 | The component shall refuse a source file larger than 2^31 - 1 octets without sending a PDU, reporting success, or deleting or moving the file, whether started by command, `fileIn`, playback or polling. | Unit Test |
-| CFCFDP-017 | The component shall stop sending PDUs for a suspended transaction until it is resumed. | Unit Test |
-| CFCFDP-018 | The component shall end a canceled transaction with the protocol close-out PDUs. | Unit Test |
-| CFCFDP-019 | The component shall end an abandoned transaction without sending a PDU. | Unit Test |
-| CFCFDP-020 | The component shall report the Table 3 counters of each channel every cycle. | Unit Test |
-| CFCFDP-021 | The component shall report every transfer completion and failure with a Table 5 transfer event. | Unit Test |
-| CFCFDP-022 | The component shall report the result of each accepted `fileIn` request on `fileDoneOut`. | Unit Test |
-| CFCFDP-023 | The component shall reject, with `VALIDATION_ERROR` and a Table 5 event, a command whose channel is at or above `NumChannels` (except `ResetCounters` with channel `0xFF`, which resets every channel, as in `CfdpManager`), whose poll slot is at or above `MaxPollingDirPerChan`, or whose poll interval is zero. | Unit Test |
-| CFCFDP-024 | The component shall move a received file to its destination only when the destination resolves inside `rx_dir`, when `rx_dir` is set. | Unit Test |
-| CFCFDP-025 | The component shall end, as failed, a reception whose destination resolves outside a set `rx_dir` when its Metadata PDU is processed. | Unit Test |
-| CFCFDP-026 | The component shall leave the temporary file of a failed reception in `tmp_dir` when `rx_keep_incomplete` is `KEEP`, else delete it. | Unit Test |
-| CFCFDP-027 | The component shall end, as failed, a reception whose declared or received size exceeds the lesser of `MaxRxFileSize` and 2^31 - 1 octets. | Unit Test |
-| CFCFDP-028 | The component shall drop and report a received buffer that fails a Table 4 admission check. | Unit Test |
-| CFCFDP-029 | The component shall send at most `max_outgoing_pdus_per_cycle` PDUs per channel per cycle. | Unit Test |
-| CFCFDP-030 | The component shall defer a PDU to a later cycle, without failing the transaction, when no buffer is available. | Unit Test |
-| CFCFDP-031 | The component shall emit PDUs octet-identical to `CfdpManager` in the Table 7 reference transfers, except the Table 6 fields. | Unit Test |
-| CFCFDP-032 | The component shall complete reception of the Table 7 reference transfers from PDUs recorded from `CfdpManager`. | Unit Test |
-| CFCFDP-033 | The component shall complete transfers with a `CfdpManager` peer in both directions and both classes. | System Test |
-| CFCFDP-034 | A topology with one `CfdpManager` instance shall build and run with `CfCfdpManager` substituted for it with no other change. | System Test |
-| CFCFDP-035 | The commands, parameters and telemetry channels shall have the names, identifiers, types and defaults of `CfdpManager`. | Unit Test |
-| CFCFDP-036 | Each event retained from `CfdpManager` shall have its name, identifier, arguments and severity. | Unit Test |
-| CFCFDP-037 | Each parameter shall have the observable effect stated in Table 1. | Unit Test |
-| CFCFDP-038 | The component shall report a parameter value Table 1 marks unsupported, and continue. | Unit Test |
-| CFCFDP-039 | The `cf/` source files shall be octet-identical to `nasa/CF` commit `c94f2f3f15db237e117ce7a13c58b4b645b2be39`. | Inspection |
-| CFCFDP-040 | The component shall report each CF engine event with its CF event identifier, at most `EngineEventsPerCycle` (8, `Types.fpp`) per cycle. | Unit Test |
-| CFCFDP-041 | The component shall apply a changed parameter no later than the next cycle. | Unit Test |
-| CFCFDP-042 | The component shall report an engine initialization failure and reject commands, `fileIn` requests and received buffers until initialized. | Unit Test |
-| CFCFDP-043 | The component shall end, as failed, a transfer on a file open, read, write, seek or rename error. | Unit Test |
-| CFCFDP-044 | The component shall respond to `pingIn` on `pingOut` with the same key. | Unit Test |
-| CFCFDP-045 | The component shall move the source file of a playback or poll transfer that fails after its source file was opened to `fail_dir` when `fail_dir` is set, else leave it in place; a transfer whose source file cannot be opened, is already open, cannot be sought or is too large shall leave the file in place. | Unit Test |
+| ID | Requirement | Verification | Design |
+|---|---|---|---|
+| CFCFDP-001 | The component shall send and receive files using CFDP Class 1 per CCSDS 727.0-B-5. | Unit Test, System Test | 3.1 (engine), 3.5 |
+| CFCFDP-002 | The component shall send and receive files using CFDP Class 2 per CCSDS 727.0-B-5. | Unit Test, System Test | 3.1 (engine), 3.5 |
+| CFCFDP-003 | The component shall request retransmission of missing file data with NAK PDUs. | Unit Test | 3.1 (engine), 3.6 |
+| CFCFDP-004 | The component shall report a reception whose checksum does not match as failed and not store it at its destination path. | Unit Test | 3.1 (engine), 3.6 |
+| CFCFDP-005 | The component shall run at least one send and one receive transfer at once on each of `NumChannels` channels. | Unit Test, System Test | 3.2, 3.3, 3.4 |
+| CFCFDP-006 | The component shall send every regular file of a commanded directory. | Unit Test | Table 2, 3.6 |
+| CFCFDP-007 | The component shall send each file present in a polled directory every commanded interval and remove it from the directory after a successful transfer. | Unit Test | Table 2, 3.6 |
+| CFCFDP-008 | The component shall end, as failed, a transaction whose ACK timer expires `ack_limit` times. | Unit Test | Table 1 |
+| CFCFDP-009 | The component shall end, as failed, a transaction idle longer than `inactivity_timer`. | Unit Test | Table 1 |
+| CFCFDP-010 | The component shall move a sent file requested with `DELETE` to `move_dir` when `move_dir` is set, else delete it. | Unit Test | Table 1 |
+| CFCFDP-011 | The component shall start transfers from the `SendFile` command and from the `fileIn` port. | Unit Test, System Test | Table 2, 3.5 |
+| CFCFDP-012 | The component shall send no PDU on a channel while it is frozen by `SetChannelFlow`. | Unit Test | Table 2, 3.6 |
+| CFCFDP-013 | The component shall process any received buffer without raising a FATAL assertion. | Unit Test | 3.5, Table 4 |
+| CFCFDP-014 | The component shall skip and report a playback or poll entry whose source or destination path is longer than `MaxFilePathSize` - 1 characters, and continue with the remaining entries. | Unit Test | 3.6, Table 5 |
+| CFCFDP-015 | The component shall treat an `ack_timer` or `inactivity_timer` of zero as expired on the first cycle after it is armed. | Unit Test | Table 1, 3.1 (engine) |
+| CFCFDP-016 | The component shall refuse a source file larger than 2^31 - 1 octets without sending a PDU, reporting success, or deleting or moving the file, whether started by command, `fileIn`, playback or polling. | Unit Test | 3.6 |
+| CFCFDP-017 | The component shall stop sending PDUs for a suspended transaction until it is resumed. | Unit Test | Table 2, 3.6 |
+| CFCFDP-018 | The component shall end a canceled transaction with the protocol close-out PDUs. | Unit Test | Table 2 |
+| CFCFDP-019 | The component shall end an abandoned transaction without sending a PDU. | Unit Test | Table 2, 3.6 |
+| CFCFDP-020 | The component shall report the Table 3 counters of each channel every cycle. | Unit Test | Table 3 |
+| CFCFDP-021 | The component shall report every transfer completion and failure with a Table 5 transfer event. | Unit Test | Table 5 |
+| CFCFDP-022 | The component shall report the result of each accepted `fileIn` request on `fileDoneOut`. | Unit Test | 3.5 |
+| CFCFDP-023 | The component shall reject, with `VALIDATION_ERROR` and a Table 5 event, a command whose channel is at or above `NumChannels` (except `ResetCounters` with channel `0xFF`, which resets every channel, as in `CfdpManager`), whose poll slot is at or above `MaxPollingDirPerChan`, or whose poll interval is zero. | Unit Test | Table 2, Table 5 |
+| CFCFDP-024 | The component shall move a received file to its destination only when the destination resolves inside `rx_dir`, when `rx_dir` is set. | Unit Test | Table 1, 3.6 |
+| CFCFDP-025 | The component shall end, as failed, a reception whose destination resolves outside a set `rx_dir` when its Metadata PDU is processed. | Unit Test | Table 1, 3.6 |
+| CFCFDP-026 | The component shall leave the temporary file of a failed reception in `tmp_dir` when `rx_keep_incomplete` is `KEEP`, else delete it. | Unit Test | Table 1, 3.6 |
+| CFCFDP-027 | The component shall end, as failed, a reception whose declared or received size exceeds the lesser of `MaxRxFileSize` and 2^31 - 1 octets. | Unit Test | 3.5, 3.6 |
+| CFCFDP-028 | The component shall drop and report a received buffer that fails a Table 4 admission check. | Unit Test | Table 4 |
+| CFCFDP-029 | The component shall send at most `max_outgoing_pdus_per_cycle` PDUs per channel per cycle. | Unit Test | Table 1, 3.6 |
+| CFCFDP-030 | The component shall defer a PDU to a later cycle, without failing the transaction, when no buffer is available. | Unit Test | 3.6 |
+| CFCFDP-031 | The component shall emit PDUs octet-identical to `CfdpManager` in the Table 7 reference transfers, except the Table 6 fields. | Unit Test | 3.6, Table 6 |
+| CFCFDP-032 | The component shall complete reception of the Table 7 reference transfers from PDUs recorded from `CfdpManager`. | Unit Test | 3.5, Table 4 |
+| CFCFDP-033 | The component shall complete transfers with a `CfdpManager` peer in both directions and both classes. | System Test | 3.1, section 7 |
+| CFCFDP-034 | A topology with one `CfdpManager` instance shall build and run with `CfCfdpManager` substituted for it with no other change. | System Test | 3.2, Tables 1 to 3 and 5 |
+| CFCFDP-035 | The commands, parameters and telemetry channels shall have the names, identifiers, types and defaults of `CfdpManager`. | Unit Test | Tables 1 to 3 |
+| CFCFDP-036 | Each event retained from `CfdpManager` shall have its name, identifier, arguments and severity. | Unit Test | Table 5 |
+| CFCFDP-037 | Each parameter shall have the observable effect stated in Table 1. | Unit Test | Table 1 |
+| CFCFDP-038 | The component shall report a parameter value Table 1 marks unsupported, and continue. | Unit Test | Table 1 |
+| CFCFDP-039 | The `cf/` source files shall be octet-identical to `nasa/CF` commit `c94f2f3f15db237e117ce7a13c58b4b645b2be39`. | Inspection | 3.1, 3.7 |
+| CFCFDP-040 | The component shall report each CF engine event with its CF event identifier, at most `EngineEventsPerCycle` (8, `Types.fpp`) per cycle. | Unit Test | 3.6, Table 5 |
+| CFCFDP-041 | The component shall apply a changed parameter no later than the next cycle. | Unit Test | 3.4, Table 1 |
+| CFCFDP-042 | The component shall report an engine initialization failure and reject commands, `fileIn` requests and received buffers until initialized. | Unit Test | 3.3, 3.4 |
+| CFCFDP-043 | The component shall end, as failed, a transfer on a file open, read, write, seek or rename error. | Unit Test | 3.6 |
+| CFCFDP-044 | The component shall respond to `pingIn` on `pingOut` with the same key. | Unit Test | 3.2 |
+| CFCFDP-045 | The component shall move the source file of a playback or poll transfer that fails after its source file was opened to `fail_dir` when `fail_dir` is set, else leave it in place; a transfer whose source file cannot be opened, is already open, cannot be sought or is too large shall leave the file in place. | Unit Test | Table 1 |
+| CFCFDP-046 | The component shall hold the state of the engine in at most 512 KiB of storage at the default configuration. | Unit Test | 3.4 |
+
+Hardware I/O: not applicable. The component touches no hardware; files go through `Os::File`, `Os::FileSystem` and `Os::Directory`, and PDUs through the buffer ports, so there is no hardware I/O constraint to require.
+The Design column names the section or table of this document that holds the design of the requirement; "engine" is the vendored CF engine of section 3.1.
 
 CFCFDP-039 covers the content of the 48 files taken from the tag and of its `LICENSE`, not their file modes; `cf/.clang-format` and `cf/SHA256SUMS` are additions. Origin, license and copyright of the tree are in `ATTRIBUTION.md`.
 It is verified by inspection because it is a property of the source tree: the `cf-vendor-check` test compares `cf/` with `cf/SHA256SUMS` and `cf/SHA256SUMS` with the digest held in `VendorCheck.cmake`, and the delivery record compares it with a fresh clone of the commit.
@@ -73,15 +77,14 @@ It is verified by inspection because it is a property of the source tree: the `c
 ### 3.1 Component Diagram
 
 ```
-                +--------------------------------------------+
-   run1Hz : Svc.Sched  []                                    [] pingOut : Svc.Ping
-   pingIn : Svc.Ping   []                                    [] dataOut[NumChannels] : Fw.BufferSend
- dataIn[NumChannels]   []          CfCfdpManager             [] bufferAllocate[NumChannels] : Fw.BufferGet
-   : Fw.BufferSend      |            (active)                [] bufferDeallocate[NumChannels] : Fw.BufferSend
- dataReturnIn[NumChannels] []                                [] dataInReturn[NumChannels] : Fw.BufferSend
-   : Fw.BufferSend      |                                    [] fileDoneOut : Svc.SendFileComplete
-   fileIn : Svc.SendFileRequest []                            |
-                +--------------------------------------------+
+                                          ┌──────────────────────────┐
+                       run1Hz : Svc.Sched ▢                          ▢ pingOut : Svc.Ping
+                        pingIn : Svc.Ping ▢                          ▢ dataOut[NumChannels] : Fw.BufferSend
+      dataIn[NumChannels] : Fw.BufferSend ▢      CfCfdpManager       ▢ bufferAllocate[NumChannels] : Fw.BufferGet
+dataReturnIn[NumChannels] : Fw.BufferSend ▢         (active)         ▢ bufferDeallocate[NumChannels] : Fw.BufferSend
+             fileIn : Svc.SendFileRequest ▢                          ▢ dataInReturn[NumChannels] : Fw.BufferSend
+                                          │                          ▢ fileDoneOut : Svc.SendFileComplete
+                                          └──────────────────────────┘
    Special ports: command, event, telemetry, time, parameter get/set
 ```
 
@@ -151,7 +154,7 @@ Bridge state in `CfBridge_Storage` (`Shim/CfBridge.c`), after `CF_AppData_t app`
 | `currentChannel`, `inCycle`, `abandoning` | Context of the engine call in progress |
 | `abandoned[]` | Per transaction: held after an Abandon, so `CfBridge_ReceivePdu` gives the engine no PDU of the peer for it; set by Abandon, cleared at the start of the first cycle in which the transaction is no longer held |
 
-All engine entry from ports is on the component thread: every port that reaches the engine is async or the internal port `pduIn`, and `fileIn` and `dataIn` only queue the request or the buffer, or record the buffer for return. `configure`, `loadParameters` (`parametersLoaded`), `cleanup` and the destructor enter the engine on the thread of their caller, under the same process-wide mutex; the deployment calls them before the component task starts and after it has stopped. `cleanup` returns held buffers and reports open `fileIn` transfers through the output ports, so the deployment calls it while the connected components exist; the `cleanup` that the destructor runs for an instance that was not cleaned up is for an idle instance, which holds nothing to return.
+All engine entry from ports is on the component thread: every port that reaches the engine is async or the internal port `pduIn`, and `fileIn` and `dataIn` only queue the request or the buffer, or record the buffer for return. `configure`, `loadParameters` (`parametersLoaded`), `cleanup` and the destructor enter the engine on the thread of their caller, under the same process-wide mutex; the deployment calls them before the component task starts and after it has stopped. `cleanup` returns held buffers and reports open `fileIn` transfers through the output ports, so the deployment calls it while the connected components exist; the `cleanup` that the destructor runs for an instance that was not cleaned up is for an idle instance, which holds nothing to return. The destructor also runs `deinit`, as that of `CfdpManager` does. A deployment whose instance has static storage calls `cleanup` and `deinit` before the process exits: the queues are released through `Fw::MemAllocatorRegistry`, which may be destroyed before a static instance is, and a destructor that still has queues to release then aborts the exiting process.
 The engine reaches its state through the one name `CF_AppData` (`cf/fsw/src/cf_app.h`).
 The build defines `CF_AppData` as `(*CfCfdp_Shim_AppData())` for the engine and shim sources only, so the state is the allocator's memory and no engine file is edited.
 A process may hold several instances. Each instance owns its engine storage. The engine reaches its state through `CF_AppData` and calls the shim without naming an instance, so every handler that enters the engine first attaches its own instance to both, under one process-wide mutex held for that handler. Instances on different threads therefore take turns in the engine, and one instance delays another by at most one handler. The mutex is held over that handler's file operations and its synchronous output port calls, so the delay is the time of the PDUs, directory entries (`DirectoryEntriesPerRead` for each open directory) and checksum octets of one cycle plus the time those file operations and connected components take; the deployment bounds the latter. Instances that can receive the same source entity ID and sequence number need different `tmp_dir`, because the temporary name is made of those two numbers only; so do instances whose `fail_dir` or `move_dir` can hold the same file name.
@@ -223,7 +226,7 @@ A changed value is written to the engine at the start of the next cycle; the eng
 | `ChannelConfig[ch].max_outgoing_pdus_per_cycle` | none; shim `CF_CFDP_MsgOutGet` | CFCFDP-029 | 0 sends nothing, as in `CfdpManager` |
 | `ChannelConfig[ch].nack_limit` | none | Unsupported: the engine bounds NAK rounds with `ack_limit` | a value other than `ack_limit` raises `ConfigUnsupported` |
 | `ChannelConfig[ch].dequeue_enabled` | none | Unsupported: the engine always dequeues | `DISABLED` raises `ConfigUnsupported` |
-| `ChannelConfig[ch].tmp_dir`, `fail_dir` | `config.tmp_dir`, `config.fail_dir` from channel 0 | Directory of reception temporary files; CFCFDP-045 | a channel that differs from channel 0 raises `ConfigUnsupported`; an empty `tmp_dir` or one longer than `MaxFilePathSize` - 32 is replaced by the default and raises `ConfigUnsupported`; when `fail_dir`, "/" and the file name do not fit `MaxFilePathSize` the move is refused and the file stays in the polled directory |
+| `ChannelConfig[ch].tmp_dir`, `fail_dir` | `config.tmp_dir`, `config.fail_dir` from channel 0 | Directory of reception temporary files; CFCFDP-045 | a channel that differs from channel 0 raises `ConfigUnsupported`; an empty `tmp_dir` or one longer than `MaxFilePathSize` - 32 (or `FileNameStringSize` - 31 where that is less) is replaced by the default and raises `ConfigUnsupported`; when `fail_dir`, "/" and the file name do not fit `MaxFilePathSize` the move is refused and the file stays in the polled directory |
 | `ChannelConfig[ch].rx_dir`, `rx_keep_incomplete` | none; section 3.6 | CFCFDP-024 to 026 | |
 
 `ConfigUnsupported` is raised when a field goes from supported to unsupported, at `configure` or at a parameter update; it is not raised again while the field stays unsupported, also when its value changes.
@@ -339,7 +342,7 @@ The shim is the engine's only way out of the component.
 | `OS_mv` of a receive temporary file | Refused, with `RxDestPathRejected`, if the destination is outside a set `rx_dir`; this repeats the Metadata check for an `rx_dir` that was changed while the reception was in progress. |
 | `OS_remove` of a receive temporary file | Skipped with `RxIncompleteFileKept` when `rx_keep_incomplete` is `KEEP`. |
 
-Containment is textual, as in `CfdpManager`: the destination is normalized and must have `rx_dir` as a path prefix; symbolic links are not resolved. The normalized `rx_dir` and destination are each held in `Os::FilePathUtils::MAX_PATH_LENGTH` octets (`FileNameStringSize`); on a platform that sets this below `MaxFilePathSize`, a destination or `rx_dir` that does not fit is refused as one that cannot be resolved. On such a platform the shim also refuses every file and directory call of the engine (open, remove, move, create directory, open directory) with a path longer than `FileNameStringSize` characters, and the engine reports the call as failed: `Os::File::open` asserts on a longer path, also when `Os::FileSystem::moveFile` copies between file systems, and `CfdpManager` does not make this check.
+Containment is textual, as in `CfdpManager`: the destination is normalized and must have `rx_dir` as a path prefix; symbolic links are not resolved. The normalized `rx_dir` and destination are each held in `Os::FilePathUtils::MAX_PATH_LENGTH` octets (`FileNameStringSize`); on a platform that sets this below `MaxFilePathSize`, a destination or `rx_dir` that does not fit is refused as one that cannot be resolved. On such a platform the shim also refuses every file and directory call of the engine (open, remove, move, create directory, open directory) with a path longer than `FileNameStringSize` characters. The engine handles the refusal as a failure of that call, except that of create directory, whose result neither it nor the bridge reads (a `tmp_dir` too long for its temporary names is replaced before, Table 1): `Os::File::open` asserts on a longer path, also when `Os::FileSystem::moveFile` copies between file systems, and `CfdpManager` does not make this check.
 
 **Engine state the wrapper corrects.** These behaviors of the unmodified engine are corrected from the bridge and the shim. `Shim/CfBridge.c` is authoritative; each row has a unit test:
 
@@ -552,7 +555,7 @@ The emitted PDUs of each transaction are compared octet by octet in order after 
 
 **Table 8 - System tests**
 
-| ID | Title | Requirements | Pass rule |
+| Test | Title | Requirements | Pass rule |
 |---|---|---|---|
 | SYS-1 | `CfdpManager` and `CfCfdpManager` cross-wired in one deployment | 001, 002, 005, 033 | Received file SHA-256 equals sent file, both classes, both directions, two channels at once |
 | SYS-2 | Two `CfCfdpManager` deployments cross-wired with injected loss | 002, 003, 008 | Class 2 files identical at 0, 5, 10 and 20 percent PDU loss |
@@ -622,4 +625,6 @@ The emitted PDUs of each transaction are compared octet by octet in order after 
 | `cleanup` with a queued `fileIn` request and a running `fileIn` transfer: `STATUS_ERROR` on `fileDoneOut` for each, once | 022 |
 | End of a send leaves the Metadata request of another send, and of a send with its sequence number; the setup failure of a send with the number of one that ends is reported once | 013, 021 |
 | `RxCrcCalcBytesPerCycle` at 2^32 - 1 | 037 |
-| `EngineStorage`: `CfBridge_StorageSize()` at most 512 KiB | design bound, no requirement |
+| `EngineStorage`: `CfBridge_StorageSize()` at most 512 KiB | 046 |
+
+Component Development Checklist: [checklist.md](checklist.md)
