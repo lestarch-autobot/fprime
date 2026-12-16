@@ -50,6 +50,9 @@ class Unit : public CfCfdpManagerTester {
     CFCFDP_UT_EVENT(TransactionNotFound)
     CFCFDP_UT_EVENT(ResetCounters)
     CFCFDP_UT_EVENT(EngineError)
+#include <Svc/Ccsds/CfCfdpManager/test/ut/EngineEventAccessors.inc>
+    //! Number of events of the engine's type ERROR, typed or forwarded as text
+    U32 engineErrors() { return this->typedEngineErrors() + static_cast<U32>(this->ev_EngineError().size()); }
     CFCFDP_UT_EVENT(EngineInfo)
     CFCFDP_UT_EVENT(EngineDebug)
     CFCFDP_UT_EVENT(EngineEventsSuppressed)

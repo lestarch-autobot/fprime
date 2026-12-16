@@ -23,6 +23,8 @@ namespace Svc {
 namespace Ccsds {
 namespace Cfdp {
 
+class EngineEventArgs;
+
 class CfCfdpManager final : public CfCfdpManagerComponentBase {
     friend class CfCfdpManagerTester;
 
@@ -70,6 +72,14 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void shimEot(const CfBridge_Eot& eot);
     void shimSetupFailed(const CfBridge_TxnInfo& info, bool canceled);
     void shimEvent(U16 eventId, U16 eventType, const char* spec, va_list args);
+
+    //! The text the engine raises event `eventId` with, or nullptr for an identifier that is not one of
+    //! the engine sources (generated: EngineEventDispatch.cpp)
+    static const char* engineEventSpec(U16 eventId);
+
+    //! Raise the typed event of engine event `eventId` with the arguments read from its text
+    //! (generated: EngineEventDispatch.cpp)
+    void logEngineEvent(U16 eventId, const EngineEventArgs& args);
     void* shimStorage();
 
     I32 shimFileOpen(U32& id, const char* path, bool create, bool readOnly);
@@ -133,7 +143,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     //! Largest number of dataIn buffers awaiting their return
     static constexpr FwSizeType REFUSED_PDU_DEPTH = 32;
 
-    //! Polls, playbacks and waiting sends a channel can hold: what stopSendsToOtherEntities can stop
+    //! Polls, playbacks and sends a channel can hold: what stopSendsToOtherEntities can stop
     static constexpr U32 MAX_SENDS_TO_STOP =
         CFCFDP_MAX_POLLING_DIR_PER_CHAN + CFCFDP_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN +
         CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN +
@@ -231,6 +241,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void drainFileInQueue();
     //! Report STATUS_ERROR on fileDoneOut for every fileIn request and transfer that cleanup() ends
     void failFileInRequests();
+    //! Take the next request of the fileIn queue; false when there is none
+    bool takeFileInRequest(FileInRequest& request);
     //! Report the end of a fileIn request on fileDoneOut, when it is connected
     void reportFileDone(Svc::SendFileStatus::T status);
 
@@ -260,13 +272,16 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     //! The remote entity of a received PDU: of the transaction it belongs to, or by its direction
     EntityId remoteEntity(U8 channel, EntityId srcEid, TransactionSeq seqNum, EntityId destEid, bool towardReceiver);
 
+    //! True when the channel is bound to an entity (ChannelPeers)
+    bool isBound(U8 channel);
+
     //! True when the channel is bound to an entity other than `entity` (ChannelPeers)
     bool boundElsewhere(U8 channel, EntityId entity);
 
     //! True when the channel may send to the entity; raises ChannelEntityMismatch otherwise
     bool admitSend(U8 channel, EntityId destEid);
 
-    //! On each bound channel, stop the polls, playbacks and waiting sends to another entity, each with
+    //! On each bound channel, stop the polls, playbacks and sends without a PDU sent to another entity, each with
     //! ChannelEntityMismatch: those accepted before the channel was bound
     void stopSendsToOtherEntities();
 

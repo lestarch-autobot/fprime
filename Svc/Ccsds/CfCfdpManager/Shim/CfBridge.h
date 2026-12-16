@@ -103,6 +103,7 @@ typedef struct {
 /* Values of Shim/cfe.h that the wrapper returns to the engine and reads from it. Shim/CfShim.cpp, which
  * includes both, fails the build when one differs from cfe.h. */
 enum {
+    CFSHIM_CFE_SUCCESS = 0,
     CFSHIM_OS_SUCCESS = 0,
     CFSHIM_OS_ERROR = -1,
     CFSHIM_OS_SEEK_SET = 0,
@@ -230,8 +231,9 @@ bool CfBridge_PollStart(uint8_t channel,
 bool CfBridge_PollStop(uint8_t channel, uint8_t pollId);
 
 //! Stop one source of sends of the channel to an entity other than `entity`: a poll slot, the reading of
-//! a playback directory, or a send that waits on the pending queue, which is abandoned. Returns false
-//! when there is none left; else `destEid` is the entity it sent to. Sends that have started go on.
+//! a playback directory, or a send that has sent no PDU, which is abandoned. Returns false when there is
+//! none left; `destEid`, the entity it sent to, is valid only when true is returned. Sends that have sent
+//! a PDU go on.
 bool CfBridge_StopSendToOther(uint8_t channel, uint32_t entity, uint32_t* destEid);
 
 //! Freeze or thaw a channel

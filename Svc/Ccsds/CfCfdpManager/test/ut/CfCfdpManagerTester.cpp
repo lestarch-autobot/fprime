@@ -98,12 +98,33 @@ U32 CfCfdpManagerTester ::directoryEntriesThisCycle() const {
     return most;
 }
 
+U32 CfCfdpManagerTester ::openFiles() const {
+    U32 open = 0;
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->component.m_files); i++) {
+        open += this->component.m_files[i].used ? 1 : 0;
+    }
+    return open;
+}
+
 U32 CfCfdpManagerTester ::openDirectories() const {
     U32 open = 0;
     for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->component.m_directories); i++) {
         open += this->component.m_directories[i].used ? 1 : 0;
     }
     return open;
+}
+
+void CfCfdpManagerTester ::raiseEngineEvent(U16 eventId, U16 eventType, const char* spec, ...) {
+    const CfCfdpManager::EngineScope scope(this->component);
+    va_list args;
+    va_start(args, spec);
+    this->component.shimEvent(eventId, eventType, spec, args);
+    va_end(args);
+}
+
+U32 CfCfdpManagerTester ::textEngineEvents() const {
+    return static_cast<U32>(this->eventHistory_EngineError->size() + this->eventHistory_EngineInfo->size() +
+                            this->eventHistory_EngineDebug->size());
 }
 
 void CfCfdpManagerTester ::engineEvent(U16 eventId, U16 eventType, const char* text) {

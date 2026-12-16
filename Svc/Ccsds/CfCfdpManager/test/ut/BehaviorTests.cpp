@@ -659,7 +659,7 @@ TEST(Control, EndedSendThatOwesRetransmissionsSendsNoneAndDoesNotHoldTheChannel)
             pair.steps(20);
             // Metadata, File Data and EOF of its 300 octets
             EXPECT_EQ(pair.link->fromA.size(), sent + 3U) << "PDU of the abandoned send";
-            EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
+            EXPECT_EQ(pair.unit->engineErrors(), 0U);
             EXPECT_EQ(pair.unit->telemetry(0).get_faultFileSeek(), seeks);
             EXPECT_EQ(pair.unit->telemetry(0).get_faultFileRead(), reads);
             if ((kind != 0U) || (later != 0U)) {
@@ -684,7 +684,7 @@ TEST(Control, EndedSendThatOwesRetransmissionsSendsNoneAndDoesNotHoldTheChannel)
                     pair.steps(1);
                 }
                 ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
-                ASSERT_EQ(pair.unit->ev_EngineError().size(), 0U);
+                ASSERT_EQ(pair.unit->engineErrors(), 0U);
                 ASSERT_EQ(pair.unit->telemetry(0).get_faultFileRead(), reads);
                 pair.steps(2 * pair.unitConfig.ackTimer + 2);
             }
@@ -925,7 +925,7 @@ TEST(Control, AbandonedTransactionAnswersNoPduOfThePeer) {
         pair.steps(60);
         EXPECT_GT(count(pair.link->fromB, false, PduField::EOF_PDU), 1U);
         EXPECT_EQ(pair.link->fromA.size(), sent) << "PDU of the abandoned reception";
-        EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
+        EXPECT_EQ(pair.unit->engineErrors(), 0U);
         EXPECT_EQ(pair.unit->telemetry(0).get_faultAckLimit(), 0U);
         EXPECT_GT(pair.unit->telemetry(0).get_recvDropped(), 0U);
         EXPECT_EQ(pair.unit->telemetry(0).get_queueRx(), 0U);
@@ -1507,22 +1507,9 @@ TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {
     EXPECT_STREQ(pair.unit->ev_RxDestPathRejected().at(0).filename.toChar(), "../e?[2J?EVIL???? ~.dst");
     ASSERT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
     EXPECT_STREQ(pair.unit->ev_RxFileTransferFailed().at(0).destFile.toChar(), "../e?[2J?EVIL???? ~.dst");
-    // the text of the engine carries the name too
-    U32 named = 0;
-    const auto printableText = [&named](const Fw::StringBase& text) {
-        const std::string message(text.toChar());
-        named += (message.find("EVIL") != std::string::npos) ? 1 : 0;
-        for (const char c : message) {
-            EXPECT_TRUE((c >= 0x20) && (c <= 0x7E)) << message;
-        }
-    };
-    for (U32 i = 0; i < pair.unit->ev_EngineInfo().size(); i++) {
-        printableText(pair.unit->ev_EngineInfo().at(i).message);
-    }
-    for (U32 i = 0; i < pair.unit->ev_EngineError().size(); i++) {
-        printableText(pair.unit->ev_EngineError().at(i).message);
-    }
-    EXPECT_GE(named, 1U);
+    // the events of the engine carry the name too
+    ASSERT_EQ(pair.unit->ev_CfPduMdRecvdInf().size(), 1U);
+    EXPECT_STREQ(pair.unit->ev_CfPduMdRecvdInf().at(0).destFile.toChar(), "../e?[2J?EVIL???? ~.dst");
 
     // a contained name is stored under its own octets and reported with them replaced
     pair.unit->clear();
@@ -1535,6 +1522,39 @@ TEST(RxPath, ControlOctetsOfPduFileNamesAreReplacedInEvents) {
     // announced under the name it is stored with
     ASSERT_EQ(pair.unit->announced().size(), 1U);
     EXPECT_STREQ(pair.unit->announced().at(0).file_name.toChar(), (pair.unitConfig.rxDir + "/in\x01side.dst").c_str());
+}
+
+TEST(RxPath, TemporaryFileThatCannotBeReopenedForTheChecksumFailsTheReceptionOnce) {
+    // The engine writes the file and reads it back for the checksum; Os::File is reopened for reading
+    Pair pair;
+    pair.start();
+    bool removed = false;
+    const std::string tmpDir = pair.unitConfig.tmpDir;
+    pair.link->filter = [&removed, &tmpDir](LinkDirection direction, Pdu& pdu) {
+        // before the EOF of the peer arrives the temporary file is taken away
+        if ((direction == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
+            (PduField::directive(pdu) == PduField::EOF_PDU) && !removed) {
+            removed = (countEntries(tmpDir) == 1);
+            EXPECT_EQ(::system(("rm -f " + tmpDir + "/*").c_str()), 0);
+        }
+        return true;
+    };
+    const std::string src = pair.src("a.src");
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst, Class::CLASS_2);
+    pair.steps(40);
+    ASSERT_TRUE(removed);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    EXPECT_FALSE(fileExists(dst));
+    EXPECT_EQ(pair.unit->announced().size(), 0U);
+    EXPECT_EQ(pair.unit->openFiles(), 0U);
+    // the next reception is not disturbed
+    pair.unit->clear();
+    pair.peerSends(src, pair.scratch.path("b.dst"), Class::CLASS_2);
+    pair.steps(40);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 1U);
+    EXPECT_TRUE(sameContent(src, pair.scratch.path("b.dst")));
 }
 
 TEST(RxPath, IncompleteFileIsKeptWhenConfigured) {

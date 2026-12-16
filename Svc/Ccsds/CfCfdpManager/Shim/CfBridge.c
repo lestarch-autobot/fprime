@@ -852,6 +852,22 @@ bool CfBridge_PollStop(uint8 channel, uint8 pollId) {
     return true;
 }
 
+/* A send of the channel that has sent no PDU: it waits on the pending queue, or the engine has moved it
+ * to the active queue and it has sent neither its Metadata PDU nor File Data (no buffer, or suspended) */
+static bool CfBridge_SendNotStarted(const CF_Channel_t* chan, const CF_Transaction_t* txn) {
+    CF_Assert(chan != NULL);
+    CF_Assert(txn != NULL);
+    const bool isSend = (txn->chan_ptr == chan) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX);
+    const bool waits = (txn->flags.com.q_index == CF_QueueIdx_PEND);
+    const bool silent = (txn->flags.com.q_index == CF_QueueIdx_TX) &&
+                        ((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2)) &&
+                        (txn->state_data.sub_state == CF_TxSubState_DATA_NORMAL) && txn->flags.tx.send_md &&
+                        (txn->foffs == 0);
+    return isSend && (waits || silent);
+}
+
+static bool CfBridge_TxnActionOn(uint8 channel, CF_Transaction_t* txn, CfBridge_Action action);
+
 bool CfBridge_StopSendToOther(uint8 channel, uint32 entity, uint32* destEid) {
     CF_Assert(channel < CF_NUM_CHANNELS);
     CF_Assert(destEid != NULL);
@@ -860,8 +876,8 @@ bool CfBridge_StopSendToOther(uint8 channel, uint32 entity, uint32* destEid) {
     bool stopped = false;
     for (uint8 i = 0; (i < CF_MAX_POLLING_DIR_PER_CHAN) && !stopped; i++) {
         if (chan->config.polldir[i].enabled && (chan->config.polldir[i].dest_eid != entity)) {
-            *destEid = chan->config.polldir[i].dest_eid;
             stopped = CfBridge_PollStop(channel, i);
+            *destEid = chan->config.polldir[i].dest_eid;
         }
     }
     for (uint32 i = 0; (i < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN) && !stopped; i++) {
@@ -875,17 +891,24 @@ bool CfBridge_StopSendToOther(uint8 channel, uint32 entity, uint32* destEid) {
             /* Defensive: the engine keeps a name here only when it found no free transaction for it,
              * and would start the next playback of the slot with it. No unit test reaches that state. */
             pb->pending_file[0] = 0;
+            /* The engine does not visit the playbacks of a frozen channel: a slot with no file in
+             * progress is freed here, as CfBridge_PollStop does */
+            if (pb->num_ts == 0) {
+                pb->busy = false;
+            }
             stopped = true;
         }
     }
     for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && !stopped; i++) {
-        const CF_Transaction_t* txn = &s->app.engine.transactions[i];
-        if ((txn->chan_ptr == chan) && (txn->flags.com.q_index == CF_QueueIdx_PEND) && (txn->history != NULL) &&
-            (txn->history->dir == CF_Direction_TX) && (txn->history->peer_eid != entity)) {
-            *destEid = txn->history->peer_eid;
-            /* false for a send that is held, which is not one that waits: the search goes on */
-            stopped =
-                CfBridge_TxnAction(channel, txn->history->seq_num, txn->history->src_eid, CFBRIDGE_ACTION_ABANDON);
+        CF_Transaction_t* txn = &s->app.engine.transactions[i];
+        if (CfBridge_SendNotStarted(chan, txn) && (txn->history->peer_eid != entity)) {
+            const uint32 peer = txn->history->peer_eid;
+            /* The transaction found, not one looked up by its numbers: a reception can have the same.
+             * False for a send that is held, which is not one that waits: the search goes on. */
+            stopped = CfBridge_TxnActionOn(channel, txn, CFBRIDGE_ACTION_ABANDON);
+            if (stopped) {
+                *destEid = peer;
+            }
         }
     }
     return stopped;
@@ -902,8 +925,13 @@ void CfBridge_SetFrozen(uint8 channel, bool frozen) {
 
 bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Action action) {
     CF_Assert(channel < CF_NUM_CHANNELS);
+    return CfBridge_TxnActionOn(channel, CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid),
+                                action);
+}
+
+static bool CfBridge_TxnActionOn(uint8 channel, CF_Transaction_t* txn, CfBridge_Action action) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
-    CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid);
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
     bool pending = false;
     if (txn == NULL) {

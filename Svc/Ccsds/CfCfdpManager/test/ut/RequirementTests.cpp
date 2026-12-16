@@ -58,7 +58,7 @@ TEST(EngineEvents, AsManyAsTheLimitInOnePeriodAreAllForwarded) {
                                          src.c_str(), pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK);
     }
-    EXPECT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
+    EXPECT_EQ(pair.unit->ev_CfCfdpSStartSendInf().size(), static_cast<U32>(EngineEventsPerCycle));
     pair.unit->cycle();
     EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 0U);
 }
@@ -74,14 +74,14 @@ TEST(EngineEvents, OneMoreThanTheLimitInOnePeriodIsCountedSuppressed) {
                                          src.c_str(), pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK);
     }
-    EXPECT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
+    EXPECT_EQ(pair.unit->ev_CfCfdpSStartSendInf().size(), static_cast<U32>(EngineEventsPerCycle));
     pair.unit->clear();
     pair.unit->cycle();
     ASSERT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 1U);
     EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().at(0).count, 1U);
 }
 
-TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
+TEST(EngineEvents, RaisedTypedAndAtMostEightPerCycle) {
     constexpr U32 COMMANDS = 12;
     Pair pair;
     pair.start();
@@ -94,13 +94,14 @@ TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
                                          src.c_str(), pair.scratch.path("x").c_str()),
                   Fw::CmdResponse::OK);
     }
-    ASSERT_EQ(pair.unit->ev_EngineInfo().size(), static_cast<U32>(EngineEventsPerCycle));
-    EXPECT_EQ(pair.unit->ev_EngineError().size(), 0U);
+    ASSERT_EQ(pair.unit->ev_CfCfdpSStartSendInf().size(), static_cast<U32>(EngineEventsPerCycle));
+    EXPECT_EQ(pair.unit->textEngineEvents(), 0U);
     EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 0U);
-    for (U32 i = 0; i < pair.unit->ev_EngineInfo().size(); i++) {
-        EXPECT_EQ(pair.unit->ev_EngineInfo().at(i).cfEventId, 90U);
-        EXPECT_NE(std::string(pair.unit->ev_EngineInfo().at(i).message.toChar()).find("start class 1 tx of file"),
-                  std::string::npos);
+    for (U32 i = 0; i < pair.unit->ev_CfCfdpSStartSendInf().size(); i++) {
+        EXPECT_EQ(pair.unit->ev_CfCfdpSStartSendInf().at(i).cfdpClass, 1U);
+        EXPECT_EQ(pair.unit->ev_CfCfdpSStartSendInf().at(i).localEid, UNIT_EID);
+        EXPECT_EQ(pair.unit->ev_CfCfdpSStartSendInf().at(i).destEid, PEER_EID);
+        EXPECT_STREQ(pair.unit->ev_CfCfdpSStartSendInf().at(i).srcFile.toChar(), src.c_str());
     }
     // the rest are counted at the start of the next cycle, which has its own eight
     pair.unit->clear();
@@ -114,13 +115,13 @@ TEST(EngineEvents, ForwardedWithIdentifierAndAtMostEightPerCycle) {
     ASSERT_EQ(
         pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(), pair.scratch.path("x").c_str()),
         Fw::CmdResponse::OK);
-    EXPECT_EQ(pair.unit->ev_EngineInfo().size(), 1U) << "the count restarts with a cycle";
+    EXPECT_EQ(pair.unit->ev_CfCfdpSStartSendInf().size(), 1U) << "the count restarts with a cycle";
     pair.unit->clear();
     pair.unit->cycle();
     EXPECT_EQ(pair.unit->ev_EngineEventsSuppressed().size(), 0U);
 }
 
-TEST(EngineEvents, ErrorsCarryTheEngineIdentifier) {
+TEST(EngineEvents, ErrorsCarryTheirArguments) {
     Pair pair;
     pair.start();
     ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, pair.scratch.path("absent").c_str(),
@@ -128,11 +129,12 @@ TEST(EngineEvents, ErrorsCarryTheEngineIdentifier) {
               Fw::CmdResponse::OK);
     pair.unit->clear();
     pair.unit->cycle();
-    ASSERT_EQ(pair.unit->ev_EngineError().size(), 1U);
     // CF_CFDP_S_OPEN_ERR_EID
-    EXPECT_EQ(pair.unit->ev_EngineError().at(0).cfEventId, 95U);
-    EXPECT_NE(std::string(pair.unit->ev_EngineError().at(0).message.toChar()).find("failed to open file"),
-              std::string::npos);
+    ASSERT_EQ(pair.unit->ev_CfCfdpSOpenErr().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_CfCfdpSOpenErr().at(0).srcEid, UNIT_EID);
+    EXPECT_STREQ(pair.unit->ev_CfCfdpSOpenErr().at(0).srcFile.toChar(), pair.scratch.path("absent").c_str());
+    EXPECT_EQ(pair.unit->ev_CfCfdpSOpenErr().at(0).osStatus, -1);
+    EXPECT_EQ(pair.unit->textEngineEvents(), 0U);
 }
 
 // ----------------------------------------------------------------------

@@ -42,12 +42,18 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     U32 directoryEntriesThisCycle() const;
     //! Raise an event as the engine does
     void engineEvent(U16 eventId, U16 eventType, const char* text);
+    //! Raise an engine event with its text and arguments, as the engine does
+    void raiseEngineEvent(U16 eventId, U16 eventType, const char* spec, ...);
+    //! Number of engine events forwarded as text (EngineError, EngineInfo, EngineDebug)
+    U32 textEngineEvents() const;
     //! Add to the 16-bit counter of dropped PDUs of the engine
     void addToEngineDroppedCounter(U8 channel, U16 count);
     //! The checksum octets per cycle the engine was given
     U32 engineRxCrcBytesPerCycle();
     //! Number of directories the engine has open
     U32 openDirectories() const;
+    //! Number of files the engine has open
+    U32 openFiles() const;
 
     CfCfdpManager component;
 

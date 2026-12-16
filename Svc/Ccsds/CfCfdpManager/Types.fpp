@@ -36,7 +36,7 @@ module Cfdp {
 
     @ The remote entity of one channel
     struct CfChannelPeer {
-        bound: Fw.Enabled @< When enabled, the channel exchanges files with `entity` only
+        bound: Fw.Enabled @< When enabled, the channel starts sends to, and takes PDUs of, `entity` only
         entity: EntityId @< The remote entity of the channel; read only when bound
     }
 

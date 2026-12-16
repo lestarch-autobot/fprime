@@ -65,6 +65,7 @@ void* CfShim_Storage(void) {
 // ----------------------------------------------------------------------
 
 // The wrapper is written with the values of CfBridge.h, the engine with those of cfe.h
+static_assert(static_cast<I32>(CFSHIM_CFE_SUCCESS) == static_cast<I32>(CFE_SUCCESS), "CFE_SUCCESS");
 static_assert(static_cast<I32>(CFSHIM_OS_SUCCESS) == static_cast<I32>(OS_SUCCESS), "OS_SUCCESS");
 static_assert(static_cast<I32>(CFSHIM_OS_ERROR) == static_cast<I32>(OS_ERROR), "OS_ERROR");
 static_assert(static_cast<I32>(CFSHIM_OS_SEEK_SET) == static_cast<I32>(OS_SEEK_SET), "OS_SEEK_SET");

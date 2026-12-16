@@ -11,6 +11,7 @@
 #include <Os/FileSystem.hpp>
 #include <Os/QueueString.hpp>
 #include <Svc/Ccsds/CfCfdpManager/CfCfdpManager.hpp>
+#include <Svc/Ccsds/CfCfdpManager/EngineEventArgs.hpp>
 #include <Svc/Ccsds/CfCfdpManager/FppConstantsAc.hpp>
 #include <cstring>
 #include <limits>
@@ -70,6 +71,10 @@ Fw::String printable(const char* name) {
 // Status values the engine's OSAL calls return (Shim/cfe.h, checked in Shim/CfShim.cpp)
 constexpr I32 SHIM_SUCCESS = CFSHIM_OS_SUCCESS;
 constexpr I32 SHIM_ERROR = CFSHIM_OS_ERROR;
+
+// Status of the engine functions the bridge returns the result of (CFE_SUCCESS of Shim/cfe.h, checked in
+// Shim/CfShim.cpp)
+constexpr I32 ENGINE_SUCCESS = CFSHIM_CFE_SUCCESS;
 
 // OS_lseek whence values (Shim/cfe.h, checked in Shim/CfShim.cpp)
 constexpr U32 SHIM_SEEK_SET = CFSHIM_OS_SEEK_SET;
@@ -462,7 +467,8 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             // The peer cannot know a send that has sent nothing. The engine would dispatch the PDU to it,
             // and a Finished PDU would end it without an end-of-transaction packet.
             reason = CfRxDropReason::SEND_NOT_STARTED;
-        } else if (this->boundElsewhere(channel,
+        } else if (this->isBound(channel) &&
+                   this->boundElsewhere(channel,
                                         this->remoteEntity(channel, srcEid, seqNum, destEid, towardReceiver))) {
             reason = CfRxDropReason::OTHER_ENTITY;
         } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
@@ -569,6 +575,12 @@ bool CfCfdpManager ::boundElsewhere(U8 channel, EntityId entity) {
     return (peer.get_bound() == Fw::Enabled::ENABLED) && (peer.get_entity() != entity);
 }
 
+bool CfCfdpManager ::isBound(U8 channel) {
+    FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
+    Fw::ParamValid valid;
+    return this->paramGet_ChannelPeers(valid)[channel].get_bound() == Fw::Enabled::ENABLED;
+}
+
 bool CfCfdpManager ::admitSend(U8 channel, EntityId destEid) {
     const bool refused = this->boundElsewhere(channel, destEid);
     if (refused) {
@@ -619,7 +631,7 @@ void CfCfdpManager ::SendFile_cmdHandler(FwOpcodeType opCode,
     }
     const I32 status = CfBridge_TxFile(channelId, sourceFileName.toChar(), destFileName.toChar(),
                                        cfdpClass == Class::CLASS_2, keep == Keep::KEEP, priority, destId, &seqNum);
-    if (status == SHIM_SUCCESS) {
+    if (status == ENGINE_SUCCESS) {
         this->log_ACTIVITY_LO_TxFileQueued(sourceFileName, seqNum);
     } else {
         this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
@@ -653,7 +665,7 @@ void CfCfdpManager ::PlaybackDirectory_cmdHandler(FwOpcodeType opCode,
     }
     const I32 status = CfBridge_PlaybackDir(channelId, sourceDirectory.toChar(), destDirectory.toChar(),
                                             cfdpClass == Class::CLASS_2, keep == Keep::KEEP, priority, destId);
-    if (status == SHIM_SUCCESS) {
+    if (status == ENGINE_SUCCESS) {
         this->log_ACTIVITY_LO_PlaybackInitiated(sourceDirectory);
     } else {
         this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
@@ -960,7 +972,7 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
 
     if (initialize) {
         const I32 status = CfBridge_InitEngine(&engineConfig, channelConfigs);
-        this->m_engineReady = (status == SHIM_SUCCESS);
+        this->m_engineReady = (status == ENGINE_SUCCESS);
         if (!this->m_engineReady) {
             this->log_WARNING_HI_EngineInitFailed(status);
         }
@@ -1021,17 +1033,22 @@ void CfCfdpManager ::writeTelemetry() {
 // fileIn
 // ----------------------------------------------------------------------
 
+bool CfCfdpManager ::takeFileInRequest(FileInRequest& request) {
+    FwSizeType actualSize = 0;
+    FwQueuePriorityType queuePriority = 0;
+    // The queue carries octets; FileInRequest is trivially copyable (CfCfdpManager.hpp)
+    const Os::Queue::Status status =
+        this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
+                                    Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
+    // The size term is defensive: fileIn_handler queues whole requests
+    return (status == Os::Queue::Status::OP_OK) && (actualSize == sizeof(request));
+}
+
 void CfCfdpManager ::drainFileInQueue() {
     // The depth bounds the loop
     for (FwSizeType drained = 0; drained < this->m_fileInQueueDepth; drained++) {
         FileInRequest request;
-        FwSizeType actualSize = 0;
-        FwQueuePriorityType queuePriority = 0;
-        // The queue carries octets; FileInRequest is trivially copyable (CfCfdpManager.hpp)
-        const Os::Queue::Status status =
-            this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
-                                        Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
-        if ((status != Os::Queue::Status::OP_OK) || (actualSize != sizeof(request))) {
+        if (!this->takeFileInRequest(request)) {
             break;
         }
         request.sourceFileName[sizeof(request.sourceFileName) - 1] = 0;
@@ -1065,7 +1082,7 @@ void CfCfdpManager ::drainFileInQueue() {
             const I32 txStatus =
                 CfBridge_TxFile(channel, request.sourceFileName, request.destFileName, cfdpClass == Class::CLASS_2,
                                 keep == Keep::KEEP, priority, destEid, &seqNum);
-            if (txStatus == SHIM_SUCCESS) {
+            if (txStatus == ENGINE_SUCCESS) {
                 record->active = true;
                 record->channel = channel;
                 record->seqNum = seqNum;
@@ -1099,13 +1116,7 @@ void CfCfdpManager ::failFileInRequests() {
     // The engine is closed: no accepted request can still be served, and its caller is told so
     for (FwSizeType drained = 0; drained < this->m_fileInQueueDepth; drained++) {
         FileInRequest request;
-        FwSizeType actualSize = 0;
-        FwQueuePriorityType queuePriority = 0;
-        // The queue carries octets; FileInRequest is trivially copyable (CfCfdpManager.hpp)
-        const Os::Queue::Status status =
-            this->m_fileInQueue.receive(reinterpret_cast<U8*>(&request), static_cast<FwSizeType>(sizeof(request)),
-                                        Os::Queue::BlockingType::NONBLOCKING, actualSize, queuePriority);
-        if (status != Os::Queue::Status::OP_OK) {
+        if (!this->takeFileInRequest(request)) {
             break;
         }
         this->reportFileDone(Svc::SendFileStatus::STATUS_ERROR);
@@ -1203,7 +1214,24 @@ void CfCfdpManager ::shimEvent(U16 eventId, U16 eventType, const char* spec, va_
     if (this->m_engineEventCount > EngineEventsPerCycle) {
         return;
     }
-    // A text longer than CFCFDP_EVENT_TEXT_SIZE is cut. File names in it come from the remote entity.
+    // An event of the engine sources EngineEventDispatch.cpp was generated from, raised with the text
+    // read there, is raised as its typed event. The text tells the types of the arguments, so one that
+    // differs is not read that way.
+    const char* const known = engineEventSpec(eventId);
+    if ((known != nullptr) && (::strncmp(known, spec, EngineEventArgs::MAX_SPEC_SIZE) == 0)) {
+        EngineEventArgs typed;
+        va_list copy;
+        va_copy(copy, args);
+        const bool parsed = typed.parse(spec, copy);
+        va_end(copy);
+        // Defensive: tools/gen_engine_events.py accepts only texts that parse() reads
+        if (parsed) {
+            this->logEngineEvent(eventId, typed);
+            return;
+        }
+    }
+    // Any other event is forwarded as text. A text longer than CFCFDP_EVENT_TEXT_SIZE is cut. File names
+    // in it come from the remote entity.
     char buffer[CFCFDP_EVENT_TEXT_SIZE];
     Fw::ExternalString text(buffer, sizeof(buffer));
     (void)text.vformat(spec, args);
@@ -1357,7 +1385,9 @@ bool CfCfdpManager ::reopen(FileSlot& slot, bool writing) {
     if (status == Os::File::OP_OK) {
         slot.writing = writing;
     } else {
-        // Not left open at another offset than the one recorded: the next use fails
+        // Not left open at another offset than the one recorded: the next use fails. Defensive: the
+        // engine ends a transfer at the first file call that fails, so no unit test decides the two
+        // branches apart from the status returned.
         slot.file.close();
     }
     return status == Os::File::OP_OK;

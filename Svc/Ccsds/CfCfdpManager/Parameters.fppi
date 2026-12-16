@@ -17,8 +17,9 @@ param OutgoingFileChunkSize: U32 \
 param RxCrcCalcBytesPerCycle: U32 \
     default 65536
 
-@ Extra scheduler cycles a pending terminal send (EOF or FIN-ACK) is retried after the
-@ inactivity timer fires before the transaction is recycled regardless
+@ In CfdpManager, extra scheduler cycles a pending terminal send (EOF or FIN-ACK) is retried after the
+@ inactivity timer fires before the transaction is recycled regardless. No effect in CfCfdpManager:
+@ a value other than the default is reported with ConfigUnsupported
 param PostInactivitySendRetries: U8 \
     default 3
 
@@ -47,7 +48,8 @@ param FileInDefaultPriority: U8 \
 param ChannelConfig: Cfdp.ChannelArrayParams \
     default Cfdp.CfDefaultChannelConfig
 
-@ The remote entity of each channel. A channel that is bound sends to that entity only and takes PDUs
-@ of that entity only; a channel that is not bound takes any, as CfdpManager does
+@ The remote entity of each channel. A channel that is bound starts no send to another entity and takes
+@ no PDU of one; transfers that have sent a PDU to another entity are not ended. A channel that is not
+@ bound takes any entity, as CfdpManager does
 param ChannelPeers: Cfdp.CfChannelPeers \
     default Cfdp.CfDefaultChannelPeers

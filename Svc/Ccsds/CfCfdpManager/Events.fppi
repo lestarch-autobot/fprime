@@ -353,7 +353,7 @@ event EngineNotReady(
     format "CF engine is not initialized: refused {}"
 
 @ A send to an entity other than the one its channel is bound to was refused, or a poll, a playback or a
-@ waiting send to it, accepted before the channel was bound, was stopped
+@ send to it that had sent no PDU, accepted before the channel was bound, was stopped
 event ChannelEntityMismatch(
     channelId: U8 @< Channel of the send
     boundEid: Cfdp.EntityId @< Entity the channel is bound to (ChannelPeers)

@@ -7,6 +7,7 @@ module Svc {
         # those of CfdpManager and ChannelPeers (Parameters.fppi)
         include "../CfdpManager/Commands.fppi"
         include "Events.fppi"
+        include "EngineEvents.fppi"
         include "Parameters.fppi"
         include "../CfdpManager/Telemetry.fppi"
 

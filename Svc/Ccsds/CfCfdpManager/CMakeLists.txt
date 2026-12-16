@@ -31,6 +31,8 @@ register_fprime_library(
         "${CMAKE_CURRENT_LIST_DIR}/Types.fpp"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/CfCfdpManager.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/EngineEventArgs.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/EngineEventDispatch.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/Shim/CfShim.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/Shim/CfBridge.c"
         ${CF_ENGINE_SOURCES}
@@ -135,6 +137,8 @@ register_fprime_ut(
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/PayloadTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/TickRateTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/ChannelPeerTests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/EngineEventTests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/EngineEventCases.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/Link.cpp"
     DEPENDS
         STest
@@ -159,5 +163,11 @@ if (TARGET Svc_Ccsds_CfCfdpManager_ut_exe)
     add_test(
         NAME cf-vendor-check
         COMMAND "${CMAKE_COMMAND}" "-DCF_DIR=${CMAKE_CURRENT_LIST_DIR}/cf" -P "${CMAKE_CURRENT_LIST_DIR}/VendorCheck.cmake"
+    )
+    # The typed engine events are the ones the engine sources of cf/ give
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(
+        NAME cf-engine-events-check
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/tools/gen_engine_events.py" --check
     )
 endif()
