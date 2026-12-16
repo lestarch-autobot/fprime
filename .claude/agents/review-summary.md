@@ -351,7 +351,13 @@ names, same underlying issue:
 3. List each pair in the summary input's `duplicates`
    (`key`: the later thread, `into`: the earlier one).
 
-The script rejects a pair that is not at one site-key. A consolidated
+Notes have no thread. The script already lists two lenses' notes at
+one site-key as one issue; a note that repeats another finding at a
+**different** anchor (same defect, cited from two files) is yours:
+list it as `key`, the finding to keep as `into`. The pair is
+remembered on later runs.
+
+The script rejects a thread pair that is not at one site-key. A consolidated
 issue counts once, at the stricter of the two tags, so severity is
 never lost.
 

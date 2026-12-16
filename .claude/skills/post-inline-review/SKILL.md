@@ -137,8 +137,11 @@ The script also:
 - un-resolves an improperly resolved thread and posts the one
   improper-resolution reply, and posts the one disagreement reply
   (contract §9), each at most once per thread;
-- turns a finding whose line GitHub refuses (`422`, line outside the
-  diff) into a note, so it is still reported.
+- posts a finding whose line GitHub refuses (`422`, line outside the
+  diff) as a comment on the file, naming the line; when the file is
+  not in the diff at all the finding becomes a note that keeps its
+  `Why`, `Fix` and suggestion text, and a `must fix` note is spelled
+  out in the summary's blocker list. `--dry-run` cannot predict this.
 
 On success `lens` prints one line:
 

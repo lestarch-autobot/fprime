@@ -33,6 +33,7 @@ RANK = {tag: rank for rank, tag in enumerate(TAGS)}
 TITLE_MAX = 100
 SENTENCE_MAX = 240
 ROLLUP_MIN = 3
+NOTE_SUGGESTION_MAX = 600
 BODY_MAX = 60000
 SURFACES = ("Dependencies", "Vendored / submodule", "Build / test infrastructure",
             "Workflows / actions / scripts", "Generator output", "Prompt-injection",
@@ -618,13 +619,32 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
     merges = [(g[0], dup) for g in (sorted(v, key=lambda r: r["cid"])
                                     for v in owners.values()) for dup in g[1:]]
     all_recs = {rec["k"]: rec for state in states for rec in state["records"]}
+    merged = {k: v for k, v in old_summary.get("merged", {}).items()
+              if k in all_recs and v in all_recs}
     for item in doc.get("duplicates", []):
         keep, dup = all_recs.get(item["into"]), all_recs.get(item["key"])
-        if not (keep and dup and keep["open"] and dup["open"] and keep.get("cid")
-                and dup["ch"] == "inline" and keep["s"] == dup["s"]):
-            raise InputError("duplicate %s -> %s: both must be open threads at the "
-                             "same site" % (item.get("key"), item.get("into")))
-        merges.append((keep, dup))
+        if not (keep and dup and keep is not dup and keep["open"] and dup["open"]):
+            raise InputError("duplicate %s -> %s: both must be open findings"
+                             % (item.get("key"), item.get("into")))
+        if dup["ch"] == "note":  # no thread to close: list the two as one issue
+            merged[dup["k"]] = keep["k"]
+        elif not (keep.get("cid") and dup["ch"] == "inline" and keep["s"] == dup["s"]):
+            raise InputError("duplicate %s -> %s: a thread is closed only into an open "
+                             "thread at the same site" % (item["key"], item["into"]))
+        else:
+            merges.append((keep, dup))
+    # A note at a site another lens already reported is the same issue.
+    first_at = {}
+    for state in states:
+        for rec in state["records"]:
+            if rec["open"] and rec["ch"] in ("inline", "note") and rec["k"] not in merged:
+                first_at.setdefault(rec["s"], (state["agent"], rec))
+    for state in states:
+        for rec in state["records"]:
+            agent, first = first_at.get(rec["s"], (None, None))
+            if (rec["open"] and rec["ch"] == "note" and first and first is not rec
+                    and agent != state["agent"]):
+                merged.setdefault(rec["k"], first["k"])
     duplicates = 0
     for keep, dup in merges:
         if dup["ch"] != "inline" or dup["cid"] == keep["cid"]:
@@ -654,12 +674,17 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
                 continue
             tag = effective(rec, promoted)
             row["open"][tag] += 1
-            ident = rec.get("cid") or rec["k"]
+            head_rec, seen = rec, set()
+            while head_rec["k"] in merged and head_rec["k"] not in seen:
+                seen.add(head_rec["k"])
+                head_rec = all_recs[merged[head_rec["k"]]]
+            ident = head_rec.get("cid") or head_rec["k"]
             p = by_cid.get(rec.get("cid"))
             issue = issues.setdefault(ident, dict(
                 tag=tag, labels=[], title=rec.get("title", ""), path=rec.get("path", ""),
                 line=rec.get("line", 0), url=p["url"] if p else "", fix=rec.get("fix", ""),
-                note=rec["ch"] == "note", owner=None, promoted=None, sites=0))
+                note=rec["ch"] == "note", owner=None, promoted=None, sites=0,
+                why=rec.get("why", ""), sug=rec.get("sug", "")))
             issue["sites"] += 1
             if RANK[tag] < RANK[issue["tag"]]:
                 issue["tag"] = tag
@@ -713,12 +738,18 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
     return dict(head=doc["head"], run=run, event=event, ci_go=ci_go, merge_go=merge_go,
                 ci_reasons=ci_reasons, rows=rows, issues=ranked, must=must,
                 resolve=resolve, resolve_failed=sorted(set(failed_urls)),
-                duplicates=duplicates, promoted=promoted, requested=requested,
+                duplicates=duplicates, promoted=promoted, merged=merged, requested=requested,
                 request=request, prior=prior, doc=doc)
 
 
 def _details(title, lines):
     return ["<details>", "<summary>%s</summary>" % title, ""] + lines + ["", "</details>", ""]
+
+
+def _fenced(text, indent):
+    if not text:
+        return []
+    return [indent + line for line in ["```"] + text.rstrip("\n").split("\n") + ["```"]]
 
 
 def _where(issue):
@@ -779,6 +810,10 @@ def render_summary(plan):
         if issue["promoted"]:
             line += " · promoted from %s: %s" % issue["promoted"]
         out.append(line)
+        if not issue["url"]:  # no thread (the file is outside the diff): say it here
+            out += ["   %s: %s" % (name, issue[key]) for name, key in
+                    (("Why", "why"), ("Fix", "fix")) if issue[key]]
+            out += _fenced(issue["sug"], "   ")
     if must:
         out.append("")
     for row in not_ok:
@@ -788,9 +823,13 @@ def render_summary(plan):
 
     notes = [i for i in plan["issues"] if i["note"] and i["tag"] != "must fix"]
     if notes:
-        out += _details("Notes (%d) — minor, no thread" % len(notes), [
-            "- [%s] **%s** %s — %s — Fix: %s" % (i["owner"], i["tag"], i["title"],
-                                                 _where(i), i["fix"]) for i in notes])
+        lines = []
+        for i in notes:
+            lines.append("- [%s] **%s** %s — %s — Fix: %s%s" % (
+                i["owner"], i["tag"], i["title"], _where(i), i["fix"],
+                " · also: " + ", ".join(i["labels"]) if i["labels"] else ""))
+            lines += _fenced(i["sug"], "  ")
+        out += _details("Notes (%d) — no thread" % len(notes), lines)
     threads = [i for i in plan["issues"] if not i["note"] and i["tag"] != "must fix"]
     if threads:
         out += _details("Other open threads (%d)" % len(threads), [
@@ -874,7 +913,7 @@ def render_summary(plan):
             out.append("<!-- lens-state: %s -->" % json.dumps(
                 seal(dict(row["state"])), sort_keys=True, separators=(",", ":")))
     out.append("<!-- summary-state: %s -->" % json.dumps(
-        {"promoted": plan["promoted"]}, sort_keys=True, separators=(",", ":")))
+        {"promoted": plan["promoted"], "merged": plan["merged"]}, sort_keys=True, separators=(",", ":")))
     body = "\n".join(out) + "\n"
     if len(body) > BODY_MAX:
         raise InputError("summary body is %d chars, over the %d limit" % (len(body), BODY_MAX))
@@ -993,13 +1032,31 @@ class GitHub:
                 except urllib.error.HTTPError as inner:
                     if inner.code != 422:
                         raise
-                    refused.append(comment)
+                    one = self._file_level(head, comment)
+                    if one:
+                        posted.append(one)
+                    else:
+                        refused.append(comment)
         ids = {}
         for c in posted:
             foot = FOOTER.search(c["body"])
             if foot:
                 ids[short(foot.group(2))] = c["id"]
         return ids, refused
+
+    def _file_level(self, head, comment):
+        """A line outside the diff: comment on the file instead, naming the line."""
+        f = comment["finding"]
+        body = comment["body"].replace("```suggestion", "```", 1).replace(
+            "\nWhy: ", "\nWhere: line %d (outside the changed lines)\nWhy: " % f["line"], 1)
+        try:
+            one, _ = self.call("POST", "/pulls/%d/comments" % self.pr, dict(
+                path=f["path"], subject_type="file", commit_id=head, body=body))
+            return one
+        except urllib.error.HTTPError as err:
+            if err.code != 422:
+                raise
+            return None  # the file is not in the diff at all
 
     @staticmethod
     def _inline(comment):
@@ -1030,8 +1087,10 @@ def apply_lens(plan, gh, threads):
         if rec["k"] in ids:
             rec["cid"] = ids[rec["k"]]
         elif rec["k"] in lost:  # line outside the diff: keep the finding as a note
-            fix = next(c["finding"]["fix"] for c in refused if rec["k"] in c["keys"])
-            rec.update(ch="note", fix=fix)
+            f = next(c["finding"] for c in refused if rec["k"] in c["keys"])
+            rec.update(ch="note", fix=f["fix"], why=f["why"])
+            if f.get("suggestion"):
+                rec["sug"] = f["suggestion"][:NOTE_SUGGESTION_MAX]
     for comment in plan["comments"]:  # every site of a rollup shares its thread
         for key in comment["keys"][1:]:
             for rec in state["records"]:

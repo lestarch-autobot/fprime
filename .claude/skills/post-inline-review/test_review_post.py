@@ -186,6 +186,29 @@ class Routing(unittest.TestCase):
         self.assertEqual(len(plan["must"]), 1)
 
 
+    def test_blocker_without_a_thread_is_listed_once_with_its_text(self):
+        gh = FakeGitHub(refuse_lines=(10, 20))
+        one, _ = gh.lens(doc([finding(1, tag="must fix", suggestion="x = 2;")]))
+        two, _ = gh.lens(doc([finding(1, tag="must fix", **{"class": "stale-doc"})],
+                             lens=REGISTRY[1]["lens"]))
+        body, plan = gh.summary([one, two])
+        self.assertEqual(len(plan["must"]), 1)
+        self.assertIn("1 must-fix open", body)
+        self.assertIn("   Why: A failed write is reported as success.", body)
+        self.assertIn("   x = 2;", body)
+        self.assertIn("also: " + REGISTRY[1]["label"], body)
+
+    def test_aggregator_merges_notes_at_different_sites_and_it_persists(self):
+        gh = FakeGitHub(refuse_lines=(10, 20))
+        one, _ = gh.lens(doc([finding(1, tag="must fix")]))
+        two, _ = gh.lens(doc([finding(2, tag="must fix")], lens=REGISTRY[1]["lens"]))
+        pair = [dict(key=two["records"][0]["k"], into=one["records"][0]["k"])]
+        _, plan = gh.summary([one, two], duplicates=pair)
+        self.assertEqual(len(plan["must"]), 1)
+        _, plan = gh.summary([one, two])
+        self.assertEqual(len(plan["must"]), 1)
+
+
 class Rerun(unittest.TestCase):
     def setUp(self):
         self.gh = FakeGitHub()
