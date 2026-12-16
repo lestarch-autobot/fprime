@@ -53,9 +53,9 @@ struct State {
     bool useSmallKeys = false;
     //! Get a key
     KeyType getKey() const {
-        KeyType key = storedKey;
+        KeyType key = 0;
         if (useStoredKey) {
-            // Keep the stored key
+            key = storedKey;
         } else if (useSmallKeys) {
             key = static_cast<KeyType>(STest::Pick::startLength(0, smallKeyRange));
         } else {
