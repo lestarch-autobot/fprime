@@ -152,8 +152,11 @@ class NodeMixin : public GTestBase, public Node {
     void receive(const Pdu& pdu, FwSizeType fill = 0) override {
         std::vector<U8> data(sizeof(FwPacketDescriptorType) + pdu.bytes.size() + fill, 0xA5);
         const FwPacketDescriptorType descriptor = Fw::ComPacketType::FW_PACKET_FILE;
-        data[0] = static_cast<U8>(descriptor >> 8);
-        data[1] = static_cast<U8>(descriptor & 0xFF);
+        // big-endian in the width of the type, as the framework serializes it
+        for (FwSizeType i = 0; i < sizeof(FwPacketDescriptorType); i++) {
+            data[sizeof(FwPacketDescriptorType) - 1 - i] =
+                static_cast<U8>((static_cast<U64>(descriptor) >> (8 * i)) & 0xFF);
+        }
         if (!pdu.bytes.empty()) {
             (void)::memcpy(&data[sizeof(FwPacketDescriptorType)], pdu.bytes.data(), pdu.bytes.size());
         }
@@ -259,7 +262,15 @@ class NodeMixin : public GTestBase, public Node {
         const FwSizeType descriptorSize = sizeof(FwPacketDescriptorType);
         ASSERT_GT(fwBuffer.getSize(), descriptorSize);
         const U8* const data = fwBuffer.getData();
-        ASSERT_EQ((static_cast<U32>(data[0]) << 8) | data[1], static_cast<U32>(Fw::ComPacketType::FW_PACKET_FILE));
+        // the descriptor fills the octets before the PDU, whatever the width of its type
+        FwPacketDescriptorType descriptor = 0;
+        ASSERT_EQ(fwBuffer.getDeserializer().deserializeTo(descriptor), Fw::FW_SERIALIZE_OK);
+        ASSERT_EQ(descriptor, static_cast<FwPacketDescriptorType>(Fw::ComPacketType::FW_PACKET_FILE));
+        U64 octets = 0;
+        for (FwSizeType i = 0; i < descriptorSize; i++) {
+            octets = (octets << 8) | data[i];
+        }
+        ASSERT_EQ(octets, static_cast<U64>(Fw::ComPacketType::FW_PACKET_FILE));
         Pdu pdu;
         pdu.channel = static_cast<U8>(portNum);
         pdu.bytes.assign(data + descriptorSize, data + fwBuffer.getSize());

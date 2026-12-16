@@ -9,6 +9,8 @@
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -17,6 +19,9 @@ namespace Ccsds {
 namespace Cfdp {
 
 namespace {
+
+//! Directory of the open file descriptors of this process, on Linux and on macOS
+const char* const OPEN_DESCRIPTORS = "/dev/fd";
 
 Link::Filter unitIsNotHeard() {
     return [](LinkDirection d, Pdu&) { return d != LinkDirection::A_TO_B; };
@@ -1135,9 +1140,13 @@ TEST(RxPath, DestinationLongerThanAFilePathIsRejected) {
     Pair pair;
     // A command of the peer carries a name of at most 40 octets and the parameter buffer does not hold a
     // long directory, so the length comes from the working directory that a relative rx_dir is resolved from
-    const FwSizeType rootSize = pair.scratch.root().size() + 1;
+    // the length that counts is that of the working directory as getcwd gives it, with the symbolic links of
+    // the scratch directory resolved (/tmp is one on macOS)
+    char realRoot[PATH_MAX];
+    ASSERT_NE(::realpath(pair.scratch.root().c_str(), realRoot), nullptr);
+    const FwSizeType rootSize = ::strlen(realRoot) + 1;
+    ASSERT_LT(rootSize, MaxFilePathSize - 21U);
     const std::string rxDir = pair.scratch.mkdir(std::string(MaxFilePathSize - 21 - rootSize, 'r'));
-    ASSERT_EQ(rxDir.size(), MaxFilePathSize - 21);
     char cwd[PATH_MAX];
     ASSERT_NE(::getcwd(cwd, sizeof(cwd)), nullptr);
     ASSERT_EQ(::chdir(rxDir.c_str()), 0);
@@ -1145,6 +1154,9 @@ TEST(RxPath, DestinationLongerThanAFilePathIsRejected) {
         const char* m_dir;
         ~Restore() { EXPECT_EQ(::chdir(m_dir), 0); }
     } restore{cwd};
+    char resolvedRxDir[PATH_MAX];
+    ASSERT_NE(::getcwd(resolvedRxDir, sizeof(resolvedRxDir)), nullptr);
+    ASSERT_EQ(::strlen(resolvedRxDir), MaxFilePathSize - 21U);
     pair.unitConfig.rxDir = ".";
     pair.start();
     const std::string src = pair.src("a.src");
@@ -1615,11 +1627,11 @@ TEST(Cleanup, FileInRequestsAndTransfersAreReportedFailed) {
     const std::string waiting = pair.src("waiting.src", 500);
     const Svc::SendFileResponse accepted = unit.fileIn(waiting.c_str(), pair.scratch.path("waiting.dst").c_str());
     ASSERT_EQ(accepted.get_status(), Svc::SendFileStatus::STATUS_OK);
-    const U32 descriptorsOpen = countEntries("/proc/self/fd");
+    const U32 descriptorsOpen = countEntries(OPEN_DESCRIPTORS);
     unit.component.cleanup();
     EXPECT_EQ(unit.openDirectories(), 0U);
     // the source file of the send, one of the playback at least, and the directory are closed
-    EXPECT_LE(countEntries("/proc/self/fd") + 3U, descriptorsOpen);
+    EXPECT_LE(countEntries(OPEN_DESCRIPTORS) + 3U, descriptorsOpen);
     ASSERT_EQ(unit.fileDone().size(), 3U);
     for (U32 i = 0; i < 3; i++) {
         EXPECT_EQ(unit.fileDone().at(i).resp.get_status(), Svc::SendFileStatus::STATUS_ERROR) << i;

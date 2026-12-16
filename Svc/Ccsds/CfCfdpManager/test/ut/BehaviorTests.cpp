@@ -1136,8 +1136,11 @@ Pdu peerMetadata(Pair& pair) {
 std::vector<U8> framed(const Pdu& pdu, FwSizeType fill = 0) {
     std::vector<U8> data(sizeof(FwPacketDescriptorType) + pdu.bytes.size() + fill, 0xA5);
     const FwPacketDescriptorType descriptor = Fw::ComPacketType::FW_PACKET_FILE;
-    data[0] = static_cast<U8>(descriptor >> 8);
-    data[1] = static_cast<U8>(descriptor & 0xFF);
+    // big-endian in the width of the type, as the framework serializes it
+    for (FwSizeType i = 0; i < sizeof(FwPacketDescriptorType); i++) {
+        data[sizeof(FwPacketDescriptorType) - 1 - i] =
+            static_cast<U8>((static_cast<U64>(descriptor) >> (8 * i)) & 0xFF);
+    }
     std::copy(pdu.bytes.begin(), pdu.bytes.end(), data.begin() + sizeof(FwPacketDescriptorType));
     return data;
 }
@@ -1173,7 +1176,7 @@ TEST(Admission, MalformedBuffersAreDroppedBeforeTheEngine) {
     expectDropped(pair, std::vector<U8>(good.begin(), good.begin() + D + 4), CfRxDropReason::LENGTH_MISMATCH,
                   "fixed header only");
     std::vector<U8> data = good;
-    data[1] = static_cast<U8>(data[1] + 1);
+    data[D - 1] = static_cast<U8>(data[D - 1] + 1);
     expectDropped(pair, data, CfRxDropReason::NOT_FILE_PACKET, "descriptor");
     data = good;
     data[D] = static_cast<U8>(data[D] & 0x1F);

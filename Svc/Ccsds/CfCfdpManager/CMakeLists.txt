@@ -78,14 +78,22 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         # Clang before 18 does not know this warning group
         list(APPEND CF_ENGINE_WARNINGS -Wno-format-truncation)
     else()
-        # Raised by the engine headers in every C file that includes them: with CF_AppData redirected,
+        # Raised by the engine headers in every C file that includes them, Shim/CfBridge.c among them (a
+        # declaration without a prototype written in the bridge itself is then not reported by Clang; GCC
+        # builds report it): with CF_AppData redirected,
         # the "extern CF_AppData_t CF_AppData;" of cf_app.h declares the accessor without a prototype,
         # and two configuration headers end without a newline
         set(CF_HEADER_WARNINGS -Wno-strict-prototypes -Wno-newline-eof)
-        # cf_codec.c defines static inline 64-bit helpers that a build without large files does not call
-        list(APPEND CF_ENGINE_WARNINGS ${CF_HEADER_WARNINGS} -Wno-unused-function)
+        list(APPEND CF_ENGINE_WARNINGS ${CF_HEADER_WARNINGS})
     endif()
     set_source_files_properties(${CF_ENGINE_SOURCES} PROPERTIES COMPILE_OPTIONS "${CF_ENGINE_WARNINGS};${CF_VISIBILITY}")
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        # cf_codec.c defines static inline 64-bit helpers that a build without large files does not call
+        set_source_files_properties(
+            "${CF_ENGINE_DIR}/cf_codec.c"
+            PROPERTIES COMPILE_OPTIONS "${CF_ENGINE_WARNINGS};${CF_VISIBILITY};-Wno-unused-function"
+        )
+    endif()
     set_source_files_properties(
         "${CMAKE_CURRENT_LIST_DIR}/Shim/CfBridge.c"
         PROPERTIES COMPILE_OPTIONS "${CF_VISIBILITY};${CF_HEADER_WARNINGS}"

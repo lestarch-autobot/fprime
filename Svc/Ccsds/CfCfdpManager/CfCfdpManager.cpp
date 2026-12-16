@@ -1122,11 +1122,11 @@ void CfCfdpManager ::shimTxBufferSend(U8 channel, FwSizeType size) {
     const FwSizeType total = size + sizeof(FwPacketDescriptorType);
     FW_ASSERT(total <= this->m_txBuffer.getSize(), static_cast<FwAssertArgType>(total));
 
-    // The framer expects the FW_PACKET_FILE descriptor, big-endian, before the PDU
-    U8* const data = this->m_txBuffer.getData();
+    // The framer expects the FW_PACKET_FILE descriptor before the PDU, serialized in the width of its type:
+    // shimTxBufferGet placed the PDU after that many octets
     const FwPacketDescriptorType descriptor = static_cast<FwPacketDescriptorType>(Fw::ComPacketType::FW_PACKET_FILE);
-    data[0] = static_cast<U8>((descriptor >> 8) & 0xFF);
-    data[1] = static_cast<U8>(descriptor & 0xFF);
+    const Fw::SerializeStatus status = this->m_txBuffer.getSerializer().serializeFrom(descriptor);
+    FW_ASSERT(status == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(status));
     this->m_txBuffer.setSize(total);
     this->m_txBufferHeld = false;
     this->dataOut_out(channel, this->m_txBuffer);
@@ -1269,6 +1269,11 @@ I32 CfCfdpManager ::shimFileOpen(U32& id, const char* path, bool create, bool re
     }
     // The length term is defensive: the engine holds no path longer than a slot does
     if ((slot == nullptr) || (Fw::StringUtils::string_length(path, sizeof(slot->path)) >= sizeof(slot->path))) {
+        return SHIM_ERROR;
+    }
+    // Os::File::open asserts on a path longer than FileNameStringSize. No unit test reaches this: it can
+    // only be true on a platform that sets FileNameStringSize below MaxFilePathSize - 1
+    if (Fw::StringUtils::string_length(path, sizeof(slot->path)) > static_cast<FwSizeType>(FileNameStringSize)) {
         return SHIM_ERROR;
     }
     if (readOnly && (Os::FileSystem::getPathType(path) != Os::FileSystem::PathType::FILE)) {
