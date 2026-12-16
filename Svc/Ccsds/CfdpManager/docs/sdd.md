@@ -122,9 +122,10 @@ State is held in the member variables declared in [`CfdpManager.hpp`](../CfdpMan
 
 ### 3.4. Configuration and Setup
 
-`CfdpManager` uses compile-time configuration defined in two files:
+`CfdpManager` uses compile-time configuration defined in three files:
 - **[CfdpCfg.fpp](../../../../default/config/CfdpCfg.fpp)**: FPP constants and types visible to both FPP and C++ code
 - **[CfdpCfg.hpp](../../../../default/config/CfdpCfg.hpp)**: C++ preprocessor definitions for implementation details
+- **[CfdpManagerCfg.fpp](../config/CfdpManagerConfig/CfdpManagerCfg.fpp)**: the default of the `ChannelConfig` parameter, one element per channel. It uses framework types, so it is a configuration module of the component rather than a file of `default/config`; a project overrides it by file name like any other configuration file
 
 #### FPP Constants (CfdpCfg.fpp)
 
@@ -132,7 +133,7 @@ These constants are defined in the `Svc.Ccsds.Cfdp` module and must be configure
 
 | Constant | Purpose |
 |----------|---------|
-| `NumChannels` | Number of CFDP channels to instantiate. Determines the size of channel-specific port arrays and the number of independent CFDP channel instances. Each channel has its own transaction pool, configuration, and state. |
+| `NumChannels` | Number of CFDP channels to instantiate. Determines the size of channel-specific port arrays and the number of independent CFDP channel instances. Each channel has its own transaction pool, configuration, and state. A project that changes it must also give `DefaultChannelConfig` (`CfdpManagerCfg.fpp`) and the two chunk arrays of `CfdpCfg.hpp` one element per channel; the build fails otherwise. |
 | `MaxFilePathSize` | Maximum length for file path strings. Used to size string parameters (`ChannelConfig.tmp_dir`, `ChannelConfig.fail_dir`, `ChannelConfig.move_dir`, `ChannelConfig.rx_dir`) and internal file path buffers. |
 | `MaxPduSize` | Maximum PDU size in bytes. Limits the maximum possible TX PDU size. Must respect any CCSDS packet size limits on the system. The default of 1001 is the largest PDU the stock `Svc.ComCcsds` downlink carries without packet spanning: TM data field (1016 with the default 1024-byte frame) minus a minimum idle packet (7), the Space Packet header (6) and the packet descriptor (2). |
 

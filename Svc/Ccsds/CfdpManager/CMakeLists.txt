@@ -10,6 +10,8 @@
 #
 ####
 
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/config/CfdpManagerConfig")
+
 register_fprime_library(
     AUTOCODER_INPUTS
         "${CMAKE_CURRENT_LIST_DIR}/CfdpManager.fpp"
@@ -26,6 +28,7 @@ register_fprime_library(
     DEPENDS
         CFDP_Checksum
         Svc_Ccsds_CfdpManager_Types
+        Svc_Ccsds_CfdpManager_config_CfdpManagerConfig
 )
 
 ### Subdirectories ###
