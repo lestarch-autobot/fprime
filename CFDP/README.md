@@ -16,6 +16,10 @@ The main CFDP protocol implementation is located at:
 
 If you're looking for the CFDP file transfer component, you'll find it there.
 
+A second implementation, built on the unmodified cFS CF engine and a replacement for it in a topology (its schedule port is `run`), is located at:
+
+**`Svc/Ccsds/CfCfdpManager/`**
+
 ## Why is Checksum here?
 
 The Checksum utility is used by the F' Framework's FilePacket class (`Fw/FilePacket/FilePacket.hpp`), which predates the CfdpManager component and supports legacy file transfer components (FileUplink, FileDownlink). To maintain framework independence, Checksum cannot be moved into CfdpManager.
