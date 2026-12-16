@@ -99,6 +99,13 @@ typedef struct {
     bool abandoning;
     /* Transactions held after an Abandon: they answer no PDU of the peer */
     bool abandoned[CF_NUM_TRANSACTIONS];
+    /* The transaction the engine holds a PDU buffer for (CF_CFDP_MsgOutGet), or NULL */
+    const CF_Transaction_t* outTxn;
+    /* The send of each transaction that has sent a PDU, by its source entity and sequence number: the
+     * engine uses a transaction again for another transfer, which has other numbers */
+    bool sent[CF_NUM_TRANSACTIONS];
+    uint32 sentSrcEid[CF_NUM_TRANSACTIONS];
+    uint32 sentSeqNum[CF_NUM_TRANSACTIONS];
 } CfBridge_Storage;
 
 // ----------------------------------------------------------------------
@@ -348,9 +355,6 @@ void CfBridge_Cycle(void) {
      * suspended (abandoned, or closed by a PDU of the peer) would hold its transaction for ever */
     for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
-        if (txn->state != CF_TxnState_HOLD) {
-            s->abandoned[i] = false;
-        }
         if (txn->state == CF_TxnState_HOLD) {
             txn->flags.com.suspended = false;
             /* As for the end-of-transaction packet below, which matches the send that ends by channel,
@@ -359,6 +363,8 @@ void CfBridge_Cycle(void) {
             if ((txn->history != NULL) && (txn->history->dir == CF_Direction_TX)) {
                 txn->flags.tx.send_md = false;
             }
+        } else {
+            s->abandoned[i] = false;
         }
         /* CF_CFDP_S_Tick_Nak runs for a send that is in error (canceled, ended by the peer) too, in
          * the cycles the engine takes to close it: it would send the File Data that a NAK asked for.
@@ -853,17 +859,22 @@ bool CfBridge_PollStop(uint8 channel, uint8 pollId) {
 }
 
 /* A send of the channel that has sent no PDU: it waits on the pending queue, or the engine has moved it
- * to the active queue and it has sent neither its Metadata PDU nor File Data (no buffer, or suspended) */
+ * to the active queue and no PDU of it has left (no buffer, or suspended). What it has sent is recorded
+ * where a PDU leaves, CF_CFDP_Send, and not read from the state of the engine: a send of an empty file
+ * is past its data sub-state before its Metadata PDU is sent. */
 static bool CfBridge_SendNotStarted(const CF_Channel_t* chan, const CF_Transaction_t* txn) {
     CF_Assert(chan != NULL);
     CF_Assert(txn != NULL);
+    const CfBridge_Storage* s = CfBridge_Get();
+    const size_t index = (size_t)(txn - s->app.engine.transactions);
+    CF_Assert(index < CFBRIDGE_NUM_TRANSACTIONS);
     const bool isSend = (txn->chan_ptr == chan) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX);
     const bool waits = (txn->flags.com.q_index == CF_QueueIdx_PEND);
-    const bool silent = (txn->flags.com.q_index == CF_QueueIdx_TX) &&
-                        ((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2)) &&
-                        (txn->state_data.sub_state == CF_TxSubState_DATA_NORMAL) && txn->flags.tx.send_md &&
-                        (txn->foffs == 0);
-    return isSend && (waits || silent);
+    const bool active = (txn->flags.com.q_index == CF_QueueIdx_TX) &&
+                        ((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2));
+    const bool hasSent = isSend && s->sent[index] && (s->sentSrcEid[index] == txn->history->src_eid) &&
+                         (s->sentSeqNum[index] == txn->history->seq_num);
+    return isSend && (waits || (active && !hasSent));
 }
 
 static bool CfBridge_TxnActionOn(uint8 channel, CF_Transaction_t* txn, CfBridge_Action action);
@@ -909,6 +920,15 @@ bool CfBridge_StopSendToOther(uint8 channel, uint32 entity, uint32* destEid) {
             if (stopped) {
                 *destEid = peer;
             }
+        }
+    }
+    /* A playback whose directory is read to its end and whose last file was abandoned above: the engine
+     * frees its slot (CF_CFDP_ProcessPlaybackDirectory), but does not visit the playbacks of a frozen
+     * channel */
+    for (uint32 i = 0; i < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; i++) {
+        CF_Playback_t* pb = &chan->stat.playback[i];
+        if (pb->busy && !pb->diropen && (pb->num_ts == 0)) {
+            pb->busy = false;
         }
     }
     return stopped;
@@ -1090,6 +1110,7 @@ CF_Logical_PduBuffer_t* CF_CFDP_MsgOutGet(const CF_Transaction_t* txn, bool sile
     /* A buffer the engine got and did not send goes back */
     CfShim_TxBufferRelease();
     engine->out.msg = NULL;
+    s->outTxn = NULL;
 
     /* As CF_CFDP_MsgOutGet of the cFE application: no buffer for a frozen channel or a suspended
      * transaction. Defensive: the engine asks for none in any unit test. */
@@ -1104,6 +1125,7 @@ CF_Logical_PduBuffer_t* CF_CFDP_MsgOutGet(const CF_Transaction_t* txn, bool sile
         engine->out.msg = (CFE_SB_Buffer_t*)(void*)data;
         ++chan->stat.outgoing_counter;
         ret = &engine->out.tx_pdudata;
+        s->outTxn = txn;
         CF_CFDP_EncodeStart(&engine->out.encode, data, ret, 0, CF_MAX_PDU_SIZE);
     }
     return ret;
@@ -1129,6 +1151,15 @@ void CF_CFDP_Send(CF_Channel_t* chan, const CF_Logical_PduBuffer_t* ph) {
     CfShim_TxBufferSend(channel, size);
     ++chan->stat.counters.sent.pdu;
     s->app.engine.out.msg = NULL;
+    /* The send this PDU is of has sent a PDU (CfBridge_SendNotStarted) */
+    if ((s->outTxn != NULL) && (s->outTxn->history != NULL) && (s->outTxn->history->dir == CF_Direction_TX)) {
+        const size_t index = (size_t)(s->outTxn - s->app.engine.transactions);
+        CF_Assert(index < CFBRIDGE_NUM_TRANSACTIONS);
+        s->sent[index] = true;
+        s->sentSrcEid[index] = s->outTxn->history->src_eid;
+        s->sentSeqNum[index] = s->outTxn->history->seq_num;
+    }
+    s->outTxn = NULL;
 }
 
 void CF_CFDP_ReceiveMessage(CF_Channel_t* chan) {

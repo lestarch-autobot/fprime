@@ -104,6 +104,25 @@ U32 countEntries(const std::string& path) {
     return count;
 }
 
+U32 removeEntries(const std::string& path) {
+    std::vector<std::string> names;
+    DIR* const dir = ::opendir(path.c_str());
+    if (dir != nullptr) {
+        for (struct dirent* entry = ::readdir(dir); entry != nullptr; entry = ::readdir(dir)) {
+            const std::string name(entry->d_name);
+            if ((name != ".") && (name != "..")) {
+                names.push_back(name);
+            }
+        }
+        (void)::closedir(dir);
+    }
+    U32 removed = 0;
+    for (const std::string& name : names) {
+        removed += (::unlink((path + "/" + name).c_str()) == 0) ? 1 : 0;
+    }
+    return removed;
+}
+
 void Link ::deliver(Node& from, Node& to, LinkDirection direction, std::vector<Pdu>& record) {
     std::vector<Pdu> pdus;
     pdus.swap(from.outbox);

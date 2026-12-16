@@ -270,29 +270,32 @@ event ResetCounters(
 # Events specific to CfCfdpManager, identifiers 0x80 and above
 # ----------------------------------------------------------------------
 
-@ An event raised by the CF engine with CFE_EVS_EventType_ERROR, forwarded with its text.
+@ An event of the CF engine of type CFE_EVS_EventType_ERROR that has no typed event (EngineEvents.fppi), or
+@ that the engine raised with another text than its typed event has, forwarded as text.
 @ cfEventId is the CF event identifier of cf_eventids.h and names the raising site.
 event EngineError(
     cfEventId: U16 @< CF event identifier (cf_eventids.h)
-    message: string size 160 @< Event text formatted by the CF engine, truncated, non-printable octets replaced
+    message: string size 160 @< Event text formatted from the arguments of the engine, truncated, non-printable octets replaced
 ) \
     severity warning low \
     id 0x80 \
     format "CF event {}: {}"
 
-@ An event raised by the CF engine with CFE_EVS_EventType_INFORMATION, forwarded with its text
+@ An event of the CF engine of type CFE_EVS_EventType_INFORMATION that has no typed event (EngineEvents.fppi), or
+@ that the engine raised with another text than its typed event has, forwarded as text.
 event EngineInfo(
     cfEventId: U16 @< CF event identifier (cf_eventids.h)
-    message: string size 160 @< Event text formatted by the CF engine, truncated, non-printable octets replaced
+    message: string size 160 @< Event text formatted from the arguments of the engine, truncated, non-printable octets replaced
 ) \
     severity activity low \
     id 0x81 \
     format "CF event {}: {}"
 
-@ An event raised by the CF engine with CFE_EVS_EventType_DEBUG, forwarded with its text
+@ An event of the CF engine of type CFE_EVS_EventType_DEBUG that has no typed event (EngineEvents.fppi), or
+@ that the engine raised with another text than its typed event has, forwarded as text.
 event EngineDebug(
     cfEventId: U16 @< CF event identifier (cf_eventids.h)
-    message: string size 160 @< Event text formatted by the CF engine, truncated, non-printable octets replaced
+    message: string size 160 @< Event text formatted from the arguments of the engine, truncated, non-printable octets replaced
 ) \
     severity diagnostic \
     id 0x82 \

@@ -17,11 +17,12 @@ namespace Cfdp {
 //! argument has; this reads them so that a typed F Prime event can be raised (EngineEventDispatch.cpp).
 class EngineEventArgs {
   public:
-    //! Most arguments of an engine event text (tools/gen_engine_events.py checks it)
+    //! Most arguments of an engine event text (tools/gen_engine_events.py reads it and refuses a text with more)
     static constexpr U8 MAX_ARGS = 8;
-    //! Longest engine event text, terminator included (tools/gen_engine_events.py checks it)
+    //! Longest engine event text, terminator included (tools/gen_engine_events.py reads it and refuses a longer text)
     static constexpr FwSizeType MAX_SPEC_SIZE = 256;
     //! Most characters of a string argument that are kept: what an event string argument holds
+    //! (tools/gen_engine_events.py reads it for the size of the string arguments)
     static constexpr FwSizeType MAX_TEXT_SIZE = 200;
 
     EngineEventArgs();

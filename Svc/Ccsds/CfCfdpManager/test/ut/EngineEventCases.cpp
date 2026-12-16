@@ -4,6 +4,7 @@
 //         Each engine event, raised as the engine raises it, arrives as its typed event with its
 //         arguments, and not as a text event.
 // ======================================================================
+// clang-format off
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>
 
 namespace Svc {
@@ -43,8 +44,7 @@ TEST(EngineEventCases, CfInitSubErr) {
 TEST(EngineEventCases, CfPduMdRecvdInf) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(40U, 2U, "CF R%d(%lu:%lu): md received, source: %s, dest: %s", 3, 1001UL, 1002UL, "name3",
-                          "name4");
+    unit.raiseEngineEvent(40U, 2U, "CF R%d(%lu:%lu): md received, source: %s, dest: %s", 3, 1001UL, 1002UL, "name3", "name4");
     ASSERT_EQ(unit.count_CfPduMdRecvdInf(), 1U);
     EXPECT_EQ(unit.ev_CfPduMdRecvdInf().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfPduMdRecvdInf().at(0).srcEid, static_cast<EntityId>(1001));
@@ -75,8 +75,7 @@ TEST(EngineEventCases, CfPduMdShortErr) {
 TEST(EngineEventCases, CfPduInvalidSrcLenErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(44U, 3U, "CF R%d(%lu:%lu): md rejected, invalid length source filename: 0x%02x", 3, 1001UL,
-                          1002UL, 1003U);
+    unit.raiseEngineEvent(44U, 3U, "CF R%d(%lu:%lu): md rejected, invalid length source filename: 0x%02x", 3, 1001UL, 1002UL, 1003U);
     ASSERT_EQ(unit.count_CfPduInvalidSrcLenErr(), 1U);
     EXPECT_EQ(unit.ev_CfPduInvalidSrcLenErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfPduInvalidSrcLenErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -88,8 +87,7 @@ TEST(EngineEventCases, CfPduInvalidSrcLenErr) {
 TEST(EngineEventCases, CfPduInvalidDstLenErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(45U, 3U, "CF R%d(%lu:%lu): md rejected, invalid length dest filename: 0x%02x", 3, 1001UL,
-                          1002UL, 1003U);
+    unit.raiseEngineEvent(45U, 3U, "CF R%d(%lu:%lu): md rejected, invalid length dest filename: 0x%02x", 3, 1001UL, 1002UL, 1003U);
     ASSERT_EQ(unit.count_CfPduInvalidDstLenErr(), 1U);
     EXPECT_EQ(unit.ev_CfPduInvalidDstLenErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfPduInvalidDstLenErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -178,9 +176,7 @@ TEST(EngineEventCases, CfResetFreedXactDbg) {
 TEST(EngineEventCases, CfCfdpRxDroppedErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(60U, 3U,
-                          "CF: dropping packet from %lu transaction number 0x%08lx due max RX transactions reached",
-                          1000UL, 1001UL);
+    unit.raiseEngineEvent(60U, 3U, "CF: dropping packet from %lu transaction number 0x%08lx due max RX transactions reached", 1000UL, 1001UL);
     ASSERT_EQ(unit.count_CfCfdpRxDroppedErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRxDroppedErr().at(0).srcEid, static_cast<EntityId>(1000));
     EXPECT_EQ(unit.ev_CfCfdpRxDroppedErr().at(0).seqNum, static_cast<TransactionSeq>(1001));
@@ -255,8 +251,7 @@ TEST(EngineEventCases, CfCfdpRRequestMdInf) {
 TEST(EngineEventCases, CfCfdpRTempFileInf) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(71U, 2U, "CF R%d(%lu:%lu): starting transaction using temp file \'%s\'", 3, 1001UL, 1002UL,
-                          "name3");
+    unit.raiseEngineEvent(71U, 2U, "CF R%d(%lu:%lu): starting transaction using temp file \'%s\'", 3, 1001UL, 1002UL, "name3");
     ASSERT_EQ(unit.count_CfCfdpRTempFileInf(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRTempFileInf().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRTempFileInf().at(0).srcEid, static_cast<EntityId>(1001));
@@ -278,8 +273,7 @@ TEST(EngineEventCases, CfCfdpRAckLimitErr) {
 TEST(EngineEventCases, CfCfdpRCrcErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(74U, 3U, "CF R%d(%lu:%lu): CRC mismatch for R trans. got 0x%08lx expected 0x%08lx", 3, 1001UL,
-                          1002UL, 1003UL, 1004UL);
+    unit.raiseEngineEvent(74U, 3U, "CF R%d(%lu:%lu): CRC mismatch for R trans. got 0x%08lx expected 0x%08lx", 3, 1001UL, 1002UL, 1003UL, 1004UL);
     ASSERT_EQ(unit.count_CfCfdpRCrcErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRCrcErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRCrcErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -292,8 +286,7 @@ TEST(EngineEventCases, CfCfdpRCrcErr) {
 TEST(EngineEventCases, CfCfdpRSeekFdErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(75U, 3U, "CF R%d(%lu:%lu): failed to seek offset %ld, got %ld", 3, 1001UL, 1002UL, -1003L,
-                          -1004L);
+    unit.raiseEngineEvent(75U, 3U, "CF R%d(%lu:%lu): failed to seek offset %ld, got %ld", 3, 1001UL, 1002UL, -1003L, -1004L);
     ASSERT_EQ(unit.count_CfCfdpRSeekFdErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRSeekFdErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRSeekFdErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -318,8 +311,7 @@ TEST(EngineEventCases, CfCfdpRSeekCrcErr) {
 TEST(EngineEventCases, CfCfdpRWriteErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(77U, 3U, "CF R%d(%lu:%lu): OS_write expected %ld, got %ld", 3, 1001UL, 1002UL, -1003L,
-                          -1004L);
+    unit.raiseEngineEvent(77U, 3U, "CF R%d(%lu:%lu): OS_write expected %ld, got %ld", 3, 1001UL, 1002UL, -1003L, -1004L);
     ASSERT_EQ(unit.count_CfCfdpRWriteErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRWriteErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRWriteErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -332,8 +324,7 @@ TEST(EngineEventCases, CfCfdpRWriteErr) {
 TEST(EngineEventCases, CfCfdpRSizeMismatchErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(78U, 3U, "CF R%d(%lu:%lu): file size mismatch, md=%lu eof=%lu", 3, 1001UL, 1002UL, 1003UL,
-                          1004UL);
+    unit.raiseEngineEvent(78U, 3U, "CF R%d(%lu:%lu): file size mismatch, md=%lu eof=%lu", 3, 1001UL, 1002UL, 1003UL, 1004UL);
     ASSERT_EQ(unit.count_CfCfdpRSizeMismatchErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRSizeMismatchErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRSizeMismatchErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -357,8 +348,7 @@ TEST(EngineEventCases, CfCfdpRPduEofErr) {
 TEST(EngineEventCases, CfCfdpRCreatErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(80U, 3U, "CF R%d(%lu:%lu): failed to create file %s for writing, error=%ld", 3, 1001UL,
-                          1002UL, "name3", -1004L);
+    unit.raiseEngineEvent(80U, 3U, "CF R%d(%lu:%lu): failed to create file %s for writing, error=%ld", 3, 1001UL, 1002UL, "name3", -1004L);
     ASSERT_EQ(unit.count_CfCfdpRCreatErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRCreatErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRCreatErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -382,8 +372,7 @@ TEST(EngineEventCases, CfCfdpRPduFinackErr) {
 TEST(EngineEventCases, CfCfdpRRenameErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(83U, 3U, "CF R%d(%lu:%lu): cannot move file to %s, error=%d", 3, 1001UL, 1002UL, "name3",
-                          -1004);
+    unit.raiseEngineEvent(83U, 3U, "CF R%d(%lu:%lu): cannot move file to %s, error=%d", 3, 1001UL, 1002UL, "name3", -1004);
     ASSERT_EQ(unit.count_CfCfdpRRenameErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRRenameErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRRenameErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -408,8 +397,7 @@ TEST(EngineEventCases, CfCfdpRFileRetained) {
 TEST(EngineEventCases, CfCfdpRNotRetained) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(85U, 2U, "CF R%d(%lu:%lu): removed temp file %s, status=%d, txn_stat=%d", 3, 1001UL, 1002UL,
-                          "name3", -1004, -1005);
+    unit.raiseEngineEvent(85U, 2U, "CF R%d(%lu:%lu): removed temp file %s, status=%d, txn_stat=%d", 3, 1001UL, 1002UL, "name3", -1004, -1005);
     ASSERT_EQ(unit.count_CfCfdpRNotRetained(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRNotRetained().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRNotRetained().at(0).srcEid, static_cast<EntityId>(1001));
@@ -423,8 +411,7 @@ TEST(EngineEventCases, CfCfdpRNotRetained) {
 TEST(EngineEventCases, CfCfdpRReadErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(86U, 3U, "CF R%d(%lu:%lu): failed to read file expected %lu, got %ld", 3, 1001UL, 1002UL,
-                          1003UL, -1004L);
+    unit.raiseEngineEvent(86U, 3U, "CF R%d(%lu:%lu): failed to read file expected %lu, got %ld", 3, 1001UL, 1002UL, 1003UL, -1004L);
     ASSERT_EQ(unit.count_CfCfdpRReadErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRReadErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRReadErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -437,8 +424,7 @@ TEST(EngineEventCases, CfCfdpRReadErr) {
 TEST(EngineEventCases, CfCfdpRDcInvErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(87U, 3U, "CF R%d(%lu:%lu): received PDU with invalid directive code %d for sub-state %d", 3,
-                          1001UL, 1002UL, -1003, -1004);
+    unit.raiseEngineEvent(87U, 3U, "CF R%d(%lu:%lu): received PDU with invalid directive code %d for sub-state %d", 3, 1001UL, 1002UL, -1003, -1004);
     ASSERT_EQ(unit.count_CfCfdpRDcInvErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpRDcInvErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpRDcInvErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -462,8 +448,7 @@ TEST(EngineEventCases, CfCfdpRInactTimerErr) {
 TEST(EngineEventCases, CfCfdpSStartSendInf) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(90U, 2U, "CF: start class %d tx of file %lu:%.*s -> %lu:%.*s", 3, 1001UL, 3, "namXYZ", 1003UL,
-                          3, "namXYZ");
+    unit.raiseEngineEvent(90U, 2U, "CF: start class %d tx of file %lu:%.*s -> %lu:%.*s", 3, 1001UL, 3, "namXYZ", 1003UL, 3, "namXYZ");
     ASSERT_EQ(unit.count_CfCfdpSStartSendInf(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSStartSendInf().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSStartSendInf().at(0).localEid, static_cast<EntityId>(1001));
@@ -476,8 +461,7 @@ TEST(EngineEventCases, CfCfdpSStartSendInf) {
 TEST(EngineEventCases, CfCfdpSSeekFdErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(91U, 3U, "CF S%d(%lu:%lu): error seeking to offset %ld, got %ld", 3, 1001UL, 1002UL, -1003L,
-                          -1004L);
+    unit.raiseEngineEvent(91U, 3U, "CF S%d(%lu:%lu): error seeking to offset %ld, got %ld", 3, 1001UL, 1002UL, -1003L, -1004L);
     ASSERT_EQ(unit.count_CfCfdpSSeekFdErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSSeekFdErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSSeekFdErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -490,8 +474,7 @@ TEST(EngineEventCases, CfCfdpSSeekFdErr) {
 TEST(EngineEventCases, CfCfdpSReadErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(92U, 3U, "CF S%d(%lu:%lu): error reading bytes: expected %ld, got %ld", 3, 1001UL, 1002UL,
-                          -1003L, -1004L);
+    unit.raiseEngineEvent(92U, 3U, "CF S%d(%lu:%lu): error reading bytes: expected %ld, got %ld", 3, 1001UL, 1002UL, -1003L, -1004L);
     ASSERT_EQ(unit.count_CfCfdpSReadErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSReadErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSReadErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -516,8 +499,7 @@ TEST(EngineEventCases, CfCfdpSAlreadyOpenErr) {
 TEST(EngineEventCases, CfCfdpSOpenErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(95U, 3U, "CF S%d(%lu:%lu): failed to open file %s, error=%ld", 3, 1001UL, 1002UL, "name3",
-                          -1004L);
+    unit.raiseEngineEvent(95U, 3U, "CF S%d(%lu:%lu): failed to open file %s, error=%ld", 3, 1001UL, 1002UL, "name3", -1004L);
     ASSERT_EQ(unit.count_CfCfdpSOpenErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSOpenErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSOpenErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -530,8 +512,7 @@ TEST(EngineEventCases, CfCfdpSOpenErr) {
 TEST(EngineEventCases, CfCfdpSSeekEndErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(96U, 3U, "CF S%d(%lu:%lu): failed to seek end file %s, error=%ld", 3, 1001UL, 1002UL, "name3",
-                          -1004L);
+    unit.raiseEngineEvent(96U, 3U, "CF S%d(%lu:%lu): failed to seek end file %s, error=%ld", 3, 1001UL, 1002UL, "name3", -1004L);
     ASSERT_EQ(unit.count_CfCfdpSSeekEndErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSSeekEndErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSSeekEndErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -544,8 +525,7 @@ TEST(EngineEventCases, CfCfdpSSeekEndErr) {
 TEST(EngineEventCases, CfCfdpSSeekBegErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(97U, 3U, "CF S%d(%lu:%lu): failed to seek begin file %s, got %ld", 3, 1001UL, 1002UL, "name3",
-                          -1004L);
+    unit.raiseEngineEvent(97U, 3U, "CF S%d(%lu:%lu): failed to seek begin file %s, got %ld", 3, 1001UL, 1002UL, "name3", -1004L);
     ASSERT_EQ(unit.count_CfCfdpSSeekBegErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSSeekBegErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSSeekBegErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -558,8 +538,7 @@ TEST(EngineEventCases, CfCfdpSSeekBegErr) {
 TEST(EngineEventCases, CfCfdpSInvalidSrErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(100U, 3U, "CF S%d(%lu:%lu): received %d invalid NAK segment requests", 3, 1001UL, 1002UL,
-                          -1003);
+    unit.raiseEngineEvent(100U, 3U, "CF S%d(%lu:%lu): received %d invalid NAK segment requests", 3, 1001UL, 1002UL, -1003);
     ASSERT_EQ(unit.count_CfCfdpSInvalidSrErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSInvalidSrErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSInvalidSrErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -604,8 +583,7 @@ TEST(EngineEventCases, CfCfdpSEarlyFinErr) {
 TEST(EngineEventCases, CfCfdpSDcInvErr) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(104U, 3U, "CF S%d(%lu:%lu): received PDU with invalid directive code %d for sub-state %d", 3,
-                          1001UL, 1002UL, -1003, -1004);
+    unit.raiseEngineEvent(104U, 3U, "CF S%d(%lu:%lu): received PDU with invalid directive code %d for sub-state %d", 3, 1001UL, 1002UL, -1003, -1004);
     ASSERT_EQ(unit.count_CfCfdpSDcInvErr(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSDcInvErr().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSDcInvErr().at(0).srcEid, static_cast<EntityId>(1001));
@@ -649,8 +627,7 @@ TEST(EngineEventCases, CfCfdpSInactTimerErr) {
 TEST(EngineEventCases, CfCfdpSFileMoved) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(108U, 2U, "CF R%d(%lu:%lu): moved %s -> %s, status=%d", 3, 1001UL, 1002UL, "name3", "name4",
-                          -1005);
+    unit.raiseEngineEvent(108U, 2U, "CF R%d(%lu:%lu): moved %s -> %s, status=%d", 3, 1001UL, 1002UL, "name3", "name4", -1005);
     ASSERT_EQ(unit.count_CfCfdpSFileMoved(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSFileMoved().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSFileMoved().at(0).srcEid, static_cast<EntityId>(1001));
@@ -664,8 +641,7 @@ TEST(EngineEventCases, CfCfdpSFileMoved) {
 TEST(EngineEventCases, CfCfdpSFileRemoved) {
     Unit unit{NodeConfig()};
     unit.clear();
-    unit.raiseEngineEvent(109U, 2U, "CF R%d(%lu:%lu): removed source file %s, status=%d", 3, 1001UL, 1002UL, "name3",
-                          -1004);
+    unit.raiseEngineEvent(109U, 2U, "CF R%d(%lu:%lu): removed source file %s, status=%d", 3, 1001UL, 1002UL, "name3", -1004);
     ASSERT_EQ(unit.count_CfCfdpSFileRemoved(), 1U);
     EXPECT_EQ(unit.ev_CfCfdpSFileRemoved().at(0).cfdpClass, static_cast<U8>(3));
     EXPECT_EQ(unit.ev_CfCfdpSFileRemoved().at(0).srcEid, static_cast<EntityId>(1001));

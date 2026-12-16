@@ -45,27 +45,18 @@ static_assert(MaxTlv == 4, "the CF engine holds 4 TLVs per PDU");
 static_assert(sizeof(EntityId) == sizeof(U32), "the CF engine is configured for 32-bit entity IDs");
 static_assert(sizeof(TransactionSeq) == sizeof(U32), "the CF engine is configured for 32-bit sequence numbers");
 static_assert(CFCFDP_EVENT_TEXT_SIZE <= FW_FIXED_LENGTH_STRING_SIZE, "engine event text must fit Fw::String");
+static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= EngineEventArgs::MAX_TEXT_SIZE,
+              "a file name of an event must fit the text of an engine event argument");
 static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= static_cast<FwSizeType>(FW_FIXED_LENGTH_STRING_SIZE),
               "an engine path must fit Fw::String");
 
 namespace {
 
-//! Octets of printable ASCII
-constexpr U8 FIRST_PRINTABLE = 0x20;
-constexpr U8 LAST_PRINTABLE = 0x7E;
-
 //! A file name for an event: names of received transactions come from the remote entity, and their
-//! octets outside 0x20 to 0x7E are replaced, as in engine event text
+//! octets outside 0x20 to 0x7E are replaced, as in engine events. It holds the MaxFilePathSize
+//! characters an event argument holds: a refused name can be that long.
 Fw::String printable(const char* name) {
-    // holds the MaxFilePathSize characters an event argument holds: a refused name can be that long
-    char text[MaxFilePathSize + 1];
-    FwSizeType i = 0;
-    for (; (i < sizeof(text) - 1) && (name[i] != 0); i++) {
-        const U8 octet = static_cast<U8>(name[i]);
-        text[i] = ((octet < FIRST_PRINTABLE) || (octet > LAST_PRINTABLE)) ? '?' : name[i];
-    }
-    text[i] = 0;
-    return Fw::String(text);
+    return EngineEventArgs::printable(name, MaxFilePathSize);
 }
 
 // Status values the engine's OSAL calls return (Shim/cfe.h, checked in Shim/CfShim.cpp)
@@ -1174,7 +1165,7 @@ void CfCfdpManager ::stopSendsToOtherEntities() {
         }
         const EntityId entity = peers[channel].get_entity();
         U32 destEid = 0;
-        // Each pass stops one poll, playback or waiting send for good, so the passes end; the bound is
+        // Each pass stops one poll, playback or send that has sent no PDU for good, so the passes end; the bound is
         // every one a channel can hold
         bool stopped = true;
         for (U32 i = 0; (i < MAX_SENDS_TO_STOP) && stopped; i++) {

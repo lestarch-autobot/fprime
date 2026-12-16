@@ -1534,8 +1534,7 @@ TEST(RxPath, TemporaryFileThatCannotBeReopenedForTheChecksumFailsTheReceptionOnc
         // before the EOF of the peer arrives the temporary file is taken away
         if ((direction == LinkDirection::B_TO_A) && !PduField::isFileData(pdu) &&
             (PduField::directive(pdu) == PduField::EOF_PDU) && !removed) {
-            removed = (countEntries(tmpDir) == 1);
-            EXPECT_EQ(::system(("rm -f " + tmpDir + "/*").c_str()), 0);
+            removed = removeEntries(tmpDir) == 1;
         }
         return true;
     };

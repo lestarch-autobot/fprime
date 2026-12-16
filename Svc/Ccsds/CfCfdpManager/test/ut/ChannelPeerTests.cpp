@@ -415,41 +415,111 @@ TEST(ChannelPeers, BindingStopsAPlaybackInProgress) {
 }
 
 TEST(ChannelPeers, BindingStopsASendMadeActiveThatHasSentNothing) {
-    // The engine moves a send from the pending queue to the active one whether or not it can send
-    for (const bool suspended : {false, true}) {
-        SCOPED_TRACE(suspended);
-        Pair pair;
-        pair.start();
-        const std::string src = pair.src("a.src");
-        const std::string dst = pair.scratch.path("a.dst");
-        ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(), dst.c_str()),
-                  Fw::CmdResponse::OK);
-        const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
-        if (suspended) {
-            ASSERT_EQ(pair.unit->suspendResumeCmd(0, seq, UNIT_EID, SuspendResume::SUSPEND), Fw::CmdResponse::OK);
-        } else {
-            // no buffer for its Metadata PDU
-            pair.unit->failAllocation = true;
+    // The engine moves a send from the pending queue to the active one whether or not it can send. Why it
+    // sends nothing: suspended, no buffer for its Metadata PDU, or a PDU budget of zero. A send of an
+    // empty file is past its data sub-state before its Metadata PDU is sent.
+    enum class Cause { SUSPENDED, NO_BUFFER, NO_BUDGET };
+    for (const Cause cause : {Cause::SUSPENDED, Cause::NO_BUFFER, Cause::NO_BUDGET}) {
+        for (const FwSizeType size : {static_cast<FwSizeType>(3000), static_cast<FwSizeType>(0)}) {
+            for (const Class cfdpClass : {Class::CLASS_1, Class::CLASS_2}) {
+                SCOPED_TRACE(static_cast<U32>(cause));
+                SCOPED_TRACE(size);
+                SCOPED_TRACE(static_cast<U32>(cfdpClass));
+                Pair pair;
+                if (cause == Cause::NO_BUDGET) {
+                    pair.unitConfig.maxPdusPerCycle = 0;
+                }
+                pair.start();
+                const std::string src = pair.src("a.src", size);
+                const std::string dst = pair.scratch.path("a.dst");
+                ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, cfdpClass, Keep::KEEP, src.c_str(), dst.c_str()),
+                          Fw::CmdResponse::OK);
+                const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+                if (cause == Cause::SUSPENDED) {
+                    ASSERT_EQ(pair.unit->suspendResumeCmd(0, seq, UNIT_EID, SuspendResume::SUSPEND),
+                              Fw::CmdResponse::OK);
+                }
+                pair.unit->failAllocation = (cause == Cause::NO_BUFFER);
+                pair.steps(3);
+                ASSERT_EQ(pair.link->fromA.size(), 0U);
+                ASSERT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 1U);
+                ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
+                pair.unit->failAllocation = false;
+                if (cause == Cause::NO_BUDGET) {
+                    NodeConfig budget = pair.unitConfig;
+                    budget.maxPdusPerCycle = 64;
+                    ASSERT_EQ(pair.unit->setChannels(budget), Fw::CmdResponse::OK);
+                }
+                pair.steps(2);
+                ASSERT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 1U);
+                EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(0).destEid, PEER_EID);
+                EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+                if (cause == Cause::SUSPENDED) {
+                    EXPECT_EQ(pair.unit->suspendResumeCmd(0, seq, UNIT_EID, SuspendResume::RESUME),
+                              Fw::CmdResponse::EXECUTION_ERROR);
+                }
+                pair.steps(15);
+                EXPECT_EQ(pair.link->fromA.size(), 0U);
+                EXPECT_FALSE(fileExists(dst));
+                EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 1U);
+                EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 0U);
+                EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 0U);
+                EXPECT_EQ(pair.unit->openFiles(), 0U);
+            }
         }
-        pair.steps(3);
-        ASSERT_EQ(pair.link->fromA.size(), 0U);
-        ASSERT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 1U);
-        ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
-        pair.unit->failAllocation = false;
-        pair.steps(2);
-        ASSERT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 1U);
-        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(0).destEid, PEER_EID);
-        EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
-        if (suspended) {
-            EXPECT_EQ(pair.unit->suspendResumeCmd(0, seq, UNIT_EID, SuspendResume::RESUME),
-                      Fw::CmdResponse::EXECUTION_ERROR);
-        }
-        pair.steps(15);
-        EXPECT_EQ(pair.link->fromA.size(), 0U);
-        EXPECT_FALSE(fileExists(dst));
-        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 1U);
-        EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 0U);
     }
+}
+
+TEST(ChannelPeers, BindingLeavesASendThatHasOnlySentItsMetadataAndIsAskedForItAgain) {
+    // An empty file: Metadata and EOF are sent, and a NAK asks for the Metadata again. The engine is
+    // then in the state of a send that has sent nothing but for what the bridge recorded.
+    Pair pair;
+    pair.unitConfig.ackTimer = 30;
+    pair.start();
+    pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+    const std::string src = pair.src("a.src", 0);
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+    pair.steps(4);
+    ASSERT_EQ(pair.link->fromA.size(), 2U);
+    // NAK of PEER_EID with scope 0 to 0 and the segment request 0 to 0, which asks for the Metadata
+    Pdu nak;
+    nak.channel = 0;
+    nak.bytes = {0x28,
+                 0x00,
+                 0x11,
+                 0x00,
+                 static_cast<U8>(UNIT_EID),
+                 static_cast<U8>(seq),
+                 static_cast<U8>(PEER_EID),
+                 0x08,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0,
+                 0};
+    pair.unit->failAllocation = true;
+    pair.unit->receive(nak);
+    pair.steps(2);
+    ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
+    pair.steps(3);
+    EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 0U) << "it has sent PDUs: it is not stopped";
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U);
+    EXPECT_EQ(pair.unit->telemetry(0).get_queueTxActive(), 1U);
+    pair.unit->failAllocation = false;
 }
 
 TEST(ChannelPeers, BindingLeavesASendThatHasSentAPduToGoOn) {
@@ -500,24 +570,41 @@ TEST(ChannelPeers, BindingAbandonsTheWaitingSendNotAReceptionWithItsNumbers) {
 }
 
 TEST(ChannelPeers, BindingFreesThePlaybackSlotsOfAFrozenChannel) {
-    Pair pair;
-    pair.start();
-    const std::string playDir = pair.scratch.mkdir("play");
-    writeFile(playDir + "/f", 100);
-    ASSERT_EQ(pair.unit->flowCmd(0, Flow::FROZEN), Fw::CmdResponse::OK);
-    for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
-        ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), "/d"),
-                  Fw::CmdResponse::OK);
-    }
-    ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
-    pair.steps(2);
-    EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(),
-              static_cast<size_t>(MaxCommandedPlaybackDirectoriesPerChan));
-    EXPECT_EQ(pair.unit->openDirectories(), 0U);
-    // the engine does not visit the playbacks of a frozen channel: the slots are free all the same
-    for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
-        EXPECT_EQ(pair.unit->playbackCmd(0, OTHER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), "/d"),
-                  Fw::CmdResponse::OK);
+    // The engine does not visit the playbacks of a frozen channel
+    for (const bool filesWait : {false, true}) {
+        SCOPED_TRACE(filesWait);
+        Pair pair;
+        pair.start();
+        const std::string playDir = pair.scratch.mkdir("play");
+        for (U32 i = 0; i < 4; i++) {
+            writeFile(playDir + "/f" + std::to_string(i), 100);
+        }
+        U32 expected = MaxCommandedPlaybackDirectoriesPerChan;
+        if (filesWait) {
+            // the first playback reads its directory to the end; its 4 files wait for a buffer
+            pair.unit->failAllocation = true;
+            ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), "/d"),
+                      Fw::CmdResponse::OK);
+            pair.steps(1);
+            ASSERT_EQ(pair.unit->openDirectories(), 0U);
+            expected = 4 + (MaxCommandedPlaybackDirectoriesPerChan - 1);
+        }
+        ASSERT_EQ(pair.unit->flowCmd(0, Flow::FROZEN), Fw::CmdResponse::OK);
+        for (U32 i = filesWait ? 1 : 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
+            ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), "/d"),
+                      Fw::CmdResponse::OK);
+        }
+        ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
+        pair.steps(3);
+        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), static_cast<size_t>(expected));
+        EXPECT_EQ(pair.unit->openDirectories(), 0U);
+        EXPECT_EQ(pair.link->fromA.size(), 0U);
+        // the slots are free while the channel is still frozen
+        for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
+            EXPECT_EQ(pair.unit->playbackCmd(0, OTHER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), "/d"),
+                      Fw::CmdResponse::OK);
+        }
+        pair.unit->failAllocation = false;
     }
 }
 

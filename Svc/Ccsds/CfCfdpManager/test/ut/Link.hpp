@@ -34,6 +34,8 @@ std::vector<U8> readFile(const std::string& path, bool& exists);
 bool fileExists(const std::string& path);
 //! Number of entries of a directory, not counting "." and ".."
 U32 countEntries(const std::string& path);
+//! Remove the files of a directory; returns the number removed
+U32 removeEntries(const std::string& path);
 
 //! Direction of a PDU on a link
 enum class LinkDirection { A_TO_B, B_TO_A };

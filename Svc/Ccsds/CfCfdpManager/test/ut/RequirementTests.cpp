@@ -1700,7 +1700,7 @@ TEST(EngineStorage, FitsTheDesignBound) {
         EXPECT_LE(size, 512U * 1024U);
 #if defined(__x86_64__) && defined(__linux__)
         // the figure the SDD gives for the default configuration
-        EXPECT_EQ(size, 355296U);
+        EXPECT_EQ(size, 356208U);
 #endif
     }
 }
