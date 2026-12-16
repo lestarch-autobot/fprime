@@ -130,6 +130,8 @@ TEST(SortedArraySetOrMapImpl, IteratorAssertions) {
     State::Impl::ConstIterator nullIt;
     ASSERT_DEATH(nullIt.getEntry(), "Assert");
     ASSERT_DEATH(nullIt.isInRange(), "Assert");
+    ASSERT_DEATH(nullIt.increment(), "Assert");
+    ASSERT_DEATH(nullIt.setToEnd(), "Assert");
 }
 
 TEST(SortedArraySetOrMapImpl, IteratorComparisonStaleEnd) {
@@ -473,6 +475,22 @@ TEST(SortedArraySetOrMapImpl, LookupComparisonBound) {
         ASSERT_EQ(status, ((k % 2) == 1) ? Success::SUCCESS : Success::FAILURE);
         ASSERT_LE(CountingKey::numLessThan, bound);
     }
+    // Insert every stored key again
+    for (FwSizeType i = 0; i < State::capacity; i++) {
+        CountingKey::numLessThan = 0;
+        ASSERT_EQ(impl.insert(CountingKey(static_cast<U16>((2 * i) + 1)), 1), Success::SUCCESS);
+        ASSERT_LE(CountingKey::numLessThan, bound);
+    }
+    ASSERT_EQ(impl.getSize(), static_cast<FwSizeType>(State::capacity));
+    // Remove every stored key and every key between two stored keys
+    for (FwSizeType k = 0; k <= 2 * State::capacity; k++) {
+        U32 value = 0;
+        CountingKey::numLessThan = 0;
+        const auto status = impl.remove(CountingKey(static_cast<U16>(k)), value);
+        ASSERT_EQ(status, ((k % 2) == 1) ? Success::SUCCESS : Success::FAILURE);
+        ASSERT_LE(CountingKey::numLessThan, bound);
+    }
+    ASSERT_EQ(impl.getSize(), 0U);
 }
 
 TEST(SortedArraySetOrMapImplScenarios, Clear) {
