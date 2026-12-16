@@ -1178,6 +1178,49 @@ TEST(RxPath, DestinationLongerThanAFilePathIsRejected) {
     EXPECT_EQ(countEntries(rxDir), 1U);
 }
 
+TEST(RxPath, DestinationThatDoesNotFitAnOsPathIsRejected) {
+    Pair pair;
+    // rx_dir resolves to FileNameStringSize - 40 characters: it fits the Os path buffer, and a destination
+    // name of the peer (at most 40 octets) can fill what is left of that buffer
+    char realRoot[PATH_MAX];
+    ASSERT_NE(::realpath(pair.scratch.root().c_str(), realRoot), nullptr);
+    const FwSizeType rootSize = ::strlen(realRoot) + 1;
+    const FwSizeType rxDirSize = static_cast<FwSizeType>(FileNameStringSize) - 40;
+    ASSERT_LT(rootSize, rxDirSize);
+    // every destination under it is longer than an engine path, so none is stored
+    ASSERT_GE(rxDirSize, static_cast<FwSizeType>(MaxFilePathSize));
+    const std::string rxDir = pair.scratch.mkdir(std::string(rxDirSize - rootSize, 'r'));
+    char cwd[PATH_MAX];
+    ASSERT_NE(::getcwd(cwd, sizeof(cwd)), nullptr);
+    ASSERT_EQ(::chdir(rxDir.c_str()), 0);
+    struct Restore {
+        const char* m_dir;
+        ~Restore() { EXPECT_EQ(::chdir(m_dir), 0); }
+    } restore{cwd};
+    char resolvedRxDir[PATH_MAX];
+    ASSERT_NE(::getcwd(resolvedRxDir, sizeof(resolvedRxDir)), nullptr);
+    ASSERT_EQ(::strlen(resolvedRxDir), rxDirSize);
+    pair.unitConfig.rxDir = ".";
+    pair.start();
+    const std::string src = pair.src("a.src");
+    // rx_dir, "/", the name and the terminator: the first fills the buffer of FileNameStringSize octets and
+    // is refused for the length of an engine path, the second does not fit the buffer
+    const std::string fits(38, 'f');
+    const std::string tooLong(39, 'g');
+    pair.peerSends(src, fits, Class::CLASS_1);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 1U);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(0).reason, RxDestPathRejectReason::TOO_LONG);
+    pair.peerSends(src, tooLong, Class::CLASS_1);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_RxDestPathRejected().size(), 2U);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(1).reason, RxDestPathRejectReason::PATH_UNRESOLVABLE);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(1).channelId, 0U);
+    EXPECT_EQ(pair.unit->ev_RxDestPathRejected().at(1).srcEid, PEER_EID);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
+    EXPECT_EQ(countEntries(rxDir), 0U);
+}
+
 TEST(RxPath, ReceiveDirectoryThatCannotBeResolvedRejectsTheReception) {
     Pair pair;
     // a relative rx_dir under a working directory so long that the two do not fit a file name

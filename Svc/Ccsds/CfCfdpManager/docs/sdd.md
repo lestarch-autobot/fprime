@@ -564,7 +564,7 @@ The emitted PDUs of each transaction are compared octet by octet in order after 
 
 **Unit tests**
 
-The unit tests run in the default configuration: `FwPacketDescriptorType` of two octets (the `CfdpManager` peer of the tests writes two), `FileNameStringSize` 240 and `MaxFilePathSize` 200. In it the shim's refusal of an engine file or directory call for a path longer than `FileNameStringSize` (section 3.6) cannot occur, and the `tmp_dir` bound is `MaxFilePathSize` - 32, so no unit test decides those two branches for a smaller Os path limit; the lengths of the `tmp_dir` tests follow the bound of the configuration they are built in. The `rx_dir` and destination buffers of `FileNameStringSize` octets do refuse in the default configuration, and `RxPath.ReceiveDirectoryThatCannotBeResolvedRejectsTheReception` tests it.
+The unit tests run in the default configuration: `FwPacketDescriptorType` of two octets (the `CfdpManager` peer of the tests writes two), `FileNameStringSize` 240 and `MaxFilePathSize` 200. In it the shim's refusal of an engine file or directory call for a path longer than `FileNameStringSize` (section 3.6) cannot occur, and the `tmp_dir` bound is `MaxFilePathSize` - 32, so no unit test decides those two branches for a smaller Os path limit; the lengths of the `tmp_dir` tests follow the bound of the configuration they are built in. The `rx_dir` and destination buffers of `FileNameStringSize` octets do refuse in the default configuration: `RxPath.ReceiveDirectoryThatCannotBeResolvedRejectsTheReception` decides the first and `RxPath.DestinationThatDoesNotFitAnOsPathIsRejected` the second.
 
 | Test | Requirements |
 |---|---|
@@ -588,6 +588,7 @@ The unit tests run in the default configuration: `FwPacketDescriptorType` of two
 | Command argument validation, wrong-state commands | 023 |
 | `rx_dir` at Metadata and at move, `rx_keep_incomplete`, receive limit declared and received | 024, 025, 026, 027 |
 | `rx_dir` changed during a reception: refused at the move with `RxDestPathRejected`; destination that cannot be resolved | 024, 025 |
+| Destination that fills the Os path buffer (refused for the engine path length) and one octet more (refused as not resolvable) | 025 |
 | Every argument of the transfer, path and size events against the transaction, on channel 1 | 021, 036 |
 | `recvErrors`, `recvDropped`, `recvSpurious`, `faultRxEofError`, `faultTxEofError`, `sentEofCanceled` each driven to a known value | 020 |
 | Parameters loaded after `configure`, as a topology does | 041 |
