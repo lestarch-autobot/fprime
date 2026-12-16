@@ -67,8 +67,10 @@ def transfer(api, cfdp_class, channel, size):
         [channel, DEST_EID, cfdp_class, "KEEP", 0, str(source), str(dest)],
         timeout=10,
     )
-    sent = api.get_event_pred(f"{SENDER}.TxFileTransferCompleted")
-    received = api.get_event_pred(f"{RECEIVER}.RxFileTransferCompleted")
+    # of this transfer: the completion of an earlier send can still be on its way to the ground
+    of_this_file = [None, None, None, str(source), None, None, None]
+    sent = api.get_event_pred(f"{SENDER}.TxFileTransferCompleted", of_this_file)
+    received = api.get_event_pred(f"{RECEIVER}.RxFileTransferCompleted", of_this_file)
     tx = api.await_event(sent, start=0, timeout=TRANSFER_TIMEOUT)
     rx = api.await_event(received, start=0, timeout=TRANSFER_TIMEOUT)
     assert tx is not None, "the sender reported no completion"
@@ -208,6 +210,13 @@ def test_flow_freeze_holds_a_send(fprime_test_api):
     names = [arg.val for arg in completed.get_args()]
     assert str(source) in names and str(dest) in names
     assert dest.read_bytes() == source.read_bytes()
+    # the sender ends a Class 2 send some cycles after the receiver has stored the file
+    api.assert_event(
+        f"{SENDER}.TxFileTransferCompleted",
+        [None, None, None, str(source), None, None, None],
+        start=0,
+        timeout=TRANSFER_TIMEOUT,
+    )
 
 
 def test_telemetry_counts_a_transfer(fprime_test_api):
