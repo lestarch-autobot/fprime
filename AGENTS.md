@@ -105,6 +105,10 @@ relevant one instead of improvising:
 - Tracing untrusted inputs: `fprime-ground-input-tracing`,
   `fprime-hardware-input-tracing`.
 - Writing a subsystem reference page: `write-system-functional-doc`.
+- Scanning a product for ITAR / EAR, CUI, and trade-secret exposure and
+  proposing functionality-preserving scrubs: `export-control-scan`
+  (standalone, entered through `export-control-scan.agent.md`;
+  advisory only, not part of PR review).
 - Adding or changing a skill or agent: `agent-skill-authoring`.
 - System-level / hardware-in-the-loop qualification:
   `fprime-system-test-design` (plan), `fprime-system-test-harness`

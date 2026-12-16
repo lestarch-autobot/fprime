@@ -104,6 +104,18 @@ agents:
       the resumable ledger and diffable finding artifacts in a
       results repository. Not part of the PR review flow.
 
+  - name: F Prime Export-Control Scan
+    short_name: export-control-scan
+    role: standalone-scanner
+    path: .github/agents/export-control-scan.agent.md
+    invocable_by_humans: true
+    notes: >
+      Standalone ITAR / EAR, CUI, and trade-secret exposure scanner
+      following `.github/skills/export-control-scan/SKILL.md`.
+      Writes a fixed-format advisory report and a remediation plan
+      to an output directory. Not a reviewer: never dispatched by
+      either orchestrator and never posts PR comments.
+
   - name: F Prime Security Vulnerability Reviewer
     short_name: security-review
     review_label: Security

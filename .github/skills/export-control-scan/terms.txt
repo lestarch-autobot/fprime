@@ -1,0 +1,50 @@
+# export-control-scan terms file (TEMPLATE — copy and fill in per product).
+#
+# One entry per line:  <kind> <extended-regex>
+# Kinds:  project dataitem hardware docref host vendor allow boilerplate
+# Regexes are case-insensitive except `docref`. Blank lines and `#` are ignored.
+# See .github/skills/export-control-scan/SKILL.md §2a.
+#
+# All entries below are FICTIONAL placeholders so the template never
+# matches real content. Running a scan with this template unmodified
+# marks the report `terms: template` and forces risk level Unknown.
+
+# --- project: mission / spacecraft / instrument / program / customer names
+project   \bExample ?Mission\b
+project   \bEXM\b
+project   \bExmSat\b
+
+# --- dataitem: named packets, channels, ICD fields, modes, limits, tables
+dataitem  \bEXM_[A-Z0-9_]+\b
+dataitem  \bExmTlmPacket\b
+dataitem  \bFR-EXM-[0-9]+\b
+
+# --- hardware: controlled or vendor-restricted part names / numbers
+hardware  \bEXM-FPGA-[0-9]+\b
+hardware  \bExampleStarTracker\b
+
+# --- docref: internal document identifier patterns (case-sensitive)
+docref    \bD-[0-9]{5,6}\b
+docref    \bEXM-ICD-[0-9]+\b
+
+# --- host: internal hosts, domains, path fragments
+host      intranet\.example\.invalid
+host      /proj/exm/
+
+# --- vendor: third parties whose code/data may be under NDA
+vendor    \bExample Avionics Corp\b
+
+# --- allow: known-public terms; a candidate triggered ONLY by one of these is
+#     dismissed R2. The script fills the `allow-hint` column; it does not drop rows.
+allow     \bF Prime\b
+allow     \bfprime\b
+allow     fprime\.jpl\.nasa\.gov
+allow     nasa\.github\.io/fprime
+
+# --- boilerplate: standard license / copyright header lines. Rows whose matched
+#     text matches one of these are auto-dismissed R4 into 02-dismissed.tsv.
+boilerplate United States Government Sponsorship
+boilerplate ALL RIGHTS RESERVED\.?\s*(United States|U\.S\.) Government
+boilerplate Licensed under the Apache License
+boilerplate SPDX-License-Identifier
+boilerplate Permission is hereby granted, free of charge
