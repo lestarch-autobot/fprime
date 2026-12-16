@@ -249,21 +249,21 @@ guide. Summarized here for fast reference:
   fix**`. Memory-safety guarantees do not have a non-blocking tier.
 - **Asserts on untrusted inputs (CPP-4)**: always `**must fix**`.
 - **F Prime type idioms (CPP-3, 21, 22, 23, 24, 28, 35, 36, 37)**: default
-  `**suggestion**` with a fenced suggestion block; upgrade to
+  `**could fix**` with a fenced suggestion block; upgrade to
   `**must fix**` on ground-facing surfaces (CPP-23) or when a
   `bool` status reaches an event / telemetry channel (CPP-35);
   CPP-36 (untraceable event emission) always `**must fix**`;
   CPP-37 (command without event) `**must fix**` for new or changed
   handlers.
-- **Language subset (CPP-5–16, 18, 25)**: default `**suggestion**`
-  or `**could fix**`; upgrade to `**must fix**` when the change
+- **Language subset (CPP-5–16, 18, 25)**: default `**could fix**`;
+  upgrade to `**must fix**` when the change
   introduces exceptions / RTTI / STL build-time dependencies
   (CPP-25), an unjustified `reinterpret_cast`/`const_cast` on a
   flight path (CPP-10), or multiple inheritance with state
   (CPP-14).
 - **External references (CPP-26, 27)**: default `**could fix**`
   unless a one-or-two-line fix is expressible, in which case
-  `**suggestion**` with a fenced block.
+  `**could fix**` with a fenced block.
 - **Correctness and robustness (CPP-29, 30, 31, 32, 33, 34)**:
   CPP-29 (assert side-effects) always `**must fix**`; CPP-30
   (magic numbers) `**must fix**` when replacing a named constant
@@ -271,9 +271,8 @@ guide. Summarized here for fast reference:
   truncation) `**must fix**` for paths/keys/identifiers, `**could
   fix**` for display-only; CPP-32 (ignored return values) `**must
   fix**` for I/O and serialization, `**could fix**` for display;
-  CPP-33 (inlined utilities) `**suggestion**` for one-liners,
-  `**could fix**` for multi-line blocks; CPP-34 (while / unbounded
-  loops) `**suggestion**` for counted-iteration conversions,
+  CPP-33 (inlined utilities) `**could fix**`; CPP-34 (while / unbounded
+  loops) `**could fix**` for counted-iteration conversions,
   `**must fix**` for unbounded non-main loops.
 
 ---
@@ -335,7 +334,7 @@ process(m_scratch);
 - **P1 (no omission):** every CPP-rule violation the agent
   identifies as in-scope produces a comment, even when low
   confidence. Tag conveys severity; the comment is never dropped.
-- **P2 (prefer suggestions):** whenever the fix is a one-or-few-
+- **P2 (concrete fix):** whenever the fix is a one-or-few-
   line diff (`NULL` → `nullptr`; a missing `override`; a missing
   member initializer; an `Fw::String` substitution for a `char[N]`
   member; a `static_cast` substitution for a C-style cast), the

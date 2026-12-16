@@ -525,7 +525,7 @@ linked in §4 is authoritative. F Prime adopts it where applicable.
 | CPP-30 | `cpp-magic-number-replacing-constant` | `**must fix**` when behavioral; `**could fix**` for new code. |
 | CPP-31 | `cpp-silent-truncation` | `**must fix**` for paths/keys/identifiers; `**could fix**` for display. |
 | CPP-32 | `cpp-ignored-return-value` | `**must fix**` for I/O/serialization; `**could fix**` for display. |
-| CPP-33 | `cpp-inlined-utility` | `**suggestion**` for one-liners; `**could fix**` for multi-line. |
+| CPP-33 | `cpp-inlined-utility` | `**could fix**`. |
 | CPP-34 | `cpp-while-loop-for-counted-iteration` / `cpp-unbounded-loop` | Two sub-classes. |
 | CPP-35 | `cpp-bool-status-where-enum-fits` | Outcome/status values only; not binary facts. |
 | CPP-36 | `cpp-event-not-uniquely-traceable` | Same event, indistinguishable arguments, two or more emission sites. |
@@ -545,28 +545,25 @@ The triage classifier in `.claude/skills/triage-classifier/SKILL.md`
 is authoritative; this section narrows the decision per cluster.
 
 - **Memory & lifetime (CPP-1, 2, 17, 19, 20):** default `**must
-  fix**`. Downgrade to `**suggestion**` only when the violation is
+  fix**`. Downgrade to `**could fix**` only when the violation is
   in obviously test-only code AND expressible as a one-line diff.
-  Never `**could fix**`.
 - **Asserts on untrusted inputs (CPP-4):** always `**must fix**`.
   Mirrors `security-review`'s framing.
 - **F Prime type idioms (CPP-3, 21, 22, 23, 24, 28, 35, 36, 37):** default
-  `**suggestion**` with a fenced suggestion block. Upgrade to
+  `**could fix**` with a fenced suggestion block. Upgrade to
   `**must fix**` when the violation is on a ground-facing interface
   (CPP-23) — the autocoded FPP type is the ground-system contract —
   or when a `bool` status reaches an event or telemetry channel
   (CPP-35). CPP-36 is always `**must fix**`: an event that cannot be
   traced to one call site cannot be diagnosed from the ground.
   CPP-37 is `**must fix**` for a new or changed command handler.
-- **Language subset (CPP-5–16, 18, 25):** default `**suggestion**`
-  or `**could fix**`. Upgrade to `**must fix**` when:
+- **Language subset (CPP-5–16, 18, 25):** default `**could fix**`.
+  Upgrade to `**must fix**` when:
   - CPP-25 introduces an exception or RTTI dependency.
   - CPP-10 introduces an unjustified `reinterpret_cast` /
     `const_cast` on a flight path.
   - CPP-14 introduces multiple inheritance with state.
-- **External references (CPP-26, 27):** default `**could fix**` for
-  cosmetic style hits; `**suggestion**` when a concrete fix is
-  expressible.
+- **External references (CPP-26, 27):** default `**could fix**`.
 - **Correctness and robustness (CPP-29, 30, 31, 32, 33, 34):**
   - CPP-29 (assert side-effects): always `**must fix**`.
   - CPP-30 (magic numbers): `**must fix**` when replacing a named
@@ -577,9 +574,8 @@ is authoritative; this section narrows the decision per cluster.
   - CPP-32 (ignored return values): `**must fix**` for I/O,
     serialization, and path-building operations; `**could fix**`
     for display-only formatting.
-  - CPP-33 (inlined utilities): `**suggestion**` for small
-    one-liners; `**could fix**` for multi-line logic blocks.
-  - CPP-34 (while / unbounded loops): `**suggestion**` when a
+  - CPP-33 (inlined utilities): `**could fix**`.
+  - CPP-34 (while / unbounded loops): `**could fix**` when a
     `while` is used for simple counted iteration and the fix is a
     mechanical conversion to `for`. `**must fix**` when a loop
     has no provable upper bound and is not a program main loop.

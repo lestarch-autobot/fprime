@@ -370,7 +370,7 @@ Append a maintainer ping per
 ## Triage rules of thumb
 
 - **`correctness-boundary`**: `**must fix**` when an out-of-range
-  read/write or a wrong-by-one result is reachable; `**suggestion**`
+  read/write or a wrong-by-one result is reachable; `**could fix**`
   when the bound is correct but expressed fragilely.
 - **`correctness-predicate`**: `**must fix**` — an inverted or
   incomplete condition means the code does the wrong thing for some
@@ -378,20 +378,20 @@ Append a maintainer ping per
 - **`correctness-state-machine`**: `**must fix**` when a component
   can be left wedged or a waited command can never complete.
 - **`correctness-unhandled-case`**: `**must fix**` when the
-  unhandled value can occur; `**suggestion**` for a defensive
+  unhandled value can occur; `**could fix**` for a defensive
   `default` on a closed enum.
 - **`correctness-arithmetic`**: `**must fix**` when the wrap,
   truncation, or division-by-zero is reachable; `**could fix**` when
   only theoretically reachable given current constants, with the
   constant cited.
 - **`correctness-ignored-status`**: `**must fix**` when the ignored
-  failure leads to use of an invalid result; `**suggestion**` when
+  failure leads to use of an invalid result; `**could fix**` when
   the failure is genuinely benign — and say why.
 - **`correctness-resource-leak`**: `**must fix**` — a leaked
   `Fw::Buffer` or handle degrades the system monotonically until it
   fails.
 - **`correctness-initialization`**: `**must fix**` for an
-  uninitialized read; `**suggestion**` for order dependence that
+  uninitialized read; `**could fix**` for order dependence that
   currently happens to hold.
 - **`correctness-substitution`**: `**must fix**` — these are
   unambiguous mistakes.
@@ -402,10 +402,10 @@ Append a maintainer ping per
   not a defence.
 - **`correctness-contract-violation`**: `**must fix**` when the
   violated contract's failure mode produces a wrong result;
-  `**suggestion**` otherwise.
+  `**could fix**` otherwise.
 - **`correctness-other`**: triage on consequence, exactly as you
   would a named class — `**must fix**` when the wrong behavior is
-  reachable and consequential, `**suggestion**` or `**could fix**`
+  reachable and consequential, `**could fix**`
   when it is latent or guarded. State which, and why, since there is
   no category convention to fall back on.
 
@@ -496,7 +496,7 @@ expressible — a fenced suggestion with the corrected expression.
   ones outside the diff (as `**future work**`). A correctness defect
   that is known and unreported is worse than one that was never
   looked for.
-- **P2 (prefer suggestions):** correctness fixes are usually small
+- **P2 (concrete fix):** correctness fixes are usually small
   and local — a changed constant, an added guard, a reordered check.
   Attach a fenced suggestion block whenever the corrected code is
   unambiguous.

@@ -67,7 +67,7 @@ The agent inspects each hit and decides:
   `github.com`, project mirrors) consistent with the existing build
   pattern** → not a finding.
 - **Outbound connection introduced where the rest of the test suite
-  has no network dependence** → at least `**suggestion**`, with a
+  has no network dependence** → at least `**could fix**`, with a
   maintainer ping if the legitimacy is unclear.
 
 ---
@@ -105,7 +105,7 @@ Policy: test code must not read sensitive environment variables
 Reading `GITHUB_TOKEN` in a path that also has outbound network
 activity is a strong signal of unauthorized secret access →
 `**must fix**`. Reading other sensitive env vars without obvious
-legitimate purpose → at least `**suggestion**` with a maintainer
+legitimate purpose → at least `**could fix**` with a maintainer
 ping.
 
 ---
@@ -122,7 +122,7 @@ git diff <base>...<head> -- '*test*' '*tests*' '*Test*' '*Tests*' \
 Policy: test code must not write outside the working tree.
 
 Tests that write to `/etc`, `/usr`, `/home`, or modify ownership /
-permissions outside the working tree are at least `**suggestion**`;
+permissions outside the working tree are at least `**could fix**`;
 writing to runner-shared paths (`/tmp/<known cache>`, the GHA cache
 directory, the artifact directory) requires verification and is at
 least `**could fix**`.

@@ -21,7 +21,7 @@ mode**, this addendum wins. In PR mode this file does not apply.
 | Read scope | Full files touched by diff | Every file in the unit, in full, plus any reachable context |
 | "Introduced by this PR" test | `pr-diff-scoping.skill.md` | Not applicable — every finding is filed as-is |
 | Output | Inline PR review comments | Finding records in a results-repo artifact file |
-| Triage tags | must fix / suggestion / could fix / future work | must fix / suggestion / could fix / **advisory** (see §4) |
+| Triage tags | must fix / could fix / future work | must fix / could fix / **advisory** (see §4) |
 | Aggregation | PR review summary | Per-unit `unit-summary.md` + repo-wide roll-up |
 
 Because there is no diff, **nothing is "preexisting"** — provenance
@@ -72,7 +72,7 @@ between runs shows exactly the new, changed, and resolved findings.
 <!-- repo: <owner/repo> -->
 <!-- commit: <sha> -->
 <!-- unit: <unit-id> -->
-<!-- counts: {"must_fix": N, "suggestion": N, "could_fix": N, "advisory": N} -->
+<!-- counts: {"must_fix": N, "could_fix": N, "advisory": N} -->
 <!-- verdict: Go | No-Go -->
 
 ## Findings
@@ -120,8 +120,7 @@ semantics as `review-contract.md` §2 but scoped to the unit.
 | Tag | Batch-mode meaning | Blocking? |
 |---|---|---|
 | `**must fix**` | Confirmed in-scope defect that would block a PR introducing it today. | Yes (unit No-Go) |
-| `**suggestion**` | Non-blocking improvement with a concrete fix (fenced suggestion block required). | No |
-| `**could fix**` | Minor in-scope issue worth fixing. | No |
+| `**could fix**` | Non-blocking improvement or minor in-scope issue worth fixing. | No |
 | `**advisory**` | In-scope, real, low-priority (replaces PR-mode `future work`; there is no "preexisting" axis). | No |
 
 Severity drives the tag exactly as in PR mode

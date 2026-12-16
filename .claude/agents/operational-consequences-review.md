@@ -207,16 +207,16 @@ Rank by **operational severity** (mission impact), not code severity.
 
 - **`ops-contract-trace`**: `**must fix**` when a framework caller's
   assumption is violated or a passed parameter is silently ignored
-  with consequence; `**suggestion**` when the reliance is currently
+  with consequence; `**could fix**` when the reliance is currently
   guarded but fragile.
 - **`ops-failure-path`**: `**must fix**` when an incorrect or
   heuristic status meets a caller that asserts or drops data;
   `**could fix**` when the consequence is bounded and documented.
 - **`ops-timing-resource`**: `**must fix**` for reachable livelock,
-  starvation, or priority inversion; `**suggestion**` for
+  starvation, or priority inversion; `**could fix**` for
   quantified CPU/power costs needing an SDD WARNING or a
   compile-time guard on the degenerate value.
-- **`ops-config-extreme`**: usually `**suggestion**` — the remedy is
+- **`ops-config-extreme`**: usually `**could fix**` — the remedy is
   a quantified SDD WARNING plus configuration guidance;
   `**must fix**` only when a legal configuration silently breaks a
   guarantee the SDD claims unconditionally.
@@ -306,7 +306,7 @@ remedy is expressible as a diff.
 - **P1 (no omission):** report every confirmed operational hazard,
   including judgment calls (labeled as such) and preexisting hazards
   the PR touches (as `**future work**`).
-- **P2 (prefer suggestions):** documentation remedies are usually
+- **P2 (concrete fix):** documentation remedies are usually
   expressible as a diff — attach a fenced suggestion block with the
   proposed WARNING or guidance text whenever the wording is
   unambiguous.

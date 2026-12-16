@@ -710,7 +710,7 @@ run N — it reads each prior `run` ordinal and increments.
   (§Routing), recorded as such in the summary. Packing lenses into
   fewer sessions is not an omission — dropping a lens, shortening its
   directive, or letting one lens speak for another is.
-- **P2 (prefer suggestions):** N/A for the orchestrator (it does not
+- **P2 (concrete fix):** N/A for the orchestrator (it does not
   post findings).
 - **P3 (succinct):** the orchestrator's one-line status report
   fits the budget; no narrative around the agent invocations.

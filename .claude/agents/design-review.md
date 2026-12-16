@@ -245,7 +245,7 @@ encouraged.
 
 **Finding-class:** `design-margin-erosion`.
 
-**Default triage:** `**suggestion**` when margin merely shrinks;
+**Default triage:** `**could fix**` when margin merely shrinks;
 `**must fix**` if the change demonstrably pushes a resource past a
 documented threshold.
 
@@ -313,7 +313,7 @@ facility that *already exists* in the repository.)
 
 **Default triage:** `**must fix**` when an existing facility clearly
 covers the PR's need (the comment must name the facility and direct
-the author to it); `**suggestion**` when the overlap is partial or
+the author to it); `**could fix**` when the overlap is partial or
 the agent is unsure the facility fits, with a maintainer ping.
 
 ---
@@ -441,22 +441,22 @@ Append a maintainer ping per
 - **`design-needs-human-adjudication`**: always `**must fix**`,
   always with a code-owner ping (above).
 - **`design-intent-mismatch`**: `**must fix**` when the intent is
-  clear and the PR plainly fails to address it; `**suggestion**` when
+  clear and the PR plainly fails to address it; `**could fix**` when
   a one-line PR-description clarification would close the gap.
 - **`design-code-mismatch`**: usually `**must fix**` — the FPP /
   topology / state-machine artifacts are contracts; an inconsistency
   is a bug.
 - **`design-fprime-anti-pattern`**: `**must fix**` when the
   anti-pattern reintroduces a class of bug the standard pattern
-  exists to prevent; `**suggestion**` when the deviation is
+  exists to prevent; `**could fix**` when the deviation is
   acceptable and the agent can express the standard form in a
   fenced suggestion block.
 - **`design-scope-creep`**: `**must fix**` when the PR exhibits
   title-washing (trivial title/description with substantive changes);
-  `**suggestion**` with a maintainer ping otherwise, asking the
+  `**could fix**` with a maintainer ping otherwise, asking the
   author to either split the PR or update the PR description /
   linked issue to acknowledge the larger scope.
-- **`design-under-scoped`**: `**suggestion**` with the agent's
+- **`design-under-scoped`**: `**could fix**` with the agent's
   rationale for why the deeper architectural change appears
   necessary.
 - **`design-fpp-cpp-divergence`**: `**must fix**` — FPP is a
@@ -464,14 +464,14 @@ Append a maintainer ping per
 - **`design-behavioral-regression`**: `**must fix**` when the change
   could silently break existing deployments; `**could fix**` when
   the change is clearly an improvement but lacks documentation.
-- **`design-margin-erosion`**: `**suggestion**` when margin shrinks;
+- **`design-margin-erosion`**: `**could fix**` when margin shrinks;
   `**must fix**` when a documented threshold is breached.
 - **`design-fault-handling-gap`**: `**must fix**` — unhandled
   credible faults on new code paths.
 - **`design-missed-reuse`**: `**must fix**` when an existing
   framework facility clearly covers the need — name the facility
   (e.g., `Os::SandboxedFile`) and direct the author to reuse it;
-  `**suggestion**` with a maintainer ping when the overlap is
+  `**could fix**` with a maintainer ping when the overlap is
   partial or uncertain.
   `**must fix**` when the same helper is specified or implemented
   in more than one component and not allocated to a shared library.
@@ -534,7 +534,7 @@ bullets per agent.
   reported, even when low confidence. The agent does not skip
   design questions because the answer "needs human input" — that is
   exactly what `design-needs-human-adjudication` exists for.
-- **P2 (prefer suggestions):** where the agent can express a
+- **P2 (concrete fix):** where the agent can express a
   concrete one-or-few-line diff (e.g., a one-line PR-description
   clarification, a missing `output_*` call, a missing `paramGet_*`
   call, a missing throttling helper), it attaches a fenced

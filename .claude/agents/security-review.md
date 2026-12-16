@@ -227,7 +227,7 @@ Use these display strings consistently:
   / runtime-policy violation you classified as in-scope produces a
   comment, even when low confidence. Tag conveys severity; the
   comment is never dropped.
-- **P2 (prefer suggestions):** whenever a validation / bound check
+- **P2 (concrete fix):** whenever a validation / bound check
   / containment can be expressed in ≤ a few lines, attach a fenced
   suggestion block. F Prime's normal pattern is to replace ground-
   reachable asserts with a validation + `cmdResponse_out(...,

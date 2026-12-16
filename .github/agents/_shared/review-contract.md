@@ -51,15 +51,18 @@ The triage tags are:
 | Tag | Meaning | Blocking? |
 |---|---|---|
 | `**must fix**` | New, in-scope problem this PR introduced (or widened). | Yes |
-| `**suggestion**` | Non-blocking, in-scope improvement with a concrete fix. MUST include a fenced ` ```suggestion ` block. | No |
-| `**could fix**` | Minor, in-scope issue worth fixing but not severity-worthy enough for the suggestion tier. | No |
+| `**could fix**` | Non-blocking, in-scope improvement or minor issue this PR introduced. | No |
 | `**future work**` | Preexisting in-scope issue the PR touches but did not introduce or widen. | No |
 
-**Suggestion-block usage is decoupled from the tag.** A fenced
-` ```suggestion ` block may be attached to `must fix`, `suggestion`, OR
-`could fix` whenever a concrete diff is available. The `**suggestion**`
-*tag* is a severity tier ("non-blocking with a concrete fix"); it is
-not "this comment has a suggestion block".
+**A suggestion block is optional on every tag.** A fenced
+` ```suggestion ` block may be attached to `must fix` or `could fix`
+when a concrete diff is available; no tag requires one.
+
+**There is no `suggestion` tag.** It was merged into `could fix`: the
+two differed only in whether a fix was attached, and reviewers
+disagreed on that boundary about half the time. A thread opened under
+the old `**suggestion**` tag, and a `"suggestion": N` count in older
+hidden metadata, are read as `could fix`.
 
 **No defaulting to `could fix`** when a fix is unavailable — severity
 drives the tag.
@@ -73,7 +76,7 @@ The review effort budget (§13) governs how much an agent
 finding reached cheaply is tagged exactly as one reached expensively.
 
 These consequences are `**must fix**` whenever the agent can
-demonstrate them from its own rationale — not `suggestion`:
+demonstrate them from its own rationale — not `could fix`:
 
 - A reachable `FW_ASSERT`, bound violation, or out-of-range index
   driven by a ground-settable or uplinked value.
@@ -108,7 +111,7 @@ Review body shape (the ONLY content in the review body):
 ```
 <!-- fprime-agent: <agent-name> v1 -->
 <!-- reviewed_head: <full 40-char head SHA the agent analyzed> -->
-<!-- counts: {"must_fix": N, "suggestion": N, "could_fix": N, "future_work": N, "outstanding": N} -->
+<!-- counts: {"must_fix": N, "could_fix": N, "future_work": N, "outstanding": N} -->
 <!-- verdict: Go | No-Go -->
 <!-- run: N -->
 <!-- since_last_run: {"resolved": X, "still_open": Y, "newly_added": Z, "incorrect_fix": W, "improperly_resolved": V, "disagreements": U} -->
@@ -168,7 +171,7 @@ include in their hidden metadata block:
 
 `CI safety: No-Go` rule (applies to the security agent and the
 supply-chain agent): **iff outstanding `**must fix**` count > 0 within
-the agent's CI-safety scope.** Nothing else (could-fix, suggestion,
+the agent's CI-safety scope.** Nothing else (could-fix,
 future-work) triggers a CI No-Go.
 
 ### Supply-chain agent: surfaces emission
@@ -195,7 +198,7 @@ Cell-content rules:
 
 - `clean` — the PR diff did not touch this surface, OR it touched the
   surface and the agent found nothing outstanding.
-- `<N must-fix / suggestion / could-fix> — <one-line description>` —
+- `<N must-fix / could-fix> — <one-line description>` —
   the PR touched the surface and the agent has outstanding findings on
   it. Counts roll up the current outstanding triage-tag tiers. The
   one-line description names the worst-tier finding for the surface
@@ -229,7 +232,7 @@ When an agent is below its internal confidence threshold (rubrics live
 in each agent's `.claude/agents/<name>.md`):
 
 1. **Still pick the appropriate triage tag** on severity grounds —
-   `**must fix**`, `**suggestion**`, or `**could fix**`. Never silently
+   `**must fix**` or `**could fix**`. Never silently
    downgrade or drop (see §8, Priority 1).
 2. **Append a maintainer ping** at the end of the comment body, sourced
    from `.claude/skills/maintainer-lookup/SKILL.md`:
@@ -329,7 +332,7 @@ open thread at the same site-key:
   the finding is counted and visible, just not re-posted as a
   separate thread). If the concurring agent's severity is **higher**
   than the thread's current tag (e.g. it would say `must fix` where
-  the original said `suggestion`), the concurrence reply states the
+  the original said `could fix`), the concurrence reply states the
   escalated tag, and the concurring agent's metadata carries it as
   outstanding at its own severity so verdicts stay correct.
 - **Same spot, genuinely different issue** → post normally. The
@@ -415,7 +418,7 @@ if the line is absent). Then:
 
 - **Must-fix candidates** are always in scope across the whole PR diff
   (`<base>...<head>`), exactly as on run 1.
-- **Below-must-fix new findings** (`suggestion`, `could fix`,
+- **Below-must-fix new findings** (`could fix`,
   `future work`) are in scope only where the incremental diff
   `<last_reviewed_head>...<head>` reaches, applying the same
   introduced/preexisting rules as `.claude/skills/pr-diff-scoping/SKILL.md`
@@ -540,13 +543,12 @@ in strict order; the earlier wins.
   counts even if its comment was inherited from a prior run.
 - Tag columns are cumulative because of this priority.
 
-**Priority 2 — Prefer suggestions over plain comments.**
-- Whenever the agent can express a concrete one-or-few-line diff,
-  attach a fenced ` ```suggestion ` block so the reviewer one-click
-  applies.
-- A best-effort suggestion the agent isn't 100% sure of is still
-  preferred over no suggestion at all — add `(best-effort fix; verify
-  before applying)` and tag the maintainer per §4.
+**Priority 2 — Give the concrete fix when it is small.**
+- When the fix is a one-or-few-line diff, state it, in prose or in a
+  fenced ` ```suggestion ` block. The block is optional.
+- A best-effort fix the agent isn't 100% sure of is still preferred
+  over none — add `(best-effort fix; verify before applying)` and tag
+  the maintainer per §4.
 - Priority 2 never overrides Priority 1.
 
 **Priority 3 — Be succinct.**
@@ -810,7 +812,7 @@ session — never folded in silently, never skipped.
 ### 13b. Must-fix-first budget (non-exempt lenses)
 
 A missed `must fix` is an unrecoverable failure; a missed `could fix`
-or nit-tier `suggestion` is an acceptable saving. So each non-exempt
+is an acceptable saving. So each non-exempt
 lens sweeps its scope for candidate sites, ranks them by the worst tag
 they could plausibly carry, and spends deep verification on the
 candidates that could be `must fix` — plus any below-must-fix
