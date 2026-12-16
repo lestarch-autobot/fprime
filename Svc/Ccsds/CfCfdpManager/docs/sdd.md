@@ -339,7 +339,7 @@ The shim is the engine's only way out of the component.
 | `OS_mv` of a receive temporary file | Refused, with `RxDestPathRejected`, if the destination is outside a set `rx_dir`; this repeats the Metadata check for an `rx_dir` that was changed while the reception was in progress. |
 | `OS_remove` of a receive temporary file | Skipped with `RxIncompleteFileKept` when `rx_keep_incomplete` is `KEEP`. |
 
-Containment is textual, as in `CfdpManager`: the destination is normalized and must have `rx_dir` as a path prefix; symbolic links are not resolved.
+Containment is textual, as in `CfdpManager`: the destination is normalized and must have `rx_dir` as a path prefix; symbolic links are not resolved. The normalized `rx_dir` and destination are each held in `Os::FilePathUtils::MAX_PATH_LENGTH` octets (`FileNameStringSize`); on a platform that sets this below `MaxFilePathSize`, a destination or `rx_dir` that does not fit is refused as one that cannot be resolved.
 
 **Engine state the wrapper corrects.** These behaviors of the unmodified engine are corrected from the bridge and the shim. `Shim/CfBridge.c` is authoritative; each row has a unit test:
 

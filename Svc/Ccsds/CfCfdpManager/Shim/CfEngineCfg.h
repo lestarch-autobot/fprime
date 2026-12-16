@@ -39,7 +39,4 @@
 /* Octets of an engine event text forwarded as an F Prime event, terminator included */
 #define CFCFDP_EVENT_TEXT_SIZE 160
 
-/* Octets of the F Prime packet descriptor that precedes each PDU in a buffer */
-#define CFCFDP_PACKET_DESCRIPTOR_SIZE 2
-
 #endif

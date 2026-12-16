@@ -39,8 +39,6 @@ static_assert(CFCFDP_NUM_TRANSACTIONS_PER_PLAYBACK == NumTransactionsPerPlayback
               "CFCFDP_NUM_TRANSACTIONS_PER_PLAYBACK must equal NumTransactionsPerPlayback");
 static_assert(CFCFDP_NUM_HISTORIES_PER_CHANNEL == NumHistoriesPerChannel,
               "CFCFDP_NUM_HISTORIES_PER_CHANNEL must equal NumHistoriesPerChannel");
-static_assert(CFCFDP_PACKET_DESCRIPTOR_SIZE == sizeof(FwPacketDescriptorType),
-              "CFCFDP_PACKET_DESCRIPTOR_SIZE must equal the packet descriptor size");
 // cf_logical_pdu.h of the vendored tag fixes the number of TLVs of a PDU
 static_assert(MaxTlv == 4, "the CF engine holds 4 TLVs per PDU");
 static_assert(sizeof(EntityId) == sizeof(U32), "the CF engine is configured for 32-bit entity IDs");
@@ -48,8 +46,6 @@ static_assert(sizeof(TransactionSeq) == sizeof(U32), "the CF engine is configure
 static_assert(CFCFDP_EVENT_TEXT_SIZE <= FW_FIXED_LENGTH_STRING_SIZE, "engine event text must fit Fw::String");
 static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= static_cast<FwSizeType>(FW_FIXED_LENGTH_STRING_SIZE),
               "an engine path must fit Fw::String");
-static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= Os::FilePathUtils::MAX_PATH_LENGTH,
-              "an engine path must fit an Os path");
 
 namespace {
 

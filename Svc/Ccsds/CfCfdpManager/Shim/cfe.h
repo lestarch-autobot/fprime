@@ -28,7 +28,11 @@ typedef int32 CFE_Status_t;
 #define CFE_MISSION_MAX_PATH_LEN CFCFDP_MAX_FILE_PATH_SIZE
 #define CFE_MISSION_MAX_FILE_LEN CFCFDP_MAX_FILE_NAME_SIZE
 
+#ifdef __cplusplus
+#define OS_OBJECT_ID_UNDEFINED (static_cast<osal_id_t>(0))
+#else
 #define OS_OBJECT_ID_UNDEFINED ((osal_id_t)0)
+#endif
 #define OS_ObjectIdDefined(id) ((id) != OS_OBJECT_ID_UNDEFINED)
 #define OS_ObjectIdToInteger(id) ((unsigned long)(id))
 

@@ -53,7 +53,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void cleanup();
 
     //! Release the queues
-    void deinit();
+    void deinit() override;
 
   public:
     // ----------------------------------------------------------------------
