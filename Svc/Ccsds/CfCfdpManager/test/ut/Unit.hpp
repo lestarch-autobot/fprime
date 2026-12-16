@@ -171,7 +171,7 @@ class Unit : public CfCfdpManagerTester {
 
     //! Queue a cycle, a returned buffer, a command and a ping, and dispatch nothing
     void queueCycleCommandAndPing() {
-        this->invoke_to_run1Hz(0, 0);
+        this->invoke_to_run(0, 0);
         Fw::Buffer sent = this->from_bufferAllocate_handler(0, 16);
         this->invoke_to_dataReturnIn(0, sent);
         this->sendCmd_SetChannelFlow(0, COMMAND_SEQUENCE, 0, Flow::NOT_FROZEN);
@@ -184,7 +184,7 @@ class Unit : public CfCfdpManagerTester {
         }
     }
     //! Queue a cycle and dispatch nothing
-    void queueCycle() { this->invoke_to_run1Hz(0, 0); }
+    void queueCycle() { this->invoke_to_run(0, 0); }
     void ping(U32 key) {
         this->invoke_to_pingIn(0, key);
         this->dispatchAll();

@@ -22,11 +22,11 @@ CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     this->component.init(config.queueDepth, TEST_INSTANCE_ID);
     this->setParameters();
     if (config.configure && config.configureFirst) {
-        this->component.configure(this->m_allocator, config.fileQueueDepth);
+        this->component.configure(this->m_allocator, config.fileQueueDepth, 0, config.ticksPerSecond);
     }
     this->component.loadParameters();
     if (config.configure && !config.configureFirst) {
-        this->component.configure(this->m_allocator, config.fileQueueDepth);
+        this->component.configure(this->m_allocator, config.fileQueueDepth, 0, config.ticksPerSecond);
     }
 }
 

@@ -13,8 +13,9 @@ module Svc {
         # System ports
         # ----------------------------------------------------------------------
 
-        @ Run port which must be invoked at 1 Hz in order to satisfy CFDP timer logic
-        async input port run1Hz: Svc.Sched
+        @ Engine cycle. Invoke it at the rate given to configure() as ticks per second, which keeps the
+        @ timers of the parameters and commands in seconds
+        async input port run: Svc.Sched
 
         @ Ping in
         async input port pingIn: Svc.Ping drop

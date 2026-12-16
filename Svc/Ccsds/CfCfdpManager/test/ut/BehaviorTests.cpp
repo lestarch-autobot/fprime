@@ -313,7 +313,7 @@ TEST(FileIn, MissingSourceReportsError) {
 }
 
 // ----------------------------------------------------------------------
-// Setup failures (run1Hz, SDD 3.5)
+// Setup failures (run, SDD 3.5)
 // ----------------------------------------------------------------------
 
 TEST(SetupFailure, MissingSourceFilesDoNotBlockTheChannel) {

@@ -22,6 +22,7 @@ extern "C" {
 
 /* Engine-wide configuration (CF_EngineConfig_t). Strings are copied. */
 typedef struct {
+    uint32_t ticksPerSecond; /* cycles the wrapper runs in a second; the engine counts its timers in cycles */
     uint32_t localEid;
     uint32_t rxCrcCalcBytesPerCycle;
     uint16_t outgoingFileChunkSize;

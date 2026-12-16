@@ -22,6 +22,8 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     ~CfCfdpManagerTester() override;
 
     void dispatchAll();
+    //! Invoke the port that runs one cycle
+    void invokeRun() { this->invoke_to_run(0, 0); }
 
     //! Make the next transaction this entity starts use sequence number `next`
     void setNextSequenceNumber(TransactionSeq next);

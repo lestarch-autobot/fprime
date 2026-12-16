@@ -59,6 +59,8 @@ struct NodeConfig {
     Fw::Enabled dequeueEnabled = Fw::Enabled::ENABLED;
     U8 postInactivitySendRetries = 3;
     FwSizeType fileQueueDepth = 4;
+    //! Rate of the run port given to configure(), in cycles per second (CfCfdpManager instances only)
+    U32 ticksPerSecond = 1;
     //! Applied to each channel last, to give channels different values
     std::function<void(U8, ChannelParams&)> adjust;
     //! When false, configure() is not called: the engine is not initialized
@@ -144,7 +146,7 @@ class NodeMixin : public GTestBase, public Node {
     EntityId eid() const override { return m_config.localEid; }
 
     void cycle() override {
-        this->invoke_to_run1Hz(0, 0);
+        this->derived().invokeRun();
         this->derived().dispatchAll();
         this->returnSent();
     }

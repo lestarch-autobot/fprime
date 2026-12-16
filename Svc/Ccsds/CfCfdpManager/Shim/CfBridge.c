@@ -188,7 +188,8 @@ static void CfBridge_ApplyConfig(const CfBridge_EngineConfig* engineConfig,
     CF_EngineConfig_t* config = &s->app.engine.config;
     CF_Assert(engineConfig != NULL);
     CF_Assert(channelConfigs != NULL);
-    config->ticks_per_second = 1;
+    CF_Assert(engineConfig->ticksPerSecond > 0);
+    config->ticks_per_second = engineConfig->ticksPerSecond;
     config->local_eid = engineConfig->localEid;
     config->rx_crc_calc_bytes_per_wakeup = engineConfig->rxCrcCalcBytesPerCycle;
     config->outgoing_file_chunk_size = engineConfig->outgoingFileChunkSize;

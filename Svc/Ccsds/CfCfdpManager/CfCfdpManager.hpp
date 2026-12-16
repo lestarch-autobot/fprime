@@ -40,11 +40,12 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
 
     //! Allocate the engine storage and the fileIn request queue, and initialize the engine.
     //! Call after init(), before or after the parameters are loaded: before, the engine takes the
-    //! loaded values when loadParameters() returns. Asserts on a second call, and on a component queue
-    //! no deeper than the 4 messages kept for the ports other than dataIn.
+    //! loaded values when loadParameters() returns. Asserts on a second call, on a component queue
+    //! no deeper than the 4 messages kept for the ports other than dataIn, and on a rate of zero.
     void configure(Fw::MemAllocator& allocator,  //!< Allocator of the engine storage
                    FwSizeType fileQueueDepth,    //!< Depth of the fileIn request queue
-                   FwEnumStoreType memId = 0     //!< Memory ID passed to the allocator
+                   FwEnumStoreType memId = 0,    //!< Memory ID passed to the allocator
+                   U32 ticksPerSecond = 1        //!< Rate at which the run port is invoked, in cycles per second
     );
 
     //! End every transfer, report open fileIn requests on fileDoneOut, return held buffers and release
@@ -139,7 +140,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     // Handler implementations for typed input ports
     // ----------------------------------------------------------------------
 
-    void run1Hz_handler(FwIndexType portNum, U32 context) override;
+    void run_handler(FwIndexType portNum, U32 context) override;
     void pingIn_handler(FwIndexType portNum, U32 key) override;
     void dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
     void dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) override;
@@ -247,6 +248,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     //! Resolve a received destination against rx_dir of the channel; true when it is accepted
     bool resolveRxDestination(U8 channel, Fw::StringBase& path, RxDestPathRejectReason& reason);
 
+    //! Longest time in seconds that the engine counts in cycles at the configured rate
+    U32 longestTime() const;
+
     //! Raise ConfigUnsupported once per change of an offending value
     void reportUnsupported(U8 channel, CfUnsupportedConfig::T field, bool offending);
 
@@ -296,6 +300,7 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     bool m_engineReady;               //!< CF_CFDP_InitEngine succeeded
     std::atomic<bool> m_paramsDirty;  //!< A parameter changed since the engine configuration was written
     bool m_configured;                //!< configure() was called
+    U32 m_ticksPerSecond;             //!< Rate of the run port given to configure(), in cycles per second
 
     RefusedPdu m_refused[REFUSED_PDU_DEPTH];  //!< dataIn buffers awaiting their return; under the guard
     FwSizeType m_refusedCount;                //!< Number of entries of m_refused; under the guard

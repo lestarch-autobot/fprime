@@ -127,6 +127,7 @@ register_fprime_ut(
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/RobustnessTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/RequirementTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/PayloadTests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/TickRateTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/Link.cpp"
     DEPENDS
         STest

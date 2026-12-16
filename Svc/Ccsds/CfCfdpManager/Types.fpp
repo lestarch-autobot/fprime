@@ -2,9 +2,9 @@ module Svc {
 module Ccsds {
 module Cfdp {
 
-    @ Largest number of CF engine events forwarded as F Prime events between the starts of two run1Hz cycles
+    @ Largest number of CF engine events forwarded as F Prime events between the starts of two cycles (run port)
     constant EngineEventsPerCycle = 8
-    @ Largest number of entries of one directory examined in one run1Hz cycle
+    @ Largest number of entries of one directory examined in one cycle (run port)
     constant DirectoryEntriesPerRead = 64
 
     @ Configuration values that CfCfdpManager accepts and the CF engine cannot honor

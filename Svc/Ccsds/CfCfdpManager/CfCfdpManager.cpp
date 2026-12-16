@@ -158,6 +158,7 @@ CfCfdpManager ::CfCfdpManager(const char* const compName)
       m_engineReady(false),
       m_paramsDirty(false),
       m_configured(false),
+      m_ticksPerSecond(1),
       m_refusedCount(0),
       m_fileInQueueDepth(0),
       m_txBufferHeld(false),
@@ -191,10 +192,16 @@ CfCfdpManager ::~CfCfdpManager() {
     this->deinit();
 }
 
-void CfCfdpManager ::configure(Fw::MemAllocator& allocator, FwSizeType fileQueueDepth, FwEnumStoreType memId) {
+void CfCfdpManager ::configure(Fw::MemAllocator& allocator,
+                               FwSizeType fileQueueDepth,
+                               FwEnumStoreType memId,
+                               U32 ticksPerSecond) {
     // An instance is configured once: cleanup() does not return it to the state before configure()
     FW_ASSERT(!this->m_configured);
     this->m_configured = true;
+    // The engine counts its timers in cycles: seconds times this rate
+    FW_ASSERT(ticksPerSecond > 0);
+    this->m_ticksPerSecond = ticksPerSecond;
     // dataIn keeps PDU_QUEUE_RESERVE_MIN messages of the queue for the other ports: a queue no deeper
     // than that would take no PDU
     FW_ASSERT(this->m_queue.getDepth() > PDU_QUEUE_RESERVE_MIN, static_cast<FwAssertArgType>(this->m_queue.getDepth()));
@@ -295,7 +302,7 @@ CfCfdpManager* CfCfdpManager ::shimInstance() {
 // Handler implementations for typed input ports
 // ----------------------------------------------------------------------
 
-void CfCfdpManager ::run1Hz_handler(FwIndexType portNum, U32 context) {
+void CfCfdpManager ::run_handler(FwIndexType portNum, U32 context) {
     this->returnRefusedPdus();
     const EngineScope scope(*this);
     if (!this->m_engineReady) {
@@ -335,7 +342,7 @@ void CfCfdpManager ::dataIn_handler(FwIndexType portNum, Fw::Buffer& fwBuffer) {
     // returned from here: a sender such as Svc.FprimeRouter holds its own guard during this call and
     // takes it again in its return port.
     FW_ASSERT((portNum >= 0) && (portNum < NumChannels), static_cast<FwAssertArgType>(portNum));
-    // Received PDUs leave part of the queue to run1Hz, dataReturnIn and commands, so that PDUs alone
+    // Received PDUs leave part of the queue to run, dataReturnIn and commands, so that PDUs alone
     // cannot fill it and make the next message of another port assert
     const FwSizeType depth = this->m_queue.getDepth();
     // FW_MIN is defensive: configure() asserts a queue deeper than the least reserve
@@ -489,7 +496,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
                                                      U32 offset,
                                                      U32 length) {
     // This handler runs on the caller's thread: it only queues. The engine is entered on the
-    // component thread, when run1Hz drains the queue; the result arrives on fileDoneOut.
+    // component thread, when run drains the queue; the result arrives on fileDoneOut.
     Svc::SendFileResponse response;
     response.set_context(static_cast<U32>(portNum));
 
@@ -635,7 +642,8 @@ void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
         this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
         response = Fw::CmdResponse::VALIDATION_ERROR;
     } else if (CfBridge_PollStart(channelId, pollId, sourceDirectory.toChar(), destDirectory.toChar(),
-                                  cfdpClass == Class::CLASS_2, priority, destId, interval)) {
+                                  cfdpClass == Class::CLASS_2, priority, destId,
+                                  FW_MIN(interval, this->longestTime()))) {
         this->log_ACTIVITY_LO_PollDirInitiated(sourceDirectory, pollId);
     } else {
         this->log_WARNING_LO_PollDirBusy(channelId, pollId);
@@ -815,6 +823,11 @@ void CfCfdpManager ::parameterUpdated(FwPrmIdType id) {
     this->m_paramsDirty = true;
 }
 
+U32 CfCfdpManager ::longestTime() const {
+    FW_ASSERT(this->m_ticksPerSecond > 0);
+    return std::numeric_limits<U32>::max() / this->m_ticksPerSecond;
+}
+
 void CfCfdpManager ::reportUnsupported(U8 channel, CfUnsupportedConfig::T field, bool offending) {
     if (!this->m_paramsLoaded) {
         // configure() before loadParameters(): nothing to report on values that are not the deployment's
@@ -848,6 +861,7 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
         tmpDir = DEFAULT_TMP_DIR;
     }
 
+    engineConfig.ticksPerSecond = this->m_ticksPerSecond;
     engineConfig.localEid = this->paramGet_LocalEid(valid);
     // Zero would send File Data PDUs without data, or never finish a checksum
     const U32 chunkSize = this->paramGet_OutgoingFileChunkSize(valid);
@@ -870,8 +884,11 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
     for (U8 i = 0; i < NumChannels; i++) {
         const ChannelParams& channel = channels[i];
         moveDirs[i] = channel.get_move_dir();
-        channelConfigs[i].ackTimerSec = channel.get_ack_timer();
-        channelConfigs[i].inactivityTimerSec = channel.get_inactivity_timer();
+        // The engine holds a timer as a 32-bit count of cycles, and a finished transaction for twice the
+        // ACK timer: a longer time is limited to what that count holds
+        const U32 longestTimer = this->longestTime() / 2;
+        channelConfigs[i].ackTimerSec = FW_MIN(channel.get_ack_timer(), longestTimer);
+        channelConfigs[i].inactivityTimerSec = FW_MIN(channel.get_inactivity_timer(), longestTimer);
         channelConfigs[i].ackLimit = channel.get_ack_limit();
         channelConfigs[i].maxOutgoingPdusPerCycle = channel.get_max_outgoing_pdus_per_cycle();
         channelConfigs[i].moveDir = moveDirs[i].toChar();
