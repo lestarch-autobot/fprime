@@ -202,9 +202,10 @@ class Routing(unittest.TestCase):
         gh = FakeGitHub(refuse_lines=(10, 20))
         one, _ = gh.lens(doc([finding(1, tag="must fix")]))
         two, _ = gh.lens(doc([finding(2, tag="must fix")], lens=REGISTRY[1]["lens"]))
-        pair = [dict(key=two["records"][0]["k"], into=one["records"][0]["k"])]
+        pair = [dict(key=one["records"][0]["k"], into=two["records"][0]["k"])]
         _, plan = gh.summary([one, two], duplicates=pair)
         self.assertEqual(len(plan["must"]), 1)
+        self.assertEqual((plan["must"][0]["owner"], plan["must"][0]["line"]), ("Supply Chain", 20))
         _, plan = gh.summary([one, two])
         self.assertEqual(len(plan["must"]), 1)
 

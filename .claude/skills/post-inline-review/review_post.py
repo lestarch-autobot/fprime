@@ -17,6 +17,7 @@ The file formats are documented in SKILL.md beside this script.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -24,6 +25,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+import zlib
 from collections import defaultdict
 from pathlib import Path
 
@@ -49,7 +51,7 @@ FOOTER = re.compile(
     r"(?:; site-key: ([0-9a-f]+))?; v[12](?:; reply-kind: ([\w-]+))? -->")
 HEAD = re.compile(r"^\[([^\]]+)\] \*\*([a-z ]+)\*\* (.*)$", re.M)
 WHY = re.compile(r"^Why: (.*)$", re.M)
-LENS_STATE = re.compile(r"<!-- lens-state: (\{.*?\}) -->", re.S)
+LENS_STATE = re.compile(r"<!-- lens-state: (\{.*?\}|z:[A-Za-z0-9+/=]+) -->", re.S)
 SUMMARY_STATE = re.compile(r"<!-- summary-state: (\{.*?\}) -->", re.S)
 LEGACY_META = re.compile(r"<!-- fprime-agent: ([\w-]+) v1 -->")
 
@@ -305,6 +307,18 @@ def seal(state):
     return state
 
 
+def pack(state):
+    """A lens state as it is stored in the summary: compressed, to stay under BODY_MAX."""
+    raw = json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
+    return "z:" + base64.b64encode(zlib.compress(raw, 9)).decode()
+
+
+def unpack(text):
+    if text.startswith("z:"):
+        text = zlib.decompress(base64.b64decode(text[2:])).decode()
+    return json.loads(text)
+
+
 def find_summary(reviews):
     """Newest summary review, or None."""
     hits = [r for r in reviews if SUMMARY_MARKER in (r.get("body") or "")]
@@ -317,7 +331,7 @@ def prior_states(reviews):
     body = summary["body"] if summary else ""
     states = {}
     for m in LENS_STATE.finditer(body):
-        state = json.loads(m.group(1))
+        state = unpack(m.group(1))
         if isinstance(state.get("records"), list):  # else: an older state shape
             states[state["agent"]] = state
     m = SUMMARY_STATE.search(body)
@@ -680,17 +694,19 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
                 head_rec = all_recs[merged[head_rec["k"]]]
             ident = head_rec.get("cid") or head_rec["k"]
             p = by_cid.get(rec.get("cid"))
+            p = p or by_cid.get(head_rec.get("cid"))
             issue = issues.setdefault(ident, dict(
-                tag=tag, labels=[], title=rec.get("title", ""), path=rec.get("path", ""),
-                line=rec.get("line", 0), url=p["url"] if p else "", fix=rec.get("fix", ""),
-                note=rec["ch"] == "note", owner=None, promoted=None, sites=0,
-                why=rec.get("why", ""), sug=rec.get("sug", "")))
+                tag=tag, labels=[], title=head_rec.get("title", ""),
+                path=head_rec.get("path", ""), line=head_rec.get("line", 0),
+                url=p["url"] if p else "", fix=head_rec.get("fix", ""),
+                note=head_rec["ch"] == "note", owner=None, promoted=None, sites=0,
+                why=head_rec.get("why", ""), sug=head_rec.get("sug", "")))
             issue["sites"] += 1
             if RANK[tag] < RANK[issue["tag"]]:
                 issue["tag"] = tag
             if rec["k"] in promoted:
                 issue["promoted"] = (rec["tag"], promoted[rec["k"]])
-            if rec["ch"] != "concur" and issue["owner"] is None:
+            if rec["ch"] != "concur" and rec is head_rec and issue["owner"] is None:
                 issue.update(owner=row["label"], title=rec.get("title", issue["title"]),
                              path=rec.get("path", issue["path"]),
                              line=rec.get("line", issue["line"]))
@@ -910,8 +926,7 @@ def render_summary(plan):
         out += ["---", "", doc["closing_line"].splitlines()[0], ""]
     for row in rows:
         if row["state"]:
-            out.append("<!-- lens-state: %s -->" % json.dumps(
-                seal(dict(row["state"])), sort_keys=True, separators=(",", ":")))
+            out.append("<!-- lens-state: %s -->" % pack(seal(dict(row["state"]))))
     out.append("<!-- summary-state: %s -->" % json.dumps(
         {"promoted": plan["promoted"], "merged": plan["merged"]}, sort_keys=True, separators=(",", ":")))
     body = "\n".join(out) + "\n"
@@ -1134,6 +1149,8 @@ def apply_summary(plan, gh, threads):
         if err.code != 422:
             raise
         # GitHub refuses APPROVE / REQUEST_CHANGES on the token owner's own PR.
+        print("review_post: GitHub refused %s on this PR; summary posted as a comment "
+              "review" % plan["event"], file=sys.stderr)
         review, _ = gh.call("POST", "/pulls/%d/reviews" % gh.pr, dict(payload, event="COMMENT"))
     return review.get("html_url", "")
 
