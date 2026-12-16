@@ -117,6 +117,14 @@ constexpr U32 rxFileSizeLimit(U64 configured) {
 }
 
 //! Copy a string into a fixed array, always terminated
+//! Whether the Os layer takes a path of the engine. Os::File::open asserts on a path longer than
+//! FileNameStringSize, and Os::FileSystem::moveFile opens both of its paths when it has to copy. This is
+//! false only on a platform that sets FileNameStringSize below MaxFilePathSize - 1, so no unit test of the
+//! default configuration reaches a refusal
+bool fitsOsPath(const char* path) {
+    return Fw::StringUtils::string_length(path, MaxFilePathSize) <= static_cast<FwSizeType>(FileNameStringSize);
+}
+
 void copyString(char* destination, const char* source, FwSizeType size) {
     (void)Fw::StringUtils::string_copy(destination, source, size);
 }
@@ -1271,9 +1279,7 @@ I32 CfCfdpManager ::shimFileOpen(U32& id, const char* path, bool create, bool re
     if ((slot == nullptr) || (Fw::StringUtils::string_length(path, sizeof(slot->path)) >= sizeof(slot->path))) {
         return SHIM_ERROR;
     }
-    // Os::File::open asserts on a path longer than FileNameStringSize. No unit test reaches this: it can
-    // only be true on a platform that sets FileNameStringSize below MaxFilePathSize - 1
-    if (Fw::StringUtils::string_length(path, sizeof(slot->path)) > static_cast<FwSizeType>(FileNameStringSize)) {
+    if (!fitsOsPath(path)) {
         return SHIM_ERROR;
     }
     if (readOnly && (Os::FileSystem::getPathType(path) != Os::FileSystem::PathType::FILE)) {
@@ -1410,6 +1416,9 @@ I32 CfCfdpManager ::shimFileIsOpen(const char* path) {
 }
 
 I32 CfCfdpManager ::shimFileRemove(const char* path) {
+    if (!fitsOsPath(path)) {
+        return SHIM_ERROR;
+    }
     CfBridge_TxnInfo info{};
     if (CfBridge_FindRxByTempName(path, &info)) {
         Fw::ParamValid valid;
@@ -1426,6 +1435,9 @@ I32 CfCfdpManager ::shimFileRemove(const char* path) {
 }
 
 I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
+    if (!fitsOsPath(source) || !fitsOsPath(destination)) {
+        return SHIM_ERROR;
+    }
     CfBridge_TxnInfo info{};
     // The engine cuts a move_dir or fail_dir target that does not fit to the longest path it holds and
     // marks its last character; files would then be renamed and overwrite one another
@@ -1459,10 +1471,16 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
 // ----------------------------------------------------------------------
 
 I32 CfCfdpManager ::shimDirectoryCreate(const char* path) {
+    if (!fitsOsPath(path)) {
+        return SHIM_ERROR;
+    }
     return (Os::FileSystem::createDirectory(path, false) == Os::FileSystem::OP_OK) ? SHIM_SUCCESS : SHIM_ERROR;
 }
 
 I32 CfCfdpManager ::shimDirectoryOpen(U32& id, const char* path) {
+    if (!fitsOsPath(path)) {
+        return SHIM_ERROR;
+    }
     for (U32 i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_directories); i++) {
         DirectorySlot& slot = this->m_directories[i];
         if (!slot.used) {
