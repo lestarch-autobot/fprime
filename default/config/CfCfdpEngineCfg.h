@@ -1,13 +1,14 @@
 // ======================================================================
-// \title  CfEngineCfg.h
-// \brief  Sizes of the vendored CF engine, equal to the CfdpCfg.fpp constants
+// \title  CfCfdpEngineCfg.h
+// \brief  Sizes of the CF engine of Svc/Ccsds/CfCfdpManager, equal to the CfdpCfg.fpp constants
 //
-// The CF engine is C and reads its sizes from macros. Each value here must equal
-// the CfdpCfg.fpp constant named beside it; CfCfdpManager.cpp checks that with
-// static_assert, so a project that overrides CfdpCfg.fpp overrides this header too.
+// The CF engine is C: it reads its sizes from macros and tests some of them in #if, so they cannot
+// come from the FPP constants. Each value here must equal the CfdpCfg.fpp constant named beside it;
+// CfCfdpManager.cpp checks that with static_assert, so a project that overrides CfdpCfg.fpp
+// overrides this header with it.
 // ======================================================================
-#ifndef SVC_CCSDS_CFCFDPMANAGER_CFENGINECFG_H
-#define SVC_CCSDS_CFCFDPMANAGER_CFENGINECFG_H
+#ifndef CONFIG_CFCFDPENGINECFG_H
+#define CONFIG_CFCFDPENGINECFG_H
 
 #define CFCFDP_NUM_CHANNELS 2                                /* NumChannels */
 #define CFCFDP_MAX_FILE_PATH_SIZE 200                        /* MaxFilePathSize */

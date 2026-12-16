@@ -752,7 +752,7 @@ TEST(Instances, StaticInstanceIsCleanedUpAtExit) {
 // ----------------------------------------------------------------------
 
 TEST(HistoryReuse, TransfersSucceedAfterMoreFailedTransactionsThanHistories) {
-    // CfEngineCfg.h gives each channel 256 histories
+    // CfCfdpEngineCfg.h gives each channel 256 histories
     constexpr U32 FAILED = 300;
     Pair pair;
     pair.unitConfig.inactivityTimer = 8;

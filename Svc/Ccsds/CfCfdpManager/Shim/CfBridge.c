@@ -15,22 +15,19 @@
 
 #include "CfBridge.h"
 
-/* The engine headers are not edited, so they are read with the engine's warning set */
-#if defined(__GNUC__)
+/* The engine headers are not edited, so they are read with the engine's warning set. The build takes
+ * GCC and Clang only (CMakeLists.txt), and both take these pragmas. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
 #pragma GCC diagnostic ignored "-Wpedantic"
-#endif
 #include "cf_app.h"
 #include "cf_assert.h"
 #include "cf_cfdp.h"
 #include "cf_cfdp_sbintf.h"
 #include "cf_eventids.h"
 #include "cf_utils.h"
-#if defined(__GNUC__)
 #pragma GCC diagnostic pop
-#endif
 
 CompileTimeAssert(CF_NUM_TRANSACTIONS == CFCFDP_NUM_TRANSACTIONS, CfBridgeTransactionCount);
 CompileTimeAssert(CF_NUM_CHANNELS == CFCFDP_NUM_CHANNELS, CfBridgeChannelCount);
@@ -39,7 +36,11 @@ CompileTimeAssert(sizeof(CF_TransactionSeq_t) == sizeof(uint32), CfBridgeTransac
 CompileTimeAssert(sizeof(((CF_TxnFilenames_t*)0)->src_filename) == CFCFDP_MAX_FILE_PATH_SIZE, CfBridgeFilenameSize);
 
 /* Octets of the fixed part of a PDU header */
-#define CFBRIDGE_FIXED_HEADER_SIZE 4
+enum { CFBRIDGE_FIXED_HEADER_SIZE = 4 };
+
+/* Counts of the engine, as typed constants for the loops of this file */
+static const uint32 CFBRIDGE_NUM_TRANSACTIONS = CF_NUM_TRANSACTIONS;
+static const uint32 CFBRIDGE_NUM_TRANSACTIONS_PER_CHANNEL = CF_NUM_TRANSACTIONS_PER_CHANNEL;
 
 /* A send at the head of a channel's pending queue when a cycle starts */
 typedef struct {
@@ -100,15 +101,16 @@ typedef struct {
     bool abandoned[CF_NUM_TRANSACTIONS];
 } CfBridge_Storage;
 
-static CfBridge_Storage* s_storage = NULL;
-
 // ----------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------
 
+/* The storage of the component instance that is in the engine: the wrapper holds it, so that one
+ * place, its EngineScope, says which instance the engine and the bridge work for */
 static CfBridge_Storage* CfBridge_Get(void) {
-    CF_Assert(s_storage != NULL);
-    return s_storage;
+    CfBridge_Storage* const storage = (CfBridge_Storage*)CfShim_Storage();
+    CF_Assert(storage != NULL);
+    return storage;
 }
 
 static CF_Channel_t* CfBridge_Channel(uint8 channel) {
@@ -117,14 +119,39 @@ static CF_Channel_t* CfBridge_Channel(uint8 channel) {
 }
 
 static uint8 CfBridge_ChannelIndex(const CF_Channel_t* chan) {
-    const ptrdiff_t index = chan - CfBridge_Get()->app.engine.channels;
-    CF_Assert((index >= 0) && (index < CF_NUM_CHANNELS));
-    return (uint8)index;
+    const CF_Channel_t* const channels = CfBridge_Get()->app.engine.channels;
+    uint8 index = CF_NUM_CHANNELS;
+    for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
+        if (chan == &channels[i]) {
+            index = i;
+        }
+    }
+    CF_Assert(index < CF_NUM_CHANNELS);
+    return index;
+}
+
+/* The object that holds a list node, as the engine's container_of gives it, by the offset of the node in
+ * the object */
+static CF_History_t* CfBridge_HistoryOf(CF_CListNode_t* node) {
+    CF_Assert(node != NULL);
+    return (CF_History_t*)(void*)((uint8*)node - offsetof(CF_History_t, cl_node));
+}
+
+static CF_ChunkWrapper_t* CfBridge_ChunkWrapperOf(CF_CListNode_t* node) {
+    CF_Assert(node != NULL);
+    return (CF_ChunkWrapper_t*)(void*)((uint8*)node - offsetof(CF_ChunkWrapper_t, cl_node));
+}
+
+static const CF_Transaction_t* CfBridge_TransactionOf(const CF_CListNode_t* node) {
+    CF_Assert(node != NULL);
+    return (const CF_Transaction_t*)(const void*)((const uint8*)node - offsetof(CF_Transaction_t, cl_node));
 }
 
 static void CfBridge_CopyString(char* dest, const char* src, size_t destSize) {
     CF_Assert(destSize > 0);
-    strncpy(dest, src, destSize - 1);
+    CF_Assert(dest != NULL);
+    CF_Assert(src != NULL);
+    (void)strncpy(dest, src, destSize - 1);
     dest[destSize - 1] = 0;
 }
 
@@ -159,7 +186,8 @@ static void CfBridge_ApplyConfig(const CfBridge_EngineConfig* engineConfig,
                                  bool writeTmpDir) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_EngineConfig_t* config = &s->app.engine.config;
-    CF_Assert((engineConfig != NULL) && (channelConfigs != NULL));
+    CF_Assert(engineConfig != NULL);
+    CF_Assert(channelConfigs != NULL);
     config->ticks_per_second = 1;
     config->local_eid = engineConfig->localEid;
     config->rx_crc_calc_bytes_per_wakeup = engineConfig->rxCrcCalcBytesPerCycle;
@@ -195,11 +223,6 @@ static void CfBridge_ApplyConfig(const CfBridge_EngineConfig* engineConfig,
 
 size_t CfBridge_StorageSize(void) {
     return sizeof(CfBridge_Storage);
-}
-
-void CfBridge_Attach(void* storage) {
-    CF_Assert((storage == NULL) || (s_storage == NULL));
-    s_storage = (CfBridge_Storage*)storage;
 }
 
 CF_AppData_t* CfCfdp_Shim_AppData(void) {
@@ -249,13 +272,14 @@ bool CfBridge_SetConfig(const CfBridge_EngineConfig* engineConfig, const CfBridg
  * can take the history that a transaction recycled earlier in that cycle has just returned: see
  * CfBridge_ClearPendingStatus. */
 static void CfBridge_ClearUnusedHistories(uint8 channel) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     static const CF_QueueIdx_t queues[] = {CF_QueueIdx_HIST_FREE, CF_QueueIdx_HIST};
     for (uint32 q = 0; q < (sizeof(queues) / sizeof(queues[0])); q++) {
         CF_CListNode_t* const head = CfBridge_Channel(channel)->qs[queues[q]];
         CF_CListNode_t* node = head;
-        for (uint32 i = 0; (node != NULL) && (i < CF_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
+        for (uint32 i = 0; (node != NULL) && (i < CFBRIDGE_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
             /* as in a history never used: a reception that ends before its Metadata PDU sets no names */
-            CF_History_t* const history = container_of(node, CF_History_t, cl_node);
+            CF_History_t* const history = CfBridge_HistoryOf(node);
             history->txn_stat = CF_TxnStatus_NO_ERROR;
             history->fnames.src_filename[0] = 0;
             history->fnames.dst_filename[0] = 0;
@@ -272,11 +296,12 @@ static void CfBridge_ClearUnusedHistories(uint8 channel) {
  * Receptions that start between two cycles take the first lists, so every list is emptied, not the
  * first one only (unit tests decide the first two; the rest of the walk is the same loop). */
 static void CfBridge_ClearUnusedChunks(uint8 channel) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     for (uint8 dir = 0; dir < CF_Direction_NUM; dir++) {
         CF_CListNode_t* const head = CfBridge_Channel(channel)->cs[dir];
         CF_CListNode_t* node = head;
-        for (uint32 i = 0; (node != NULL) && (i < CF_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
-            CF_ChunkWrapper_t* const wrapper = container_of(node, CF_ChunkWrapper_t, cl_node);
+        for (uint32 i = 0; (node != NULL) && (i < CFBRIDGE_NUM_TRANSACTIONS_PER_CHANNEL); i++) {
+            CF_ChunkWrapper_t* const wrapper = CfBridge_ChunkWrapperOf(node);
             if (wrapper->chunks.count != 0) {
                 CF_ChunkListReset(&wrapper->chunks);
             }
@@ -291,7 +316,7 @@ static void CfBridge_ClearUnusedChunks(uint8 channel) {
  * the file. A send that waits has a status of its own only when it was canceled. */
 static void CfBridge_ClearPendingStatus(void) {
     CfBridge_Storage* s = CfBridge_Get();
-    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+    for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if ((txn->flags.com.q_index == CF_QueueIdx_PEND) && (txn->history != NULL) && !txn->flags.com.canceled) {
             txn->history->txn_stat = CF_TxnStatus_NO_ERROR;
@@ -306,9 +331,9 @@ void CfBridge_Cycle(void) {
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         CfBridge_Pending* pending = &s->pending[i];
         const CF_CListNode_t* head = s->app.engine.channels[i].qs[CF_QueueIdx_PEND];
-        memset(pending, 0, sizeof(*pending));
+        (void)memset(pending, 0, sizeof(*pending));
         if (head != NULL) {
-            const CF_Transaction_t* txn = container_of(head, CF_Transaction_t, cl_node);
+            const CF_Transaction_t* txn = CfBridge_TransactionOf(head);
             pending->txn = txn;
             pending->cmdTx = txn->flags.tx.cmd_tx;
             pending->canceled = txn->flags.com.canceled;
@@ -320,7 +345,7 @@ void CfBridge_Cycle(void) {
 
     /* The engine does not run the timer of a suspended transaction, so one that ended while
      * suspended (abandoned, or closed by a PDU of the peer) would hold its transaction for ever */
-    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+    for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (txn->state != CF_TxnState_HOLD) {
             s->abandoned[i] = false;
@@ -402,7 +427,10 @@ void CfBridge_Cycle(void) {
 // ----------------------------------------------------------------------
 
 bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uint32* seqNum, uint32* destEid) {
-    CF_Assert((pdu != NULL) && (srcEid != NULL) && (seqNum != NULL) && (destEid != NULL));
+    CF_Assert(pdu != NULL);
+    CF_Assert(srcEid != NULL);
+    CF_Assert(seqNum != NULL);
+    CF_Assert(destEid != NULL);
     /* Defensive: the caller has checked the size against the length the fixed header declares */
     if (size < CFBRIDGE_FIXED_HEADER_SIZE) {
         return false;
@@ -433,6 +461,7 @@ bool CfBridge_PeekTransaction(const uint8* pdu, size_t size, uint32* srcEid, uin
 }
 
 bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     bool found = false;
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         if ((i != channel) && (CfBridge_FindRx(i, srcEid, seqNum) != NULL)) {
@@ -443,6 +472,7 @@ bool CfBridge_RxActiveOnOtherChannel(uint8 channel, uint32 srcEid, uint32 seqNum
 }
 
 bool CfBridge_TransactionKnown(uint8 channel, uint32 srcEid, uint32 seqNum) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     return CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid) != NULL;
 }
 
@@ -451,6 +481,7 @@ uint32 CfBridge_LocalEid(void) {
 }
 
 bool CfBridge_TxNotStarted(uint8 channel, uint32 srcEid, uint32 seqNum) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     const bool local = (srcEid == CfBridge_Get()->app.engine.config.local_eid);
     bool found = false;
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
@@ -467,6 +498,7 @@ bool CfBridge_TxNotStarted(uint8 channel, uint32 srcEid, uint32 seqNum) {
 }
 
 void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_RxResult* result) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
     CF_Engine_t* engine = &s->app.engine;
     CF_Channel_t* chan = CfBridge_Channel(channel);
@@ -475,7 +507,8 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
     uint32 seqNum = 0;
     uint32 destEid = 0;
     bool metadataBefore = false;
-    CF_Assert((pdu != NULL) && (result != NULL));
+    CF_Assert(pdu != NULL);
+    CF_Assert(result != NULL);
     result->metadataNew = false;
 
     const bool peeked = CfBridge_PeekTransaction(pdu, size, &srcEid, &seqNum, &destEid);
@@ -498,7 +531,7 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
          * PDU of the peer would start it again as a new reception. The channel is compared so that a
          * PDU with its source entity and sequence number on another channel is left to the engine;
          * defensive, no unit test sends one, nor one for a marked transaction that is not held. */
-        for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
             CF_Transaction_t* held = &engine->transactions[i];
             if (s->abandoned[i] && (held->state == CF_TxnState_HOLD) && (held->chan_ptr == chan) &&
                 (held->history != NULL) && (held->history->seq_num == seqNum) && (held->history->src_eid == srcEid)) {
@@ -534,12 +567,15 @@ void CfBridge_ReceivePdu(uint8 channel, const uint8* pdu, size_t size, CfBridge_
 }
 
 void CfBridge_RxTempName(uint8 channel, uint32 srcEid, uint32 seqNum, char* name) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     const CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
-    CF_Assert((txn != NULL) && (name != NULL));
+    CF_Assert(txn != NULL);
+    CF_Assert(name != NULL);
     CF_CFDP_GetTempName(txn->history, name, CFCFDP_MAX_FILE_PATH_SIZE);
 }
 
 void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeError) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
     CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
     CF_Assert(txn != NULL);
@@ -551,14 +587,16 @@ void CfBridge_RejectRx(uint8 channel, uint32 srcEid, uint32 seqNum, bool sizeErr
 }
 
 void CfBridge_SetRxDestination(uint8 channel, uint32 srcEid, uint32 seqNum, const char* path) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CF_Transaction_t* txn = CfBridge_FindRx(channel, srcEid, seqNum);
-    CF_Assert((txn != NULL) && (path != NULL));
+    CF_Assert(txn != NULL);
+    CF_Assert(path != NULL);
     CfBridge_CopyString(txn->history->fnames.dst_filename, path, sizeof(txn->history->fnames.dst_filename));
 }
 
 void CfBridge_SourceFileFault(uint32 fd) {
     CfBridge_Storage* s = CfBridge_Get();
-    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+    for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2)) && (txn->history != NULL) &&
             (txn->history->dir == CF_Direction_TX) && OS_ObjectIdDefined(txn->fd) && (txn->fd == fd)) {
@@ -571,6 +609,7 @@ void CfBridge_SourceFileFault(uint32 fd) {
              * holds for this File Data PDU is not sent, so it goes back and is not counted */
             if (s->app.engine.out.msg != NULL) {
                 CF_Channel_t* chan = CF_GetChannelFromTxn(txn);
+                CF_Assert(chan != NULL);
                 CfShim_TxBufferRelease();
                 s->app.engine.out.msg = NULL;
                 if (chan->stat.outgoing_counter > 0) {
@@ -585,8 +624,9 @@ bool CfBridge_RxDeclaredSize(const char* path, uint32* size) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
     bool found = false;
-    CF_Assert((path != NULL) && (size != NULL));
-    for (uint32 i = 0; (i < CF_NUM_TRANSACTIONS) && !found; i++) {
+    CF_Assert(path != NULL);
+    CF_Assert(size != NULL);
+    for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && !found; i++) {
         const CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (CfBridge_IsActiveRx(txn) && txn->flags.rx.md_recv) {
             CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
@@ -603,7 +643,7 @@ void CfBridge_RxPastSizeBound(const char* path) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
     CF_Assert(path != NULL);
-    for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+    for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
         CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (CfBridge_IsActiveRx(txn)) {
             CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
@@ -622,8 +662,9 @@ bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info) {
     CfBridge_Storage* s = CfBridge_Get();
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
     bool found = false;
-    CF_Assert((path != NULL) && (info != NULL));
-    for (uint32 i = 0; (i < CF_NUM_TRANSACTIONS) && !found; i++) {
+    CF_Assert(path != NULL);
+    CF_Assert(info != NULL);
+    for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && !found; i++) {
         const CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if (CfBridge_IsActiveRx(txn)) {
             CF_CFDP_GetTempName(txn->history, tempName, sizeof(tempName));
@@ -643,6 +684,7 @@ bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info) {
 bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_Assert(info != NULL);
+    CF_Assert(s->currentChannel < CF_NUM_CHANNELS);
     const CfBridge_Pending* pending = &s->pending[s->currentChannel];
     /* inCycle is defensive: the shim asks only from calls the engine makes in its cycle */
     if (!s->inCycle || !pending->valid) {
@@ -655,7 +697,8 @@ bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info) {
 bool CfBridge_FindPlaybackByDir(uint32 dirId, const char** srcDir, const char** dstDir) {
     CfBridge_Storage* s = CfBridge_Get();
     const CF_Playback_t* match = NULL;
-    CF_Assert((srcDir != NULL) && (dstDir != NULL));
+    CF_Assert(srcDir != NULL);
+    CF_Assert(dstDir != NULL);
     for (uint8 i = 0; i < CF_NUM_CHANNELS; i++) {
         const CF_LocalChanStat_t* stat = &s->app.engine.channels[i].stat;
         for (uint32 j = 0; j < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; j++) {
@@ -701,6 +744,7 @@ void CfBridge_PausePlaybackByDir(uint32 dirId) {
         s->paused[s->numPaused] = match;
         s->pausedBy[s->numPaused] = (uint16)(CF_NUM_TRANSACTIONS_PER_PLAYBACK - match->num_ts);
         s->numPaused++;
+        CF_Assert(s->numPaused <= CFBRIDGE_NUM_PLAYBACKS);
         match->num_ts = CF_NUM_TRANSACTIONS_PER_PLAYBACK;
     }
 }
@@ -713,8 +757,11 @@ int32 CfBridge_TxFile(uint8 channel,
                       uint8 priority,
                       uint32 destEid,
                       uint32* seqNum) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
-    CF_Assert((src != NULL) && (dst != NULL) && (seqNum != NULL));
+    CF_Assert(src != NULL);
+    CF_Assert(dst != NULL);
+    CF_Assert(seqNum != NULL);
     const CFE_Status_t status = CF_CFDP_TxFile(src, dst, class2 ? CF_CFDP_Class_2 : CF_CFDP_Class_1, keep ? 1 : 0,
                                                CfBridge_Channel(channel), priority, destEid);
     if (status == CFE_SUCCESS) {
@@ -730,9 +777,11 @@ int32 CfBridge_PlaybackDir(uint8 channel,
                            bool keep,
                            uint8 priority,
                            uint32 destEid) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CF_Channel_t* chan = CfBridge_Channel(channel);
     CF_Playback_t* slot = NULL;
-    CF_Assert((src != NULL) && (dst != NULL));
+    CF_Assert(src != NULL);
+    CF_Assert(dst != NULL);
     /* The slot CF_CFDP_PlaybackDir will take: the first that is not busy */
     for (uint32 i = 0; (i < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN) && (slot == NULL); i++) {
         if (!chan->stat.playback[i].busy) {
@@ -757,8 +806,11 @@ bool CfBridge_PollStart(uint8 channel,
                         uint8 priority,
                         uint32 destEid,
                         uint32 intervalSec) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CF_Channel_t* chan = CfBridge_Channel(channel);
-    CF_Assert((pollId < CF_MAX_POLLING_DIR_PER_CHAN) && (src != NULL) && (dst != NULL));
+    CF_Assert(pollId < CF_MAX_POLLING_DIR_PER_CHAN);
+    CF_Assert(src != NULL);
+    CF_Assert(dst != NULL);
     CF_LocalPdConfig_t* pd = &chan->config.polldir[pollId];
     CF_Poll_t* poll = &chan->stat.poll[pollId];
     if (pd->enabled || (poll->pb.num_ts != 0)) {
@@ -778,6 +830,7 @@ bool CfBridge_PollStart(uint8 channel,
 }
 
 bool CfBridge_PollStop(uint8 channel, uint8 pollId) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CF_Channel_t* chan = CfBridge_Channel(channel);
     CF_Assert(pollId < CF_MAX_POLLING_DIR_PER_CHAN);
     CF_LocalPdConfig_t* pd = &chan->config.polldir[pollId];
@@ -806,10 +859,12 @@ bool CfBridge_PollStop(uint8 channel, uint8 pollId) {
 // ----------------------------------------------------------------------
 
 void CfBridge_SetFrozen(uint8 channel, bool frozen) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Channel(channel)->stat.frozen = frozen;
 }
 
 bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Action action) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
     CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid);
     char tempName[CFCFDP_MAX_FILE_PATH_SIZE];
@@ -887,10 +942,11 @@ bool CfBridge_TxnAction(uint8 channel, uint32 seqNum, uint32 srcEid, CfBridge_Ac
 }
 
 void CfBridge_ResetCounters(uint8 channel) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
     CF_Channel_t* chan = CfBridge_Channel(channel);
-    memset(&chan->stat.counters, 0, sizeof(chan->stat.counters));
-    memset(&s->extra[channel], 0, sizeof(s->extra[channel]));
+    (void)memset(&chan->stat.counters, 0, sizeof(chan->stat.counters));
+    (void)memset(&s->extra[channel], 0, sizeof(s->extra[channel]));
 }
 
 /* Add the change of a 16-bit engine counter, modulo 2^16, to its 32-bit total */
@@ -900,6 +956,7 @@ static void CfBridge_Accumulate(uint32* total, uint16* last, uint16 now) {
 }
 
 void CfBridge_GetChannelStats(uint8 channel, CfBridge_ChannelStats* stats) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CfBridge_Storage* s = CfBridge_Get();
     const CF_LocalChanStat_t* stat = &CfBridge_Channel(channel)->stat;
     const CF_HkCounters_t* c = &stat->counters;
@@ -956,8 +1013,11 @@ void CfBridge_GetChannelStats(uint8 channel, CfBridge_ChannelStats* stats) {
 CF_Logical_PduBuffer_t* CF_CFDP_MsgOutGet(const CF_Transaction_t* txn, bool silent) {
     CfBridge_Storage* s = CfBridge_Get();
     CF_Engine_t* engine = &s->app.engine;
+    CF_Assert(txn != NULL);
     CF_Channel_t* chan = CF_GetChannelFromTxn(txn);
+    CF_Assert(chan != NULL);
     const uint8 channel = CfBridge_ChannelIndex(chan);
+    CF_Assert(channel < CF_NUM_CHANNELS);
     CF_Logical_PduBuffer_t* ret = NULL;
     uint8* data = NULL;
     (void)silent; /* the wrapper reports an exhausted buffer pool itself */
@@ -986,8 +1046,10 @@ CF_Logical_PduBuffer_t* CF_CFDP_MsgOutGet(const CF_Transaction_t* txn, bool sile
 
 void CF_CFDP_Send(CF_Channel_t* chan, const CF_Logical_PduBuffer_t* ph) {
     CfBridge_Storage* s = CfBridge_Get();
-    CF_Assert((chan != NULL) && (ph != NULL));
+    CF_Assert(chan != NULL);
+    CF_Assert(ph != NULL);
     const uint8 channel = CfBridge_ChannelIndex(chan);
+    CF_Assert(channel < CF_NUM_CHANNELS);
     const size_t size = (size_t)ph->pdu_header.header_encoded_length + ph->pdu_header.data_encoded_length;
     CF_Assert(size <= CF_MAX_PDU_SIZE);
 
@@ -1016,25 +1078,20 @@ void CF_CFDP_ReceiveMessage(CF_Channel_t* chan) {
 
 CFE_Status_t CFE_EVS_SendEvent(uint16 EventID, uint16 EventType, const char* Spec, ...) {
     CfBridge_Storage* s = CfBridge_Get();
-    char text[CFCFDP_EVENT_TEXT_SIZE];
+    const uint8 channel = s->currentChannel;
     va_list args;
-    va_start(args, Spec);
-    (void)vsnprintf(text, sizeof(text), Spec, args);
-    va_end(args);
-    text[sizeof(text) - 1] = 0;
-    /* File names in the text come from the remote entity */
-    for (size_t i = 0; (i < sizeof(text)) && (text[i] != 0); i++) {
-        if ((text[i] < 0x20) || (text[i] > 0x7E)) {
-            text[i] = '?';
-        }
-    }
+    CF_Assert(Spec != NULL);
+    CF_Assert(channel < CF_NUM_CHANNELS);
     /* The engine has an event and no counter for these two faults */
     if (EventID == CF_CFDP_R_RENAME_ERR_EID) {
-        ++s->extra[s->currentChannel].faultFileRename;
+        ++s->extra[channel].faultFileRename;
     } else if (EventID == CF_CFDP_R_SIZE_MISMATCH_ERR_EID) {
-        ++s->extra[s->currentChannel].faultFileSizeMismatch;
+        ++s->extra[channel].faultFileSizeMismatch;
     }
-    CfShim_Event(EventID, EventType, text);
+    /* The wrapper formats the text, with the F Prime string functions */
+    va_start(args, Spec);
+    CfShim_Event(EventID, EventType, Spec, args);
+    va_end(args);
     return CFE_SUCCESS;
 }
 
@@ -1077,7 +1134,7 @@ CFE_SB_Buffer_t* CFE_SB_AllocateMessageBuffer(size_t MsgSize) {
     if (MsgSize > sizeof(s->eot)) {
         return NULL;
     }
-    memset(&s->eot, 0, sizeof(s->eot));
+    (void)memset(&s->eot, 0, sizeof(s->eot));
     return &s->eot.buffer;
 }
 
@@ -1100,9 +1157,10 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
     }
     const CF_EotPacket_Payload_t* payload = &s->eot.packet.Payload;
     CfBridge_Eot eot;
-    memset(&eot, 0, sizeof(eot));
+    (void)memset(&eot, 0, sizeof(eot));
     /* The packet numbers channels from one */
-    CF_Assert((payload->channel >= 1) && (payload->channel <= CF_NUM_CHANNELS));
+    CF_Assert(payload->channel >= 1);
+    CF_Assert(payload->channel <= CF_NUM_CHANNELS);
     eot.txn.channel = (uint8)(payload->channel - 1);
     eot.txn.isTx = (payload->direction == CF_Direction_TX);
     eot.txn.isClass2 = (payload->state == CF_TxnState_S2) || (payload->state == CF_TxnState_R2);
@@ -1125,12 +1183,13 @@ CFE_Status_t CFE_SB_TransmitBuffer(CFE_SB_Buffer_t* BufPtr, bool IsOrigination) 
          * file CF_CFDP_FinishTransaction has just closed; a send that waits or has started keeps its
          * Metadata request. Unit tests decide the pending and the closed-file terms; the others are
          * defensive: no state was found in which one of them alone changes the match. */
+        CF_Assert(eot.txn.channel < CF_NUM_CHANNELS);
         const CF_Channel_t* chan = CfBridge_Channel(eot.txn.channel);
         CfBridge_Pending* pending = &s->pending[eot.txn.channel];
         const bool headHasNumber = pending->valid && (pending->info.seqNum == eot.txn.seqNum);
         bool ended = false;
         bool headEnded = false;
-        for (uint32 i = 0; i < CF_NUM_TRANSACTIONS; i++) {
+        for (uint32 i = 0; i < CFBRIDGE_NUM_TRANSACTIONS; i++) {
             CF_Transaction_t* txn = &s->app.engine.transactions[i];
             if ((txn->chan_ptr == chan) && (txn->history != NULL) && (txn->history->dir == CF_Direction_TX) &&
                 (txn->history->seq_num == eot.txn.seqNum) && (txn->history->src_eid == eot.txn.srcEid) &&

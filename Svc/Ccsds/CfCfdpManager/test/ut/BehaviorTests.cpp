@@ -2,7 +2,7 @@
 // \title  BehaviorTests.cpp
 // \brief  Unit tests of CfCfdpManager behavior against a CfdpManager peer
 // ======================================================================
-#include <Svc/Ccsds/CfCfdpManager/Shim/CfEngineCfg.h>
+#include <config/CfCfdpEngineCfg.h>
 #include <unistd.h>
 #include <Os/FileSystem.hpp>
 #include <Svc/Ccsds/CfCfdpManager/test/ut/Pair.hpp>

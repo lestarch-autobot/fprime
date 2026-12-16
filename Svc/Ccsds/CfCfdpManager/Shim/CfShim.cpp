@@ -51,9 +51,13 @@ void CfShim_SetupFailed(const CfBridge_TxnInfo* info, bool canceled) {
     instance().shimSetupFailed(*info, canceled);
 }
 
-void CfShim_Event(uint16 eventId, uint16 eventType, const char* text) {
-    FW_ASSERT(text != nullptr);
-    instance().shimEvent(eventId, eventType, text);
+void CfShim_Event(uint16 eventId, uint16 eventType, const char* spec, va_list args) {
+    FW_ASSERT(spec != nullptr);
+    instance().shimEvent(eventId, eventType, spec, args);
+}
+
+void* CfShim_Storage(void) {
+    return instance().shimStorage();
 }
 
 // ----------------------------------------------------------------------

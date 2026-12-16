@@ -1,12 +1,11 @@
-/* CF internal configuration values, from CfEngineCfg.h in place of the CF defaults. */
+/* CF internal configuration values, from config/CfCfdpEngineCfg.h in place of the CF defaults. */
 #ifndef SVC_CCSDS_CFCFDPMANAGER_SHIM_CF_INTERNAL_CFG_VALUES_H
 #define SVC_CCSDS_CFCFDPMANAGER_SHIM_CF_INTERNAL_CFG_VALUES_H
 
-#include "CfEngineCfg.h"
+#include <config/CfCfdpEngineCfg.h>
 
 #define CF_INTERNAL_CFGVAL(x) CFCFDP_ENGINE_##x
 
-#define CFCFDP_ENGINE_PIPE_DEPTH 1
 #define CFCFDP_ENGINE_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN CFCFDP_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN
 #define CFCFDP_ENGINE_MAX_SIMULTANEOUS_RX CFCFDP_MAX_SIMULTANEOUS_RX
 #define CFCFDP_ENGINE_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN CFCFDP_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN
@@ -15,8 +14,14 @@
 #define CFCFDP_ENGINE_CONFIG_TABLE_NAME ""
 #define CFCFDP_ENGINE_CONFIG_TABLE_FILENAME ""
 #define CFCFDP_ENGINE_R2_CRC_CHUNK_SIZE CFCFDP_R2_CRC_CHUNK_SIZE
-#define CFCFDP_ENGINE_RCVMSG_TIMEOUT 0
-#define CFCFDP_ENGINE_STARTUP_SEM_MAX_RETRIES 1
-#define CFCFDP_ENGINE_STARTUP_SEM_TASK_DELAY 0
+
+/* Values of the cFE application shell, which is not vendored: the engine compiles with them and the shim
+ * gives them no effect. Enumeration constants, since the engine uses none of them in the preprocessor. */
+enum {
+    CFCFDP_ENGINE_PIPE_DEPTH = 1,
+    CFCFDP_ENGINE_RCVMSG_TIMEOUT = 0,
+    CFCFDP_ENGINE_STARTUP_SEM_MAX_RETRIES = 1,
+    CFCFDP_ENGINE_STARTUP_SEM_TASK_DELAY = 0
+};
 
 #endif

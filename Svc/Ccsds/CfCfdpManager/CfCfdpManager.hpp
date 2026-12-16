@@ -68,7 +68,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void shimTxBufferRelease();
     void shimEot(const CfBridge_Eot& eot);
     void shimSetupFailed(const CfBridge_TxnInfo& info, bool canceled);
-    void shimEvent(U16 eventId, U16 eventType, const char* text);
+    void shimEvent(U16 eventId, U16 eventType, const char* spec, va_list args);
+    void* shimStorage();
 
     I32 shimFileOpen(U32& id, const char* path, bool create, bool readOnly);
     I32 shimFileClose(U32 id);
@@ -283,6 +284,10 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void closeEngine();
 
     static CfCfdpManager* s_instance;  //!< The instance attached to the engine, if any
+
+    //! Storage of the lock, which is constructed in it and never destroyed (see engineLock)
+    using LockStorage = std::aligned_storage<sizeof(Os::Mutex), alignof(Os::Mutex)>::type;
+    static LockStorage s_lockStorage;
 
     void* m_storage;                  //!< Engine and bridge storage from the allocator
     Fw::MemAllocator* m_allocator;    //!< Allocator of m_storage

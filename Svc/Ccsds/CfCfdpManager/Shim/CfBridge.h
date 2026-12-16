@@ -10,10 +10,11 @@
 #ifndef SVC_CCSDS_CFCFDPMANAGER_CFBRIDGE_H
 #define SVC_CCSDS_CFCFDPMANAGER_CFBRIDGE_H
 
+#include <config/CfCfdpEngineCfg.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "CfEngineCfg.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -106,14 +107,11 @@ typedef enum {
 } CfBridge_Action;
 
 // ----------------------------------------------------------------------
-// Wrapper to engine. Every function but the first two requires attached storage.
+// Wrapper to engine. Every function but the first requires an instance in the engine (CfShim_Storage).
 // ----------------------------------------------------------------------
 
 //! Octets of storage the engine and bridge need
 size_t CfBridge_StorageSize(void);
-
-//! Attach zeroed storage of CfBridge_StorageSize() octets, or detach with NULL
-void CfBridge_Attach(void* storage);
 
 //! Initialize the engine with the given configuration; returns the CF_CFDP_InitEngine status, zero on success
 int32_t CfBridge_InitEngine(const CfBridge_EngineConfig* engineConfig, const CfBridge_ChannelConfig* channelConfigs);
@@ -246,8 +244,11 @@ void CfShim_Eot(const CfBridge_Eot* eot);
 //! The engine freed a pending send without starting it
 void CfShim_SetupFailed(const CfBridge_TxnInfo* info, bool canceled);
 
-//! An engine event; text is terminated and printable
-void CfShim_Event(uint16_t eventId, uint16_t eventType, const char* text);
+//! An engine event, as the printf format of the engine and its arguments
+void CfShim_Event(uint16_t eventId, uint16_t eventType, const char* spec, va_list args);
+
+//! Storage of the component instance that is in the engine, CfBridge_StorageSize() octets
+void* CfShim_Storage(void);
 
 #ifdef __cplusplus
 }

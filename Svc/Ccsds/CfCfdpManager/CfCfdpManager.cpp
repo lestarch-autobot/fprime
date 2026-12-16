@@ -21,7 +21,7 @@ namespace Svc {
 namespace Ccsds {
 namespace Cfdp {
 
-// The engine sizes of Shim/CfEngineCfg.h must equal the CfdpCfg.fpp constants of the same meaning
+// The engine sizes of config/CfCfdpEngineCfg.h must equal the CfdpCfg.fpp constants of the same meaning
 static_assert(CFCFDP_NUM_CHANNELS == NumChannels, "CFCFDP_NUM_CHANNELS must equal NumChannels");
 static_assert(CFCFDP_MAX_FILE_PATH_SIZE == MaxFilePathSize, "CFCFDP_MAX_FILE_PATH_SIZE must equal MaxFilePathSize");
 static_assert(CFCFDP_MAX_PDU_SIZE == MaxPduSize, "CFCFDP_MAX_PDU_SIZE must equal MaxPduSize");
@@ -49,6 +49,10 @@ static_assert(static_cast<FwSizeType>(MaxFilePathSize) <= static_cast<FwSizeType
 
 namespace {
 
+//! Octets of printable ASCII
+constexpr U8 FIRST_PRINTABLE = 0x20;
+constexpr U8 LAST_PRINTABLE = 0x7E;
+
 //! A file name for an event: names of received transactions come from the remote entity, and their
 //! octets outside 0x20 to 0x7E are replaced, as in engine event text
 Fw::String printable(const char* name) {
@@ -56,7 +60,8 @@ Fw::String printable(const char* name) {
     char text[MaxFilePathSize + 1];
     FwSizeType i = 0;
     for (; (i < sizeof(text) - 1) && (name[i] != 0); i++) {
-        text[i] = ((name[i] < 0x20) || (name[i] > 0x7E)) ? '?' : name[i];
+        const U8 octet = static_cast<U8>(name[i]);
+        text[i] = ((octet < FIRST_PRINTABLE) || (octet > LAST_PRINTABLE)) ? '?' : name[i];
     }
     text[i] = 0;
     return Fw::String(text);
@@ -104,7 +109,7 @@ constexpr FwSizeType PDU_QUEUE_RESERVE_DIVISOR = 4;
 constexpr FwSizeType PDU_QUEUE_RESERVE_MIN = 4;
 const char* const DEFAULT_TMP_DIR = "/tmp";
 //! Last character of a path the engine cut short (CF_FILENAME_TRUNCATED)
-constexpr char TRUNCATED_PATH_MARK = '$';
+constexpr U8 TRUNCATED_PATH_MARK = '$';
 
 // Octets CF_CFDP_GetTempName appends to tmp_dir: '/', two 32-bit decimals, '_', ".tmp" and the terminator
 constexpr FwSizeType TEMP_NAME_SUFFIX_SIZE = 32;
@@ -138,6 +143,7 @@ void copyString(char* destination, const char* source, FwSizeType size) {
 }  // namespace
 
 CfCfdpManager* CfCfdpManager::s_instance = nullptr;
+CfCfdpManager::LockStorage CfCfdpManager::s_lockStorage;
 
 // ----------------------------------------------------------------------
 // Component construction, configuration and destruction
@@ -237,6 +243,7 @@ void CfCfdpManager ::cleanup() {
 }
 
 void CfCfdpManager ::closeEngine() {
+    FW_ASSERT(s_instance == this);
     if (this->m_engineReady) {
         CfBridge_DisableEngine();
         this->m_engineReady = false;
@@ -266,11 +273,9 @@ CfCfdpManager::EngineScope ::EngineScope(CfCfdpManager& manager) {
     engineLock().lock();
     FW_ASSERT(s_instance == nullptr);
     s_instance = &manager;
-    CfBridge_Attach(manager.m_storage);
 }
 
 CfCfdpManager::EngineScope ::~EngineScope() {
-    CfBridge_Attach(nullptr);
     s_instance = nullptr;
     engineLock().unLock();
 }
@@ -278,8 +283,7 @@ CfCfdpManager::EngineScope ::~EngineScope() {
 Os::Mutex& CfCfdpManager ::engineLock() {
     // Never destroyed: an instance with static storage may run cleanup() from its destructor after
     // any object with a destructor created here would be gone
-    static std::aligned_storage<sizeof(Os::Mutex), alignof(Os::Mutex)>::type storage;
-    static Os::Mutex* const lock = new (&storage) Os::Mutex();
+    static Os::Mutex* const lock = new (&s_lockStorage) Os::Mutex();
     return *lock;
 }
 
@@ -418,6 +422,11 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
         const FwSizeType headerSize = FIXED_HEADER_SIZE + (2 * (static_cast<FwSizeType>((pdu[3] >> 4) & 0x7) + 1)) +
                                       (static_cast<FwSizeType>(pdu[3] & 0x7) + 1);
         pduSize = headerSize + dataLength;
+        // Read only from a PDU that lies within the buffer; used below once the checks before it have passed
+        bool peeked = false;
+        if ((pduSize <= available) && (pduSize <= MaxPduSize)) {
+            peeked = CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum, &destEid);
+        }
         if ((status != Fw::FW_SERIALIZE_OK) || (packetType != Fw::ComPacketType::FW_PACKET_FILE)) {
             reason = CfRxDropReason::NOT_FILE_PACKET;
         } else if (version != 1) {
@@ -430,7 +439,7 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             reason = CfRxDropReason::LENGTH_MISMATCH;
         } else if (pduSize > MaxPduSize) {
             reason = CfRxDropReason::TOO_LONG;
-        } else if (!CfBridge_PeekTransaction(pdu, static_cast<size_t>(pduSize), &srcEid, &seqNum, &destEid)) {
+        } else if (!peeked) {
             // the engine drops it: an entity ID or sequence number longer than it holds
             admitted = true;
         } else if ((srcEid == localEid) && (towardReceiver || (destEid == localEid))) {
@@ -892,6 +901,8 @@ void CfCfdpManager ::writeEngineConfig(bool initialize) {
 }
 
 void CfCfdpManager ::writeTelemetry() {
+    // Reads the engine: called inside an EngineScope
+    FW_ASSERT(s_instance == this);
     ChannelTelemetryArray telemetry;
     for (U8 i = 0; i < NumChannels; i++) {
         CfBridge_ChannelStats stats;
@@ -1004,6 +1015,7 @@ void CfCfdpManager ::drainFileInQueue() {
 }
 
 void CfCfdpManager ::failFileInRequests() {
+    FW_ASSERT(!this->m_engineReady);
     // The engine is closed: no accepted request can still be served, and its caller is told so
     Svc::SendFileResponse response;
     response.set_status(Svc::SendFileStatus::STATUS_ERROR);
@@ -1092,12 +1104,21 @@ void CfCfdpManager ::shimSetupFailed(const CfBridge_TxnInfo& info, bool canceled
                             0);
 }
 
-void CfCfdpManager ::shimEvent(U16 eventId, U16 eventType, const char* text) {
+void* CfCfdpManager ::shimStorage() {
+    return this->m_storage;
+}
+
+void CfCfdpManager ::shimEvent(U16 eventId, U16 eventType, const char* spec, va_list args) {
+    FW_ASSERT(spec != nullptr);
     this->m_engineEventCount++;
     if (this->m_engineEventCount > EngineEventsPerCycle) {
         return;
     }
-    const Fw::String message(text);
+    // A text longer than CFCFDP_EVENT_TEXT_SIZE is cut. File names in it come from the remote entity.
+    char buffer[CFCFDP_EVENT_TEXT_SIZE];
+    Fw::ExternalString text(buffer, sizeof(buffer));
+    (void)text.vformat(spec, args);
+    const Fw::String message = printable(text.toChar());
     if (eventType == SHIM_EVENT_DEBUG) {
         this->log_DIAGNOSTIC_EngineDebug(eventId, message);
     } else if (eventType == SHIM_EVENT_INFORMATION) {
@@ -1167,13 +1188,17 @@ bool CfCfdpManager ::resolveRxDestination(U8 channel, Fw::StringBase& path, RxDe
         return true;
     }
     char root[Os::FilePathUtils::MAX_PATH_LENGTH];
-    if (Os::FilePathUtils::resolveDirectoryFromCwd(rxDir.toChar(), root, sizeof(root)) != Os::FilePathUtils::VALID) {
+    const Os::FilePathUtils::Status rootStatus =
+        Os::FilePathUtils::resolveDirectoryFromCwd(rxDir.toChar(), root, sizeof(root));
+    if (rootStatus != Os::FilePathUtils::VALID) {
         reason = RxDestPathRejectReason::RX_DIR_UNRESOLVABLE;
         return false;
     }
     // Relative paths land inside the receive directory; ".." is collapsed textually
     char resolved[Os::FilePathUtils::MAX_PATH_LENGTH];
-    if (Os::FilePathUtils::resolvePath(path.toChar(), root, resolved, sizeof(resolved)) != Os::FilePathUtils::VALID) {
+    const Os::FilePathUtils::Status pathStatus =
+        Os::FilePathUtils::resolvePath(path.toChar(), root, resolved, sizeof(resolved));
+    if (pathStatus != Os::FilePathUtils::VALID) {
         reason = RxDestPathRejectReason::PATH_UNRESOLVABLE;
         return false;
     }
@@ -1266,13 +1291,15 @@ U32 CfCfdpManager ::rxPositionLimit(const FileSlot& slot) const {
     // would grow the temporary file to the receive limit.
     U32 limit = rxFileSizeLimit(MaxRxFileSize);
     U32 declared = 0;
-    if (CfBridge_RxDeclaredSize(slot.path, &declared) && (declared < limit)) {
+    const bool isDeclared = CfBridge_RxDeclaredSize(slot.path, &declared);
+    if (isDeclared && (declared < limit)) {
         limit = declared;
     }
     return limit;
 }
 
 I32 CfCfdpManager ::shimFileOpen(U32& id, const char* path, bool create, bool readOnly) {
+    FW_ASSERT(path != nullptr);
     FileSlot* slot = nullptr;
     U32 index = 0;
     for (U32 i = 0; (i < FW_NUM_ARRAY_ELEMENTS(this->m_files)) && (slot == nullptr); i++) {
@@ -1321,6 +1348,7 @@ I32 CfCfdpManager ::shimFileClose(U32 id) {
 }
 
 I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
+    FW_ASSERT(buffer != nullptr);
     FileSlot* const slot = this->fileSlot(id);
     // The size term is defensive: the engine reads no more than a PDU or a checksum chunk
     if ((slot == nullptr) || (size > MAX_ENGINE_FILE_SIZE)) {
@@ -1330,7 +1358,8 @@ I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
         return SHIM_ERROR;
     }
     FwSizeType actual = size;
-    if (slot->file.read(buffer, actual, Os::File::WaitType::WAIT) != Os::File::OP_OK) {
+    const Os::File::Status status = slot->file.read(buffer, actual, Os::File::WaitType::WAIT);
+    if (status != Os::File::OP_OK) {
         return SHIM_ERROR;
     }
     slot->position += static_cast<U32>(actual);
@@ -1338,6 +1367,7 @@ I32 CfCfdpManager ::shimFileRead(U32 id, U8* buffer, FwSizeType size) {
 }
 
 I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
+    FW_ASSERT(buffer != nullptr);
     FileSlot* const slot = this->fileSlot(id);
     // The readOnly and size terms are defensive: the engine writes to the files it opened for writing,
     // and no more than a PDU
@@ -1354,7 +1384,8 @@ I32 CfCfdpManager ::shimFileWrite(U32 id, const U8* buffer, FwSizeType size) {
         return SHIM_ERROR;
     }
     FwSizeType actual = size;
-    if (slot->file.write(buffer, actual, Os::File::WaitType::WAIT) != Os::File::OP_OK) {
+    const Os::File::Status status = slot->file.write(buffer, actual, Os::File::WaitType::WAIT);
+    if (status != Os::File::OP_OK) {
         return SHIM_ERROR;
     }
     slot->position += static_cast<U32>(actual);
@@ -1384,8 +1415,9 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
         if (fileSize > MAX_ENGINE_FILE_SIZE) {
             // The engine measures a source file this way before sending it
             CfBridge_TxnInfo info{};
+            const bool pending = CfBridge_CurrentPendingSend(&info);
             // readOnly is defensive: the engine measures no file it writes while a send is being set up
-            if (slot->readOnly && CfBridge_CurrentPendingSend(&info)) {
+            if (slot->readOnly && pending) {
                 this->log_WARNING_HI_TxFileTooLarge(info.isClass2 ? Class::CLASS_2 : Class::CLASS_1, info.srcEid,
                                                     info.seqNum, printable(slot->path), fileSize, MAX_ENGINE_FILE_SIZE);
             }
@@ -1422,11 +1454,13 @@ I32 CfCfdpManager ::shimFileIsOpen(const char* path) {
 }
 
 I32 CfCfdpManager ::shimFileRemove(const char* path) {
+    FW_ASSERT(path != nullptr);
     if (!fitsOsPath(path)) {
         return SHIM_ERROR;
     }
     CfBridge_TxnInfo info{};
-    if (CfBridge_FindRxByTempName(path, &info)) {
+    const bool isReception = CfBridge_FindRxByTempName(path, &info);
+    if (isReception) {
         Fw::ParamValid valid;
         const ChannelArrayParams channels = this->paramGet_ChannelConfig(valid);
         if (channels[info.channel].get_rx_keep_incomplete() == Keep::KEEP) {
@@ -1441,6 +1475,8 @@ I32 CfCfdpManager ::shimFileRemove(const char* path) {
 }
 
 I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
+    FW_ASSERT(source != nullptr);
+    FW_ASSERT(destination != nullptr);
     if (!fitsOsPath(source) || !fitsOsPath(destination)) {
         return SHIM_ERROR;
     }
@@ -1449,9 +1485,10 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
     // marks its last character; files would then be renamed and overwrite one another
     // (no unit test decides the term of the mark: none moves to a target of that length without it)
     const FwSizeType length = Fw::StringUtils::string_length(destination, MaxFilePathSize);
-    const bool cut =
-        (length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) && (destination[length - 1] == TRUNCATED_PATH_MARK);
-    if (CfBridge_FindRxByTempName(source, &info)) {
+    const bool cut = (length == (static_cast<FwSizeType>(MaxFilePathSize) - 1)) &&
+                     (static_cast<U8>(destination[length - 1]) == TRUNCATED_PATH_MARK);
+    const bool isReception = CfBridge_FindRxByTempName(source, &info);
+    if (isReception) {
         // Repeats the check made when the Metadata PDU arrived: rx_dir may have changed since
         Fw::String resolved(destination);
         RxDestPathRejectReason reason = RxDestPathRejectReason::OUTSIDE_RX_DIR;
@@ -1484,6 +1521,7 @@ I32 CfCfdpManager ::shimDirectoryCreate(const char* path) {
 }
 
 I32 CfCfdpManager ::shimDirectoryOpen(U32& id, const char* path) {
+    FW_ASSERT(path != nullptr);
     if (!fitsOsPath(path)) {
         return SHIM_ERROR;
     }
@@ -1513,10 +1551,15 @@ I32 CfCfdpManager ::shimDirectoryClose(U32 id) {
 }
 
 I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
+    FW_ASSERT(name != nullptr);
     DirectorySlot* const slot = this->directorySlot(id);
     const char* srcDir = nullptr;
     const char* dstDir = nullptr;
-    if ((slot == nullptr) || !CfBridge_FindPlaybackByDir(id, &srcDir, &dstDir)) {
+    if (slot == nullptr) {
+        return SHIM_ERROR;
+    }
+    const bool isPlayback = CfBridge_FindPlaybackByDir(id, &srcDir, &dstDir);
+    if (!isPlayback) {
         return SHIM_ERROR;
     }
     const FwSizeType srcDirLength = Fw::StringUtils::string_length(srcDir, MaxFilePathSize);
@@ -1529,7 +1572,8 @@ I32 CfCfdpManager ::shimDirectoryRead(U32 id, char* name, FwSizeType nameSize) {
     while (slot->entriesThisCycle < DirectoryEntriesPerRead) {
         slot->entriesThisCycle++;
         char entry[MaxFilePathSize];
-        if (slot->directory.read(entry, sizeof(entry)) != Os::Directory::OP_OK) {
+        const Os::Directory::Status status = slot->directory.read(entry, sizeof(entry));
+        if (status != Os::Directory::OP_OK) {
             return SHIM_ERROR;
         }
         entry[sizeof(entry) - 1] = 0;

@@ -1,8 +1,8 @@
-/* CF interface configuration values, from CfEngineCfg.h in place of the CF defaults. */
+/* CF interface configuration values, from config/CfCfdpEngineCfg.h in place of the CF defaults. */
 #ifndef SVC_CCSDS_CFCFDPMANAGER_SHIM_CF_INTERFACE_CFG_VALUES_H
 #define SVC_CCSDS_CFCFDPMANAGER_SHIM_CF_INTERFACE_CFG_VALUES_H
 
-#include "CfEngineCfg.h"
+#include <config/CfCfdpEngineCfg.h>
 
 #define CF_INTERFACE_CFGVAL(x) CFCFDP_ENGINE_##x
 
@@ -12,6 +12,8 @@
 #define CFCFDP_ENGINE_MAX_PDU_SIZE CFCFDP_MAX_PDU_SIZE
 #define CFCFDP_ENGINE_FILENAME_MAX_NAME CFCFDP_MAX_FILE_NAME_SIZE
 #define CFCFDP_ENGINE_FILENAME_MAX_LEN CFCFDP_MAX_FILE_PATH_SIZE
-#define CFCFDP_ENGINE_PDU_ENCAPSULATION_EXTRA_TRAILING_BYTES 0
+
+/* The PDU is the whole buffer after the packet descriptor: no trailing octets */
+enum { CFCFDP_ENGINE_PDU_ENCAPSULATION_EXTRA_TRAILING_BYTES = 0 };
 
 #endif

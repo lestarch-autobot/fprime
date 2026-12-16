@@ -8,6 +8,7 @@ extern "C" void CfCfdpTest_SetSequenceNumber(U32 value);
 extern "C" U32 CfCfdpTest_UnaccountedChunkLists(void);
 extern "C" void CfCfdpTest_AddToDroppedCounter(U8 channel, U16 count);
 extern "C" U32 CfCfdpTest_RxCrcBytesPerCycle(void);
+extern "C" I32 CFE_EVS_SendEvent(U16 EventID, U16 EventType, const char* Spec, ...);
 
 namespace Svc {
 namespace Ccsds {
@@ -70,7 +71,8 @@ U32 CfCfdpManagerTester ::openDirectories() const {
 
 void CfCfdpManagerTester ::engineEvent(U16 eventId, U16 eventType, const char* text) {
     const CfCfdpManager::EngineScope scope(this->component);
-    this->component.shimEvent(eventId, eventType, text);
+    // as the engine raises it: through the cFE event function of the shim, which the wrapper formats
+    (void)CFE_EVS_SendEvent(eventId, eventType, "%s", text);
 }
 
 void CfCfdpManagerTester ::addToEngineDroppedCounter(U8 channel, U16 count) {

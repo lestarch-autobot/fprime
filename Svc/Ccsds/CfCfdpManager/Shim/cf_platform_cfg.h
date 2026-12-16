@@ -1,4 +1,4 @@
-/* CF platform configuration: chunk lists sized from CfEngineCfg.h for every channel. */
+/* CF platform configuration: chunk lists sized from config/CfCfdpEngineCfg.h for every channel. */
 #ifndef SVC_CCSDS_CFCFDPMANAGER_SHIM_CF_PLATFORM_CFG_H
 #define SVC_CCSDS_CFCFDPMANAGER_SHIM_CF_PLATFORM_CFG_H
 
@@ -25,6 +25,7 @@
 /* Sum of the two lists above */
 #define CF_TOTAL_CHUNKS (CF_NAK_MAX_SEGMENTS * 2 * CF_NUM_CHANNELS)
 
-#define CF_MISSION_REV 0xFF
+/* Development build revision, as the CF default */
+enum { CF_MISSION_REV = 0xFF };
 
 #endif

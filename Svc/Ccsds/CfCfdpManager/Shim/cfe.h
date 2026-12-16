@@ -3,9 +3,9 @@
 #ifndef SVC_CCSDS_CFCFDPMANAGER_SHIM_CFE_H
 #define SVC_CCSDS_CFCFDPMANAGER_SHIM_CFE_H
 
+#include <config/CfCfdpEngineCfg.h>
 #include <stdio.h>
 #include <string.h>
-#include "CfEngineCfg.h"
 #include "common_types.h"
 
 #ifdef __cplusplus
@@ -14,17 +14,14 @@ extern "C" {
 
 typedef int32 CFE_Status_t;
 
-#define CFE_SUCCESS 0
-#define CFE_STATUS_VALIDATION_FAILURE (-2)
+/* Status values of the cFE and OSAL calls, as enumeration constants: the engine uses none of the
+ * constants of this header in the preprocessor */
+enum { CFE_SUCCESS = 0, CFE_STATUS_VALIDATION_FAILURE = -2 };
+enum { OS_SUCCESS = 0, OS_ERROR = -1, OS_ERR_NAME_NOT_FOUND = -17 };
 
-#define OS_SUCCESS 0
-#define OS_ERROR (-1)
-#define OS_ERR_NAME_NOT_FOUND (-17)
-
-#define OS_MAX_API_NAME 20
+enum { OS_MAX_API_NAME = 20, OS_QUEUE_MAX_DEPTH = 50 };
 #define OS_MAX_FILE_NAME CFCFDP_MAX_FILE_NAME_SIZE
 #define OS_MAX_PATH_LEN CFCFDP_MAX_FILE_PATH_SIZE
-#define OS_QUEUE_MAX_DEPTH 50
 #define CFE_MISSION_MAX_PATH_LEN CFCFDP_MAX_FILE_PATH_SIZE
 #define CFE_MISSION_MAX_FILE_LEN CFCFDP_MAX_FILE_NAME_SIZE
 
@@ -36,15 +33,9 @@ typedef int32 CFE_Status_t;
 #define OS_ObjectIdDefined(id) ((id) != OS_OBJECT_ID_UNDEFINED)
 #define OS_ObjectIdToInteger(id) ((unsigned long)(id))
 
-#define OS_SEEK_SET 0
-#define OS_SEEK_CUR 1
-#define OS_SEEK_END 2
-#define OS_READ_ONLY 0
-#define OS_WRITE_ONLY 1
-#define OS_READ_WRITE 2
-#define OS_FILE_FLAG_NONE 0
-#define OS_FILE_FLAG_CREATE 1
-#define OS_FILE_FLAG_TRUNCATE 2
+enum { OS_SEEK_SET = 0, OS_SEEK_CUR = 1, OS_SEEK_END = 2 };
+enum { OS_READ_ONLY = 0, OS_WRITE_ONLY = 1, OS_READ_WRITE = 2 };
+enum { OS_FILE_FLAG_NONE = 0, OS_FILE_FLAG_CREATE = 1, OS_FILE_FLAG_TRUNCATE = 2 };
 
 typedef struct {
     char FileName[OS_MAX_FILE_NAME];
@@ -80,7 +71,7 @@ typedef struct {
 } CFE_MSG_TelemetryHeader_t;
 typedef union {
     CFE_MSG_Message_t Msg;
-    long long LongInt;
+    int64 LongInt;
     long double LongDouble;
 } CFE_SB_Buffer_t;
 #define CFE_MSG_PTR(shdr) (&((shdr).Msg))
