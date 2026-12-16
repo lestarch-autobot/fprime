@@ -182,8 +182,8 @@ TEST(Transfer, TwoChannelsAtOnceBothDirections) {
     for (const auto& file : files) {
         EXPECT_TRUE(sameContent(file.first, file.second)) << file.first;
     }
-    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 2U);
-    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 2U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), static_cast<size_t>(NumChannels));
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), static_cast<size_t>(NumChannels));
 }
 
 // ----------------------------------------------------------------------
