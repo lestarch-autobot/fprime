@@ -250,7 +250,8 @@ TEST(SortedArraySetOrMapImpl, InsertExistingKeepsPositionAndSize) {
     State::Entry entries[State::capacity];
     State::Impl impl(entries, State::capacity);
     State state(impl);
-    for (State::KeyType key = 10; key <= 50; key += 10) {
+    for (U32 i = 1; i <= 5; i++) {
+        const auto key = static_cast<State::KeyType>(10 * i);
         ASSERT_EQ(impl.insert(key, key), Success::SUCCESS);
         state.modelMap[key] = key;
     }
