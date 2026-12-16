@@ -10,7 +10,9 @@
 #ifndef CONFIG_CFCFDPENGINECFG_H
 #define CONFIG_CFCFDPENGINECFG_H
 
-#define CFCFDP_NUM_CHANNELS 2                                /* NumChannels */
+#define CFCFDP_NUM_CHANNELS 2 /* NumChannels */
+/* Its argument once per channel: CFCFDP_NUM_CHANNELS entries, which CfBridge.c checks at compile time */
+#define CFCFDP_PER_CHANNEL(x) {x, x}
 #define CFCFDP_MAX_FILE_PATH_SIZE 200                        /* MaxFilePathSize */
 #define CFCFDP_MAX_PDU_SIZE 1001                             /* MaxPduSize */
 #define CFCFDP_NAK_MAX_SEGMENTS 58                           /* NakMaxSegments */

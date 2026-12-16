@@ -25,6 +25,10 @@ class CfCfdpManagerTester : public NodeMixin<CfCfdpManagerTester, CfCfdpManagerG
     //! Invoke the port that runs one cycle
     void invokeRun() { this->invoke_to_run(0, 0); }
 
+    //! The ChannelPeers value that binds the given channels
+    static CfChannelPeers peersOf(const std::map<U8, EntityId>& bound);
+    //! The ChannelConfig parameter as the component holds it
+    ChannelArrayParams channelConfigParameter();
     //! Make the next transaction this entity starts use sequence number `next`
     void setNextSequenceNumber(TransactionSeq next);
     //! Number of engine chunk lists that are neither free nor owned by a transaction

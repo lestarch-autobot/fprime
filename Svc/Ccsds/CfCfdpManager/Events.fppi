@@ -351,3 +351,13 @@ event EngineNotReady(
     severity warning low \
     id 0x88 \
     format "CF engine is not initialized: refused {}"
+
+@ A send was refused: its destination is not the entity its channel is bound to
+event ChannelEntityMismatch(
+    channelId: U8 @< Channel of the send
+    boundEid: Cfdp.EntityId @< Entity the channel is bound to (ChannelPeers)
+    destEid: Cfdp.EntityId @< Destination entity asked for
+) \
+    severity warning low \
+    id 0x89 \
+    format "Channel {} is bound to entity {}: send to entity {} refused"

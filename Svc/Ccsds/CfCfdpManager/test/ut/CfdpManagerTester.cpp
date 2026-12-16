@@ -22,6 +22,11 @@ CfdpManagerTester ::~CfdpManagerTester() {
     this->component.cleanup();
 }
 
+ChannelArrayParams CfdpManagerTester ::channelConfigParameter() {
+    Fw::ParamValid valid;
+    return this->component.paramGet_ChannelConfig(valid);
+}
+
 void CfdpManagerTester ::dispatchAll() {
     while (this->component.m_queue.getMessagesAvailable() > 0) {
         (void)this->component.doDispatch();

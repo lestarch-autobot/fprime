@@ -248,6 +248,12 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     //! Resolve a received destination against rx_dir of the channel; true when it is accepted
     bool resolveRxDestination(U8 channel, Fw::StringBase& path, RxDestPathRejectReason& reason);
 
+    //! True when the channel is bound to an entity other than `entity` (ChannelPeers)
+    bool boundElsewhere(U8 channel, EntityId entity);
+
+    //! True when the channel may send to the entity; raises ChannelEntityMismatch otherwise
+    bool admitSend(U8 channel, EntityId destEid);
+
     //! Longest time in seconds that the engine counts in cycles at the configured rate
     U32 longestTime() const;
 

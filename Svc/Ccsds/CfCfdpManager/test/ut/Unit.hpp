@@ -58,6 +58,7 @@ class Unit : public CfCfdpManagerTester {
     CFCFDP_UT_EVENT(RxIncompleteFileKept)
     CFCFDP_UT_EVENT(RxBufferDropped)
     CFCFDP_UT_EVENT(EngineNotReady)
+    CFCFDP_UT_EVENT(ChannelEntityMismatch)
 
 #define CFCFDP_UT_TLM(name) \
     auto& tlm_##name() { return *this->tlmHistory_##name; }
@@ -79,6 +80,7 @@ class Unit : public CfCfdpManagerTester {
     auto& responses() { return *this->cmdResponseHistory; }
     U32 n_ChannelTelemetry() const { return static_cast<U32>(this->tlmHistory_ChannelTelemetry->size()); }
     auto& fileDone() { return *this->fromPortHistory_fileDoneOut; }
+    auto& announced() { return *this->fromPortHistory_fileAnnounce; }
     auto& pings() { return *this->fromPortHistory_pingOut; }
 
     //! Latest ChannelTelemetry of a channel
@@ -194,6 +196,11 @@ class Unit : public CfCfdpManagerTester {
     Fw::CmdResponse setChannels(const NodeConfig& config) {
         this->paramSet_ChannelConfig(config.channels(), Fw::ParamValid::VALID);
         return this->command([&]() { this->paramSend_ChannelConfig(0, COMMAND_SEQUENCE); });
+    }
+    //! Change the channel bindings as a ground parameter set does
+    Fw::CmdResponse setPeers(const std::map<U8, EntityId>& bound) {
+        this->paramSet_ChannelPeers(peersOf(bound), Fw::ParamValid::VALID);
+        return this->command([&]() { this->paramSend_ChannelPeers(0, COMMAND_SEQUENCE); });
     }
     Fw::CmdResponse setLocalEid(EntityId eid) {
         this->paramSet_LocalEid(eid, Fw::ParamValid::VALID);

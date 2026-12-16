@@ -20,6 +20,7 @@
 #include <Svc/Ccsds/CfdpManager/Types/Types.hpp>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,10 @@ struct NodeConfig {
     Fw::Enabled dequeueEnabled = Fw::Enabled::ENABLED;
     U8 postInactivitySendRetries = 3;
     FwSizeType fileQueueDepth = 4;
+    //! Channels bound to a remote entity, by channel (CfCfdpManager instances only)
+    std::map<U8, EntityId> boundPeers;
+    //! When false, ChannelConfig is not set: the component takes the default of its model
+    bool setChannelConfig = true;
     //! Rate of the run port given to configure(), in cycles per second (CfCfdpManager instances only)
     U32 ticksPerSecond = 1;
     //! Applied to each channel last, to give channels different values
@@ -140,7 +145,9 @@ class NodeMixin : public GTestBase, public Node {
         this->paramSet_LocalEid(m_config.localEid, Fw::ParamValid::VALID);
         this->paramSet_OutgoingFileChunkSize(m_config.chunkSize, Fw::ParamValid::VALID);
         this->paramSet_PostInactivitySendRetries(m_config.postInactivitySendRetries, Fw::ParamValid::VALID);
-        this->paramSet_ChannelConfig(m_config.channels(), Fw::ParamValid::VALID);
+        if (m_config.setChannelConfig) {
+            this->paramSet_ChannelConfig(m_config.channels(), Fw::ParamValid::VALID);
+        }
     }
 
     EntityId eid() const override { return m_config.localEid; }

@@ -449,6 +449,10 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
         } else if (!peeked) {
             // the engine drops it: an entity ID or sequence number longer than it holds
             admitted = true;
+        } else if (this->boundElsewhere(channel, towardReceiver ? srcEid : destEid)) {
+            // The remote entity is the source of a PDU of a file sender and the destination of one of a
+            // file receiver
+            reason = CfRxDropReason::OTHER_ENTITY;
         } else if ((srcEid == localEid) && (towardReceiver || (destEid == localEid))) {
             // The engine opens a reception for an unknown transaction whose destination is the local
             // entity, whatever the direction bit says. With the local entity as source it would have the
@@ -542,6 +546,23 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
 // Handler implementations for commands
 // ----------------------------------------------------------------------
 
+bool CfCfdpManager ::boundElsewhere(U8 channel, EntityId entity) {
+    FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
+    Fw::ParamValid valid;
+    const CfChannelPeer peer = this->paramGet_ChannelPeers(valid)[channel];
+    return (peer.get_bound() == Fw::Enabled::ENABLED) && (peer.get_entity() != entity);
+}
+
+bool CfCfdpManager ::admitSend(U8 channel, EntityId destEid) {
+    const bool refused = this->boundElsewhere(channel, destEid);
+    if (refused) {
+        Fw::ParamValid valid;
+        this->log_WARNING_LO_ChannelEntityMismatch(channel, this->paramGet_ChannelPeers(valid)[channel].get_entity(),
+                                                   destEid);
+    }
+    return !refused;
+}
+
 bool CfCfdpManager ::admitCommand(FwOpcodeType opCode, U32 cmdSeq, U8 channelId) {
     if (!this->m_engineReady) {
         this->log_WARNING_LO_EngineNotReady(CfNotReadyRequest::COMMAND);
@@ -571,6 +592,10 @@ void CfCfdpManager ::SendFile_cmdHandler(FwOpcodeType opCode,
     }
     Fw::CmdResponse::T response = Fw::CmdResponse::OK;
     U32 seqNum = 0;
+    if (!this->admitSend(channelId, destId)) {
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+        return;
+    }
     if (!pathsFit(sourceFileName, destFileName)) {
         this->log_WARNING_LO_SendFileInitiateFail(sourceFileName);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
@@ -601,6 +626,10 @@ void CfCfdpManager ::PlaybackDirectory_cmdHandler(FwOpcodeType opCode,
         return;
     }
     Fw::CmdResponse::T response = Fw::CmdResponse::OK;
+    if (!this->admitSend(channelId, destId)) {
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
+        return;
+    }
     if (!pathsFit(sourceDirectory, destDirectory)) {
         this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
@@ -637,6 +666,8 @@ void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
         response = Fw::CmdResponse::VALIDATION_ERROR;
     } else if (interval == 0) {
         this->log_WARNING_LO_InvalidPollInterval(interval);
+        response = Fw::CmdResponse::VALIDATION_ERROR;
+    } else if (!this->admitSend(channelId, destId)) {
         response = Fw::CmdResponse::VALIDATION_ERROR;
     } else if (!pathsFit(sourceDirectory, destDirectory)) {
         this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
@@ -813,6 +844,10 @@ void CfCfdpManager ::parameterUpdated(FwPrmIdType id) {
             break;
         case PARAMID_CHANNELCONFIG:
             this->tlmWrite_PRM_CHANNEL_CONFIG(this->paramGet_ChannelConfig(valid));
+            break;
+        case PARAMID_CHANNELPEERS:
+            // The telemetry dictionary is CfdpManager's, which has no channel for it; the wrapper reads the
+            // parameter at each send and each received PDU
             break;
         default:
             FW_ASSERT(0, static_cast<FwAssertArgType>(id));
@@ -998,8 +1033,12 @@ void CfCfdpManager ::drainFileInQueue() {
         }
 
         bool started = false;
+        bool invalid = false;
         if (channel >= NumChannels) {
             this->log_WARNING_LO_InvalidChannel(channel, NumChannels);
+            invalid = true;
+        } else if (!this->admitSend(channel, destEid)) {
+            invalid = true;
         } else if (record != nullptr) {
             U32 seqNum = 0;
             const I32 txStatus =
@@ -1021,8 +1060,7 @@ void CfCfdpManager ::drainFileInQueue() {
             // The caller was told the request was accepted; report that it did not start
             this->log_WARNING_LO_SendFileInitiateFail(printable(request.sourceFileName));
             Svc::SendFileResponse response;
-            response.set_status((channel >= NumChannels) ? Svc::SendFileStatus::STATUS_INVALID
-                                                         : Svc::SendFileStatus::STATUS_ERROR);
+            response.set_status(invalid ? Svc::SendFileStatus::STATUS_INVALID : Svc::SendFileStatus::STATUS_ERROR);
             response.set_context(0);
             if (this->isConnected_fileDoneOut_OutputPort(0)) {
                 this->fileDoneOut_out(0, response);
@@ -1097,6 +1135,12 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
     } else if (success) {
         this->log_ACTIVITY_HI_RxFileTransferCompleted(cfdpClass, info.seqNum, info.srcEid, srcFile, localEid, dstFile,
                                                       fileSize);
+        // The file is stored under its destination name: the engine moved it there before it ended the reception
+        if (this->isConnected_fileAnnounce_OutputPort(0)) {
+            // the name as stored, not as printed in the event
+            Fw::String fileName(info.dstFile);
+            this->fileAnnounce_out(0, fileName);
+        }
     } else {
         this->log_WARNING_LO_RxFileTransferFailed(cfdpClass, info.seqNum, info.srcEid, srcFile, localEid, dstFile,
                                                   conditionCode);

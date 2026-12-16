@@ -3,10 +3,11 @@ module Svc {
         module Cfdp {
     @ CFDP file transfer built on the unmodified NASA cFS CF engine; drop-in replacement for CfdpManager
     active component CfCfdpManager {
-        # The command, parameter and telemetry dictionaries are those of CfdpManager, by inclusion
+        # The command and telemetry dictionaries are those of CfdpManager, by inclusion; the parameters are
+        # those of CfdpManager and ChannelPeers (Parameters.fppi)
         include "../CfdpManager/Commands.fppi"
         include "Events.fppi"
-        include "../CfdpManager/Parameters.fppi"
+        include "Parameters.fppi"
         include "../CfdpManager/Telemetry.fppi"
 
         # ----------------------------------------------------------------------
@@ -62,6 +63,9 @@ module Svc {
 
         @ File send complete notification port
         output port fileDoneOut: Svc.SendFileComplete
+
+        @ Announces the destination path of each file received and stored, as Svc.FileUplink does
+        output port fileAnnounce: Svc.FileAnnounce
 
         # ----------------------------------------------------------------------
         # Special ports

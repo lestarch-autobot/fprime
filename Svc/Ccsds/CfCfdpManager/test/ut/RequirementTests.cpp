@@ -15,6 +15,7 @@ extern "C" {
 #include <fstream>
 #include <map>
 #include <memory>
+#include <regex>
 #include <sstream>
 #include <vector>
 
@@ -1797,15 +1798,17 @@ TEST(Dictionary, RetainedEventsEqualThoseOfCfdpManager) {
     EXPECT_EQ(retained, 28U);
 }
 
-TEST(Dictionary, CommandsParametersAndTelemetryAreTheModelOfCfdpManager) {
+TEST(Dictionary, CommandsAndTelemetryAreTheModelOfCfdpManager) {
     std::ifstream in(componentDir() + "/CfCfdpManager.fpp");
     ASSERT_TRUE(in.good());
     std::stringstream text;
     text << in.rdbuf();
     const std::string model = text.str();
-    for (const char* shared : {"Commands.fppi", "Parameters.fppi", "Telemetry.fppi"}) {
+    for (const char* shared : {"Commands.fppi", "Telemetry.fppi"}) {
         EXPECT_NE(model.find(std::string("include \"../CfdpManager/") + shared + "\""), std::string::npos) << shared;
     }
+    // the parameters are the component's own file (next test)
+    EXPECT_NE(model.find("include \"Parameters.fppi\""), std::string::npos);
     // and defines none of its own
     std::stringstream lines(model);
     std::string line;
@@ -1817,6 +1820,61 @@ TEST(Dictionary, CommandsParametersAndTelemetryAreTheModelOfCfdpManager) {
         const size_t telemetry = line.find("telemetry ");
         EXPECT_TRUE((telemetry == std::string::npos) || (line.find(" port ", telemetry) != std::string::npos)) << line;
     }
+}
+
+namespace {
+
+//! A parameter of a model file: name, type and the first line of its default
+struct ParamModel {
+    std::string name;
+    std::string type;
+    std::string defaultValue;
+};
+
+std::vector<ParamModel> paramsOf(const std::string& path) {
+    std::vector<ParamModel> params;
+    std::ifstream in(path);
+    EXPECT_TRUE(in.good()) << path;
+    std::string line;
+    const std::regex declaration("^param ([A-Za-z0-9_]+): ([A-Za-z0-9_.]+) *\\\\?$");
+    const std::regex defaultLine("^ *default (.*?) *\\\\?$");
+    std::smatch match;
+    while (std::getline(in, line)) {
+        if (std::regex_match(line, match, declaration)) {
+            params.push_back({match[1], match[2], ""});
+        } else if (!params.empty() && params.back().defaultValue.empty() &&
+                   std::regex_match(line, match, defaultLine)) {
+            params.back().defaultValue = match[1];
+        } else {
+            // a comment, or a later line of a default
+        }
+    }
+    return params;
+}
+
+}  // namespace
+
+// The parameter identifiers follow the order of the model: the parameters of CfdpManager come first, in
+// its order, with its types and defaults. ChannelConfig takes its default from the configuration
+// (ParameterDefaults.ChannelConfigDefaultEqualsCfdpManagers compares the values).
+TEST(Dictionary, ParametersAreThoseOfCfdpManagerThenChannelPeers) {
+    const std::vector<ParamModel> reference = paramsOf(componentDir() + "/../CfdpManager/Parameters.fppi");
+    const std::vector<ParamModel> own = paramsOf(componentDir() + "/Parameters.fppi");
+    ASSERT_EQ(reference.size(), 10U);
+    ASSERT_EQ(own.size(), reference.size() + 1);
+    for (size_t i = 0; i < reference.size(); i++) {
+        SCOPED_TRACE(reference[i].name);
+        EXPECT_EQ(own[i].name, reference[i].name);
+        EXPECT_EQ(own[i].type, reference[i].type);
+        ASSERT_FALSE(reference[i].defaultValue.empty());
+        if (reference[i].name == "ChannelConfig") {
+            EXPECT_EQ(own[i].defaultValue, "Cfdp.CfDefaultChannelConfig");
+        } else {
+            EXPECT_EQ(own[i].defaultValue, reference[i].defaultValue);
+        }
+    }
+    EXPECT_EQ(own.back().name, "ChannelPeers");
+    EXPECT_EQ(own.back().type, "Cfdp.CfChannelPeers");
 }
 
 }  // namespace Cfdp

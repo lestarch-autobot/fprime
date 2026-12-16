@@ -31,6 +31,7 @@
 
 CompileTimeAssert(CF_NUM_TRANSACTIONS == CFCFDP_NUM_TRANSACTIONS, CfBridgeTransactionCount);
 CompileTimeAssert(CF_NUM_CHANNELS == CFCFDP_NUM_CHANNELS, CfBridgeChannelCount);
+CompileTimeAssert(sizeof((const uint8[])CFCFDP_PER_CHANNEL(0)) == CF_NUM_CHANNELS, CfBridgePerChannelCount);
 CompileTimeAssert(sizeof(CF_EntityId_t) == sizeof(uint32), CfBridgeEntityIdSize);
 CompileTimeAssert(sizeof(CF_TransactionSeq_t) == sizeof(uint32), CfBridgeTransactionSeqSize);
 CompileTimeAssert(sizeof(((CF_TxnFilenames_t*)0)->src_filename) == CFCFDP_MAX_FILE_PATH_SIZE, CfBridgeFilenameSize);

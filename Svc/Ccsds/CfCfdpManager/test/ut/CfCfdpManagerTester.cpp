@@ -14,6 +14,23 @@ namespace Svc {
 namespace Ccsds {
 namespace Cfdp {
 
+CfChannelPeers CfCfdpManagerTester ::peersOf(const std::map<U8, EntityId>& bound) {
+    CfChannelPeers peers;
+    for (U8 i = 0; i < NumChannels; i++) {
+        const auto found = bound.find(i);
+        CfChannelPeer peer;
+        peer.set_bound((found == bound.end()) ? Fw::Enabled::DISABLED : Fw::Enabled::ENABLED);
+        peer.set_entity((found == bound.end()) ? 0 : found->second);
+        peers[i] = peer;
+    }
+    return peers;
+}
+
+ChannelArrayParams CfCfdpManagerTester ::channelConfigParameter() {
+    Fw::ParamValid valid;
+    return this->component.paramGet_ChannelConfig(valid);
+}
+
 CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     : NodeMixin("CfCfdpManagerTester", config), component("CfCfdpManager") {
     this->connectPorts();
@@ -21,6 +38,7 @@ CfCfdpManagerTester ::CfCfdpManagerTester(const NodeConfig& config)
     this->init();
     this->component.init(config.queueDepth, TEST_INSTANCE_ID);
     this->setParameters();
+    this->paramSet_ChannelPeers(peersOf(config.boundPeers), Fw::ParamValid::VALID);
     if (config.configure && config.configureFirst) {
         this->component.configure(this->m_allocator, config.fileQueueDepth, 0, config.ticksPerSecond);
     }

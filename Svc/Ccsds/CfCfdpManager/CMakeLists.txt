@@ -22,6 +22,9 @@ set(CF_ENGINE_SOURCES
     "${CF_ENGINE_DIR}/cf_utils.c"
 )
 
+# Parameter defaults with one element per channel: project configuration, overridden with NumChannels
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/config/CfCfdpManagerConfig")
+
 register_fprime_library(
     AUTOCODER_INPUTS
         "${CMAKE_CURRENT_LIST_DIR}/CfCfdpManager.fpp"
@@ -33,6 +36,7 @@ register_fprime_library(
         ${CF_ENGINE_SOURCES}
     DEPENDS
         Svc_Ccsds_CfdpManager_Types
+        Svc_Ccsds_CfCfdpManager_config_CfCfdpManagerConfig
         Os
 )
 
@@ -128,6 +132,7 @@ register_fprime_ut(
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/RequirementTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/PayloadTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/TickRateTests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/ChannelPeerTests.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/test/ut/Link.cpp"
     DEPENDS
         STest

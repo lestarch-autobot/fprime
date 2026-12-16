@@ -31,7 +31,17 @@ module Cfdp {
         SEND_NOT_STARTED = 10 @< PDU for a send of this component that has sent nothing yet
         NO_TRANSACTION = 11 @< PDU of no transaction on the channel that is not one a reception starts with
         ENGINE_NOT_READY = 12 @< The CF engine is not initialized: configure() has not run, or cleanup() has
+        OTHER_ENTITY = 13 @< The remote entity of the PDU is not the entity the channel is bound to (ChannelPeers)
     }
+
+    @ The remote entity of one channel
+    struct CfChannelPeer {
+        bound: Fw.Enabled @< When enabled, the channel exchanges files with `entity` only
+        entity: EntityId @< The remote entity of the channel; read only when bound
+    }
+
+    @ The remote entity of each channel
+    array CfChannelPeers = [NumChannels] CfChannelPeer
 
     @ The kind of request refused because the CF engine is not initialized
     enum CfNotReadyRequest: U8 {
