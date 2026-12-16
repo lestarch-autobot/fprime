@@ -100,6 +100,17 @@ typedef struct {
     uint8_t pollCounter;
 } CfBridge_ChannelStats;
 
+/* Values of Shim/cfe.h that the wrapper returns to the engine and reads from it. Shim/CfShim.cpp, which
+ * includes both, fails the build when one differs from cfe.h. */
+enum {
+    CFSHIM_OS_SUCCESS = 0,
+    CFSHIM_OS_ERROR = -1,
+    CFSHIM_OS_SEEK_SET = 0,
+    CFSHIM_OS_SEEK_END = 2,
+    CFSHIM_EVS_DEBUG = 1,
+    CFSHIM_EVS_INFORMATION = 2
+};
+
 typedef enum {
     CFBRIDGE_ACTION_SUSPEND,
     CFBRIDGE_ACTION_RESUME,
@@ -147,6 +158,10 @@ bool CfBridge_RxDeclaredSize(const char* path, uint32_t* size);
 //! True if the engine holds a transaction with this source entity and sequence number on the channel
 bool CfBridge_TransactionKnown(uint8_t channel, uint32_t srcEid, uint32_t seqNum);
 
+//! The remote entity of the transaction the engine holds with this source entity and sequence number on
+//! the channel; false if it holds none
+bool CfBridge_TransactionPeer(uint8_t channel, uint32_t srcEid, uint32_t seqNum, uint32_t* peerEid);
+
 //! The entity ID the engine uses, which a LocalEid parameter set since the last cycle has not reached yet
 uint32_t CfBridge_LocalEid(void);
 
@@ -170,8 +185,8 @@ void CfBridge_SourceFileFault(uint32_t fd);
 //! Find the active reception whose temporary file is path
 bool CfBridge_FindRxByTempName(const char* path, CfBridge_TxnInfo* info);
 
-//! The engine storage; the engine's CF_AppData names its result. Declared by the engine's cf_app.h.
-//! CF_AppData_t* CfBridge_AppData(void);
+/* CfBridge_AppData(), the engine storage that the engine's CF_AppData names, is declared by the
+ * engine's cf_app.h and defined in CfBridge.c. */
 
 //! The send the engine may start in the current cycle on the channel being cycled
 bool CfBridge_CurrentPendingSend(CfBridge_TxnInfo* info);

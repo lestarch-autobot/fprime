@@ -38,6 +38,9 @@ struct Pdu {
 //! A directory private to this process for the temporary files of nodes that name none
 const std::string& defaultTmpDir();
 
+// The tests use channel 1 as a second channel
+static_assert(NumChannels >= 2, "the unit tests need two or more channels");
+
 //! Parameters a node is constructed with
 struct NodeConfig {
     FwSizeType queueDepth = 10;  //!< depth of the component queue (CfCfdpManager instances only)

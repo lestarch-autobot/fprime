@@ -93,6 +93,35 @@ TEST(FileAnnounce, AStoredFileIsAnnouncedAlsoWhenItsReceptionEndsAsFailed) {
     EXPECT_TRUE(sameContent(src, dst));
 }
 
+TEST(FileAnnounce, ASentFileMovedToMoveDirOrFailDirIsNotAnnounced) {
+    // the engine moves these files with the function it stores a received file with
+    Pair pair;
+    const std::string moveDir = pair.scratch.mkdir("moved");
+    const std::string failDir = pair.scratch.mkdir("failed");
+    pair.unitConfig.moveDir = moveDir;
+    pair.unitConfig.failDir = failDir;
+    pair.unitConfig.ackLimit = 1;
+    pair.unitConfig.ackTimer = 1;
+    pair.start();
+    const std::string src = pair.src("a.src");
+    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::DELETE, src.c_str(),
+                                     pair.scratch.path("a.dst").c_str()),
+              Fw::CmdResponse::OK);
+    pair.steps(15);
+    ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+    EXPECT_TRUE(fileExists(moveDir + "/a.src"));
+    // a polled Class 2 file that no peer answers ends at the ACK limit and goes to fail_dir
+    pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+    const std::string pollDir = pair.scratch.mkdir("poll");
+    writeFile(pollDir + "/p", 300);
+    ASSERT_EQ(pair.unit->pollCmd(1, 0, PEER_EID, Class::CLASS_2, 1, pollDir.c_str(), "/d"), Fw::CmdResponse::OK);
+    for (U32 i = 0; (i < 60) && !fileExists(failDir + "/p"); i++) {
+        pair.link->step();
+    }
+    EXPECT_TRUE(fileExists(failDir + "/p"));
+    EXPECT_EQ(pair.unit->announced().size(), 0U);
+}
+
 TEST(FileAnnounce, PortMayBeLeftUnconnected) {
     // a topology wired for CfdpManager has no connection for it
     Pair pair;
@@ -264,65 +293,73 @@ TEST(ChannelPeers, BoundChannelDropsTheAnswersOfAnotherEntityToItsSend) {
 }
 
 TEST(ChannelPeers, BindingStopsThePollPlaybackAndWaitingSendToAnotherEntity) {
-    Pair pair;
-    pair.start();
-    const std::string src = pair.src("a.src");
-    const std::string pollDir = pair.scratch.mkdir("poll");
-    const std::string playDir = pair.scratch.mkdir("play");
-    const std::string dstDir = pair.scratch.mkdir("dst");
-    for (U32 i = 0; i < 6; i++) {
-        writeFile(playDir + "/f" + std::to_string(i), 400);
-    }
-    // accepted while the channel is not bound; no cycle has run, so nothing has started
-    ASSERT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, pollDir.c_str(), dstDir.c_str()),
-              Fw::CmdResponse::OK);
-    ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), dstDir.c_str()),
-              Fw::CmdResponse::OK);
-    ASSERT_EQ(pair.unit->sendFileCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
-                                     pair.scratch.path("a.dst").c_str()),
-              Fw::CmdResponse::OK);
-    // a send on the channel that stays unbound goes on
-    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
-                                     pair.scratch.path("b.dst").c_str()),
-              Fw::CmdResponse::OK);
-    ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
-    pair.steps(3);
-    writeFile(pollDir + "/late", 400);
-    pair.steps(12);
-
-    // one event for the poll, one for the playback, one for the waiting send
-    ASSERT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 3U);
-    for (U32 i = 0; i < 3; i++) {
-        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(i).channelId, 0U);
-        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(i).boundEid, OTHER_EID);
-        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(i).destEid, PEER_EID);
-    }
-    // nothing left channel 0: every PDU sent is of the send of channel 1
-    ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
-    EXPECT_TRUE(sameContent(src, pair.scratch.path("b.dst")));
-    EXPECT_FALSE(fileExists(pair.scratch.path("a.dst")));
-    EXPECT_FALSE(fileExists(dstDir + "/late"));
-    EXPECT_FALSE(fileExists(dstDir + "/f0"));
-    EXPECT_EQ(pair.unit->telemetry(0).get_sentPdu(), 0U);
-    // the waiting send is reported once, as failed
-    ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
-    EXPECT_TRUE(fileExists(pollDir + "/late"));
-
-    // the poll slot and the playback slots are free again, and work once the binding allows the entity
-    ASSERT_EQ(pair.unit->setPeers({{0, PEER_EID}}), Fw::CmdResponse::OK);
-    ASSERT_EQ(pair.unit->pollCmd(0, 0, PEER_EID, Class::CLASS_1, 1, pollDir.c_str(), dstDir.c_str()),
-              Fw::CmdResponse::OK);
-    for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
-        ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), dstDir.c_str()),
+    // the first channel and the last, the other of the two staying unbound
+    for (const U8 bound : {static_cast<U8>(0), static_cast<U8>(NumChannels - 1)}) {
+        SCOPED_TRACE(static_cast<U32>(bound));
+        const U8 free = (bound == 0) ? static_cast<U8>(NumChannels - 1) : static_cast<U8>(0);
+        Pair pair;
+        pair.start();
+        const std::string src = pair.src("a.src");
+        const std::string pollDir = pair.scratch.mkdir("poll");
+        const std::string playDir = pair.scratch.mkdir("play");
+        const std::string dstDir = pair.scratch.mkdir("dst");
+        for (U32 i = 0; i < 6; i++) {
+            writeFile(playDir + "/f" + std::to_string(i), 400);
+        }
+        // accepted while the channel is not bound; no cycle has run, so nothing has started
+        ASSERT_EQ(pair.unit->pollCmd(bound, 0, PEER_EID, Class::CLASS_1, 1, pollDir.c_str(), dstDir.c_str()),
                   Fw::CmdResponse::OK);
+        ASSERT_EQ(pair.unit->playbackCmd(bound, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), dstDir.c_str()),
+                  Fw::CmdResponse::OK);
+        ASSERT_EQ(pair.unit->sendFileCmd(bound, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                         pair.scratch.path("a.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        // a send on a channel that stays unbound goes on
+        ASSERT_EQ(pair.unit->sendFileCmd(free, PEER_EID, Class::CLASS_1, Keep::KEEP, src.c_str(),
+                                         pair.scratch.path("b.dst").c_str()),
+                  Fw::CmdResponse::OK);
+        ASSERT_EQ(pair.unit->setPeers({{bound, OTHER_EID}}), Fw::CmdResponse::OK);
+        pair.steps(3);
+        writeFile(pollDir + "/late", 400);
+        pair.steps(12);
+
+        // one event for the poll, one for the playback, one for the waiting send
+        ASSERT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 3U);
+        for (U32 i = 0; i < 3; i++) {
+            EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(i).channelId, bound);
+            EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(i).boundEid, OTHER_EID);
+            EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().at(i).destEid, PEER_EID);
+        }
+        // nothing left the bound channel: every PDU sent is of the send of the other channel
+        ASSERT_EQ(pair.unit->ev_TxFileTransferCompleted().size(), 1U);
+        EXPECT_TRUE(sameContent(src, pair.scratch.path("b.dst")));
+        EXPECT_FALSE(fileExists(pair.scratch.path("a.dst")));
+        EXPECT_FALSE(fileExists(dstDir + "/late"));
+        EXPECT_FALSE(fileExists(dstDir + "/f0"));
+        EXPECT_EQ(pair.unit->telemetry(bound).get_sentPdu(), 0U);
+        // the waiting send is reported once, as failed
+        ASSERT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 1U);
+        EXPECT_TRUE(fileExists(pollDir + "/late"));
+
+        // the poll slot and the playback slots are free again, and work once the binding allows the entity
+        ASSERT_EQ(pair.unit->setPeers({{bound, PEER_EID}}), Fw::CmdResponse::OK);
+        ASSERT_EQ(pair.unit->pollCmd(bound, 0, PEER_EID, Class::CLASS_1, 1, pollDir.c_str(), dstDir.c_str()),
+                  Fw::CmdResponse::OK);
+        for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
+            ASSERT_EQ(
+                pair.unit->playbackCmd(bound, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), dstDir.c_str()),
+                Fw::CmdResponse::OK);
+        }
+        pair.steps(40);
+        EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 3U);
+        EXPECT_TRUE(fileExists(dstDir + "/late"));
+        EXPECT_TRUE(fileExists(dstDir + "/f5"));
     }
-    pair.steps(40);
-    EXPECT_EQ(pair.unit->ev_ChannelEntityMismatch().size(), 3U);
-    EXPECT_TRUE(fileExists(dstDir + "/late"));
-    EXPECT_TRUE(fileExists(dstDir + "/f5"));
 }
 
 TEST(ChannelPeers, BindingStopsAPlaybackInProgress) {
+    // an entity that differs from the peer above its low 16 bits only
+    const EntityId other = PEER_EID + 65536;
     Pair pair;
     pair.unitConfig.maxPdusPerCycle = 1;
     pair.start();
@@ -337,7 +374,7 @@ TEST(ChannelPeers, BindingStopsAPlaybackInProgress) {
     // the engine has started the first files of the directory
     pair.steps(3);
     ASSERT_GT(pair.link->fromA.size(), 0U);
-    ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
+    ASSERT_EQ(pair.unit->setPeers({{0, other}}), Fw::CmdResponse::OK);
     pair.steps(60);
     // the playback, and each of its files that still waited
     ASSERT_GE(pair.unit->ev_ChannelEntityMismatch().size(), 1U);
@@ -348,12 +385,25 @@ TEST(ChannelPeers, BindingStopsAPlaybackInProgress) {
     const size_t sent = pair.link->fromA.size();
     pair.steps(10);
     EXPECT_EQ(pair.link->fromA.size(), sent);
-    // the slot is free
+    EXPECT_EQ(pair.unit->openDirectories(), 0U) << "the directory of the stopped playback is closed";
+
+    // Each slot is free and starts clean: a playback of another directory sends its own files only
     ASSERT_EQ(pair.unit->setPeers({}), Fw::CmdResponse::OK);
+    const std::string nextDir = pair.scratch.mkdir("next");
+    const std::string nextDst = pair.scratch.mkdir("nextdst");
+    writeFile(nextDir + "/g0", 400);
+    pair.unit->clear();
     for (U32 i = 0; i < MaxCommandedPlaybackDirectoriesPerChan; i++) {
-        EXPECT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, playDir.c_str(), dstDir.c_str()),
+        ASSERT_EQ(pair.unit->playbackCmd(0, PEER_EID, Class::CLASS_1, Keep::KEEP, nextDir.c_str(), nextDst.c_str()),
                   Fw::CmdResponse::OK);
+        pair.steps(30);
     }
+    // not the entry name the stopped playback had read last, joined to the new directory
+    EXPECT_EQ(pair.unit->ev_TxFileTransferFailed().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_TxFileTransferCompleted().size(),
+              static_cast<size_t>(MaxCommandedPlaybackDirectoriesPerChan));
+    EXPECT_EQ(countEntries(nextDst), 1U);
+    EXPECT_TRUE(fileExists(nextDst + "/g0"));
 }
 
 TEST(ChannelPeers, DropReasonOfAPduThatFailsTwoChecksIsTheFirstOfTable4) {
@@ -379,6 +429,60 @@ TEST(ChannelPeers, DropReasonOfAPduThatFailsTwoChecksIsTheFirstOfTable4) {
     pair.unit->receive(pair.link->fromB.at(0));
     ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 2U);
     EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(1).reason, CfRxDropReason::OTHER_ENTITY);
+
+    // A FIN for a send that waits, on a channel bound to another entity than the one it goes to. The
+    // send was accepted on channel 1 while that channel was not bound; no cycle runs after the binding.
+    const std::string src = pair.src("b.src");
+    ASSERT_EQ(pair.unit->sendFileCmd(1, PEER_EID, Class::CLASS_2, Keep::KEEP, src.c_str(),
+                                     pair.scratch.path("b.dst").c_str()),
+              Fw::CmdResponse::OK);
+    const TransactionSeq seq = pair.unit->ev_TxFileQueued().at(0).transactionSeq;
+    ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}, {1, OTHER_EID}}), Fw::CmdResponse::OK);
+    Pdu finished;
+    finished.channel = 1;
+    // FIN of PEER_EID, a file receiver, for transaction `seq` of UNIT_EID
+    finished.bytes = {
+        0x28, 0x00, 0x02, 0x00, static_cast<U8>(UNIT_EID), static_cast<U8>(seq), static_cast<U8>(PEER_EID), 0x05, 0x02};
+    pair.unit->receive(finished);
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), 3U);
+    EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(2).reason, CfRxDropReason::SEND_NOT_STARTED);
+}
+
+TEST(ChannelPeers, PduOfAReceptionInProgressIsOfItsEntityWhateverItsDirectionSays) {
+    // The engine gives a PDU to the transaction it holds without reading its direction or destination
+    Pair pair;
+    pair.peerConfig.maxPdusPerCycle = 1;
+    pair.start();
+    pair.link->filter = [](LinkDirection, Pdu&) { return false; };
+    const std::string src = pair.src("a.src", 2500);
+    const std::string dst = pair.scratch.path("a.dst");
+    pair.peerSends(src, dst, Class::CLASS_1);
+    pair.steps(8);
+    const std::vector<Pdu> pdus = pair.link->fromB;
+    ASSERT_GE(pdus.size(), 4U);
+    // the reception starts, then the channel is bound to another entity
+    pair.unit->receive(pdus.at(0));
+    ASSERT_EQ(pair.unit->setPeers({{0, OTHER_EID}}), Fw::CmdResponse::OK);
+    pair.unit->clear();
+    for (size_t n = 1; n < pdus.size(); n++) {
+        // marked as a PDU of a file receiver whose remote entity, the destination, is the bound one
+        Pdu forged = pdus.at(n);
+        const size_t eidSize = static_cast<size_t>((forged.bytes.at(3) >> 4) & 0x7) + 1;
+        const size_t seqSize = static_cast<size_t>(forged.bytes.at(3) & 0x7) + 1;
+        forged.bytes.at(0) |= 0x08;
+        for (size_t i = 0; i < eidSize; i++) {
+            forged.bytes.at(4 + eidSize + seqSize + i) = static_cast<U8>(OTHER_EID >> (8 * (eidSize - 1 - i)));
+        }
+        pair.unit->receive(forged);
+    }
+    pair.steps(20);
+    ASSERT_EQ(pair.unit->ev_RxBufferDropped().size(), pdus.size() - 1);
+    for (U32 i = 0; i < pair.unit->ev_RxBufferDropped().size(); i++) {
+        EXPECT_EQ(pair.unit->ev_RxBufferDropped().at(i).reason, CfRxDropReason::OTHER_ENTITY);
+    }
+    EXPECT_FALSE(fileExists(dst));
+    EXPECT_EQ(pair.unit->announced().size(), 0U);
+    EXPECT_EQ(pair.unit->ev_RxFileTransferCompleted().size(), 0U);
 }
 
 TEST(ChannelPeers, DefaultBindsNoChannel) {

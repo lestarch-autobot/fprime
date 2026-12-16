@@ -67,21 +67,21 @@ Fw::String printable(const char* name) {
     return Fw::String(text);
 }
 
-// Status values the engine's OSAL calls return (Shim/cfe.h)
-constexpr I32 SHIM_SUCCESS = 0;
-constexpr I32 SHIM_ERROR = -1;
+// Status values the engine's OSAL calls return (Shim/cfe.h, checked in Shim/CfShim.cpp)
+constexpr I32 SHIM_SUCCESS = CFSHIM_OS_SUCCESS;
+constexpr I32 SHIM_ERROR = CFSHIM_OS_ERROR;
 
-// OS_lseek whence values (Shim/cfe.h)
-constexpr U32 SHIM_SEEK_SET = 0;
-constexpr U32 SHIM_SEEK_END = 2;
+// OS_lseek whence values (Shim/cfe.h, checked in Shim/CfShim.cpp)
+constexpr U32 SHIM_SEEK_SET = CFSHIM_OS_SEEK_SET;
+constexpr U32 SHIM_SEEK_END = CFSHIM_OS_SEEK_END;
 
 // File directive codes of the PDUs a reception can start with
 constexpr U8 DIRECTIVE_EOF = 0x04;
 constexpr U8 DIRECTIVE_METADATA = 0x07;
 
-// CFE_EVS event types (Shim/cfe.h)
-constexpr U16 SHIM_EVENT_DEBUG = 1;
-constexpr U16 SHIM_EVENT_INFORMATION = 2;
+// CFE_EVS event types (Shim/cfe.h, checked in Shim/CfShim.cpp)
+constexpr U16 SHIM_EVENT_DEBUG = CFSHIM_EVS_DEBUG;
+constexpr U16 SHIM_EVENT_INFORMATION = CFSHIM_EVS_INFORMATION;
 
 // Largest file offset the engine handles: its offsets and OS_lseek results are signed 32-bit
 constexpr U32 MAX_ENGINE_FILE_SIZE = 0x7FFFFFFF;
@@ -462,9 +462,8 @@ void CfCfdpManager ::pduIn_internalInterfaceHandler(U8 channel, const Fw::Buffer
             // The peer cannot know a send that has sent nothing. The engine would dispatch the PDU to it,
             // and a Finished PDU would end it without an end-of-transaction packet.
             reason = CfRxDropReason::SEND_NOT_STARTED;
-        } else if (this->boundElsewhere(channel, towardReceiver ? srcEid : destEid)) {
-            // The remote entity is the source of a PDU of a file sender and the destination of one of a
-            // file receiver
+        } else if (this->boundElsewhere(channel,
+                                        this->remoteEntity(channel, srcEid, seqNum, destEid, towardReceiver))) {
             reason = CfRxDropReason::OTHER_ENTITY;
         } else if (CfBridge_RxActiveOnOtherChannel(channel, srcEid, seqNum)) {
             reason = CfRxDropReason::DUPLICATE_TRANSACTION;
@@ -535,7 +534,7 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
         this->m_fileInQueue.send(reinterpret_cast<const U8*>(&request), static_cast<FwSizeType>(sizeof(request)), 0,
                                  Os::Queue::BlockingType::NONBLOCKING);
     if (status != Os::Queue::Status::OP_OK) {
-        // Not configured or full: the caller may retry
+        // Full: the caller may retry
         response.set_status(Svc::SendFileStatus::STATUS_BUSY);
         this->log_WARNING_LO_SendFileInitiateFail(printable(sourceFileName.toChar()));
     } else {
@@ -547,6 +546,21 @@ Svc::SendFileResponse CfCfdpManager ::fileIn_handler(FwIndexType portNum,
 // ----------------------------------------------------------------------
 // Handler implementations for commands
 // ----------------------------------------------------------------------
+
+EntityId CfCfdpManager ::remoteEntity(U8 channel,
+                                      EntityId srcEid,
+                                      TransactionSeq seqNum,
+                                      EntityId destEid,
+                                      bool towardReceiver) {
+    // The engine gives a PDU to the transaction it holds with that source entity and sequence number
+    // without reading the direction or the destination of the PDU: the remote entity is then the one
+    // of that transaction. Else it is the source of a PDU of a file sender and the destination of one
+    // of a file receiver.
+    U32 peer = 0;
+    const bool held = CfBridge_TransactionPeer(channel, srcEid, seqNum, &peer);
+    const EntityId byDirection = towardReceiver ? srcEid : destEid;
+    return held ? peer : byDirection;
+}
 
 bool CfCfdpManager ::boundElsewhere(U8 channel, EntityId entity) {
     FW_ASSERT(channel < NumChannels, static_cast<FwAssertArgType>(channel));
@@ -674,13 +688,16 @@ void CfCfdpManager ::PollDirectory_cmdHandler(FwOpcodeType opCode,
     } else if (!pathsFit(sourceDirectory, destDirectory)) {
         this->log_WARNING_LO_SendFileInitiateFail(sourceDirectory);
         response = Fw::CmdResponse::VALIDATION_ERROR;
-    } else if (CfBridge_PollStart(channelId, pollId, sourceDirectory.toChar(), destDirectory.toChar(),
-                                  cfdpClass == Class::CLASS_2, priority, destId,
-                                  FW_MIN(interval, this->longestTime()))) {
-        this->log_ACTIVITY_LO_PollDirInitiated(sourceDirectory, pollId);
     } else {
-        this->log_WARNING_LO_PollDirBusy(channelId, pollId);
-        response = Fw::CmdResponse::EXECUTION_ERROR;
+        const bool started =
+            CfBridge_PollStart(channelId, pollId, sourceDirectory.toChar(), destDirectory.toChar(),
+                               cfdpClass == Class::CLASS_2, priority, destId, FW_MIN(interval, this->longestTime()));
+        if (started) {
+            this->log_ACTIVITY_LO_PollDirInitiated(sourceDirectory, pollId);
+        } else {
+            this->log_WARNING_LO_PollDirBusy(channelId, pollId);
+            response = Fw::CmdResponse::EXECUTION_ERROR;
+        }
     }
     this->cmdResponse_out(opCode, cmdSeq, response);
 }
@@ -694,11 +711,14 @@ void CfCfdpManager ::StopPollDirectory_cmdHandler(FwOpcodeType opCode, U32 cmdSe
     if (pollId >= MaxPollingDirPerChan) {
         this->log_WARNING_LO_InvalidChannelPoll(pollId, MaxPollingDirPerChan);
         response = Fw::CmdResponse::VALIDATION_ERROR;
-    } else if (CfBridge_PollStop(channelId, pollId)) {
-        this->log_ACTIVITY_LO_PollDirStopped(channelId, pollId);
     } else {
-        // As CfdpManager: a sequence may stop a poll before it starts it
-        this->log_WARNING_LO_PollDirNotActive(channelId, pollId);
+        const bool stopped = CfBridge_PollStop(channelId, pollId);
+        if (stopped) {
+            this->log_ACTIVITY_LO_PollDirStopped(channelId, pollId);
+        } else {
+            // As CfdpManager: a sequence may stop a poll before it starts it
+            this->log_WARNING_LO_PollDirNotActive(channelId, pollId);
+        }
     }
     this->cmdResponse_out(opCode, cmdSeq, response);
 }
@@ -1060,22 +1080,23 @@ void CfCfdpManager ::drainFileInQueue() {
         if (!started) {
             // The caller was told the request was accepted; report that it did not start
             this->log_WARNING_LO_SendFileInitiateFail(printable(request.sourceFileName));
-            Svc::SendFileResponse response;
-            response.set_status(invalid ? Svc::SendFileStatus::STATUS_INVALID : Svc::SendFileStatus::STATUS_ERROR);
-            response.set_context(0);
-            if (this->isConnected_fileDoneOut_OutputPort(0)) {
-                this->fileDoneOut_out(0, response);
-            }
+            this->reportFileDone(invalid ? Svc::SendFileStatus::STATUS_INVALID : Svc::SendFileStatus::STATUS_ERROR);
         }
+    }
+}
+
+void CfCfdpManager ::reportFileDone(Svc::SendFileStatus::T status) {
+    Svc::SendFileResponse response;
+    response.set_status(status);
+    response.set_context(0);
+    if (this->isConnected_fileDoneOut_OutputPort(0)) {
+        this->fileDoneOut_out(0, response);
     }
 }
 
 void CfCfdpManager ::failFileInRequests() {
     FW_ASSERT(!this->m_engineReady);
     // The engine is closed: no accepted request can still be served, and its caller is told so
-    Svc::SendFileResponse response;
-    response.set_status(Svc::SendFileStatus::STATUS_ERROR);
-    response.set_context(0);
     for (FwSizeType drained = 0; drained < this->m_fileInQueueDepth; drained++) {
         FileInRequest request;
         FwSizeType actualSize = 0;
@@ -1087,16 +1108,12 @@ void CfCfdpManager ::failFileInRequests() {
         if (status != Os::Queue::Status::OP_OK) {
             break;
         }
-        if (this->isConnected_fileDoneOut_OutputPort(0)) {
-            this->fileDoneOut_out(0, response);
-        }
+        this->reportFileDone(Svc::SendFileStatus::STATUS_ERROR);
     }
     for (FwSizeType i = 0; i < NUM_FILE_IN_TRANSACTIONS; i++) {
         if (this->m_fileInTransactions[i].active) {
             this->m_fileInTransactions[i].active = false;
-            if (this->isConnected_fileDoneOut_OutputPort(0)) {
-                this->fileDoneOut_out(0, response);
-            }
+            this->reportFileDone(Svc::SendFileStatus::STATUS_ERROR);
         }
     }
 }
@@ -1125,12 +1142,7 @@ void CfCfdpManager ::reportTransferEnd(const CfBridge_TxnInfo& info, bool succes
             // the sequence numbers of an instance are not per channel: the channel is compared defensively
             if (record.active && (record.channel == info.channel) && (record.seqNum == info.seqNum)) {
                 record.active = false;
-                Svc::SendFileResponse response;
-                response.set_status(success ? Svc::SendFileStatus::STATUS_OK : Svc::SendFileStatus::STATUS_ERROR);
-                response.set_context(0);
-                if (this->isConnected_fileDoneOut_OutputPort(0)) {
-                    this->fileDoneOut_out(0, response);
-                }
+                this->reportFileDone(success ? Svc::SendFileStatus::STATUS_OK : Svc::SendFileStatus::STATUS_ERROR);
             }
         }
     } else if (success) {
@@ -1342,7 +1354,12 @@ bool CfCfdpManager ::reopen(FileSlot& slot, bool writing) {
     if (status == Os::File::OP_OK) {
         status = slot.file.seek(static_cast<FwSignedSizeType>(slot.position), Os::File::SeekType::ABSOLUTE);
     }
-    slot.writing = writing;
+    if (status == Os::File::OP_OK) {
+        slot.writing = writing;
+    } else {
+        // Not left open at another offset than the one recorded: the next use fails
+        slot.file.close();
+    }
     return status == Os::File::OP_OK;
 }
 
@@ -1520,6 +1537,7 @@ I32 CfCfdpManager ::shimFileSeek(U32 id, I32 offset, U32 whence) {
 }
 
 I32 CfCfdpManager ::shimFileIsOpen(const char* path) {
+    FW_ASSERT(path != nullptr);
     // OS_FileOpenCheck: success means the file is open
     for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(this->m_files); i++) {
         const FileSlot& slot = this->m_files[i];
@@ -1599,6 +1617,7 @@ I32 CfCfdpManager ::shimFileMove(const char* source, const char* destination) {
 // ----------------------------------------------------------------------
 
 I32 CfCfdpManager ::shimDirectoryCreate(const char* path) {
+    FW_ASSERT(path != nullptr);
     if (!fitsOsPath(path)) {
         return SHIM_ERROR;
     }

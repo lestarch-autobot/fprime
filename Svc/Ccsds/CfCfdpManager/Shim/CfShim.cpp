@@ -64,6 +64,16 @@ void* CfShim_Storage(void) {
 // OSAL files
 // ----------------------------------------------------------------------
 
+// The wrapper is written with the values of CfBridge.h, the engine with those of cfe.h
+static_assert(static_cast<I32>(CFSHIM_OS_SUCCESS) == static_cast<I32>(OS_SUCCESS), "OS_SUCCESS");
+static_assert(static_cast<I32>(CFSHIM_OS_ERROR) == static_cast<I32>(OS_ERROR), "OS_ERROR");
+static_assert(static_cast<I32>(CFSHIM_OS_SEEK_SET) == static_cast<I32>(OS_SEEK_SET), "OS_SEEK_SET");
+static_assert(static_cast<I32>(CFSHIM_OS_SEEK_END) == static_cast<I32>(OS_SEEK_END), "OS_SEEK_END");
+static_assert(static_cast<I32>(CFSHIM_EVS_DEBUG) == static_cast<I32>(CFE_EVS_EventType_DEBUG),
+              "CFE_EVS_EventType_DEBUG");
+static_assert(static_cast<I32>(CFSHIM_EVS_INFORMATION) == static_cast<I32>(CFE_EVS_EventType_INFORMATION),
+              "CFE_EVS_EventType_INFORMATION");
+
 int32 OS_OpenCreate(osal_id_t* filedes, const char* path, int32 flags, int32 access_mode) {
     FW_ASSERT(filedes != nullptr);
     FW_ASSERT(path != nullptr);
@@ -99,7 +109,10 @@ int32 OS_lseek(osal_id_t filedes, int32 offset, uint32 whence) {
     }
     // The engine takes a result equal to the offset it asked for as success, and it asks with a
     // 32-bit unsigned File Data offset: 0xFFFFFFFF arrives here as -1, the usual error value
-    return ((result < 0) && (result == offset)) ? (result - 1) : result;
+    if ((result == OS_ERROR) && (offset == OS_ERROR)) {
+        return OS_ERROR - 1;
+    }
+    return result;
 }
 
 int32 OS_remove(const char* path) {

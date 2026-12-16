@@ -352,12 +352,13 @@ event EngineNotReady(
     id 0x88 \
     format "CF engine is not initialized: refused {}"
 
-@ A send was refused: its destination is not the entity its channel is bound to
+@ A send to an entity other than the one its channel is bound to was refused, or a poll, a playback or a
+@ waiting send to it, accepted before the channel was bound, was stopped
 event ChannelEntityMismatch(
     channelId: U8 @< Channel of the send
     boundEid: Cfdp.EntityId @< Entity the channel is bound to (ChannelPeers)
-    destEid: Cfdp.EntityId @< Destination entity asked for
+    destEid: Cfdp.EntityId @< Destination entity of the send
 ) \
     severity warning low \
     id 0x89 \
-    format "Channel {} is bound to entity {}: send to entity {} refused"
+    format "Channel {} is bound to entity {}: send to entity {} refused or stopped"

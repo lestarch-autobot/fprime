@@ -231,6 +231,8 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
     void drainFileInQueue();
     //! Report STATUS_ERROR on fileDoneOut for every fileIn request and transfer that cleanup() ends
     void failFileInRequests();
+    //! Report the end of a fileIn request on fileDoneOut, when it is connected
+    void reportFileDone(Svc::SendFileStatus::T status);
 
     //! Write ChannelTelemetry
     void writeTelemetry();
@@ -254,6 +256,9 @@ class CfCfdpManager final : public CfCfdpManagerComponentBase {
 
     //! Resolve a received destination against rx_dir of the channel; true when it is accepted
     bool resolveRxDestination(U8 channel, Fw::StringBase& path, RxDestPathRejectReason& reason);
+
+    //! The remote entity of a received PDU: of the transaction it belongs to, or by its direction
+    EntityId remoteEntity(U8 channel, EntityId srcEid, TransactionSeq seqNum, EntityId destEid, bool towardReceiver);
 
     //! True when the channel is bound to an entity other than `entity` (ChannelPeers)
     bool boundElsewhere(U8 channel, EntityId entity);

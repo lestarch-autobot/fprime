@@ -10,7 +10,6 @@
 // ======================================================================
 #include <stdarg.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <string.h>
 
 #include "CfBridge.h"
@@ -478,6 +477,17 @@ bool CfBridge_TransactionKnown(uint8 channel, uint32 srcEid, uint32 seqNum) {
     return CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid) != NULL;
 }
 
+bool CfBridge_TransactionPeer(uint8 channel, uint32 srcEid, uint32 seqNum, uint32* peerEid) {
+    CF_Assert(channel < CF_NUM_CHANNELS);
+    CF_Assert(peerEid != NULL);
+    const CF_Transaction_t* txn = CF_FindTransactionBySequenceNumber(CfBridge_Channel(channel), seqNum, srcEid);
+    const bool found = (txn != NULL) && (txn->history != NULL);
+    if (found) {
+        *peerEid = txn->history->peer_eid;
+    }
+    return found;
+}
+
 uint32 CfBridge_LocalEid(void) {
     return CfBridge_Get()->app.engine.config.local_eid;
 }
@@ -862,11 +872,13 @@ bool CfBridge_StopSendToOther(uint8 channel, uint32 entity, uint32* destEid) {
             *destEid = pb->dest_id;
             (void)OS_DirectoryClose(pb->dir_id);
             pb->diropen = false;
+            /* Defensive: the engine keeps a name here only when it found no free transaction for it,
+             * and would start the next playback of the slot with it. No unit test reaches that state. */
             pb->pending_file[0] = 0;
             stopped = true;
         }
     }
-    for (uint32 i = 0; (i < CF_NUM_TRANSACTIONS) && !stopped; i++) {
+    for (uint32 i = 0; (i < CFBRIDGE_NUM_TRANSACTIONS) && !stopped; i++) {
         const CF_Transaction_t* txn = &s->app.engine.transactions[i];
         if ((txn->chan_ptr == chan) && (txn->flags.com.q_index == CF_QueueIdx_PEND) && (txn->history != NULL) &&
             (txn->history->dir == CF_Direction_TX) && (txn->history->peer_eid != entity)) {

@@ -78,6 +78,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     # The engine files may not be edited, so the warning classes they raise under the project
     # flags are turned off for them alone; any other diagnostic still stops the build.
     set(CF_ENGINE_WARNINGS -Wno-conversion -Wno-sign-conversion -Wno-sign-compare)
+    # Warnings the engine headers raise with Clang; none with GCC
+    set(CF_HEADER_WARNINGS "")
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
         # Clang before 18 does not know this warning group
         list(APPEND CF_ENGINE_WARNINGS -Wno-format-truncation)
