@@ -34,7 +34,8 @@ def doc(findings, lens="security-review", head=HEAD1, **over):
 class FakeGitHub:
     """Records writes; mimics the GitHub objects the script reads back."""
 
-    def __init__(self, refuse_resolve=False, refuse_lines=()):
+    def __init__(self, refuse_resolve=False, refuse_lines=(), own_pr=False):
+        self.own_pr = own_pr
         self.threads, self.reviews, self.log = [], [], []
         self.refuse_resolve, self.refuse_lines = refuse_resolve, refuse_lines
         self.pr, self.next_id = 1, 100
@@ -75,7 +76,10 @@ class FakeGitHub:
     def call(self, method, path, body=None):
         self.log.append((method, path.rsplit("/", 1)[-1]))
         if path.endswith("/reviews"):
-            state = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}
+            if self.own_pr and body["event"] != "COMMENT":
+                raise rp.urllib.error.HTTPError(path, 422, "Unprocessable Entity", {}, None)
+            state = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED",
+                     "COMMENT": "COMMENTED"}
             review = dict(id=self._id(), body=body["body"], state=state[body["event"]],
                           html_url="https://gh/r")
             self.reviews.append(review)
@@ -264,6 +268,16 @@ class Rerun(unittest.TestCase):
                                        prior=self.prior(n1="fixed")))
         self.assertIn("Re-introduced after an earlier fix.", plan["comments"][0]["body"])
         self.assertEqual(len(state["records"]), 3)
+
+    def test_summary_on_the_bots_own_pr_falls_back_to_a_comment_review(self):
+        gh = FakeGitHub(own_pr=True)
+        state, _ = gh.lens(doc([]))
+        gh.summary([state])
+        self.assertEqual([r["state"] for r in gh.reviews], ["COMMENTED"])
+        gh.log.clear()
+        state, _ = gh.lens(doc([]))
+        gh.summary([state])
+        self.assertEqual(len(gh.reviews), 1)  # updated in place, not posted again
 
     def test_threads_of_a_run_that_never_reported_are_not_reposted(self):
         lost, _ = self.gh.lens(doc([finding(5, tag="must fix")], head=HEAD2,

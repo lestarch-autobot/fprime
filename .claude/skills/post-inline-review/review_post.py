@@ -34,6 +34,9 @@ TITLE_MAX = 100
 SENTENCE_MAX = 240
 ROLLUP_MIN = 3
 BODY_MAX = 60000
+SURFACES = ("Dependencies", "Vendored / submodule", "Build / test infrastructure",
+            "Workflows / actions / scripts", "Generator output", "Prompt-injection",
+            "Review-system integrity")
 SUMMARY_MARKER = "<!-- fprime-review-summary v1 -->"
 SINCE_KEYS = ("resolved", "still_open", "newly_added", "incorrect_fix",
               "improperly_resolved", "disagreements", "held_zero_commit")
@@ -841,7 +844,8 @@ def render_summary(plan):
                      if (r["state"] or {}).get("surfaces")), None)
     if surfaces:
         out += _details("Supply-chain surfaces", ["| Surface | Outstanding |", "|---|---|"] + [
-            "| %s | %s |" % (k, v) for k, v in surfaces.items()])
+            "| %s | %s |" % (k, surfaces[k])
+            for k in list(SURFACES) + sorted(set(surfaces) - set(SURFACES)) if k in surfaces])
     log = ["| Finding | Reviewer tag | Summary tag | Reason |", "|---|---|---|---|"]
     known = {rec["k"]: rec for r in rows for rec in (r["state"] or {}).get("records", [])}
     for key, why in sorted(plan["promoted"].items()):
@@ -857,9 +861,10 @@ def render_summary(plan):
         out += _details("Severity reconciliation (%d promoted)" % len(plan["promoted"]), log)
     skipped = [r for r in rows if r["status"].startswith("skipped")]
     if skipped:
-        out += ["Lenses skipped on this PR: " + "; ".join(
-            "%s (%s)" % (r["label"], r["status"].partition(":")[2].strip() or "no touched surface")
-            for r in skipped), ""]
+        out += ["Lenses skipped on this PR: %s." % ", ".join(r["label"] for r in skipped), ""]
+        out += _details("Why they were skipped", ["- **%s** — %s" % (
+            r["label"], r["status"].partition(":")[2].strip() or "no touched surface")
+            for r in skipped])
     if plan.get("request_failed"):
         out += ["Could not request maintainer review (%s)." % plan["request_failed"], ""]
     if doc.get("closing_line"):
@@ -919,6 +924,7 @@ class GitHub:
             text = err.read().decode(errors="replace")
             if err.code == 429 or (err.code == 403 and "secondary rate limit" in text.lower()):
                 raise RateLimited(text) from err
+            err.msg = "%s: %s" % (err.msg, text[:500])
             raise
 
     def get_all(self, path):
@@ -1053,7 +1059,7 @@ def apply_summary(plan, gh, threads):
     body = render_summary(plan)
     prior = plan["prior"]
     live = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}[plan["event"]]
-    if prior and prior.get("state") == live:
+    if prior and prior.get("state") in (live, "COMMENTED"):
         gh.call("PUT", "/pulls/%d/reviews/%d" % (gh.pr, prior["id"]), {"body": body})
         return prior.get("html_url", "")
     if prior and prior.get("state") in ("APPROVED", "CHANGES_REQUESTED"):
@@ -1062,8 +1068,14 @@ def apply_summary(plan, gh, threads):
                     {"message": "Superseded by re-review run %d." % plan["run"]})
         except urllib.error.HTTPError:
             pass
-    review, _ = gh.call("POST", "/pulls/%d/reviews" % gh.pr, dict(
-        commit_id=plan["head"], event=plan["event"], body=body))
+    payload = dict(commit_id=plan["head"], event=plan["event"], body=body)
+    try:
+        review, _ = gh.call("POST", "/pulls/%d/reviews" % gh.pr, payload)
+    except urllib.error.HTTPError as err:
+        if err.code != 422:
+            raise
+        # GitHub refuses APPROVE / REQUEST_CHANGES on the token owner's own PR.
+        review, _ = gh.call("POST", "/pulls/%d/reviews" % gh.pr, dict(payload, event="COMMENT"))
     return review.get("html_url", "")
 
 
@@ -1136,6 +1148,9 @@ def main(argv=None):
     except RateLimited as err:
         print("review_post: GitHub secondary rate limit, aborting: %s" % err, file=sys.stderr)
         return 3
+    except urllib.error.HTTPError as err:
+        print("review_post: GitHub refused %s: %s" % (err.url, err), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

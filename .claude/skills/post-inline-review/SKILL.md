@@ -31,7 +31,7 @@ python3 $S summary   --repo O/R --pr N --input summary.json   --maintainers a,b
 ```
 
 `--dry-run` on `lens` or `summary` prints what would be posted and
-writes nothing. Exit codes: `0` done; `2` invalid input, **nothing
+writes nothing. Exit codes: `0` done; `1` GitHub refused a call; `2` invalid input, **nothing
 posted** — fix the file and run again; `3` secondary rate limit (§7).
 `--maintainers` is the core-maintainer set from `maintainer-lookup`
 §1b; the script uses it for pings and to recognize a maintainer's
@@ -203,7 +203,8 @@ either itself.
 | `unresolveReviewThread` refused | The improper-resolution reply and maintainer ping are still posted. |
 | Line not in the diff (`422`) | The finding is reported as a note. |
 | Token missing | Exit `2`. Report `FAILED: TOKEN not provided` to the orchestrator. |
-| Any other GitHub error | The script stops with the error. Report `FAILED: <reason>`; findings already posted are picked up from their footers on the next run. |
+| Review event refused (`422`: the token owner authored the PR) | The summary is posted as a `COMMENT` review with the same body. |
+| Any other GitHub error | Exit `1` with GitHub's reason. Report `FAILED: <reason>`; findings already posted are picked up from their footers on the next run, and `summary` can be re-run with the same input. |
 
 ---
 
