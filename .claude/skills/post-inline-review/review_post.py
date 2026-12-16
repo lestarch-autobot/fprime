@@ -508,6 +508,10 @@ def plan_lens(doc, threads, reviews, registry, maintainers=()):
         f = current[key]
         old = by_key.get(key)
         if old and (old["open"] or old.get("closed") != "fixed"):
+            if old["open"]:  # reported again: follow the code as it moved
+                old.update(line=f["line"], title=f["title"])
+                if "fix" in old:
+                    old["fix"] = f["fix"]
             continue
         if old:
             f["reintroduced"] = True
@@ -655,15 +659,15 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
                              "thread at the same site" % (item["key"], item["into"]))
         else:
             merges.append((keep, dup))
-    # A note at a site another lens already reported is the same issue.
+    # A note at a site and class another lens already reported is the same issue.
     first_at = {}
     for state in states:
         for rec in state["records"]:
             if rec["open"] and rec["ch"] in ("inline", "note") and rec["k"] not in merged:
-                first_at.setdefault(rec["s"], (state["agent"], rec))
+                first_at.setdefault((rec["s"], rec.get("cls")), (state["agent"], rec))
     for state in states:
         for rec in state["records"]:
-            agent, first = first_at.get(rec["s"], (None, None))
+            agent, first = first_at.get((rec["s"], rec.get("cls")), (None, None))
             if (rec["open"] and rec["ch"] == "note" and first and first is not rec
                     and agent != state["agent"]):
                 merged.setdefault(rec["k"], first["k"])

@@ -351,9 +351,10 @@ names, same underlying issue:
 3. List each pair in the summary input's `duplicates`
    (`key`: the later thread, `into`: the earlier one).
 
-Notes have no thread. The script already lists two lenses' notes at
-one site-key as one issue; a note that repeats another finding at a
-**different** anchor (same defect, cited from two files) is yours:
+Notes have no thread. The script already lists two lenses' notes of
+one class at one site-key as one issue; a note that repeats another
+finding under a different class or at a **different** anchor (same
+defect, cited from two files) is yours:
 list it as `key`, the finding to keep as `into`. The pair is
 remembered on later runs.
 

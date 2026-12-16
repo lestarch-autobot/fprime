@@ -189,14 +189,17 @@ class Routing(unittest.TestCase):
     def test_blocker_without_a_thread_is_listed_once_with_its_text(self):
         gh = FakeGitHub(refuse_lines=(10, 20))
         one, _ = gh.lens(doc([finding(1, tag="must fix", suggestion="x = 2;")]))
-        two, _ = gh.lens(doc([finding(1, tag="must fix", **{"class": "stale-doc"})],
-                             lens=REGISTRY[1]["lens"]))
+        two, _ = gh.lens(doc([finding(1, tag="must fix")], lens=REGISTRY[1]["lens"]))
         body, plan = gh.summary([one, two])
         self.assertEqual(len(plan["must"]), 1)
         self.assertIn("1 must-fix open", body)
         self.assertIn("   Why: A failed write is reported as success.", body)
         self.assertIn("   x = 2;", body)
         self.assertIn("also: " + REGISTRY[1]["label"], body)
+        other, _ = gh.lens(doc([finding(1, tag="must fix", **{"class": "stale-doc"})],
+                               lens=REGISTRY[2]["lens"]))
+        _, plan = gh.summary([one, two, other])
+        self.assertEqual(len(plan["must"]), 2)  # another class at the site stays apart
 
     def test_aggregator_merges_notes_at_different_sites_and_it_persists(self):
         gh = FakeGitHub(refuse_lines=(10, 20))
