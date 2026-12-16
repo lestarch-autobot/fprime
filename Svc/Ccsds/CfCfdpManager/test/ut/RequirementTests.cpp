@@ -1195,9 +1195,13 @@ TEST(Parameters, TmpDirChangeWaitsForTheActiveReception) {
     EXPECT_EQ(pair.unit->ev_RxFileTransferFailed().size(), 0U);
 }
 
+//! Longest tmp_dir the component takes: its temporary names must fit the engine and the Os layer
+const FwSizeType LONGEST_TMP_DIR =
+    FW_MIN(static_cast<FwSizeType>(MaxFilePathSize) - 1, static_cast<FwSizeType>(FileNameStringSize)) + 1 - 32;
+
 TEST(Parameters, TmpDirTooLongIsReplacedByTheDefault) {
     Pair pair;
-    pair.unitConfig.tmpDir = "/" + std::string(MaxFilePathSize - 32, 't');
+    pair.unitConfig.tmpDir = "/" + std::string(LONGEST_TMP_DIR, 't');
     pair.start();
     pair.steps(2);
     EXPECT_EQ(unsupported(*pair.unit, CfUnsupportedConfig::TMP_DIR, 0), 1U);
@@ -1213,8 +1217,8 @@ TEST(Parameters, LongestTmpDirIsUsed) {
     Pair pair;
     // one character shorter than the first that is replaced
     const std::string longest =
-        pair.scratch.root() + "/" + std::string(MaxFilePathSize - 32 - pair.scratch.root().size() - 1, 'u');
-    ASSERT_EQ(longest.size(), static_cast<size_t>(MaxFilePathSize - 32));
+        pair.scratch.root() + "/" + std::string(LONGEST_TMP_DIR - pair.scratch.root().size() - 1, 'u');
+    ASSERT_EQ(longest.size(), static_cast<size_t>(LONGEST_TMP_DIR));
     pair.unitConfig.tmpDir = longest;
     pair.peerConfig.maxPdusPerCycle = 1;
     pair.start();
@@ -1681,7 +1685,7 @@ TEST(FileErrors, SeekErrorFailsTheSend) {
 }
 
 // ----------------------------------------------------------------------
-// Engine storage (design bound)
+// Engine storage (CFCFDP-046)
 // ----------------------------------------------------------------------
 
 TEST(EngineStorage, FitsTheDesignBound) {

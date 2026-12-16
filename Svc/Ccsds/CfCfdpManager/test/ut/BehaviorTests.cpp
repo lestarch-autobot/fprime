@@ -1168,6 +1168,7 @@ TEST(Admission, MalformedBuffersAreDroppedBeforeTheEngine) {
     const Pdu metadata = peerMetadata(pair);
     const std::vector<U8> good = framed(metadata);
     constexpr FwSizeType D = sizeof(FwPacketDescriptorType);
+    ASSERT_GE(good.size(), D + 4);
 
     expectDropped(pair, std::vector<U8>(1, 0), CfRxDropReason::TOO_SHORT, "one octet");
     expectDropped(pair, std::vector<U8>(good.begin(), good.begin() + D + 3), CfRxDropReason::TOO_SHORT,
