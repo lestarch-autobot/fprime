@@ -102,7 +102,7 @@ hex characters.
 | `still_applies` | open, contributor replied | One disagreement reply with maintainer ping (contract §11), once per thread. |
 | `still_applies` | resolved by a core maintainer | Nothing, now and on every later run: the maintainer adjudicated. The finding is closed in the ledger. |
 | `still_applies` | resolved by anyone else | Un-resolve, plus one improper-resolution reply with maintainer ping, once per thread. |
-| `fixed` | open | Resolve the thread. **No reply.** A shared thread (rollup, or one another lens concurs on) is resolved once every finding on it is fixed. |
+| `fixed` | open | Resolve the thread. **No reply.** A rollup thread is resolved once every site on it is fixed. A thread another lens concurs on is resolved too; a concurrence that lens still holds goes on as its note in the summary. |
 | `fixed` | already resolved, or a note | Closed in the ledger; nothing posted. |
 | new finding | key was fixed on an earlier run | New thread carrying `Re-introduced after an earlier fix.` (GitHub cannot re-open the old one usefully). |
 | new finding | key was closed by a maintainer | Nothing: adjudicated. |

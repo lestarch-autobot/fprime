@@ -379,18 +379,25 @@ class CrossLens(unittest.TestCase):
                                       head=HEAD2))
         self.assertEqual(plan["comments"], [])
 
-    def test_shared_thread_stays_open_until_every_lens_is_satisfied(self):
+    def test_fixed_thread_closes_and_a_remaining_concurrence_goes_on_as_a_note(self):
         cor, _ = self.gh.lens(doc([finding(1, concur_with=self.cid)],
                                   lens="correctness-review"))
         self.gh.summary([self.sec, cor])
         self.gh.log.clear()
-        key = self.sec["records"][0]["k"]
+        key, cor_key = self.sec["records"][0]["k"], cor["records"][0]["k"]
         sec2, _ = self.gh.lens(doc([], head=HEAD2, prior={key: "fixed"}))
-        self.assertEqual(self.gh.count("resolve"), 0)
-        cor2, _ = self.gh.lens(doc([], head=HEAD2, lens="correctness-review",
-                                   prior={cor["records"][0]["k"]: "fixed"}))
-        self.gh.summary([sec2, cor2], head=HEAD2)
         self.assertEqual(self.gh.count("resolve"), 1)
+        cor2, _ = self.gh.lens(doc([], head=HEAD2, lens="correctness-review",
+                                   prior={cor_key: "still_applies"}))
+        body, plan = self.gh.summary([sec2, cor2], head=HEAD2)
+        self.assertEqual([(i["owner"], i["note"]) for i in plan["issues"]],
+                         [("Correctness", True)])
+        self.assertIn("Fix: Check the status.", body)
+        self.assertEqual(self.gh.count("reply"), 0)
+        cor3, _ = self.gh.lens(doc([], head=HEAD2, lens="correctness-review",
+                                   prior={cor_key: "fixed"}))
+        _, plan = self.gh.summary([sec2, cor3], head=HEAD2)
+        self.assertEqual(plan["issues"], [])
 
 
 class Summary(unittest.TestCase):

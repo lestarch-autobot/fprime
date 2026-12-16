@@ -312,8 +312,10 @@ findings, a lens reads the other lenses' open threads from
 - **Same spot, genuinely different issue** → a normal finding. The
   site-key match alone never suppresses a distinct finding.
 
-A thread with concurrences is resolved only when every lens with a
-record on it has marked its finding `fixed`.
+A thread is resolved when the lens that opened it marks its finding
+`fixed`. A concurrence another lens still holds as `still_applies`
+goes on as that lens's note in the summary, under its own title, so
+no open thread describes a finding that is already fixed.
 
 **Aggregation backstop.** At aggregation the script consolidates what
 the rule missed: open threads from different lenses with the same

@@ -437,8 +437,6 @@ def plan_lens(doc, threads, reviews, registry, maintainers=()):
     verdicts = dict(doc.get("prior", {}))
     records, missing = [], []
     by_key = {}
-    concurred_cids = {r["cid"] for s in states.values() if s["agent"] != lens
-                      for r in s.get("records", []) if r["ch"] == "concur" and r["open"]}
     for rec in prior.get("records", []):
         rec = dict(rec)
         records.append(rec)
@@ -487,13 +485,13 @@ def plan_lens(doc, threads, reviews, registry, maintainers=()):
         raise InputError("`prior` needs a verdict (still_applies | fixed) for every "
                          "open finding of this lens:\n" + "\n".join(missing))
 
-    # A thread closes only when every record on it is fixed and no other lens concurs.
+    # A thread closes when every record of its lens is fixed; a concurrence another
+    # lens still holds is carried on as that lens's note by the summary.
     open_cids = {r.get("cid") for r in records if r["open"]}
     for rec in records:
         p = by_cid.get(rec.get("cid"))
         if (rec.get("closed") == "fixed" and rec["ch"] in ("inline", "rollup") and p
                 and not p["thread"]["resolved"] and rec["cid"] not in open_cids
-                and rec["cid"] not in concurred_cids
                 and p["thread"]["id"] not in plan["resolve"]):
             plan["resolve"].append(p["thread"]["id"])
 
@@ -527,7 +525,7 @@ def plan_lens(doc, threads, reviews, registry, maintainers=()):
             p = target[0]
             records.append(dict(k=key, s=short(f["site_key"]), tag=f["tag"], ch="concur",
                                 open=True, cid=p["cid"], cls=f["class"], title=f["title"],
-                                path=f["path"], line=f["line"]))
+                                path=f["path"], line=f["line"], fix=f["fix"], why=f["why"]))
             since["newly_added"] += 1
             if RANK[f["tag"]] < RANK[p["tag"]]:
                 plan["replies"].append(dict(cid=p["cid"], body=reply_body(
@@ -618,9 +616,19 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
             continue
         states.append(state)
         failed_urls += state.get("resolve_failed", [])
+    fixed_cids = {rec["cid"] for state in states for rec in state["records"]
+                  if rec.get("closed") == "fixed" and rec["ch"] in ("inline", "rollup")
+                  and rec.get("cid")}
+    for state in states:
         for rec in state["records"]:
             p = by_cid.get(rec.get("cid"))
-            if rec["open"] and p and p["thread"]["resolved"]:
+            if not (rec["open"] and p):
+                continue
+            if rec["ch"] == "concur" and rec["cid"] in fixed_cids:
+                # The thread's own finding is fixed; this lens's concern goes on as a note.
+                rec["ch"] = "note"
+                del rec["cid"]
+            elif p["thread"]["resolved"]:
                 rec["open"] = False
                 rec.setdefault("closed", "other")
 
