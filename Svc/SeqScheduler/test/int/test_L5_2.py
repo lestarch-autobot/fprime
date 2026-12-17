@@ -56,6 +56,9 @@ def test_L5_2(window, send, bench, check, require):
         check("last(seqSched.RunningRow) == 16")
         check("last(seqSched.RowsPending) == 16")
         check("event seqSched.TableDumped count == 1")
+        check(
+            "event schedSeq.CS_SequenceComplete(fileName=long.bin) precedes event seqSched.TableDumped"
+        )
         require(NEW_PRODUCTS, new_products(1))
         check(
             "the data product file dumped after long.bin completed decodes to T-BASE, all 16 rows PENDING",

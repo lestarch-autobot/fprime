@@ -30,6 +30,9 @@ def test_L2_18(window, send, bench, check, require):
             bench.action("copy_table")
             bench.action("compare_after_clear")
             bench.wait(35)
+            send("Ref.seqSched.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             send("Ref.seqSched.SAVE_TABLE")
             bench.action("read_table")
             send(
@@ -71,11 +74,21 @@ def test_L2_18(window, send, bench, check, require):
                     5,
                 ),
             )
-            require(NEW_PRODUCTS, new_products(2))
+            require(NEW_PRODUCTS, new_products(3))
             check(
                 "first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero "
                 "time, ABSOLUTE, WAIT_FOR_RUNNING",
-                product_n(0, 2, empty_rows(), ALL_PENDING),
+                product_n(0, 3, empty_rows(), ALL_PENDING),
+            )
+            check(
+                "the data product file dumped after long.bin completed and before the save decodes to 16 empty "
+                "rows, all PENDING",
+                product_n(1, 3, empty_rows(), ALL_PENDING),
+            )
+            check(
+                "the second seqSched.TableDumped event lies between event seqSched.SeqCompleted(row=0) and event "
+                "seqSched.TableSaved",
+                dump_between(1, 3, ("seqSched.SeqCompleted", {"row": 0}), ("seqSched.TableSaved", {})),
             )
             check(
                 "file seq_sched.after_clear == T-BASE, byte for byte",
@@ -97,10 +110,10 @@ def test_L2_18(window, send, bench, check, require):
             )
             check("event seqSched.SeqRun(row=3) count == 0")
             check(
-                "second data product file decodes to 16 empty rows, all PENDING",
-                product_n(1, 2, empty_rows(), ALL_PENDING),
+                "last data product file decodes to 16 empty rows, all PENDING",
+                product_n(2, 3, empty_rows(), ALL_PENDING),
             )
-            check("event seqSched.TableDumped count == 2")
+            check("event seqSched.TableDumped count == 3")
             check("event seqSched.TableLoaded count == 2")
             check("event seqSched.TableLoadFailed count == 0")
             check("event seqSched.CmdRejected count == 0")

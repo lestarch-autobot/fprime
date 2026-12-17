@@ -56,6 +56,14 @@ def test_L2_12(window, send, bench, check, require):
             "timeBaseSetter.TimeBaseSet(TB_SC_TIME) event",
             elapsed_since_first_set("TB_SC_TIME"),
         )
+        check("event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) count == 1")
+        require(
+            "the last event seqSched.RowSet(row=0) precedes event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME)",
+            last_precedes(
+                ("seqSched.RowSet", {"row": 0}),
+                ("timeBaseSetter.TimeBaseSet", {"timeBase": "TB_SC_TIME"}),
+            ),
+        )
         require(
             "the first TimeBaseSet(TB_SC_TIME) of this start is in the record, in an earlier test",
             first_set_before_test("TB_SC_TIME"),

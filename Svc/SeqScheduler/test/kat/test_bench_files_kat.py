@@ -136,3 +136,10 @@ def test_product_row_is_flat():
         "state": "PENDING",
         "record": "Ref.seqSched.RowRecord",
     }
+
+
+def test_over_table_17th_row_names_another_file():
+    """T-OVER: 17 rows; the 16 that fit name short2.bin, the 17th short.bin, so a load of other rows shows."""
+    name, rows = bench.tables()["T-OVER"]
+    assert name == "t_over.tbl" and len(rows) == 17
+    assert all(r["fileName"] == "short2.bin" for r in rows[:16]) and rows[16]["fileName"] == "short.bin"

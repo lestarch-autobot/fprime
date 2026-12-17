@@ -1226,7 +1226,9 @@ NEW_PRODUCTS = "each data product file decoded was written in this test, after t
 
 def new_products(count):
     """Each of the `count` products decoded is a file written after the count taken before the first dump and
-    after the product decoded before it: no dump is judged on an older file."""
+    after the product decoded before it: no dump is judged on an older file. `count` is a number, or the numbers
+    allowed (a check of an earlier window is judged live before the later products are read and in replay after)."""
+    counts = count if isinstance(count, tuple) else (count,)
 
     def judge(h):
         before = [r for r in h.evidence("count_dp") if r]
@@ -1235,9 +1237,9 @@ def new_products(count):
         names = [r["file"] for r in rows]
         return (
             len(before) == 1
-            and len(rows) == count
+            and len(rows) in counts
             and all(b > a for a, b in zip(files, files[1:]))
-            and len(set(names)) == count,
+            and len(set(names)) == len(rows),
             f"file counts {files}, files {names}",
         )
 
@@ -1293,6 +1295,49 @@ def precedes_last(a, b):
         )
 
     return judge
+
+
+def dump_between(index, count, after, before=None, last_after=False, inst="seqSched"):
+    """Of the `count` TableDumped events of the instance in the window, the one at `index` is time-tagged after
+    the first (last_after: the last) event `after` and, if given, before the first event `before`; each is
+    (name, arguments). An absent event or another number of dumps fails."""
+
+    def judge(h):
+        dumps = [e for e in h.window.events(inst + ".TableDumped")]
+        a = (last_event if last_after else first_event)(h, after[0], **after[1])
+        b = first_event(h, before[0], **before[1]) if before else None
+        if len(dumps) != count or a is None or (before and b is None):
+            return (False, f"{len(dumps)} dumps, {after[0]}: {a is not None}, before: {b is not None}")
+        d = dumps[index]
+        return (
+            (a.fsw, a.idx) < (d.fsw, d.idx) and (b is None or (d.fsw, d.idx) < (b.fsw, b.idx)),
+            f"dump at {d.fsw:.3f}, {after[0]} at {a.fsw:.3f}" + (f", {before[0]} at {b.fsw:.3f}" if b else ""),
+        )
+
+    return judge
+
+
+def last_precedes(a, b):
+    """The last event `a` lies before the first event `b`; each is (name, arguments)."""
+
+    def judge(h):
+        last, first = last_event(h, a[0], **a[1]), first_event(h, b[0], **b[1])
+        if first is None or last is None:
+            return (False, f"{a[0]}: {last is not None}, {b[0]}: {first is not None}")
+        return (
+            (last.fsw, last.idx) < (first.fsw, first.idx),
+            f"last {a[0]} at {last.fsw:.3f}, {b[0]} at {first.fsw:.3f}",
+        )
+
+    return judge
+
+
+def t_over_rows():
+    """The first 16 rows of table T-OVER: T-BASE with every row naming short2.bin (its 17th row names short.bin)."""
+    rows = t_base()
+    for row in rows:
+        row["fileName"] = "short2.bin"
+    return rows
 
 
 def dumps_around_disable(h):
@@ -1641,13 +1686,29 @@ HELD_ROWS = (
 )
 
 
-def held_rows(table):
+def held_rows(table, inst="seqSched"):
     """The first of the test's two products (read in W1, the second in W2): rows 0 and 1 enabled in TB_SC_TIME,
-    all 16 rows PENDING."""
+    all 16 rows PENDING; and the instance's one TableDumped event of the window is time-tagged more than one tick
+    period (1 s) after the time the window's SET_ROW of row 0 carries, so a scheduler that judged the row had a
+    tick at or after its time before the dump."""
     want = table()
     for row in (0, 1):
         want[row].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED", "fileName": "short.bin"})
-    return product_n(0, (1, 2), want, ALL_PENDING, ((0, "seconds"), (1, "seconds")))
+    rows = product_n(0, (1, 2), want, ALL_PENDING, ((0, "seconds"), (1, "seconds")))
+
+    def judge(h):
+        ok, text = rows(h)
+        dumps = [e.fsw for e in h.window.events(inst + ".TableDumped")]
+        sent = row_commands(h.window, 0, inst)
+        seconds = commanded_seconds(sent[0]) if len(sent) == 1 else None
+        if len(dumps) != 1 or seconds is None:
+            return (False, f"{len(dumps)} dumps, {len(sent)} SET_ROW of row 0, row time {seconds}; {text}")
+        return (
+            ok and dumps[0] > seconds + 1,
+            f"dump {dumps[0] - seconds:.3f} s after the time of row 0; {text}",
+        )
+
+    return judge
 
 
 RELEASED_ROWS = (
