@@ -44,8 +44,7 @@ def _list(block, key):
     if not found:
         return None
     return [
-        item.strip()[2:].strip().strip("\"'")
-        for item in found.group(2).splitlines()
+        item.strip()[2:].strip().strip("\"'") for item in found.group(2).splitlines()
     ]
 
 
@@ -169,9 +168,7 @@ def size_class(files, config):
     if len(files) > limit["max_files"]:
         reasons.append(f"{len(files)} files > {limit['max_files']}")
     if changed_lines > limit["max_changed_lines"]:
-        reasons.append(
-            f"{changed_lines} changed lines > {limit['max_changed_lines']}"
-        )
+        reasons.append(f"{changed_lines} changed lines > {limit['max_changed_lines']}")
     if (
         len(components) >= limit["cross_cutting_components"]
         and len(files) > limit["cross_cutting_min_files"]
@@ -208,9 +205,7 @@ def plan(files, config, lenses):
             "model_tier": lens["model_tier"],
             "ledger": "full",
         }
-        hit = next(
-            (p for p in paths if matches(p, lens["routes_on"] or [])), None
-        )
+        hit = next((p for p in paths if matches(p, lens["routes_on"] or [])), None)
         if lens["safety"] or lens["routes_on"] is None:
             decision.update(status="run", reason="always runs")
         elif hit:
@@ -222,8 +217,7 @@ def plan(files, config, lenses):
         else:
             decision.update(
                 status="skipped: no touched surface",
-                reason="no changed file matches "
-                + " ".join(lens["routes_on"]),
+                reason="no changed file matches " + " ".join(lens["routes_on"]),
             )
         if not lens["safety"]:
             decision["ledger"] = "must-fix-capable"
