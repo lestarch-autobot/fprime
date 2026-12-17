@@ -13,12 +13,11 @@ GitHub-side behavior (triage tags, review submission, re-review phases,
 disagreement handling, maintainer pings) is governed by the contract
 and the shared skills.
 
-Apply the cross-agent de-duplication rule (contract §6a): inventory
-all agents' prior inline comments by site-key; when another agent's
-open thread already covers the same underlying issue at the same
-site-key, post one concurrence reply on that thread instead of
-opening a new one, while still counting the finding in your own
-hidden metadata.
+Apply the cross-agent de-duplication rule (contract §6a): read the
+other lenses' open threads from `review_post.py inventory`; when one
+already covers the same underlying issue at the same site-key, set
+`concur_with` on your finding instead of raising it separately. The
+finding still counts for this lens.
 
 The design reviewer answers three questions on every PR:
 
@@ -339,6 +338,14 @@ should weigh in **before** deeper review is worthwhile:
   without a stated rationale, and the alternative is not obviously
   superior.
 
+**Answer the question on every run.** The findings file always carries
+`"adjudication": { "needed": true | false, "reason": "<one sentence>" }`
+(`post-inline-review` §2). Walk the five conditions above against the
+PR before writing it; the reason names the condition that holds, or
+says why none does. `needed: true` requires the finding below;
+`review_post.py` rejects a file without the field or with a field and
+findings that disagree.
+
 `design-needs-human-adjudication` is **always** `**must fix**` and
 **always** carries a code-owner ping (see "Code-owner ping" below).
 Low confidence is not a reason to omit it — the entire point is to
@@ -375,6 +382,10 @@ cc @<m1> @<m2> ... — design needs human adjudication before deeper review.
 This ping replaces the generic low-confidence / disagreement /
 improper-resolution ping wording for this finding-class. It is the
 trigger-specific line.
+
+`review_post.py` writes this line itself for every finding of this
+class, to the logins given in `--maintainers`; do not set
+`low_confidence` to obtain it.
 
 For all OTHER design finding-classes (`design-intent-mismatch`,
 `design-code-mismatch`, `design-fprime-anti-pattern`,
@@ -494,37 +505,26 @@ section because it is a `**must fix**` against this agent's row.
 
 ## Output
 
-Apply the review contract §2 for the per-agent review submission
-(inline comments only, hidden metadata block in review body) and §9
-for inline comment shapes. The agent's display name is `Design`.
-The HTML marker in the review body is
-`<!-- fprime-agent: design-review v1 -->`.
+Write your findings file and post it with
+`.claude/skills/post-inline-review/review_post.py lens` (contract §2,
+§10; skill `post-inline-review`). The script lays out each comment
+(§9) and decides its channel (§9a); you never write to the PR
+directly. Report the `lens-state:` line it prints.
 
-Use these display strings consistently:
+Status returned to the orchestrator: `completed` followed by the
+`lens-state:` line, or `FAILED: <one-line reason>`. The summary names
+this lens by its `review_label` from the registry.
 
-- Summary table row label: `Design`.
-- Aggregator status keyword (returned to the orchestrator):
-  `completed` or `FAILED: <one-line reason>`.
-
-The per-agent hidden metadata block omits the optional CI safety
-fields (see review contract §2 — those fields apply only to the
-CI-safety agents).
+This lens sets no CI-safety fields in its findings file (review
+contract §2).
 
 ### Outstanding must-fix items — surfacing adjudication-required findings
 
 When at least one `design-needs-human-adjudication` finding is
-outstanding, the design reviewer ensures its inline comment for that
-finding includes the prefix:
-
-```
-[Design] **Human design adjudication required.**
-```
-
-The aggregator picks up this finding from the inline comments and
-surfaces it in the top-level summary's "Outstanding must-fix items"
-section per `review-summary` §5b — no special aggregator
-logic is required beyond what already renders outstanding must-fix
-bullets per agent.
+outstanding, the design reviewer starts that finding's `title` with
+`Human design adjudication required:`. The title is what the summary
+prints in its numbered must-fix list (`review-summary` §Output), so
+the request is visible there without any special aggregator logic.
 
 ---
 
