@@ -6,6 +6,11 @@ It represents an array-based set with external storage.
 Internally it maintains an [`ArraySetOrMapImpl`](ArraySetOrMapImpl.md)
 as the set implementation.
 
+The iteration order is not specified.
+Do not insert into or remove from the set while iterating over it.
+`T` must provide `operator==`.
+See [Choosing an Implementation](sdd.md#53-choosing-an-implementation).
+
 ## 1. Template Parameters
 
 `ExternalArraySet` has the following template parameters.
@@ -172,7 +177,7 @@ ASSERT_EQ(m2.getSize(), 1);
 ConstIterator begin() const
 ```
 
-Return `m_impl.begin()`.
+Return `ConstIterator(m_impl.begin())`.
 
 _Example:_
 ```c++
@@ -216,7 +221,7 @@ ASSERT_EQ(set.getSize(), 0);
 ConstIterator end() const
 ```
 
-Return `m_impl.end()`.
+Return `ConstIterator(m_impl.end())`.
 
 _Example:_
 ```c++

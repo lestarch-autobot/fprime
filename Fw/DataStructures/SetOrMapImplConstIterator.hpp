@@ -31,7 +31,7 @@ class SetOrMapImplConstIterator {
     // ----------------------------------------------------------------------
 
     //! The kind of a const iterator implementation
-    enum class ImplKind { ARRAY, RED_BLACK_TREE };
+    enum class ImplKind { ARRAY, RED_BLACK_TREE, SORTED_ARRAY };
 
   public:
     // ----------------------------------------------------------------------

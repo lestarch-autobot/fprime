@@ -392,6 +392,9 @@ Return `(direction == LEFT) ? RIGHT : LEFT`.
 `ConstIterator` is a public inner class of `RedBlackTreeSetOrMapImpl`.
 It provides non-modifying iteration over the elements of a `RedBlackTreeSetOrMapImpl`
 instance.
+The iteration is an in-order traversal of the tree, so it visits the
+entries in ascending order.
+Do not insert or remove entries while iterating.
 It is a base class of [`SetOrMapImplConstIterator<KE,
 VN>`](SetOrMapImplConstIterator.md).
 
