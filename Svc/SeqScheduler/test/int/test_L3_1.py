@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("023 032 031 056 021 008 005 069 058"))
+@pytest.mark.req(*reqs("023 032 056 021 008 069 058"))
 def test_L3_1(window, send, bench, check, require):
     bench.action("remove_files")
     with window(300, 301):
@@ -83,6 +83,7 @@ def test_L3_1(window, send, bench, check, require):
             table_names_notional,
         )
         check("event seqSched.RowLate(row=1) count == 1")
+        check("event seqSched.SeqRun(row=1) count == 0")
         check("last(seqSched.RowsSkipped) == 1")
         check("last(seqSched.RowsExecuted) == 1")
     with window(302, 303):
@@ -99,6 +100,10 @@ def test_L3_1(window, send, bench, check, require):
     with window(303, 304):
         require("STD")
         bench.wait(70)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         check("event seqSched.SeqRun(row=0) count == 0")
         check("event seqSched.SeqRun(row=1, fileName=short.bin) count == 1")
@@ -108,6 +113,13 @@ def test_L3_1(window, send, bench, check, require):
         check("last(seqSched.RowsSkipped) == 1")
         check("last(seqSched.RowsPending) == 14")
         check("first(seqSched.Enabled) == ENABLED")
+        check("event seqSched.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products(1))
+        check(
+            "the data product file dumped after the restart decodes to row 0 SKIPPED, row 1 EXECUTED and every other "
+            "row PENDING",
+            product_states(0, 1, {0: "SKIPPED", 1: "EXECUTED"}),
+        )
         check("event seqSched.RowSkippedDisabled count == 0")
         check(
             "row 1 run between 57 and 66 s after the bench-recorded start of the Ref process",

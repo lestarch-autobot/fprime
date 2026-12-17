@@ -2305,3 +2305,88 @@ def test_stored_params():
     assert not holds(case({"stored": None, "error": "CRC mismatch"}))
     assert not holds(case())  # no reading
     assert not holds(case({"stored": plan}, {"stored": plan}))
+
+
+def states_dump(rows, states):
+    got = dump_rows(rows)
+    for i, state in states.items():
+        got[i]["state"] = state
+    return got
+
+
+def test_product_states():
+    got = states_dump(sc.t_base(), {0: "SKIPPED", 1: "EXECUTED"})
+    two = simple(evidence={"read_dp": [dp(dump_rows(sc.t_base()), 4), dp(got, 5)]})
+    assert holds(sc.product_states(1, 2, {0: "SKIPPED", 1: "EXECUTED"})(two))
+    assert holds(sc.product_states(0, 2, {})(two))  # the first product: all PENDING
+    assert not holds(sc.product_states(0, 2, {0: "SKIPPED", 1: "EXECUTED"})(two))  # the other product
+    assert not holds(sc.product_states(1, 2, {0: "SKIPPED"})(two))  # row 1 is not PENDING
+    assert not holds(sc.product_states(1, 2, {0: "EXECUTED", 1: "SKIPPED"})(two))  # the states by row, not a set
+    assert not holds(sc.product_states(1, 3, {0: "SKIPPED", 1: "EXECUTED"})(two))  # a product is missing
+    # other=None: only the named rows are judged
+    assert holds(sc.product_states(1, 2, {0: "SKIPPED"}, None)(two))
+    assert not holds(sc.product_states(1, 2, {0: "EXECUTING"}, None)(two))
+    short = simple(evidence={"read_dp": [dp(got[:15], 4)]})
+    assert not holds(sc.product_states(0, 1, {0: "SKIPPED", 1: "EXECUTED"})(short))  # 15 rows
+    assert not holds(sc.product_states(0, 1, {})(simple(evidence={"read_dp": [dp(None, 4, error="x")]})))
+    assert not holds(sc.product_states(0, 1, {})(simple()))  # no product read
+
+
+def test_t_base_b_and_held_rows():
+    assert sc.t_base_b()[0]["fileName"] == "short2.bin"
+    assert sc.t_base_b()[1:] == sc.t_base()[1:]
+
+    def held(table, change=None):
+        rows = table()
+        for row in (0, 1):
+            rows[row].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED", "fileName": "short.bin", "seconds": 77})
+        got = dump_rows(rows)
+        if change:
+            change(got)
+        return simple(evidence={"read_dp": [dp(got, 4), dp(got, 5)]})
+
+    assert holds(sc.held_rows(sc.t_base)(held(sc.t_base)))  # the row times are not compared
+    assert holds(sc.held_rows(sc.t_base_b)(held(sc.t_base_b)))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(state="EXECUTED"))))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[0].update(state="SKIPPED"))))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(enabled="DISABLED"))))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[0].update(timeBase="TB_WORKSTATION_TIME"))))
+    assert not holds(sc.held_rows(sc.t_base)(simple(evidence={"read_dp": [dp(dump_rows(sc.t_base()), 4)]})))  # one product
+
+
+def test_second_instance_forms():
+    def case(run, inst):
+        return two_windows(
+            lambda rec: rec.cmd(inst + ".SET_ROW", 0xA04, [1, 0, T0 + 30, 0]),
+            lambda rec: rec.ev(inst + ".SeqRun", run, row=1),
+        )
+
+    assert holds(sc.row1_after_its_set_row_b(case(T0 + 30.3, "seqSchedB")))
+    assert not holds(sc.row1_after_its_set_row_b(case(T0 + 33.001, "seqSchedB")))
+    assert not holds(sc.row1_after_its_set_row_b(case(T0 + 30.3, "seqSched")))  # the other instance
+    assert not holds(sc.row1_after_its_set_row(case(T0 + 30.3, "seqSchedB")))
+
+
+def test_dump_while_running():
+    def case(dumps, inst="seqSched", run=True, done=True):
+        def build(rec):
+            if run:
+                rec.ev(inst + ".SeqRun", T0 + 10, row=0)
+            for at in dumps:
+                rec.ev(inst + ".TableDumped", at)
+            if done:
+                rec.ev(inst + ".SeqCompleted", T0 + 30, row=0)
+
+        return simple(build)
+
+    assert holds(sc.dump_while_running(0)(case([T0 + 20, T0 + 40])))
+    assert not holds(sc.dump_while_running(0)(case([T0 + 5, T0 + 20])))  # the first dump, before the run
+    assert not holds(sc.dump_while_running(0)(case([T0 + 35])))  # after the completion
+    assert not holds(sc.dump_while_running(0)(case([T0 + 10])))  # at the run: not inside
+    assert not holds(sc.dump_while_running(0)(case([T0 + 30])))  # at the completion
+    assert not holds(sc.dump_while_running(0)(case([])))
+    assert not holds(sc.dump_while_running(0)(case([T0 + 20], run=False)))
+    assert not holds(sc.dump_while_running(0)(case([T0 + 20], done=False)))
+    assert not holds(sc.dump_while_running(1)(case([T0 + 20])))  # another row
+    assert holds(sc.dump_while_running(0, "seqSchedB")(case([T0 + 20], "seqSchedB")))
+    assert not holds(sc.dump_while_running(0, "seqSchedB")(case([T0 + 20])))

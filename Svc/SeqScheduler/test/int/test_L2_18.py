@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("063 032 051 030 031"))
+@pytest.mark.req(*reqs("063 032 051 030 031 005"))
 def test_L2_18(window, send, bench, check, require):
     bench.action("remove_files")
     try:

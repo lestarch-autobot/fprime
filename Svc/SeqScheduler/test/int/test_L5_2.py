@@ -31,6 +31,10 @@ def test_L5_2(window, send, bench, check, require):
         send("Ref.seqSched.SET_SEQ_ENABLED", ["short.bin", "DISABLED"])
         send("Ref.seqSched.LOAD_TABLE")
         bench.wait(24)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("ABS")
@@ -51,3 +55,9 @@ def test_L5_2(window, send, bench, check, require):
         )
         check("last(seqSched.RunningRow) == 16")
         check("last(seqSched.RowsPending) == 16")
+        check("event seqSched.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products(1))
+        check(
+            "the data product file dumped after long.bin completed decodes to T-BASE, all 16 rows PENDING",
+            product_n(0, 1, t_base(), ALL_PENDING),
+        )

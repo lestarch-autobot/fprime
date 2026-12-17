@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("057 058"))
+@pytest.mark.req(*reqs("057 058 025"))
 def test_L2_15(window, send, bench, check, require):
     try:
         with window(310, 311):

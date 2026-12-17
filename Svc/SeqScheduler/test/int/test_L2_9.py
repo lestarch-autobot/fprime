@@ -40,6 +40,10 @@ def test_L2_9(window, send, bench, check, require):
         send("Ref.seqSched.SET_SEQ_ENABLED", ["long.bin", "DISABLED"])
         send("Ref.seqSched.SET_ROW_ENABLED", [3, "DISABLED"])
         bench.wait(22)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("ABS")
@@ -58,5 +62,18 @@ def test_L2_9(window, send, bench, check, require):
         check("event seqSched.RowSkippedDisabled count == 2")
         check("event schedSeq.CS_SequenceLoaded(fileName=long.bin) count == 0")
         check("last(seqSched.RowsExecuted) == 1")
+        check("event seqSched.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products(1))
+        want = t_base()
+        want[0].update({"fileName": "short2.bin", "enabled": "ENABLED"})
+        want[1]["fileName"] = want[2]["fileName"] = "long.bin"
+        states = list(ALL_PENDING)
+        states[0] = "EXECUTED"
+        states[1] = states[3] = "SKIPPED"
+        check(
+            "the data product file decodes to row 0 short2.bin enabled and EXECUTED, rows 1 and 2 long.bin not "
+            "enabled, row 3 not enabled, rows 1 and 3 SKIPPED, every other row and field as T-BASE and PENDING",
+            product_n(0, 1, want, states, ((0, "seconds"), (1, "seconds"), (3, "seconds"))),
+        )
         check("last(seqSched.RowsSkipped) == 2")
         check("last(seqSched.RowsPending) == 13")

@@ -27,6 +27,7 @@ L2_2_NOT_RUN = [
     "t(event seqSched.SeqRun(row=0)) - t(seqSched.SET_ROW sent) <= 12 s",
     "row 0 run no earlier than the time set in the row",
     "row 0 run no later than 3 s after the time set in the row",
+    "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING",
 ]
 # SET_ROW arguments: row, time, mode, fileName, busyPolicy
 ROW, TIME, MODE, FILE, POLICY = range(5)
@@ -48,6 +49,8 @@ ROW, TIME, MODE, FILE, POLICY = range(5)
             "last(seqSched.RowsPending) == 15",
             "row 3 run no later than 3 s after the time set in the row",
             "row 3 run no earlier than the time set in the row",
+            "the data product file dumped after the two SET_ROW_ENABLED commands decodes to row 3 EXECUTED and "
+            "every other row PENDING",
         ],
     },
 )
@@ -85,6 +88,8 @@ def _seen(test_id, name):
         "L7-1": [
             "event seqSched.SeqRun(row=6, fileName=short.bin) count == 1",
             "event seqSched.RowSkippedDisabled count == 1",
+            "the data product file dumped before the save decodes to row 6 EXECUTED, row 7 PENDING, row 8 SKIPPED and "
+            "every other row PENDING",
         ],
     },
 )
@@ -147,6 +152,10 @@ def stray_edit(test_id, command_name, args):
             "last(seqSched.NextRow) == 16",
             "event seqSched.RowLate(row=0) count == 1",
             "last(seqSched.RowsSkipped) == 1",
+            "the data product file dumped in W1, after the time of row 0 and before the override, decodes to "
+            "rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as T-BASE and PENDING",
+            "the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED "
+            "and every other row PENDING",
         ]
     },
 )
@@ -174,6 +183,11 @@ def early_override(test_id, command_name, args):
             "last(seqSched.RowsPending) == 15",
             "last(seqSchedB.RowsExecuted) == 1",
             "last(seqSchedB.RowsPending) == 14",
+            "the data product file of seqSched decodes to all 16 rows enabled, row 0 EXECUTED, every other row "
+            "PENDING, every other field as T-BASE",
+            "the data product file of seqSchedB decodes to row 0 short2.bin enabled and EXECUTED, row 1 enabled in "
+            "TB_SC_TIME and PENDING, row 2 not enabled and SKIPPED, every other row and field as T-BASE-B and "
+            "PENDING",
         ]
     },
 )

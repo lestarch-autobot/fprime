@@ -187,9 +187,9 @@ def standard_requires(require, fresh=False):
         require(FRESH, fresh_times())
 
 
-def run_time(h, row, window=None):
+def run_time(h, row, window=None, inst="seqSched"):
     w = h.windows[window] if window else h.window
-    rows = [e for e in w.events("seqSched.SeqRun") if e.args.get("row") == row]
+    rows = [e for e in w.events(inst + ".SeqRun") if e.args.get("row") == row]
     return rows[0].fsw if rows else None
 
 
@@ -209,11 +209,11 @@ def commanded_seconds(c):
     return int(args[1]["seconds"])
 
 
-def row_commands(w, row):
-    """The seqSched.SET_ROW commands of a window that name a row, in the order sent."""
+def row_commands(w, row, inst="seqSched"):
+    """The SET_ROW commands of a window to the instance that name a row, in the order sent."""
     found = []
     for c in w.cmds:
-        if c.short != "seqSched.SET_ROW":
+        if c.short != inst + ".SET_ROW":
             continue
         try:
             args = ast.literal_eval(c.raw.strip())
@@ -615,11 +615,11 @@ def second_set_base(h):
     )
 
 
-def row1_after_its_set_row(h):
+def row1_after_its_set_row(h, inst="seqSched"):
     """Row 1 is set in W1 and run in W2, judged against the row time the command of W1 carries: the time at
     which the command was handled plays no part (the FSW time reading it is built from is seconds older)."""
-    run = run_time(h, 1, "W2")
-    sent = row_commands(h.windows["W1"], 1)
+    run = run_time(h, 1, "W2", inst)
+    sent = row_commands(h.windows["W1"], 1, inst)
     seconds = commanded_seconds(sent[0]) if sent else None
     if run is None or seconds is None:
         return (
@@ -878,23 +878,24 @@ def run_gap(first, second, low):
     return judge
 
 
-def sample_while_running(row, waiting):
-    """A SeqSched sample between SeqRun(row) and SeqCompleted(row) holds RowsWaiting == waiting and RunningRow == row."""
+def sample_while_running(row, waiting, inst="seqSched"):
+    """A sample of the instance between SeqRun(row) and SeqCompleted(row) holds RowsWaiting == waiting and
+    RunningRow == row."""
 
     def judge(h):
-        start, end = row_event_time(h, "seqSched.SeqRun", row), row_event_time(
-            h, "seqSched.SeqCompleted", row
+        start, end = row_event_time(h, inst + ".SeqRun", row), row_event_time(
+            h, inst + ".SeqCompleted", row
         )
         if start is None or end is None:
             return (False, f"run {start}, completed {end}")
         wait = {
             c.fsw: c.value
-            for c in h.window.channel("seqSched.RowsWaiting")
+            for c in h.window.channel(inst + ".RowsWaiting")
             if start < c.fsw < end
         }
         running = {
             c.fsw: c.value
-            for c in h.window.channel("seqSched.RunningRow")
+            for c in h.window.channel(inst + ".RunningRow")
             if start < c.fsw < end
         }
         # The two channels of one tick are written one after the other: their times differ by microseconds
@@ -1592,3 +1593,73 @@ def file_time_ahead(h):
         load.fsw < wrote[0]["due"] and wrote[0]["now"]["age_s"] <= 2.0,
         f"loaded {wrote[0]['due'] - load.fsw:.3f} s ahead, FSW time read {wrote[0]['now']['age_s']} s old",
     )
+
+
+def t_base_b():
+    """Table T-BASE-B: T-BASE with row 0 naming short2.bin."""
+    rows = t_base()
+    rows[0]["fileName"] = "short2.bin"
+    return rows
+
+
+def product_states(index, count, states, other="PENDING"):
+    """Of the `count` data products the test decodes, the one at `index` holds 16 rows, the rows of `states`
+    (row index: state) in that state and every other row in state `other` (None: the other rows are not judged)."""
+
+    def judge(h):
+        rows = products(h)
+        if len(rows) != count or rows[index]["rows"] is None:
+            return (
+                False,
+                f"{len(rows)} read_dp rows, {count} wanted"
+                if len(rows) != count
+                else f"no decoded product: {rows[index]['error']}",
+            )
+        got = [r.get("state") for r in rows[index]["rows"]]
+        want = [states.get(i, other) for i in range(16)]
+        if other is None:  # the named rows only
+            want = [states.get(i, g) for i, g in enumerate(got)]
+        wrong = [f"row {i}: {g!r} != {w!r}" for i, (g, w) in enumerate(zip(got, want)) if g != w]
+        if len(got) != 16:
+            wrong.append(f"{len(got)} rows")
+        return (not wrong, f"{rows[index]['file']}: {wrong[:4] if wrong else 'as wanted'}")
+
+    return judge
+
+
+def row1_after_its_set_row_b(h):
+    """row1_after_its_set_row for the second instance."""
+    return row1_after_its_set_row(h, "seqSchedB")
+
+
+HELD_ROWS = (
+    "the data product file dumped in W1, after the time of row 0 and before the override, decodes to "
+    "rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as {table} and PENDING"
+)
+
+
+def held_rows(table):
+    """The first of the test's two products: rows 0 and 1 enabled in TB_SC_TIME, all 16 rows PENDING."""
+    want = table()
+    for row in (0, 1):
+        want[row].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED", "fileName": "short.bin"})
+    return product_n(0, 2, want, ALL_PENDING, ((0, "seconds"), (1, "seconds")))
+
+
+RELEASED_ROWS = (
+    "the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED "
+    "and every other row PENDING"
+)
+
+
+def dump_while_running(row, inst="seqSched"):
+    """The first TableDumped event of the window is time-tagged between SeqRun(row) and SeqCompleted(row)."""
+
+    def judge(h):
+        dumps = [e.fsw for e in h.window.events(inst + ".TableDumped")]
+        start, end = row_event_time(h, inst + ".SeqRun", row), row_event_time(h, inst + ".SeqCompleted", row)
+        if not dumps or start is None or end is None:
+            return (False, f"{len(dumps)} dumps, SeqRun {start}, SeqCompleted {end}")
+        return (start < dumps[0] < end, f"dump {dumps[0]}, SeqRun {start}, SeqCompleted {end}")
+
+    return judge

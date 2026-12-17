@@ -20,6 +20,10 @@ def test_L2_11(window, send, bench, check, require):
             send("Ref.seqSched.SET_ROW_ENABLED", [3, "DISABLED"])
             send("Ref.seqSched.SET_ROW_ENABLED", [3, "ENABLED"])
             bench.wait(4)
+            bench.action("count_dp")
+            send("Ref.seqSched.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             bracket(bench)
             require(SET_AHEAD, rows_set_ahead)
             check("ABS")
@@ -34,6 +38,13 @@ def test_L2_11(window, send, bench, check, require):
             check("event seqSched.RowEnabledSet(row=3) count == 2")
             check("last(seqSched.RowsExecuted) == 1")
             check("last(seqSched.RowsPending) == 15")
+            check("event seqSched.TableDumped count == 1")
+            require(NEW_PRODUCTS, new_products(1))
+            check(
+                "the data product file dumped after the two SET_ROW_ENABLED commands decodes to row 3 EXECUTED and "
+                "every other row PENDING",
+                product_states(0, 1, {3: "EXECUTED"}),
+            )
             check(
                 "row 3 run no earlier than the time set in the row",
                 run_not_before_row_time(3),

@@ -23,6 +23,10 @@ def test_L2_2(window, send, bench, check, require):
             ],
         )
         bench.wait(16)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("ABS")
@@ -34,6 +38,13 @@ def test_L2_2(window, send, bench, check, require):
             "event seqSched.SeqRun(row=0) precedes event seqSched.SeqCompleted(row=0)"
         )
         check("last(seqSched.RowsExecuted) == 1")
+        check("event seqSched.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products(1))
+        check(
+            "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row "
+            "PENDING",
+            product_states(0, 1, {0: "EXECUTED"}),
+        )
         check(
             "row 0 run no earlier than the time set in the row",
             run_not_before_row_time(0),

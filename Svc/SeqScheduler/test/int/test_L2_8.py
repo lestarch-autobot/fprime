@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("016 013 012"))
+@pytest.mark.req(*reqs("016 013 012 019 020"))
 def test_L2_8(window, send, bench, check, require):
     with window(262, 263):
         require("STD")
@@ -29,7 +29,15 @@ def test_L2_8(window, send, bench, check, require):
             "Ref.seqSched.SET_ROW",
             [0, row_time(base, 14), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
         )
-        bench.wait(50)
+        bench.wait(16)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
+        bench.wait(34)
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("ABS")
@@ -46,3 +54,23 @@ def test_L2_8(window, send, bench, check, require):
         check("event seqSched.RowLate count == 0")
         check("last(seqSched.RowsSkipped) == 1")
         check("last(seqSched.RowsExecuted) == 2")
+        check(
+            "a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 0 "
+            "and RunningRow == 0",
+            sample_while_running(0, 0),
+        )
+        check("event seqSched.TableDumped count == 2")
+        require(NEW_PRODUCTS, new_products(2))
+        check(
+            "the first seqSched.TableDumped event lies between SeqRun(row=0) and SeqCompleted(row=0)",
+            dump_while_running(0),
+        )
+        check(
+            "the data product file dumped while long.bin runs decodes to row 0 EXECUTING and row 2 PENDING",
+            product_states(0, 2, {0: "EXECUTING", 2: "PENDING"}, None),
+        )
+        check(
+            "the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED "
+            "and every other row PENDING",
+            product_states(1, 2, {0: "EXECUTED", 1: "SKIPPED", 2: "EXECUTED"}),
+        )

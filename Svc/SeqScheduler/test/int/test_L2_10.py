@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("042 012 040 007 022 026 034"))
+@pytest.mark.req(*reqs("042 012 040 022 026 034"))
 def test_L2_10(window, send, bench, check, require):
     try:
         with window(280, 281):
@@ -43,6 +43,13 @@ def test_L2_10(window, send, bench, check, require):
                 [0, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
             )
             bench.wait(26)
+            bench.action("count_dp")
+            send("Ref.seqSched.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
+            send("Ref.seqSchedB.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             bracket(bench)
             bench.wait_samples(SAMPLE_B, 2)
             require(SET_AHEAD, rows_set_ahead)
@@ -72,6 +79,31 @@ def test_L2_10(window, send, bench, check, require):
             check("last(seqSchedB.RowsExecuted) == 1")
             check("last(seqSchedB.RowsSkipped) == 1")
             check("last(seqSchedB.RowsPending) == 14")
+            check("event seqSched.TableDumped count == 1")
+            check("event seqSchedB.TableDumped count == 1")
+            require(NEW_PRODUCTS, new_products(2))
+            want = t_base()
+            for row in want:
+                row["enabled"] = "ENABLED"
+            states = list(ALL_PENDING)
+            states[0] = "EXECUTED"
+            check(
+                "the data product file of seqSched decodes to all 16 rows enabled, row 0 EXECUTED, every other row "
+                "PENDING, every other field as T-BASE",
+                product_n(0, 2, want, states, ((0, "seconds"),)),
+            )
+            want = t_base_b()
+            want[0]["enabled"] = "ENABLED"
+            want[1].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED"})
+            states = list(ALL_PENDING)
+            states[0] = "EXECUTED"
+            states[2] = "SKIPPED"
+            check(
+                "the data product file of seqSchedB decodes to row 0 short2.bin enabled and EXECUTED, row 1 enabled in "
+                "TB_SC_TIME and PENDING, row 2 not enabled and SKIPPED, every other row and field as T-BASE-B and "
+                "PENDING",
+                product_n(1, 2, want, states, ((0, "seconds"), (1, "seconds"), (2, "seconds"))),
+            )
             require("SeqSchedB samples >= 2", samples_b)
     finally:
         # clean-up window: a sequence left running by a failed procedure ends before the next test
