@@ -45,6 +45,8 @@ if (REF_APID_SEQUENCE_COVERAGE)
             "--coverage;-fprofile-update=atomic;-fprofile-filter-files=ApidSequence(Validator|Generator|Tester)\\.cpp$"
     )
     target_link_options("${PROJECT_NAME}" PRIVATE --coverage)
+    # Named apart, so that installing it cannot replace the uninstrumented Ref
+    set_target_properties("${PROJECT_NAME}" PROPERTIES OUTPUT_NAME "${PROJECT_NAME}-coverage")
 endif()
 # The following compile options will only apply to the deployment executable.
 # The extra warnings trigger in core F Prime so we don't apply them there.

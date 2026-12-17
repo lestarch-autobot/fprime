@@ -108,7 +108,10 @@
    "lines_min": 95
   },
   "system": {
-   "lines_min": 75
+   "lines_min": 75,
+   "unit": [
+    "Svc/Ccsds/ApidSequenceGenerator"
+   ]
   },
   "not_covered_ack": [
    "FW_ASSERT failure branch for a non-member APID (REQ-005): not reachable in the deployment — UT (assert hook)",

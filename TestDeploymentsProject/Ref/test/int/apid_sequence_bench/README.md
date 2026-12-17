@@ -78,8 +78,8 @@ complete after the run. gcov adds up the counts of every start of `Ref` inside o
 
 The instrumented build is opt-in. `-DREF_APID_SEQUENCE_COVERAGE=ON` instruments three files only:
 `ApidSequenceValidator.cpp`, `ApidSequenceGenerator.cpp` and `ApidSequenceTester.cpp`. It goes in a build cache
-and an install directory of its own (`DESTDIR`), so the uninstrumented build and its binary are left as they
-are:
+and an install directory of its own (`DESTDIR`), and its binary is named `Ref-coverage`, so it cannot replace
+the uninstrumented `Ref` wherever it is installed:
 
 ```bash
 cd uut/TestDeploymentsProject/Ref
@@ -96,7 +96,7 @@ python3 $B toolchain uut/TestDeploymentsProject/build-fprime-automatic-native > 
 python3 $B toolchain <cov>/build > toolchain-coverage.json
 fth manifest --uut uut --harness uut --tool <fth checkout> --plan $I/plan.json --menu $I/faults-menu.json \
     --bench $I/bench.json --tests $I --toolchain-json toolchain-coverage.json \
-    --image Ref=<cov>/artifacts/Linux/Ref/bin/Ref -o manifest-coverage.json
+    --image Ref=<cov>/artifacts/Linux/Ref/bin/Ref-coverage -o manifest-coverage.json
 find <cov>/build -name '*.gcda' -delete          # counts of this run only
 fth dev-campaign --out dev-evidence --plan $I/plan.json --tests $I --bench $I/bench.json \
     --ut-project uut/Svc/Ccsds/$C --coverage-run coverage-run --coverage-manifest manifest-coverage.json \
@@ -109,5 +109,6 @@ fth dev-campaign --out dev-evidence --plan $I/plan.json --tests $I --bench $I/be
 do not exist. `--ut-project` runs `fprime-util check --coverage` in the component directory, against the
 unit-test build cache of the repository root (`fprime-util generate --ut` there), which has the default
 configuration. The system report holds the files under the project root, which is the tester, and under
-`--filter`, which is the component of the plan; the plan's `coverage.system` threshold is judged on the two
-together. Both plans use the same instrumented build; delete the `.gcda` files before each.
+`--filter`, which is the component of the plan. The plan's `coverage.system` threshold is judged on the
+component's files only, which the plan names in `coverage.system.unit`; the tester's figures are reported
+beside them and not judged. Both plans use the same instrumented build; delete the `.gcda` files before each.
