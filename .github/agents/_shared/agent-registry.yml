@@ -55,14 +55,19 @@
 #      carries the budget. Safety lenses read in full and trace
 #      untrusted input to exhaustion; the savings come from the other
 #      lenses.
-#   4. An optional `routing_skip_when` predicate lets the
+#   4. An optional `routes_on` list of file patterns lets the
 #      orchestrator skip a lens on a PR that touches nothing in its
-#      scope (review-orchestrator §Routing). Predicates are
-#      evaluated against the changed-file list only, are conservative
-#      by construction, and default to absent — a lens without one
-#      always runs, and no predicate may be written for a safety
-#      lens. A skipped lens is reported as skipped, not as a lens
-#      that did not run, and forces no verdict.
+#      scope (review-orchestrator §Routing). The lens runs when any
+#      changed file matches any of its patterns. A pattern with no
+#      `/` matches the file name, any other the whole path (`*`
+#      crosses `/`). The patterns are evaluated by
+#      `.agents/tools/review_plan.py` against the changed-file list
+#      only, never by reading them as prose. A lens without
+#      `routes_on` always runs, and none may be written for a safety
+#      lens. A changed file that matches no lens pattern and no
+#      `routing.inert` pattern is unrecognized and makes every lens
+#      run. A skipped lens is reported as skipped, not as a lens that
+#      did not run, and forces no verdict.
 #   5. Sessions run in the order `security`, `supply-chain`,
 #      `system`, then the remaining groups in registry order. The two
 #      CI-safety contributors go first; the fixed order is what makes
@@ -74,6 +79,59 @@
 # operational-consequences-review), and one each for supply-chain,
 # C/C++ design, stale-documentation, architecture, test-quality and
 # maintainability.
+#
+# Model tier (`model_tier`) — dispatch
+# ------------------------------------
+# Each reviewer names the model tier its session needs, in the
+# vocabulary of `agent-skill-authoring` §Model tier: `standard` for a
+# lens that walks an enumerated checklist, `high` for a lens that
+# reasons open-endedly and for every safety lens. A session runs at
+# the highest tier among its lenses; a missing value means `high`. The
+# tier names a capability, never a model, and the orchestrator maps it
+# to whatever its tool offers (review-orchestrator §Model tier).
+
+# Routing and PR size, read by `.agents/tools/review_plan.py`.
+routing:
+  # Files no routed lens covers. Safety and unrouted lenses still
+  # read them. Anything matching neither a lens pattern nor this list
+  # makes every lens run.
+  inert:
+    - "*.md"
+    - "*.rst"
+    - "*.txt"
+    - "*.yml"
+    - "*.yaml"
+    - "*.json"
+    - "*.toml"
+    - "*.ini"
+    - "*.cfg"
+    - "*.cff"
+    - "*.png"
+    - "*.jpg"
+    - "*.svg"
+    - "*.gif"
+    - "*.drawio"
+    - ".gitignore"
+    - ".gitattributes"
+    - ".agents/skills/*"
+  # Topologies, subtopologies and deployments: affected by a component
+  # change, not counted as components of a cross-cutting PR.
+  affected_roots:
+    - "*/Subtopologies/*"
+    - "*/Top/*"
+    - "TestDeploymentsProject/*"
+    - "FppTestProject/*"
+  # Size class only; the ledger does not depend on it (review contract
+  # §13g). A PR is large when it exceeds either
+  # absolute limit, or is cross-cutting: at least
+  # `cross_cutting_components` components and more than
+  # `cross_cutting_min_files` files. Set from the 300 PRs before
+  # #6593: 95 % changed at most 42 files and 1,689 lines.
+  large_pr:
+    max_files: 40
+    max_changed_lines: 2000
+    cross_cutting_components: 4
+    cross_cutting_min_files: 20
 
 agents:
 
@@ -111,6 +169,7 @@ agents:
     role: reviewer
     lens_kind: judgement
     review_group: security
+    model_tier: high
     path: .claude/agents/security-review.md
     invocable_by_humans: true
     contributes_to_ci_safety: true
@@ -126,6 +185,7 @@ agents:
     role: reviewer
     lens_kind: checklist
     review_group: supply-chain
+    model_tier: high
     path: .claude/agents/supply-chain-review.md
     invocable_by_humans: true
     contributes_to_ci_safety: true
@@ -142,9 +202,14 @@ agents:
     role: reviewer
     lens_kind: checklist
     review_group: fprime-code
-    routing_skip_when: >
-      The PR's changed-file list contains no C or C++ source or
-      header file.
+    model_tier: standard
+    routes_on:
+      - "*.c"
+      - "*.cc"
+      - "*.cpp"
+      - "*.cxx"
+      - "*.h"
+      - "*.hpp"
     path: .claude/agents/fprime-code-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -162,6 +227,7 @@ agents:
     role: reviewer
     lens_kind: checklist
     review_group: stale-documentation
+    model_tier: standard
     path: .claude/agents/stale-documentation-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -179,6 +245,19 @@ agents:
     role: reviewer
     lens_kind: judgement
     review_group: system
+    model_tier: high
+    routes_on:
+      - "*.fpp"
+      - "*.fppi"
+      - "*.c"
+      - "*.cc"
+      - "*.cpp"
+      - "*.cxx"
+      - "*.h"
+      - "*.hpp"
+      - "*.cmake"
+      - "CMakeLists.txt"
+      - "sdd.md"
     path: .claude/agents/design-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -198,9 +277,19 @@ agents:
     role: reviewer
     lens_kind: checklist
     review_group: architecture
-    routing_skip_when: >
-      The PR's changed-file list contains no `.fpp` model, no
-      topology or deployment file, and no component source or header.
+    model_tier: standard
+    routes_on:
+      - "*.fpp"
+      - "*.fppi"
+      - "*.c"
+      - "*.cc"
+      - "*.cpp"
+      - "*.cxx"
+      - "*.h"
+      - "*.hpp"
+      - "*/Top/*"
+      - "*/Subtopologies/*"
+      - "TestDeploymentsProject/*"
     path: .claude/agents/architecture-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -218,9 +307,19 @@ agents:
     role: reviewer
     lens_kind: checklist
     review_group: test-quality
-    routing_skip_when: >
-      The PR's changed-file list contains no test file and no C/C++,
-      Python, or `.fpp` source whose behavior a test could cover.
+    model_tier: standard
+    routes_on:
+      - "*.fpp"
+      - "*.fppi"
+      - "*.c"
+      - "*.cc"
+      - "*.cpp"
+      - "*.cxx"
+      - "*.h"
+      - "*.hpp"
+      - "*.py"
+      - "*/test/*"
+      - "*/tests/*"
     path: .claude/agents/test-quality-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -243,9 +342,20 @@ agents:
     role: reviewer
     lens_kind: judgement
     review_group: security
-    routing_skip_when: >
-      The PR's changed-file list contains no executable source of any
-      kind (C/C++, Python, CMake, shell).
+    model_tier: high
+    routes_on:
+      - "*.fpp"
+      - "*.fppi"
+      - "*.c"
+      - "*.cc"
+      - "*.cpp"
+      - "*.cxx"
+      - "*.h"
+      - "*.hpp"
+      - "*.py"
+      - "*.cmake"
+      - "CMakeLists.txt"
+      - "*.sh"
     path: .claude/agents/correctness-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -271,6 +381,7 @@ agents:
     role: reviewer
     lens_kind: judgement
     review_group: system
+    model_tier: high
     path: .claude/agents/operational-consequences-review.md
     invocable_by_humans: true
     scope_summary: >
@@ -299,9 +410,20 @@ agents:
     role: reviewer
     lens_kind: checklist
     review_group: maintainability
-    routing_skip_when: >
-      The PR's changed-file list contains no executable source of any
-      kind (C/C++, Python, CMake, shell).
+    model_tier: standard
+    routes_on:
+      - "*.fpp"
+      - "*.fppi"
+      - "*.c"
+      - "*.cc"
+      - "*.cpp"
+      - "*.cxx"
+      - "*.h"
+      - "*.hpp"
+      - "*.py"
+      - "*.cmake"
+      - "CMakeLists.txt"
+      - "*.sh"
     path: .claude/agents/maintainability-review.md
     invocable_by_humans: true
     scope_summary: >

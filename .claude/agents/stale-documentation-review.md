@@ -152,7 +152,7 @@ A PR that adds a new component, new FPP-declared element, new public
 API, or new framework concept without any documentation hit at all
 is itself a finding — `**must fix**` if the surface is ground- /
 operator-facing (FPP commands, events, telemetry, params), at least
-`**suggestion**` otherwise.
+`**could fix**` otherwise.
 
 **Finding-class:** `missing-doc-for-new-surface`.
 
@@ -246,17 +246,17 @@ Append a maintainer ping per
 - **`stale-sdd` on a behavior-changing PR**: `**must fix**`. The SDD
   is the per-component contract; leaving it inconsistent with the
   shipping code is misleading.
-- **`stale-user-manual` / `stale-how-to`**: at least `**suggestion**`
+- **`stale-user-manual` / `stale-how-to`**: at least `**could fix**`
   with a fenced suggestion block when a one-or-two-line fix is
   expressible; otherwise `**must fix**` when the doc would actively
   mis-direct a user (an instruction that no longer works), or
-  `**suggestion**` when the doc is merely incomplete.
+  `**could fix**` when the doc is merely incomplete.
 - **`stale-public-api-comment` on a behavior-changing signature**:
   `**must fix**`. The doc-comment is the API contract.
 - **Cosmetic doc updates** (a doc section that names a file that
   was renamed, or a doc-only typo introduced by the PR): `**could
   fix**`.
-- **External-doc gaps**: `**suggestion**` with a maintainer ping per
+- **External-doc gaps**: `**could fix**` with a maintainer ping per
   the low-confidence rubric (the agent can't always know the
   external doc's current state).
 
@@ -296,7 +296,7 @@ CI-safety agents).
   the agent identifies produces a finding, even when low confidence.
   A doc surface that *might* need updating is still flagged; the
   maintainer ping is the disambiguator.
-- **P2 (prefer suggestions):** whenever a doc fix is a one-or-two-
+- **P2 (concrete fix):** whenever a doc fix is a one-or-two-
   line markdown edit (a renamed section, an updated path, a new
   bullet for a new FPP element), the agent attaches a fenced
   suggestion block.

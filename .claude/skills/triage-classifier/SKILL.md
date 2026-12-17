@@ -1,16 +1,16 @@
 ---
 name: triage-classifier
-description: Use when picking one of the four review triage tags (must fix, suggestion, could fix, future work) for a finding, including the suggestion-block-versus-tag decoupling rule.
+description: Use when picking one of the three review triage tags (must fix, could fix, future work) for a finding.
 ---
 
-# Skill: Triage a finding into one of the four tags
+# Skill: Triage a finding into one of the three tags
 
 Every inline comment posted by an F Prime review agent starts with a
 reviewer label in brackets (e.g. `[Security]`) followed by exactly one
 bolded tag. This skill is the decision procedure for picking the tag.
 It is referenced by every reviewer agent.
 
-The four tags and their meanings live in the review contract §1.
+The three tags and their meanings live in the review contract §1.
 The decision below assumes the agent has already determined that a
 finding is in-scope; this skill picks the tag.
 
@@ -36,16 +36,14 @@ finding is in-scope; this skill picks the tag.
                               │ Severity ladder:                    │
                               │  - blocks merge / safety-critical?  │
                               │    → must fix                       │
-                              │  - non-blocking + concrete fix?     │
-                              │    → suggestion                     │
-                              │  - non-blocking, minor, no fix?     │
+                              │  - non-blocking?                    │
                               │    → could fix                      │
                               └─────────────────────────────────────┘
 ```
 
-**Suggestion-block usage is independent of the tag.** A fenced
-` ```suggestion ` block may attach to any of `must fix`, `suggestion`,
-or `could fix` whenever a concrete diff is available. See review
+**A suggestion block is optional and independent of the tag.** A
+fenced ` ```suggestion ` block may attach to `must fix` or `could fix`
+when a concrete diff is available; no tag requires one. See review
 contract §1 and §9.
 
 ---
@@ -65,30 +63,19 @@ Pick this tag iff the finding is **all** of:
 the CI-safety agents (security, supply-chain), an outstanding
 `**must fix**` within CI-safety scope also forces `CI safety: No-Go`.
 
-### `**suggestion**`
-
-Pick this tag iff:
-
-- Introduced or widened by this PR.
-- In-scope for the agent.
-- Non-blocking (i.e., the merge can proceed without the fix).
-- The agent has a **concrete, expressible fix** that fits in a
-  fenced ` ```suggestion ` block.
-
-The `**suggestion**` tag MUST be paired with a suggestion block. If
-no concrete fix is expressible, use a different tag.
-
 ### `**could fix**`
 
 Pick this tag iff:
 
 - Introduced or widened by this PR.
 - In-scope for the agent.
-- Non-blocking.
-- Minor — not severe enough to warrant a `**suggestion**` tier even
-  if a fix were available (e.g., a stylistic nit, a redundant null
+- Non-blocking: the merge can proceed without the fix. This covers
+  both a worthwhile improvement and a minor nit (a redundant null
   check, a non-functional naming inconsistency).
 - May or may not include a suggestion block.
+
+There is no separate `suggestion` tag: it was merged into
+`could fix` (review contract §1).
 
 **`could fix` is NOT the default fallback.** If the agent has no
 concrete fix to express but the finding is severity-worthy, choose
@@ -122,8 +109,8 @@ The agent does **not** downgrade severity to avoid blocking a PR.
 The three agent priorities (review contract §8) apply:
 
 1. **Priority 1** — Do not discard or omit a finding.
-2. **Priority 2** — Prefer suggestions over plain comments when a
-   concrete fix is available.
+2. **Priority 2** — Give the concrete fix when it is a small diff;
+   a suggestion block is optional.
 3. **Priority 3** — Be succinct (≤ 6 lines of prose).
 
 Priority 2 never overrides Priority 1, and Priority 3 never overrides
@@ -193,8 +180,7 @@ impact.
 - Non-blocking.
 - Minor.
 
-**Tag:** `**could fix**`. Suggestion block optional (probably
-attached, since the fix is trivial).
+**Tag:** `**could fix**`. Suggestion block optional.
 
 ### Example D: preexisting latent issue (future work)
 
@@ -225,7 +211,7 @@ component's lifecycle contract is, which the agent can't infer.
 
 ## 6. One-line summary
 
-`introduced ↦ severity-driven (must fix / suggestion / could fix);
+`introduced ↦ severity-driven (must fix / could fix);
 preexisting ↦ future work; no defaulting; suggestion blocks are
-orthogonal to tags; low confidence → ping the maintainer at the
+optional on either tag; low confidence → ping the maintainer at the
 tagged severity, never below.`

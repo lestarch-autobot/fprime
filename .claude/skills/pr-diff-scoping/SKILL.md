@@ -9,7 +9,7 @@ Every reviewer agent must classify each finding as either:
 
 - **Introduced by this PR** (line added or modified, OR a new caller
   added by the PR widens reachability) → eligible for `**must fix**` /
-  `**suggestion**` / `**could fix**` per `triage-classifier`.
+  `**could fix**` per `triage-classifier`.
 - **Preexisting** (the PR did not introduce or widen the offending
   behavior) → must be tagged `**future work**`, never blocking.
 
@@ -102,7 +102,7 @@ Phase B). Terms map as:
 
 This second pass never changes the introduced/preexisting tag of a
 finding (that is always decided against the PR's base). It only
-decides whether to post a new `suggestion` / `could fix` /
+decides whether to post a new `could fix` /
 `future work` at all; must-fix candidates, findings with a prior
 finding-key, and incorrect-fix follow-ups are always in scope.
 When the incremental diff cannot be computed, scope is the full PR

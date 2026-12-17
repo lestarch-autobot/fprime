@@ -222,9 +222,7 @@ different arguments.
 
 **Finding-class:** `test-copy-paste-structure`.
 
-**Default triage:** `**suggestion**` for 3–5 repetitions;
-`**could fix**` for 6+ repetitions or when the test file exceeds
-300 lines of repeated structure.
+**Default triage:** `**could fix**` for 3 or more repetitions.
 
 ### 12. Parallel tester structure
 
@@ -344,20 +342,24 @@ Append a maintainer ping per
   contract check.
 - **`test-coverage-missing-new-fpp`** on an internal port (between
   components in this repo only): `**must fix**` by default; may be
-  downgraded to `**suggestion**` if the port is trivially a
+  downgraded to `**could fix**` if the port is trivially a
   pass-through and the agent can express the test in a fenced
   suggestion block.
 - **`test-invocation-without-assertion`**, **`test-missing-doDispatch-on-async`**,
   **`test-tautological-assertion`**, **`test-weakening`**: `**must
   fix**`. These produce tests that pass without verifying anything.
-- **`test-count-only-without-payload`** on a new event with declared
-  payload arguments: `**must fix**`. On an event with no payload:
-  the agent should not have fired; downgrade to no-finding via the
-  low-confidence rubric above.
+- **`test-count-only-without-payload`**: `**must fix**` when the PR
+  adds or changes the payload the count stands for -- a new command
+  response, event, telemetry channel or output port with declared
+  arguments, or a diff that changes the value an existing one
+  carries. `**could fix**` when the payload is behavior the PR does
+  not touch: the missing check is a test gap, not a defect of this
+  PR. On an element with no payload the agent should not have fired;
+  downgrade to no-finding via the low-confidence rubric above.
 - **`test-coverage-stale-on-modified-fpp`**, **`test-fail-path-missing`**,
   **`test-multi-instance-only-index-0`**, **`test-throttle-or-update-on-change-untested`**:
   `**must fix**` when the missing test would catch a likely-real
-  bug class; `**suggestion**` with a fenced suggestion block
+  bug class; `**could fix**` with a fenced suggestion block
   otherwise.
 - A **pure-refactor PR** (renaming a helper, moving code, no
   behavior change in the FPP or `.cpp`) that touches tests should
@@ -406,7 +408,7 @@ CI-safety agents).
   scan. Findings are not skipped because "the test will probably
   get added later" — that is exactly the `**must fix**` /
   `**future work**` distinction the contract resolves.
-- **P2 (prefer suggestions):** when a one-or-few-line test addition
+- **P2 (concrete fix):** when a one-or-few-line test addition
   closes a coverage gap (an `ASSERT_EVENTS_X(0, ...)` to add
   payload coverage; a `doDispatch();` to land an async invocation;
   a `paramSet_X(...)` to exercise a parameter), the agent attaches

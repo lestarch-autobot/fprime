@@ -252,7 +252,7 @@ Append a maintainer ping per
 
 - **`arch-sync-on-async-component`**: `**must fix**` when the
   component's baseline is purely async and the new sync port has no
-  documented justification; `**suggestion**` when the port is
+  documented justification; `**could fix**` when the port is
   `guarded` with a clear data-access rationale.
 - **`arch-async-on-passive-component`**: `**must fix**` — the async
   port is dead code on a passive component.
@@ -261,12 +261,12 @@ Append a maintainer ping per
 - **`arch-rate-group-violation`**: `**must fix**` — incorrect rate
   group wiring can cause silent deadline misses or undispatched
   queues.
-- **`arch-unclassifiable`**: `**suggestion**` with a maintainer ping
+- **`arch-unclassifiable`**: `**could fix**` with a maintainer ping
   asking the author to clarify the intended architectural pattern.
 - **`arch-primitive-misuse`**: `**must fix**` when the misuse
   introduces concurrency risk (bespoke threads, raw mutexes);
   `**could fix**` when it is merely unconventional.
-- **`arch-undocumented-departure`**: `**suggestion**` asking the
+- **`arch-undocumented-departure`**: `**could fix**` asking the
   author to add a rationale to the PR description or a code comment.
 
 ---
@@ -346,7 +346,7 @@ CI-safety agents).
   identified is reported, even when low confidence. Architectural
   erosion is insidious precisely because individual changes seem
   small; cumulative drift is the risk.
-- **P2 (prefer suggestions):** where the agent can express a
+- **P2 (concrete fix):** where the agent can express a
   concrete fix (e.g., changing a port kind from `sync` to `async` in
   the FPP declaration), attach a fenced suggestion block.
 - **P3 (succinct):** ≤ 6 lines of prose per inline comment. Cite

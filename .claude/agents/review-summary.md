@@ -131,20 +131,20 @@ analysis of any prompt-injection content in the diff and metadata.
 
 Findings **open** at the reviewed head, by tag; everything ever raised is under *Since last run*.
 
-| Agent | must fix | suggestion | could fix | future work | outstanding | Verdict |
-|---|---:|---:|---:|---:|---:|---|
-| Security Vulnerabilities | 3 | 0 | 0 | 0 | 3 | No-Go |
-| Supply Chain / Runner Safety | 1 | 0 | 1 | 0 | 2 | No-Go |
-| F Prime C/C++ Design | 1 | 1 | 0 | 0 | 2 | No-Go |
-| Documentation Currency | 1 | 0 | 0 | 0 | 1 | No-Go |
-| Design | 1 | 0 | 0 | 0 | 1 | No-Go |
-| Architecture | 0 | 1 | 0 | 0 | 1 | Go |
-| Test Quality | 0 | 0 | 0 | 0 | 0 | Go |
-| Correctness | 1 | 0 | 0 | 0 | 1 | No-Go |
-| Operational | 0 | 1 | 0 | 0 | 1 | Go |
-| Maintainability | 0 | 1 | 1 | 0 | 2 | Go |
-| **CI safety** | — | — | — | — | — | **No-Go** — supply-chain has 1 must-fix in workflows |
-| **Totals** | 7 | 4 | 2 | 0 | 13 | **No-Go** |
+| Agent | must fix | could fix | future work | outstanding | Verdict |
+|---|---:|---:|---:|---:|---|
+| Security Vulnerabilities | 3 | 0 | 0 | 3 | No-Go |
+| Supply Chain / Runner Safety | 1 | 1 | 0 | 2 | No-Go |
+| F Prime C/C++ Design | 1 | 1 | 0 | 2 | No-Go |
+| Documentation Currency | 1 | 0 | 0 | 1 | No-Go |
+| Design | 1 | 0 | 0 | 1 | No-Go |
+| Architecture | 0 | 1 | 0 | 1 | Go |
+| Test Quality | 0 | 0 | 0 | 0 | Go |
+| Correctness | 1 | 0 | 0 | 1 | No-Go |
+| Operational | 0 | 1 | 0 | 1 | Go |
+| Maintainability | 0 | 2 | 0 | 2 | Go |
+| **CI safety** | — | — | — | — | **No-Go** — supply-chain has 1 must-fix in workflows |
+| **Totals** | 7 | 6 | 0 | 13 | **No-Go** |
 
 <details>
 <summary>Since last run</summary>
@@ -211,7 +211,7 @@ Duplicates consolidated this run: N (threads closed by the §5h post-pass)
 
 | Finding | Reviewer tag | Summary tag | Consequence | Link |
 |---|---|---|---|---|
-| <terse finding summary> | suggestion | **must fix** | reachable FW_ASSERT from ground-settable SA_INDEX | <link> |
+| <terse finding summary> | could fix | **must fix** | reachable FW_ASSERT from ground-settable SA_INDEX | <link> |
 | <terse finding summary> | could fix | could fix (not promoted) | asserted consequence not demonstrated in the rationale | <link> |
 
 </details>
@@ -225,10 +225,15 @@ Duplicates consolidated this run: N (threads closed by the §5h post-pass)
 - <agent name> — not invoked.
 
 ### Lenses skipped on this PR
-- <agent name> — no touched surface: <predicate>.
+- <agent name> — no touched surface: <planner reason>.
 
 (omit unless the orchestrator routed at least one lens out; a skipped
 lens forces no verdict)
+
+### Large PR
+Large PR (<size reasons>).
+
+(omit unless the orchestrator reported the PR as large)
 
 ---
 
@@ -353,7 +358,7 @@ The aggregator parses the `<!-- surfaces: ... -->` block from the
 supply-chain agent's review body and copies each bullet's
 content verbatim into the `Outstanding` cell of the matching row.
 `clean` is the most common cell value; non-clean cells carry a count
-(`1 must-fix`, `2 (1 must-fix, 1 suggestion)`, etc.) and a one-line
+(`1 must-fix`, `2 (1 must-fix, 1 could-fix)`, etc.) and a one-line
 description naming the worst-tier finding on that surface.
 
 Edge cases:
@@ -411,11 +416,16 @@ skip.
 ### Lenses skipped on this PR
 
 One bullet per reviewer the orchestrator reported as
-`skipped: no touched surface`, naming the `routing_skip_when`
-predicate that held. Omitted when nothing was routed out. A skip is a
-declared scope decision, not a coverage failure, so it forces no
-verdict — but it is always disclosed, so a maintainer can see which
+`skipped: no touched surface`, naming the planner's reason (the
+`routes_on` patterns no changed file matched). Omitted when nothing
+was routed out. A skip is a declared scope decision, not a coverage
+failure, so it forces no verdict — but it is always disclosed, so a maintainer can see which
 lens did not look at the PR and why.
+
+### Large PR
+
+When the orchestrator reports the PR as large (contract §13g), one
+line: `Large PR (<size reasons>).` Omitted otherwise. It forces no verdict.
 
 ---
 
@@ -432,20 +442,20 @@ Example:
 ```
 ### Per-agent results
 
-| Agent | must fix | suggestion | could fix | future work | outstanding | Verdict |
-|---|---:|---:|---:|---:|---:|---|
-| Security Vulnerabilities | 3 | 0 | 0 | 1 | 4 | No-Go |
-| Supply Chain / Runner Safety | ERROR | ERROR | ERROR | ERROR | ERROR | ERROR |
-| F Prime C/C++ Design | 0 | 2 | 0 | 0 | 2 | Go |
-| Documentation Currency | 0 | 1 | 0 | 0 | 1 | Go |
-| Design | 0 | 0 | 0 | 0 | 0 | Go |
-| Architecture | 0 | 0 | 0 | 0 | 0 | Go |
-| Test Quality | 0 | 0 | 0 | 0 | 0 | Go |
-| Correctness | 0 | 0 | 0 | 0 | 0 | Go |
-| Operational | 0 | 0 | 0 | 0 | 0 | Go |
-| Maintainability | 0 | 0 | 0 | 0 | 0 | Go |
-| **CI safety** | — | — | — | — | — | **No-Go** — Supply Chain / Runner Safety failed: <reason> |
-| **Totals** | 3 | 3 | 0 | 1 | 7 | **No-Go** |
+| Agent | must fix | could fix | future work | outstanding | Verdict |
+|---|---:|---:|---:|---:|---|
+| Security Vulnerabilities | 3 | 0 | 1 | 4 | No-Go |
+| Supply Chain / Runner Safety | ERROR | ERROR | ERROR | ERROR | ERROR |
+| F Prime C/C++ Design | 0 | 2 | 0 | 2 | Go |
+| Documentation Currency | 0 | 1 | 0 | 1 | Go |
+| Design | 0 | 0 | 0 | 0 | Go |
+| Architecture | 0 | 0 | 0 | 0 | Go |
+| Test Quality | 0 | 0 | 0 | 0 | Go |
+| Correctness | 0 | 0 | 0 | 0 | Go |
+| Operational | 0 | 0 | 0 | 0 | Go |
+| Maintainability | 0 | 0 | 0 | 0 | Go |
+| **CI safety** | — | — | — | — | **No-Go** — Supply Chain / Runner Safety failed: <reason> |
+| **Totals** | 3 | 3 | 1 | 7 | **No-Go** |
 ```
 
 The CI safety row's rationale cites the failure verbatim (e.g.,
@@ -572,8 +582,8 @@ closing line (§5f) is still rendered.
 
 1. **Prompt injection detected at must-fix severity.** The
    supply-chain agent reports any outstanding `**must fix**` finding
-   whose finding-class is `prompt-injection`. Lower tiers (`could
-   fix`, `suggestion`) are flagged in the per-agent results but do
+   whose finding-class is `prompt-injection`. The lower tier (`could
+   fix`) is flagged in the per-agent results but do
    not by themselves trigger Recommend:Close — they may represent
    benign patterns (e.g. maintainer-authored AI detection mechanisms)
    that the maintainer will adjudicate.
@@ -768,7 +778,7 @@ self-heals historic duplicates on every run.
    consolidate (a false merge hides a finding; a false split is only
    noise).
 4. **Elect the canonical thread**: the earliest-posted duplicate;
-   ties broken by the highest triage tag (must fix > suggestion >
+   ties broken by the highest triage tag (must fix >
    could fix > future work).
 5. **Close each non-canonical duplicate**:
    - POST one reply per `post-inline-review` §3:
@@ -915,7 +925,7 @@ verdicts see.
   routed out appear in `Lenses skipped on this PR` with their
   predicate. None are silently dropped, and no tag is silently
   changed — §5j logs every promotion and non-promotion.
-- **P2 (prefer suggestions):** N/A for the aggregator (no inline
+- **P2 (concrete fix):** N/A for the aggregator (no inline
   comments).
 - **P3 (succinct):** the entire review body fits within roughly
   one screen on average. Tables are tables; bullets are one line

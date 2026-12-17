@@ -406,7 +406,7 @@ Append a maintainer ping per
   adjudicates.
 - **Unverified action `uses:` on a privileged workflow:** `**must
   fix**` if `permissions:` includes any `write` scope; else at least
-  `**suggestion**` with a SHA-pin suggestion block.
+  `**could fix**` with a SHA-pin suggestion block.
 - **Unverified new dependency on a privileged surface
   (install-time, build-time, runs CI):** `**must fix**`.
 - **Unverified new dependency on a developer-only surface
@@ -414,7 +414,7 @@ Append a maintainer ping per
 - **Local edit to vendored code without justification:** `**must
   fix**` (policy violation, regardless of severity).
 - **Generator output without input change:** at least
-  `**suggestion**` with a maintainer ping.
+  `**could fix**` with a maintainer ping.
 
 ---
 
@@ -466,14 +466,14 @@ Per surface, choose the cell content:
   path globs and the category's file-pattern definition), OR (b) the
   PR touched the surface but the agent has no outstanding findings on
   it.
-- **`<N must-fix>` / `<N suggestion>` / `<N could-fix>` —
+- **`<N must-fix>` / `<N could-fix>` —
   `<one-line description>`** when the PR touched the surface and the
   agent has outstanding findings on it. `N` is the count of currently-
   outstanding findings at the highest tier present on that surface;
   the description names the worst-tier finding in a single line
   (≤ 80 chars), e.g., `1 must-fix — action 'org/foo@main' unpinned in
   build-image.yml`. When multiple tiers are present on one surface,
-  combine: `2 (1 must-fix, 1 suggestion) — <highest-tier description>`.
+  combine: `2 (1 must-fix, 1 could-fix) — <highest-tier description>`.
 
 ### Coverage invariant
 
@@ -498,7 +498,7 @@ inferring coverage from absences.
 
 ```
 <!-- surfaces:
-- Dependencies: 1 suggestion — new package 'requests' lacks --hash pin
+- Dependencies: 1 could-fix — new package 'requests' lacks --hash pin
 - Vendored / submodule: clean
 - Build / test infrastructure: clean
 - Workflows / actions / scripts: clean
@@ -544,7 +544,7 @@ Use these display strings consistently:
   / vendored change / generator-output diff / review-system-integrity
   change that the agent did not pre-vet produces a finding (at minimum
   `**could fix**` with a maintainer ping). Never silently approved.
-- **P2 (prefer suggestions):** for SHA-pinning, the suggestion
+- **P2 (concrete fix):** for SHA-pinning, the suggestion
   block carries the exact `@<sha>` line. For hash-pinning a Python
   package, the suggestion includes `--hash=sha256:<hash>` when the
   agent can fetch an authoritative hash; otherwise the agent emits

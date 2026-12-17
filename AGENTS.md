@@ -97,6 +97,8 @@ Follow the relevant one instead of improvising:
 - Reviewing a requirements set before design: `fprime-requirements-review`.
 - Modifying pre-existing code (bug fixes, small changes, cleanup):
   `fprime-maintenance` — the doctrine of minimal effect.
+- Writing or changing Python (tools, build scripts, CI helpers):
+  `fprime-python-development` — format with `black` before committing.
 - Writing unit tests: `fprime-unit-testing`.
 - Filling the component development checklist from CodeQL/component-checks
   evidence: `fprime-component-checklist-review`.

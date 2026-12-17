@@ -329,33 +329,30 @@ Append a maintainer ping per
   for plausibly-intentional unreferenced surface: `**could fix**`
   with a maintainer ping.
 - **`maint-unclear-naming`** where the name contradicts behavior:
-  `**must fix**`; merely-vague names: `**suggestion**` with a
-  fenced suggestion block when the rename is file-local, `**could
-  fix**` when it would ripple across files.
+  `**must fix**`; merely-vague names: `**could fix**`.
 - **`maint-code-duplication`**: `**must fix**` for 3+ copies of
-  non-trivial logic; `**suggestion**` / `**could fix**` for two
-  copies depending on fix size.
+  non-trivial logic; `**could fix**` for two
+  copies.
 - **`maint-oversized-function`**, **`maint-deep-nesting`**,
-  **`maint-unclear-parameters`**: default `**suggestion**` when a
-  concrete decomposition fits a fenced block, else `**could
-  fix**`. Upgrade to `**must fix**` only when the complexity
+  **`maint-unclear-parameters`**: default `**could fix**`.
+  Upgrade to `**must fix**` only when the complexity
   plausibly hides a correctness risk (e.g., a guard clause whose
   inversion is easy to misread).
-- **`maint-inconsistent-local-convention`**: `**suggestion**` or
-  `**could fix**`; never `**must fix**` on its own.
+- **`maint-inconsistent-local-convention`**: `**could fix**`;
+  never `**must fix**` on its own.
 - **`maint-structural-hazard`**: `**must fix**` for brace-less
   multi-branch conditionals and asymmetric-exit ladders on flight
   paths — the fix (add braces, make every branch's exit explicit,
   add the terminal `else` / `default`) is small and usually fits a
-  fenced suggestion block; `**suggestion**` for single-statement
+  fenced suggestion block; `**could fix**` for single-statement
   guard clauses following an established file-local idiom.
 - **`maint-inexplicit-return`**: `**must fix**` when an existing
   status enum fits and the polarity is genuinely ambiguous;
-  `**suggestion**` / `**could fix**` when the meaning is locally
+  `**could fix**` when the meaning is locally
   obvious or the rename/retype would ripple across files.
 - **`maint-clever-code`**: `**must fix**` for side effects inside
   conditions and logic-bearing fall-through on flight paths;
-  otherwise `**suggestion**` with the plain-form rewrite in a
+  otherwise `**could fix**` with the plain-form rewrite in a
   fenced block. Cite the concrete misreading risk, not elegance
   preferences.
 - A **pure mechanical PR** (rename executed consistently,
@@ -393,7 +390,7 @@ CI-safety agents).
 ### Inline comment shape — anchoring to maintenance cost
 
 ```
-[Maintainability] **suggestion** `maint-unclear-parameters`: three positional booleans at the call site.
+[Maintainability] **could fix** `maint-unclear-parameters`: three positional booleans at the call site.
 
 A caller reading `configure(true, false, true)` cannot tell which
 flag is which; a transposition compiles silently. An enum per flag
@@ -412,7 +409,7 @@ configure(Mode::SAFE, Telemetry::ENABLED, Persistence::DISABLED);
 
 - **P1 (no omission):** every in-scope finding produces a comment,
   even at low confidence; the tag conveys severity.
-- **P2 (prefer suggestions):** renames, guard-clause flattening,
+- **P2 (concrete fix):** renames, guard-clause flattening,
   comment corrections, and dead-code deletions are usually
   expressible as fenced suggestion blocks — attach them whenever
   the fix is file-local.
