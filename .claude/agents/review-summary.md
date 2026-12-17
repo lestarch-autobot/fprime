@@ -418,14 +418,31 @@ what the verdicts see.
    (§Role). A row matches only when the rationale states the
    consequence; "could become" or "might reach" matches nothing. If
    no row matches, the tag stands. Record the matched row (or `none`)
-   — it is the log entry's reason.
+   — it is the log entry's reason. Three limits:
+   - `false-documented-claim` needs a false sentence that states a
+     requirement, the behavior of a command, event, telemetry channel,
+     parameter or port, or an operating limit. An example value, a
+     comment inside a function body, a test comment or imprecise
+     wording matches nothing.
+   - `cross-reviewer` needs a second open finding from a **different**
+     reviewer: the two rationales together state one of the other
+     rows' consequences (one names the entry point, the other the
+     defect), or both state the same defect at the same site. Two
+     unrelated remarks at one line match nothing.
+   - Every match needs `evidence`: the finding's own words that state
+     the consequence, copied verbatim (for `cross-reviewer`, also
+     `with_evidence` from the second finding). If you cannot copy such
+     words, the row does not match.
 3. **Promote** each finding that passes to `**must fix**`. Never
    demote: a reviewer's `**must fix**` is final here, and a
    maintainer resolving the thread is how a disputed one is settled
    (contract §0).
 4. **Record the promotion** in the summary input's `promotions` list
-   (`key`, one-line `consequence`, and `ci_safety: true` when it lies
-   in a CI-safety reviewer's CI-safety scope). No reply is posted on
+   (`key`, `row`, `evidence`, one-line `consequence`, `with` and
+   `with_evidence` for `cross-reviewer`, and `ci_safety: true` when it
+   lies in a CI-safety reviewer's CI-safety scope). The script rejects
+   the input when the row is unknown or a quote is not found in the
+   finding. No reply is posted on
    the thread and the reviewer's comment is not edited; the script
    keeps the promotion in the summary's hidden state, so it holds on
    later runs without being re-argued.

@@ -546,7 +546,10 @@ is authoritative; this section narrows the decision per cluster.
 
 - **Memory & lifetime (CPP-1, 2, 17, 19, 20):** default `**must
   fix**`. Downgrade to `**could fix**` only when the violation is
-  in obviously test-only code AND expressible as a one-line diff.
+  in obviously test-only code AND expressible as a one-line diff;
+  state that in the finding's `below_default` field. No other reason,
+  including a judged-low consequence, lowers the tag
+  (`post-inline-review` §2 enforces this).
 - **Asserts on untrusted inputs (CPP-4):** always `**must fix**`.
   Mirrors `security-review`'s framing.
 - **F Prime type idioms (CPP-3, 21, 22, 23, 24, 28, 35, 36, 37):** default

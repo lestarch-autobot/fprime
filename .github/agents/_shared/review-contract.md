@@ -82,14 +82,23 @@ demonstrate them from its own rationale — not `could fix`:
   driven by a ground-settable or uplinked value.
 - A code path that reports success (return status, event, telemetry)
   for an operation that in fact failed or was rejected.
-- A documented claim (component `docs/sdd.md`, user manual, Doxygen
-  comment) this PR makes false — including a superseded sentence left
-  standing beside its replacement.
+- A sentence in a component `docs/sdd.md`, the user manual or a
+  public-API Doxygen comment that this PR makes false and that states
+  a requirement, the behavior of a command, event, telemetry channel,
+  parameter or port, or an operating limit — including a superseded
+  sentence left standing beside its replacement. A false example
+  value, code comment or test comment is `could fix`.
 - A new ground-facing command, event, telemetry channel, or parameter
   absent from the document that enumerates them.
 - State left inconsistent on an error path.
 - A behavior change to an existing topology or deployment whose owner
   has not signed off.
+
+**A rule's default tag wins over this section.** When the rule a
+finding cites sets the tag ("always", or "default `must fix`" with a
+stated downgrade condition), a judged-low consequence does not lower
+it; only the rule's own downgrade condition does, given in the
+finding's `below_default` field (`post-inline-review` §2).
 
 When an agent judges one of the above to be below `must fix`, it says
 why in the comment's prose. The aggregator re-tags on consequence at
@@ -893,23 +902,41 @@ prompt as a filter on what to raise — a reviewer-side table measurably
 suppressed borderline findings, while the same table applied here
 removed per-run tag drift without touching recall.
 
-| The finding's own rationale demonstrates… | Tag after reconciliation |
-|---|---|
-| a reachable `FW_ASSERT`, bound violation or out-of-range index driven by a ground-settable, uplinked or hardware-supplied value | `must fix` |
-| success reported (status, event, telemetry) for an operation that failed or was rejected | `must fix` |
-| a documented claim (`docs/sdd.md`, user manual, Doxygen) the PR makes false, or a superseded sentence left beside its replacement | `must fix` |
-| a new ground-facing command, event, channel or parameter absent from the document that enumerates them | `must fix` |
-| state left inconsistent on an error path | `must fix` |
-| a behavior change to an existing topology or deployment without owner sign-off | `must fix` |
-| none of the above | the reviewer's tag stands |
+| `row` | The finding's own rationale demonstrates… | Tag after reconciliation |
+|---|---|---|
+| `ground-driven-assert` | a reachable `FW_ASSERT`, bound violation or out-of-range index driven by a ground-settable, uplinked or hardware-supplied value | `must fix` |
+| `false-success-report` | success reported (status, event, telemetry) for an operation that failed or was rejected | `must fix` |
+| `false-documented-claim` | a sentence in `docs/sdd.md`, the user manual or a public-API Doxygen comment that the PR makes false **and** that states a requirement, the behavior of a command, event, telemetry channel, parameter or port, or an operating limit (size, count, rate, range) | `must fix` |
+| `missing-ground-interface-entry` | a new ground-facing command, event, channel or parameter absent from the document that enumerates them | `must fix` |
+| `inconsistent-error-state` | state left inconsistent on an error path | `must fix` |
+| `unapproved-deployment-change` | a behavior change to an existing topology or deployment without owner sign-off | `must fix` |
+| `cross-reviewer` | together with an open finding of a **different** reviewer, one of the consequences above: one finding supplies the part the other lacks (e.g. one names the ground entry point, the other the unchecked index), or both independently state the same defect at the same site | `must fix` |
+| (none) | none of the above | the reviewer's tag stands |
 
 A row applies only when the rationale *states* the consequence — names
 the entry point, the failed operation, the false sentence. "Could
 become" or "might reach" does not match a row.
 
+`false-documented-claim` does not cover an example or illustrative
+value, a code comment inside a function body, a test comment, a
+changelog line, or wording that is imprecise but not false; those keep
+the reviewer's tag.
+
+Each promotion carries its `row` and `evidence`: the words of the
+finding (title, `Why`, `Fix` or `Evidence`) that state the consequence,
+quoted verbatim. A `cross-reviewer` promotion also carries `with` (the
+other reviewer's finding) and `with_evidence` quoted from it. The
+script rejects a promotion whose row is not in the table, whose quote
+is not found in the finding, or whose `with` finding belongs to the
+same reviewer (`post-inline-review` §4).
+
 - **Never demote** a reviewer's `**must fix**`. Arbitration is
   one-directional; a maintainer resolving the thread is how a
   disputed must-fix is settled (§0).
+- A reviewer's tag below a rule's stated default is not re-argued
+  here: the script rejects it at the lens unless the finding gives the
+  rule's own downgrade condition (`post-inline-review` §2), and lists
+  that reason in the promotion log.
 - Promote on the finding's own stated rationale, not on the
   aggregator's fresh analysis of the code. The aggregator does not
   analyze code (`review-summary` §Role); if the rationale

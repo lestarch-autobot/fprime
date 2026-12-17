@@ -103,7 +103,25 @@ Finding fields:
 | `remedy` | no | Short identifier of the remedy, equal across findings that one edit pattern fixes (drives rollups, §3). |
 | `low_confidence` | no | `true` adds the maintainer ping of contract §4. |
 | `concur_with` | no | `comment_id` of another lens's open thread that already covers this issue (from `inventory`). |
+| `below_default` | no | One sentence, ≤ 240 characters: the rule's own downgrade condition that this site meets. Required to tag `could fix` a class whose rule defaults to `must fix` (below). |
 | `follow_up_of` | no | Key of the lens's own prior finding whose attempted fix left this different problem. |
+
+**Rule defaults.** A class whose rule sets the tag is not lowered by
+"tag by consequence". The script rejects `could fix` for
+`cpp-fw-assert-on-untrusted-input`, `cpp-assert-side-effect`,
+`cpp-event-not-uniquely-traceable` and
+`design-needs-human-adjudication` (always `must fix`), and for
+`cpp-dynamic-memory-post-init`, `cpp-fw-buffer-ownership`,
+`cpp-rule-of-three-or-five`, `cpp-uninitialized-variable` and
+`cpp-non-virtual-public-dtor` unless `below_default` gives the rule's
+downgrade condition (`fprime-cpp-design` §3); the summary lists that
+reason. `future work` for a preexisting violation stays allowed.
+
+**Design adjudication.** The `design-review` findings file carries
+`"adjudication": { "needed": true | false, "reason": "<one sentence>" }`
+on every run. The script rejects the file when it is missing, when
+`needed` is `true` without an open `design-needs-human-adjudication`
+finding, or `false` with one. The answer is shown in the summary.
 
 `prior`, the CI-safety fields and `surfaces` are described in
 `re-review-state` §2 and contract §2. The script rejects the whole
@@ -168,7 +186,9 @@ rejected at aggregation.
   "lens_states": [ { "agent": "security-review", "...": "..." } ],
   "precheck": { "verdict": "clean | flagged | error", "surfaces": [], "reason": "" },
   "recommend_close": null,
-  "promotions": [ { "key": "<key>", "consequence": "<≤ 1 line>", "ci_safety": false } ],
+  "promotions": [ { "key": "<key>", "row": "<contract §14 row>", "evidence": "<verbatim quote from the finding>",
+                    "consequence": "<≤ 1 line>", "with": "<key, cross-reviewer only>",
+                    "with_evidence": "<verbatim quote, cross-reviewer only>", "ci_safety": false } ],
   "non_promotions": [ { "key": "<key>", "reason": "<≤ 1 line>" } ],
   "duplicates": [ { "key": "<key to close>", "into": "<key to keep>" } ],
   "closing_line": "<one short line>"

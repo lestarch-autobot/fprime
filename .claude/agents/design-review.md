@@ -338,6 +338,14 @@ should weigh in **before** deeper review is worthwhile:
   without a stated rationale, and the alternative is not obviously
   superior.
 
+**Answer the question on every run.** The findings file always carries
+`"adjudication": { "needed": true | false, "reason": "<one sentence>" }`
+(`post-inline-review` §2). Walk the five conditions above against the
+PR before writing it; the reason names the condition that holds, or
+says why none does. `needed: true` requires the finding below;
+`review_post.py` rejects a file without the field or with a field and
+findings that disagree.
+
 `design-needs-human-adjudication` is **always** `**must fix**` and
 **always** carries a code-owner ping (see "Code-owner ping" below).
 Low confidence is not a reason to omit it — the entire point is to
