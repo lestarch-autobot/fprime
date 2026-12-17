@@ -57,6 +57,7 @@ def test_L2_12(window, send, bench, check, require):
             elapsed_since_first_set("TB_SC_TIME"),
         )
         check("event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) count == 1")
+        check("event seqSched.RowSet(row=0) count == 2")
         require(
             "the last event seqSched.RowSet(row=0) precedes event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME)",
             last_precedes(
@@ -67,4 +68,8 @@ def test_L2_12(window, send, bench, check, require):
         require(
             "the first TimeBaseSet(TB_SC_TIME) of this start is in the record, in an earlier test",
             first_set_before_test("TB_SC_TIME"),
+        )
+        require(
+            "the last timeBaseSetter event before the opening marker is TimeBaseCleared",
+            override_cleared_before_test,
         )

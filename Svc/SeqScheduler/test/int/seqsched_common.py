@@ -943,6 +943,22 @@ def first_set_before_test(base):
     return judge
 
 
+def override_cleared_before_test(h):
+    """The last timeBaseSetter.TimeBaseSet or TimeBaseCleared event of this start before the opening marker of the
+    window is a TimeBaseCleared: no override is left set when the test begins. No such event fails."""
+    events, _ = this_start(h)
+    opening = h.window.start_marker
+    rows = [
+        e
+        for e in events
+        if e.short in ("timeBaseSetter.TimeBaseSet", "timeBaseSetter.TimeBaseCleared") and e.idx < opening.idx
+    ]
+    return (
+        bool(rows) and rows[-1].short == "timeBaseSetter.TimeBaseCleared",
+        f"last before the marker: {rows[-1].line if rows else None}",
+    )
+
+
 def bracket_both(bench):
     bracket(bench)
     bench.wait_samples(SAMPLE_B, 2)
