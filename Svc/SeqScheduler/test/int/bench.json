@@ -38,6 +38,7 @@
     "remove_files": "python3 {bench} remove-files",
     "copy_table": "python3 {bench} copy-file seq_sched.tbl seq_sched.after_clear",
     "compare_after_clear": "python3 {bench} compare-tables {dictionary} T-BASE=seq_sched.after_clear",
+    "compare_b_cleared": "python3 {bench} compare-tables {dictionary} T-BASE-B",
     "compare_validated": "python3 {bench} compare-tables {dictionary} T-BASE T-OTHER",
     "compare_faulty": "python3 {bench} compare-tables {dictionary} T-BASE T-TRUNC T-BADSUM T-OVER T-NOSEQ",
     "write_T_LONGNAME": "python3 {bench} write-table T-LONGNAME {dictionary}",

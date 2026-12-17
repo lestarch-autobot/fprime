@@ -15,6 +15,10 @@ def test_L5_6(window, send, bench, check, require):
             send("Ref.seqSched.LOAD_TABLE")
             send("Ref.seqSched.VALIDATE_TABLE", [""])
             bench.wait(26)
+            bench.action("count_dp")
+            send("Ref.seqSched.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             bracket(bench)
             require(FILE_TIME_AHEAD, file_time_ahead)
             check("event cmdDisp.OpCodeError count == 1")
@@ -55,6 +59,13 @@ def test_L5_6(window, send, bench, check, require):
             check("last(seqSched.RowsExecuted) == 1")
             check("last(seqSched.RowsPending) == 15")
             check("last(seqSched.RunningRow) == 16")
+            check("event seqSched.TableDumped count == 1")
+            require(NEW_PRODUCTS, new_products(1))
+            check(
+                "the data product file dumped after the completion report decodes to row 0 EXECUTED and every other "
+                "row PENDING",
+                product_states(0, 1, {0: "EXECUTED"}),
+            )
             check("last(seqSched.TableLoaded) == True")
     finally:
         with window(551, 552):

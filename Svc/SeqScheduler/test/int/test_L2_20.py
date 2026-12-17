@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("063 051 032 042 072"))
+@pytest.mark.req(*reqs("063 051 032 042 072 005 031"))
 def test_L2_20(window, send, bench, check, require):
     try:
         with window(360, 361):
@@ -19,6 +19,11 @@ def test_L2_20(window, send, bench, check, require):
                 [0, abs_time(bench, 12), "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
             )
             send("Ref.seqSchedB.CLEAR_TABLE")
+            bench.action("count_dp")
+            send("Ref.seqSchedB.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
+            bench.action("compare_b_cleared")
             bench.wait(16)
             send("Ref.seqSchedB.SAVE_TABLE")
             bench.action("read_table_b")
@@ -28,6 +33,9 @@ def test_L2_20(window, send, bench, check, require):
             )
             bench.wait(5)
             send("Ref.seqSchedB.LOAD_TABLE")
+            send("Ref.seqSchedB.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             bench.wait(18)
             send(
                 "Ref.seqSchedB.SET_ROW",
@@ -111,6 +119,22 @@ def test_L2_20(window, send, bench, check, require):
                 ),
             )
             check("event seqSchedB.TableLoaded(rows=0) count == 1")
+            check("event seqSchedB.TableDumped count == 2")
+            require(NEW_PRODUCTS, new_products(2))
+            check(
+                "first data product file of seqSchedB, dumped after the clear, decodes to 16 empty rows: empty file "
+                "name, not enabled, PENDING, zero time, ABSOLUTE, WAIT_FOR_RUNNING",
+                product_n(0, 2, empty_rows(), ALL_PENDING),
+            )
+            check(
+                "table file of Ref.seqSchedB after the clear and before the save == T-BASE-B, byte for byte",
+                compared("compare_b_cleared", ["T-BASE-B"]),
+            )
+            check(
+                "second data product file of seqSchedB, dumped after the load of the file of zero rows, decodes to 16 "
+                "empty rows, all PENDING",
+                product_n(1, 2, empty_rows(), ALL_PENDING),
+            )
             check("event seqSchedB.TableLoaded count == 2")
             check("event seqSchedB.TableLoadFailed count == 0")
             check("event seqSchedB.CmdRejected count == 0")

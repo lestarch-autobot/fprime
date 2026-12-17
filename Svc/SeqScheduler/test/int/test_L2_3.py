@@ -34,16 +34,25 @@ def test_L2_3(window, send, bench, check, require):
             ],
         )
         bench.wait(12)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         check("event seqSched.SeqRun count == 0")
         check("event seqSched.RowLate count == 0")
         check("last(seqSched.RowsPending) == 16")
         check("last(seqSched.NextRow) == 16")
+        check("event seqSched.TableDumped count == 1")
+        check(HELD_ROWS.format(table="T-BASE"), held_rows(t_base))
     with window(221, 222):
         require("STD")
         send("Ref.timeBaseSetter.SET_TIME_BASE", ["TB_SC_TIME"])
         try:
             bench.wait(24)
+            send("Ref.seqSched.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             bracket(bench)
         finally:
             send("Ref.timeBaseSetter.CLEAR_TIME_BASE")  # also after a failed procedure
@@ -58,3 +67,6 @@ def test_L2_3(window, send, bench, check, require):
             "row 1 run within 3 s after the time its SET_ROW carries",
             row1_after_its_set_row,
         )
+        check("event seqSched.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products(2))
+        check(RELEASED_ROWS, product_states(1, 2, {0: "SKIPPED", 1: "EXECUTED"}))

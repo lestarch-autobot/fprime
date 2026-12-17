@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("032 035 019 027 025 056 023 031 028 029 005 002 070"))
+@pytest.mark.req(*reqs("032 035 027 025 056 023 031 028 029 005 002 070"))
 def test_L7_1(window, send, bench, check, require):
     with window(700, 701):
         require("STD")
@@ -54,6 +54,9 @@ def test_L7_1(window, send, bench, check, require):
                 "WAIT_FOR_RUNNING",
             ],
         )
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         send("Ref.seqSched.SAVE_TABLE")
         send("Ref.seqSched.SET_ROW_ENABLED", [4, "ENABLED"])
         send("Ref.seqSched.LOAD_TABLE")
@@ -68,7 +71,7 @@ def test_L7_1(window, send, bench, check, require):
         check("event seqSched.SeqRun(row=6, fileName=short.bin) count == 1")
         check("event seqSched.SeqRun(row=7, fileName=short.bin) count == 1")
         check("event seqSched.TableSaved count == 1")
-        check("event seqSched.TableDumped count == 1")
+        check("event seqSched.TableDumped count == 2")
         check("event seqSched.TableLoaded count == 2")
         check("event seqSched.RowLate count == 0")
         check("event seqSched.RowEnabledSet(row=8, enabled=DISABLED) count == 1")
@@ -88,10 +91,16 @@ def test_L7_1(window, send, bench, check, require):
             "enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state",
             table_is_final,
         )
-        require("the data product file decoded was written in this test", new_product)
+        require(NEW_PRODUCTS, new_products(2))
+        check(
+            "the data product file dumped before the save decodes to row 6 EXECUTED, row 7 PENDING, row 8 SKIPPED and "
+            "every other row PENDING",
+            product_states(0, 2, {6: "EXECUTED", 7: "PENDING", 8: "SKIPPED"}),
+        )
         states = ["PENDING"] * 16
         states[6] = states[8] = "SKIPPED"
         check(
-            "data product file decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING",
-            product_is(t_final(), states, PAST_TIMES),
+            "the data product file dumped after the load decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, "
+            "every other row PENDING",
+            product_n(1, 2, t_final(), states, PAST_TIMES),
         )

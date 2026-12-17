@@ -31,6 +31,10 @@ def test_L5_4(window, send, bench, check, require):
             ],
         )
         bench.wait(24)
+        bench.action("count_dp")
+        send("Ref.seqSchedB.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket_both(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1")
@@ -52,6 +56,15 @@ def test_L5_4(window, send, bench, check, require):
         )
         check("last(seqSchedB.RunningRow) == 16")
         check("last(seqSchedB.RowsExecuted) == 0")
+        check("event seqSchedB.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products(1))
+        want = t_base_b()
+        want[0]["enabled"] = "ENABLED"
+        check(
+            "the data product file of seqSchedB dumped after long.bin completed decodes to row 0 short2.bin enabled "
+            "and PENDING, every other row and field as T-BASE-B and PENDING",
+            product_n(0, 1, want, ALL_PENDING),
+        )
         check("event seqSched.SeqDoneUnexpected count == 0")
         check("event seqSched.SeqRun count == 0")
         require("SeqSchedB samples >= 2", samples_b)
