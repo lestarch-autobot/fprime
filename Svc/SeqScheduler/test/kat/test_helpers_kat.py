@@ -2336,14 +2336,14 @@ def test_t_base_b_and_held_rows():
     assert sc.t_base_b()[0]["fileName"] == "short2.bin"
     assert sc.t_base_b()[1:] == sc.t_base()[1:]
 
-    def held(table, change=None):
+    def held(table, change=None, n=2):
         rows = table()
         for row in (0, 1):
             rows[row].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED", "fileName": "short.bin", "seconds": 77})
         got = dump_rows(rows)
         if change:
             change(got)
-        return simple(evidence={"read_dp": [dp(got, 4), dp(got, 5)]})
+        return simple(evidence={"read_dp": [dp(got, 4 + i) for i in range(n)]})
 
     assert holds(sc.held_rows(sc.t_base)(held(sc.t_base)))  # the row times are not compared
     assert holds(sc.held_rows(sc.t_base_b)(held(sc.t_base_b)))
@@ -2351,7 +2351,10 @@ def test_t_base_b_and_held_rows():
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[0].update(state="SKIPPED"))))
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(enabled="DISABLED"))))
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[0].update(timeBase="TB_WORKSTATION_TIME"))))
-    assert not holds(sc.held_rows(sc.t_base)(simple(evidence={"read_dp": [dp(dump_rows(sc.t_base()), 4)]})))  # one product
+    assert holds(sc.held_rows(sc.t_base)(held(sc.t_base, n=1)))  # live, in W1: the second product is not yet read
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(state="EXECUTED"), 1)))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, n=3)))
+    assert not holds(sc.held_rows(sc.t_base)(simple()))
 
 
 def test_second_instance_forms():
