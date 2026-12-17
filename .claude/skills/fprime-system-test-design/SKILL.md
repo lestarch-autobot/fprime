@@ -67,7 +67,13 @@ load error, never a verdict.
 **Coverage targets are part of the plan** and are set here, in the design
 phase, then confirmed at design review (`design-review`): `"coverage":
 {"ut": {"lines_min": N, "branches_min"?: N}, "system": {"lines_min": N,
-"branches_min"?: N}, "not_covered_ack": [...], "rationale": "..."}`.
+"branches_min"?: N, "unit": ["<UUT file or directory>", …]}, "not_covered_ack": [...], "rationale": "..."}`.
+`system.unit` names the UUT's sources (relative to the repository root): the
+system threshold is judged on those files alone, and every other
+instrumented file (the tester, test-support code) is reported beside it,
+not judged. Declare it whenever the tester is instrumented — a tester
+shared by several plans otherwise drags each plan's figure down by the
+commands that plan never sends.
 Baselines: UT `lines_min` ≥ 95 (100 where practical — the host build can
 force every error branch); on-target `lines_min` 75 (system-caused error
 branches cannot be forced without breaking test-as-you-fly). The planner
@@ -286,7 +292,7 @@ Two audiences, two artifacts:
   rendered `plan.md`, the helpers module with the `@planted_fault` declarations
   and the generated fault menu, outside the component tree; the plan
   also declares the **development-evidence coverage thresholds**,
-  `coverage: {"lines_min": %, "branches_min": %, "not_covered_ack":
+  `coverage: {"ut": {…}, "system": {…, "unit": […]}, "not_covered_ack":
   ["why each uncovered path is acceptable (waiver id, UT covers it,
   not plantable on the bench)", …]}` — read by `fth dev-campaign`
   (harness skill §3a), never by the RfR commands; an uncovered path
