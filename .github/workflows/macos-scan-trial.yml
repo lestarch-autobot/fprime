@@ -1,0 +1,78 @@
+# Trial only (not for merge): does the checklist clang-tidy plugin build and scan on macOS?
+name: "macOS scan trial"
+on:
+  push:
+    branches: ["devin/macos-scan-trial"]
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      CMAKE_EXPORT_COMPILE_COMMANDS: "ON"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          submodules: true
+      - uses: nasa/fprime-actions/setup@devel
+        with:
+          location: ${{ github.workspace }}
+      - name: "Build"
+        uses: nasa/fprime-actions/build@devel
+        with:
+          build-all: "true"
+          jobs: "4"
+      - name: "LLVM"
+        run: |
+          set -euo pipefail
+          date
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install llvm@15
+            echo "LLVM_PREFIX=$(brew --prefix llvm@15)" >> "$GITHUB_ENV"
+            echo "LINK=-undefined dynamic_lookup" >> "$GITHUB_ENV"
+            echo "NPROC=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends clang-tidy-15 llvm-15-dev libclang-15-dev clang-15
+            echo "LLVM_PREFIX=/usr/lib/llvm-15" >> "$GITHUB_ENV"
+            echo "LINK=" >> "$GITHUB_ENV"
+            echo "NPROC=$(nproc)" >> "$GITHUB_ENV"
+          fi
+          date
+      - name: "Tool and plugin"
+        run: |
+          set -euo pipefail
+          git clone -q -b devin/scan-coverage https://github.com/LeStarch/fprime-auto-checklist.git "$RUNNER_TEMP/tool"
+          pip install -q "$RUNNER_TEMP/tool"
+          date
+          cmake -S "$RUNNER_TEMP/tool/native" -B "$RUNNER_TEMP/plugin" -DCMAKE_BUILD_TYPE=Release \
+            -DClang_DIR="$LLVM_PREFIX/lib/cmake/clang" -DCMAKE_MODULE_LINKER_FLAGS="$LINK"
+          cmake --build "$RUNNER_TEMP/plugin" -j"$NPROC"
+          date
+          ls -l "$RUNNER_TEMP/plugin"
+      - name: "Scan"
+        run: |
+          set -uo pipefail
+          date
+          mkdir -p out
+          python3 -m fprime_auto_checklist scan --project . \
+            --clang-tidy "$LLVM_PREFIX/bin/clang-tidy" --tidy-plugin "$RUNNER_TEMP/plugin/libFprimeTidy.so" \
+            --jobs "$NPROC" --work-dir "$RUNNER_TEMP/work" -o out/checklist.sarif --markdown out/scan.md 2>&1 | tail -150
+          echo "exit: ${PIPESTATUS[0]}"
+          date
+          cat out/scan.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-${{ matrix.runner }}
+          path: |
+            out
+            ${{ runner.temp }}/work/**/*.log
+          retention-days: 7
