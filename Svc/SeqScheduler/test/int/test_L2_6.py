@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("013 014 017 045 012 040 041"))
+@pytest.mark.req(*reqs("013 014 017 045 012 040 041 019 020"))
 def test_L2_6(window, send, bench, check, require):
     with window(250, 251):
         require("STD")
@@ -28,7 +28,14 @@ def test_L2_6(window, send, bench, check, require):
         )
         bench.wait(21)
         send("CdhCore.cmdDisp.CMD_NO_OP_STRING", [252])
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bench.wait(23)
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("event seqSched.SeqRun(row=0, fileName=long.bin) count == 1")
@@ -61,6 +68,21 @@ def test_L2_6(window, send, bench, check, require):
         )
         check("row 1 run at least 15 s after row 0", run_gap(0, 1, 15))
         check("last(seqSched.RowsExecuted) == 3")
+        check("event seqSched.TableDumped count == 2")
+        require(NEW_PRODUCTS, new_products(2))
+        check(
+            "the first seqSched.TableDumped event lies between SeqRun(row=0) and SeqCompleted(row=0)",
+            dump_while_running(0),
+        )
+        check(
+            "the data product file dumped while long.bin runs decodes to row 0 EXECUTING and every other row PENDING",
+            product_states(0, 2, {0: "EXECUTING"}),
+        )
+        check(
+            "the data product file dumped after the last completion decodes to rows 0, 1 and 2 EXECUTED and every "
+            "other row PENDING",
+            product_states(1, 2, {0: "EXECUTED", 1: "EXECUTED", 2: "EXECUTED"}),
+        )
         check("last(seqSched.RowsWaiting) == 0")
         check(
             "a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 2 "
