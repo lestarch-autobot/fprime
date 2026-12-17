@@ -24,7 +24,7 @@ who authored the PR.
 - **The agent's job is to flag.** The maintainer's job is to
   adjudicate, dismiss, or merge with justification. A core
   maintainer resolving an agent's thread *is* that adjudication; the
-  agent accepts it and does not reopen or repost (§7 phase C).
+  agent accepts it and does not reopen or repost (§7).
 - A finding that appears legitimate *because* of the contributor's
   reputation is still flagged. Reputation is not evidence that the
   change is safe; only analysis is.
@@ -98,75 +98,71 @@ than lost — but the reviewer tags correctly in the first place.
 
 ---
 
-## 2. Per-agent review submission
+## 2. Per-lens findings and state (reported, not posted)
 
-Each **reviewer** agent submits its findings as a single GitHub PR
-review (event: `COMMENT`) containing **only inline comments** attached
-to the relevant diff lines. The review body contains a minimal hidden
-metadata block for aggregator consumption and re-review tracking — it
-does **not** contain a visible summary table.
+A **reviewer** agent does not write to the PR itself. It writes its
+findings to a findings file and runs
+`.claude/skills/post-inline-review/review_post.py lens`, which posts
+the threads the findings need (§9a) and prints one `lens-state:`
+line. The lens reports that line verbatim to the orchestrator. There
+is **no per-lens review object** on the PR: the visible output of a
+lens is its inline threads only, and its state is carried in hidden
+lines of the one summary review (§10).
 
-Review body shape (the ONLY content in the review body):
+Lens state (one JSON object; produced by the script, never
+hand-written):
 
 ```
-<!-- fprime-agent: <agent-name> v1 -->
-<!-- reviewed_head: <full 40-char head SHA the agent analyzed> -->
-<!-- counts: {"must_fix": N, "could_fix": N, "future_work": N, "outstanding": N} -->
-<!-- verdict: Go | No-Go -->
-<!-- run: N -->
-<!-- since_last_run: {"resolved": X, "still_open": Y, "newly_added": Z, "incorrect_fix": W, "improperly_resolved": V, "disagreements": U} -->
-<!-- unexplored_below_must_fix: N -->
-<!-- ledger_rows: N -->
+<!-- lens-state: {
+  "agent": "<agent-name>",
+  "reviewed_head": "<full 40-char head SHA the lens analyzed>",
+  "run": N,
+  "records": [ { "k": "<key>", "s": "<site>", "tag": "...", "ch": "inline | rollup | note | concur",
+                 "open": true, "cid": <comment id>, "title": "...", "path": "...", "line": N } ],
+  "since": { "resolved": X, "still_open": Y, "newly_added": Z, "incorrect_fix": W,
+             "improperly_resolved": V, "disagreements": U, "held_zero_commit": H },
+  "unexplored": N, "ledger_rows": N, "resolve_failed": [ "<thread url>" ],
+  "ci_safety": "Go | No-Go", "ci_safety_rationale": "...", "surfaces": { ... },
+  "sum": "<checksum>"
+} -->
 ```
 
-`unexplored_below_must_fix` is the count of below-must-fix candidate
-sites the lens deliberately left unexplored under the effort budget
-(§13b); it is `0` for an exempt lens (§13d) and tells a maintainer how
-much nit-tier surface was traded away for cost. `ledger_rows` is the
-size of the lens's enumerate-then-evaluate ledger (§13e).
+`records` is the lens's **ledger**: one record per finding the lens
+has ever raised, whatever channel showed it (§9a), each either `open`
+or closed with a reason. Every count and verdict is derived from the
+ledger and the live thread state, so a finding is counted exactly
+once. `unexplored` is the count of below-must-fix candidate sites the
+lens deliberately left unexplored under the effort budget (§13b); it
+is `0` for an exempt lens (§13d). `ledger_rows` is the size of the
+lens's enumerate-then-evaluate ledger (§13e).
 
-This metadata is machine-readable by the aggregator but invisible to
-human reviewers browsing the PR. The visible output of each reviewer
-is its inline comments only.
+`reviewed_head` is the authoritative record of which head the state
+describes. Consumers (the aggregator, re-review scoping, any external
+trigger deciding whether a PR needs a new pass) read it from the
+summary review.
 
-`reviewed_head` is the authoritative record of which head the
-metadata describes. It is needed because the metadata review is
-updated in place on re-runs (§6), and GitHub does not change a
-review's `commit_id` when its body is edited — so `commit_id` only
-records the head of run 1. Consumers (the aggregator, re-review Phase
-B, any external trigger deciding whether a PR needs a new pass) MUST
-read `reviewed_head` and fall back to `commit_id` only when the line
-is absent (metadata written before this field existed).
-
-### Column semantics
-
-- The four tag counts are **cumulative** across all runs of this agent
-  on this PR — every finding the agent has ever raised, never
-  decremented on resolution.
-- The **outstanding** count = currently-unresolved findings (sum
-  across tag tiers). On run 1 it equals the sum of the four tag
-  counts; on later runs it drops as the author fixes things.
-- These are metadata semantics. The aggregator's visible per-agent
-  table renders currently-open counts per tag computed from thread
-  state, and carries the cumulative sum as `raised (all runs)` in its
-  Since last run block (`review-summary` §5b).
+**Legacy.** PRs reviewed before this scheme carry one
+`<!-- fprime-agent: <name> v1 -->` metadata review per lens. The
+script reads `reviewed_head` and `run` from it and rebuilds the
+ledger from the lens's threads; it never updates or adds such a
+review.
 
 ### Verdict (Go / No-Go)
 
-- `Go` iff **outstanding must-fix == 0** AND the agent ran cleanly.
+- `Go` iff the lens has **no open must-fix record** AND ran cleanly.
 - Otherwise `No-Go`.
 
-Cumulative must-fix history does not block `Go`; what matters is
-what's still outstanding.
+Resolved must-fix history does not block `Go`; what matters is what
+is still open.
 
 ### Optional CI safety metadata
 
 Agents that contribute to CI safety (security, supply-chain) also
-include in their hidden metadata block:
+set in their findings file, and so in their lens state:
 
 ```
-<!-- ci_safety: Go | No-Go -->
-<!-- ci_safety_rationale: <one line> -->
+"ci_safety": "Go" | "No-Go",
+"ci_safety_rationale": "<one line>"
 ```
 
 `CI safety: No-Go` rule (applies to the security agent and the
@@ -176,22 +172,21 @@ future-work) triggers a CI No-Go.
 
 ### Supply-chain agent: surfaces emission
 
-The supply-chain agent (only) also emits a structured surfaces block
-in its hidden metadata, below the `ci_safety_rationale` HTML comment.
-The aggregator parses this block to render its `Supply-chain surfaces`
-table. One bullet per supply-chain scope category, in this fixed
-order, wrapped in a single HTML comment:
+The supply-chain agent (only) also sets a `surfaces` object in its
+findings file. The summary renders it as the `Supply-chain surfaces`
+table. One entry per supply-chain scope category, in this fixed
+order:
 
 ```
-<!-- surfaces:
-- Dependencies: clean | <one-line description>
-- Vendored / submodule: clean | <one-line description>
-- Build / test infrastructure: clean | <one-line description>
-- Workflows / actions / scripts: clean | <one-line description>
-- Generator output: clean | <one-line description>
-- Prompt-injection: clean | <one-line description>
-- Review-system integrity: clean | <one-line description>
--->
+"surfaces": {
+  "Dependencies": "clean | <one-line description>",
+  "Vendored / submodule": "clean | <one-line description>",
+  "Build / test infrastructure": "clean | <one-line description>",
+  "Workflows / actions / scripts": "clean | <one-line description>",
+  "Generator output": "clean | <one-line description>",
+  "Prompt-injection": "clean | <one-line description>",
+  "Review-system integrity": "clean | <one-line description>"
+}
 ```
 
 Cell-content rules:
@@ -203,13 +198,12 @@ Cell-content rules:
   it. Counts roll up the current outstanding triage-tag tiers. The
   one-line description names the worst-tier finding for the surface
   (e.g., `1 must-fix — action 'org/foo@main' unpinned in build-image.yml`).
-- The bullet order is fixed; every category appears on every run so a
+- The entry order is fixed; every category appears on every run so a
   reviewer can confirm coverage without inferring from absences.
 
 If the supply-chain agent FAILED (orchestrator reports
-`FAILED: <reason>`), the agent's review (with hidden metadata) is not
-posted and the aggregator handles surfaces emission as an error case
-(see `review-summary` §5).
+`FAILED: <reason>`), no lens state is reported and the summary shows
+the lens as an ERROR row (see `review-summary`).
 
 ---
 
@@ -273,94 +267,78 @@ This is a one-way orchestrator→agent prompt-level convention.
 
 ## 6. De-duplication
 
-Per-agent reviews are identified by their HTML comment marker
-(`<!-- fprime-agent: <name> v1 -->`). There is exactly **one** such
-review per agent per PR for the life of the PR: when re-running, the
-agent **updates the body of its existing review in place** (REST
-`PUT /repos/{o}/{r}/pulls/{n}/reviews/{id}`) rather than dismissing
-and resubmitting. Dismissal is not an option for these reviews —
-GitHub only allows dismissing `APPROVED` / `CHANGES_REQUESTED`
-reviews, and rejects it for `COMMENTED` ones with a 422 — and a body
-edit emits no new notification or timeline entry, so a quiet re-run
-produces no visible churn.
+The script (`post-inline-review`) is the only writer to the PR, and
+it never posts the same thing twice:
 
-Inline comments are identified by `(file_path, finding-key)` — see §7
-for finding-key. New inline comments on a re-run go in a separate
-review with an empty body (§10); if a re-run has no new inline
-comments, no such review is posted at all.
-
-The aggregator's review is identified by
-`<!-- fprime-review-summary v1 -->`. On re-runs the aggregator
-**updates it in place** when the review event is unchanged (the
-**quiet-run** path). It dismisses the prior review and submits a new
-one only when the event must flip between `APPROVE` and
-`REQUEST_CHANGES` (the event of a submitted review cannot be edited),
-or when the prior review is already `DISMISSED` (e.g. by branch
-protection's stale-review rule) so that no live review remains to
-update. Both paths leave exactly one live summary review on the PR.
+- A finding is identified by its `finding-key` (§7). A key that
+  already has a record in the lens's ledger is never posted again.
+- There is exactly **one** summary review per PR, identified by
+  `<!-- fprime-review-summary v1 -->`. On re-runs it is **updated in
+  place** when the review event is unchanged (the **quiet-run**
+  path). It is dismissed and resubmitted only when the event must
+  flip between `APPROVE` and `REQUEST_CHANGES` (the event of a
+  submitted review cannot be edited), or when the prior review is
+  already `DISMISSED`. Both paths leave exactly one live summary
+  review on the PR.
+- A lens's new threads go in one review with an empty body. A run
+  with no new threads posts **no review at all** — an empty review
+  object is never created.
 
 ### 6a. Cross-agent de-duplication (site-key + concurrence)
 
-The `finding-key` (§7) hashes in `agent_name`, so it de-duplicates
-only *within* one agent. To prevent ten reviewers from posting the
-same underlying issue as ten separate threads, every inline comment
-also carries an agent-agnostic **site-key**:
+The `finding-key` hashes in `agent_name`, so it de-duplicates only
+*within* one lens. To prevent ten reviewers from posting the same
+underlying issue as ten separate threads, every finding also carries
+an agent-agnostic **site-key**:
 
 ```
 site-key = sha256(file_path + "|" + anchor)
 ```
 
-`file_path` and `anchor` are computed exactly as for the finding-key
-(§7 / `.claude/skills/re-review-state/SKILL.md` §2). Two comments with the
-same site-key are anchored to the same spot; whether they are the
-same *issue* is decided by the concurrence rule below. Footers that
-carry a site-key use the `v2` marker (§9); `v1` footers without a
-site-key remain valid and readable.
+Two findings with the same site-key are anchored to the same spot;
+whether they are the same *issue* is decided by the concurrence rule.
 
 **First-poster-wins concurrence rule.** Reviewer sessions run
 sequentially in a fixed order, and the lenses inside a session run in
-registry order (orchestrator §Sequence, §13a). During Phase A each reviewer
-inventories **all** agents' prior inline comments on the PR (any
-`fprime-agent:` footer, not just its own), indexed by site-key.
-Before posting a new finding, the reviewer checks for an existing
-open thread at the same site-key:
+registry order (orchestrator §Sequence, §13a). Before writing its
+findings, a lens reads the other lenses' open threads from
+`review_post.py inventory`:
 
-- **Same underlying issue, different lens** → do NOT post a new
-  thread. Post one **concurrence reply** on the existing thread using
-  the concurrence body shape (§9). The concurring agent still counts
-  the finding in its own hidden metadata (Priority 1 is preserved:
-  the finding is counted and visible, just not re-posted as a
-  separate thread). If the concurring agent's severity is **higher**
-  than the thread's current tag (e.g. it would say `must fix` where
-  the original said `could fix`), the concurrence reply states the
-  escalated tag, and the concurring agent's metadata carries it as
-  outstanding at its own severity so verdicts stay correct.
-- **Same spot, genuinely different issue** → post normally. The
+- **Same underlying issue, different lens** → the lens sets
+  `concur_with` on its finding. The script opens no thread and posts
+  **no reply**; the concurrence is a record in the lens's ledger, so
+  the finding is still counted for that lens (Priority 1 is
+  preserved) and the summary lists the lens under `also:` on the
+  issue. Only when the concurring lens's tag is **stricter** than
+  the thread's does the script post one concurrence reply (§9)
+  stating it; the issue then counts at the stricter tag.
+- **Same spot, genuinely different issue** → a normal finding. The
   site-key match alone never suppresses a distinct finding.
 
-Resolution semantics on shared threads: a thread with concurrences is
-resolved only when the fix satisfies every concurring agent. Each
-concurring agent's Phase C (§7) treats the shared thread as its own
-for resolve / un-resolve purposes, keyed by its concurrence reply.
+A thread is resolved when the lens that opened it marks its finding
+`fixed`. A concurrence another lens still holds as `still_applies`
+goes on as that lens's note in the summary, under its own title, so
+no open thread describes a finding that is already fixed.
 
-**Aggregator post-pass backstop.** The aggregator runs a mandatory
-de-duplication post-pass on every run: it groups open agent-authored
-threads by site-key, detects duplicates the concurrence rule missed,
-replies on each non-canonical duplicate with a link to the canonical
-thread, and resolves it. Mechanics and canonical-thread election live
-in `review-summary` §5h. Reviewers MUST NOT un-resolve a
-thread closed by the aggregator's `reply-kind: duplicate-close` reply;
-they track their finding on the linked canonical thread instead.
+**Aggregation backstop.** At aggregation the script consolidates what
+the rule missed: open threads from different lenses with the same
+site-key and the same finding class are one issue — the earliest
+thread is kept, each later one is resolved **without a reply**, and
+its record becomes a concurrence on the kept thread. The aggregator
+may name further duplicate pairs at the same site-key that it judges
+semantically equivalent (`review-summary` §5h). When in doubt it does
+not consolidate: a false merge hides a finding; a false split is only
+noise.
 
 ---
 
 ## 7. Re-review behavior
 
-When an agent runs on a PR whose head has new commits since the
-agent's prior run, it executes phases A–D in order. Mechanics live in
-`.claude/skills/re-review-state/SKILL.md`.
+When a lens runs on a PR it has reviewed before, it follows
+`.claude/skills/re-review-state/SKILL.md`: inventory, analysis of the
+new head, one verdict per open finding, then the script.
 
-### Phase A — Inventory prior comments
+### Keys
 
 Every inline comment carries a hidden identity footer:
 
@@ -368,10 +346,7 @@ Every inline comment carries a hidden identity footer:
 <!-- fprime-agent: security-review; finding-key: <key>; site-key: <skey>; v2 -->
 ```
 
-(Legacy `v1` footers omit the site-key; agents parse both forms and
-recompute a best-effort site-key for `v1` comments when needed.)
-
-`finding-key` is a stable hash:
+(Legacy `v1` footers omit the site-key; the script reads both.)
 
 ```
 finding-key = sha256(
@@ -382,149 +357,93 @@ finding-key = sha256(
 )
 ```
 
-`anchor` is **not** a line number (lines drift). It is, in priority
-order: enclosing symbol name (function / class / FPP entity) + a
-40-char whitespace-stripped fingerprint of the offending line; failing
-that, the nearest stable structural anchor (file + symbol). The skill
-specifies the exact algorithm.
+`anchor` is **not** a line number (lines drift). It is the enclosing
+symbol name (function / class / FPP entity) plus a 40-character
+whitespace-normalized fingerprint of the offending line. The script
+computes it from the `symbol` and `line_text` fields of the finding.
 
-The agent fetches **all** agent-authored prior inline comments via
-the GitHub API (any `fprime-agent:` marker). It indexes its own
-comments (marker matches `<self>`) by `finding-key`, and indexes
-every agent-authored comment — its own and others' — by `site-key`
-for the cross-agent concurrence check (§6a). For each prior comment,
-the agent also fetches via GraphQL:
+### Scope of a re-run
 
-- **Resolution status** of the parent review thread (`isResolved`,
-  `resolvedBy`).
-- **Reply chain** on the thread (any comments authored by users other
-  than the agent itself).
-
-Resolution status drives the maintainer-adjudicated and
-improperly-resolved cases below — `resolvedBy.login` is checked
-against the core-maintainer set from
-`.claude/skills/maintainer-lookup/SKILL.md` §1b; the reply chain
-drives disagreement handling (see §11).
-
-### Phase B — Run scope checker on the new head
-
-Re-run full analysis against the new head commit, producing the
-current set of finding-keys.
-
-**Re-review scope for new findings (runs ≥ 2).** Let
-`last_reviewed_head` be the `reviewed_head` recorded in the agent's
-own prior metadata review (§2; fall back to that review's `commit_id`
-if the line is absent). Then:
+Let `last_reviewed_head` be the `reviewed_head` in the lens's prior
+state. Then:
 
 - **Must-fix candidates** are always in scope across the whole PR diff
   (`<base>...<head>`), exactly as on run 1.
-- **Below-must-fix new findings** (`could fix`,
-  `future work`) are in scope only where the incremental diff
+- **Below-must-fix new findings** (`could fix`, `future work`) are in
+  scope only where the incremental diff
   `<last_reviewed_head>...<head>` reaches, applying the same
   introduced/preexisting rules as `.claude/skills/pr-diff-scoping/SKILL.md`
-  with the incremental diff in place of the PR diff: a line added or
-  modified since the last review, or unchanged code newly reached by
-  such a line. Below-must-fix issues on code untouched since
-  `last_reviewed_head` are outside this run's scope; they were already
-  in scope on the run that reviewed that code, so silence there is
-  not a new omission (Priority 1 applies to in-scope findings).
-- Findings with a **prior finding-key** (rows 1–5 of Phase C) and
-  **incorrect-fix follow-ups** are unaffected by scoping — they are
-  matched, resolved, un-resolved, or escalated across the whole PR.
+  with the incremental diff in place of the PR diff. Below-must-fix
+  issues on code untouched since `last_reviewed_head` were in scope
+  on the run that reviewed that code, so silence there is not a new
+  omission (Priority 1 applies to in-scope findings).
+- **Zero-commit guard.** When `last_reviewed_head == <head>` the
+  author has changed nothing, and the script posts **no new
+  below-must-fix finding** from that lens — neither thread nor note.
+  It reports the number held. A new must-fix is still posted.
+- Findings with a prior key and incorrect-fix follow-ups are
+  unaffected by scoping — they are matched, resolved, un-resolved, or
+  escalated across the whole PR.
 - If `last_reviewed_head` cannot be resolved or compared (e.g. it was
-  discarded by a force-push and the compare returns 404), or
-  `last_reviewed_head == <head>`, fall back to the full PR diff for
-  all tiers. When in doubt, widen the scope, never narrow it.
+  discarded by a force-push), fall back to the full PR diff for all
+  tiers. When in doubt, widen the scope, never narrow it.
 
 The point is that a re-run responds to what the author changed:
 reposting low-severity observations on code the author has not
-touched since the last pass is churn, not review. Mechanics live in
-`.claude/skills/re-review-state/SKILL.md` §2a.
+touched since the last pass is churn, not review.
 
-### Phase C — Match and act
+### Match and act
 
-| Prior key | Current key | Thread state | Meaning | Action |
-|---|---|---|---|---|
-| present | present | not resolved, no contributor replies | Same finding still applies | **Do nothing.** Leave comment as-is. **Never repost.** |
-| present | present | **resolved by a core maintainer** | **Maintainer adjudicated.** The maintainer has decided the finding does not need to be fixed. | **Do nothing.** Leave the thread resolved; no reply, no un-resolve, no repost — on this and every later run. The resolved thread counts against `outstanding` via the Phase D recomputation. |
-| present | present | **resolved by anyone else** | **Improperly resolved.** Finding still applies on the new head. | **Un-resolve + reply.** GraphQL `unresolveReviewThread`; reply with the improper-resolution body shape (§9). Append maintainer ping per §4. Increment `improperly resolved` in Since-last-run. |
-| present | present | not resolved, but contributor has replied | Possible disagreement | **Reply + escalate** per §11. Increment `disagreements escalated` in Since-last-run. |
-| present | absent | not resolved | Cleanly fixed | **Resolve:** reply `[<review_label>] Fixed in <sha>.` + GraphQL `resolveReviewThread`. |
-| present | absent | already resolved | Already settled (resolved by the agent on an earlier run, by a core maintainer, or by the contributor after fixing) | **Do nothing.** No reply, no re-resolve. |
-| absent | present, same `(file, symbol)` as a prior but different `finding_class` | n/a | Author attempted a fix that left a different problem in the same spot | **Incorrect-fix follow-up:** new inline comment, body starts with `[<review_label>] **<tag>** Follow-up to <link to prior>: <new issue>`. |
-| absent | present, no related prior, **another agent's open thread shares the site-key and describes the same issue** | n/a | Cross-agent duplicate (§6a) | **Concurrence reply** on the existing thread per §6a / §9; count the finding in own metadata; do not open a new thread. |
-| absent | present, no related prior | n/a | Brand-new finding (new code) | **Post a new comment.** |
+The lens gives each of its open findings a verdict — `still_applies`
+or `fixed` — from the code on the new head, never from a reply. The
+script then acts:
 
-### Phase D — Update per-agent review metadata
+| Lens verdict | Thread state | Meaning | Action |
+|---|---|---|---|
+| still applies | not resolved, no contributor replies | Same finding still applies | **Do nothing.** **Never repost.** |
+| still applies | **resolved by a core maintainer** | **Maintainer adjudicated.** The maintainer has decided the finding does not need to be fixed. | **Do nothing** — on this and every later run. The finding is closed in the ledger. |
+| still applies | **resolved by anyone else** | **Improperly resolved.** | **Un-resolve + one reply** with the improper-resolution body shape (§9) and maintainer ping per §4. |
+| still applies | not resolved, but contributor has replied | Possible disagreement | **One reply + escalate** per §11. |
+| fixed | not resolved | Cleanly fixed | **Resolve the thread silently** (GraphQL `resolveReviewThread`). No reply. |
+| fixed | already resolved, or the finding is a note | Already settled | **Do nothing.** |
+| new finding in the same symbol as a prior one, different `finding_class` (`follow_up_of`) | n/a | Author attempted a fix that left a different problem | **Incorrect-fix follow-up:** new thread carrying `Follow-up to: <link to prior>`. |
+| new finding covered by another lens's open thread at the same site-key | n/a | Cross-agent duplicate (§6a) | **Concurrence** recorded in the ledger; no thread, no reply unless stricter. |
+| new finding, no related prior | n/a | Brand-new finding | **Route** to a thread, a rollup or a note (§9a), subject to the zero-commit guard. |
 
-Update the body of the prior metadata review in place (§6) with the
-refreshed hidden metadata: `reviewed_head` (the new head), cumulative
-tag counts, `outstanding`, `run`, `since_last_run`, verdict. Never
-dismiss it and never post a second metadata review. The
-Since-last-run metadata carries six counters:
-
-- `X resolved` — own threads that became resolved since the prior
-  run, however they got there (agent, core maintainer, or contributor
-  after fixing): `max(0, R − R_prev)` per the recomputation below.
-- `Y still open` — prior findings that still apply (unchanged threads).
-- `Z newly added` — brand-new findings posted this run.
-- `W incorrect-fix follow-ups` — same-spot-different-finding-class new
-  comments posted this run.
-- `V improperly resolved` — threads the agent had to un-resolve this
-  run because the finding still applied.
-- `U disagreements escalated` — threads on which contributor pushback
-  triggered a maintainer ping this run.
-
-### Cumulative columns under re-review
-
-- Tag columns increment when new findings appear.
-- Tag columns NEVER decrement on resolution. (Priority 1 guarantee.)
-- `outstanding` is **recomputed from thread state every run, never
-  carried forward incrementally**: `outstanding = (cumulative tag-column
-  sum) − R`, where `R` = number of threads the agent counts in its tag
-  columns whose `isResolved` is true after this run's Phase C actions
-  (threads the agent replied `Fixed in` to but could not resolve for
-  permission reasons also count; threads it tried to un-resolve as
-  improperly resolved do not). `R_prev` = prior cumulative sum −
-  prior `outstanding`. A thread therefore counts as resolved exactly
-  once, no matter how many runs it stays resolved or whether its
-  finding-key later disappears.
+The script refuses to run while an open finding has no verdict, so no
+thread is ever resolved because a lens forgot to mention it.
 
 ### Resolution mechanism
 
-Belt-and-suspenders, using the appropriately-permissioned `TOKEN` the
-external trigger provides:
-
-- GraphQL `resolveReviewThread` mutation collapses the thread in the
-  PR UI.
-- A REST reply `[<review_label>] Fixed in <commit-sha>.` keeps an audit trail.
-
-If `resolveReviewThread` fails, the reply alone is acceptable
-degradation; the thread still counts toward `R` above, and later runs
-skip it (an own `Fixed in` reply is already present).
+A clean fix resolves the thread and says nothing: the resolved thread
+*is* the record, and a `Fixed in <sha>` reply is one more
+notification about something the author already knows. If
+`resolveReviewThread` is refused, the script does **not** fall back
+to a reply. It records the thread in `resolve_failed`, and the
+summary shows a warning line at the very top with the links until
+the threads are resolved — a visible defect in the review system's
+permissions rather than a quiet degradation. Threads that carry a
+legacy `Fixed in` reply are recognized as fixed.
 
 ### Guardrails (never)
 
-- **Never repost** a finding whose `finding-key` matches an existing
-  comment from the same agent on this PR.
-- **Never resolve** a comment whose `finding-key` is still present on
-  the new head, even if the author replied "fixed".
+- **Never repost** a finding whose `finding-key` is already in the
+  lens's ledger, open or adjudicated.
+- **Never resolve** a finding that still applies on the new head,
+  even if the author replied "fixed".
 - **Never silently accept** a non-maintainer's resolution of a thread
-  whose `finding-key` is still present. Un-resolve it and reply per
-  the improperly-resolved row of phase C.
+  whose finding still applies.
 - **Never reopen, reply to, or repost** a thread a core maintainer
   resolved; that is the adjudication §0 defers to.
-- **Never argue.** On disagreement, the agent posts one polite
-  escalation reply + maintainer ping, then stops. Further back-and-
-  forth is for the maintainer (§11).
-- **Never decrement** a tag column. Resolution decrements only
-  `outstanding`.
-- **Never open a new thread** for a finding whose site-key matches
-  another agent's open thread describing the same issue — concur on
-  that thread instead (§6a).
-- **Never un-resolve** a thread the aggregator closed with a
-  `reply-kind: duplicate-close` reply; the canonical thread it links
-  is the live home of the finding.
+- **Never argue.** On disagreement, one polite escalation reply +
+  maintainer ping, then stop (§11).
+- **Never open a new thread** for a finding another lens's open
+  thread already describes at the same site-key — concur (§6a).
+- **Never post routine bookkeeping**: no `Fixed in` reply, no
+  ordinary concurrence reply, no duplicate-close reply, no per-lens
+  metadata review. That state lives in the hidden lines of the
+  summary.
+- **Never write to the PR except through the script.**
 
 ---
 
@@ -537,7 +456,7 @@ in strict order; the earlier wins.
 - If the agent saw something in-scope, it posts. Tag conveys
   importance; the agent does not gatekeep on "is it worth saying?"
   Scope is defined by the PR diff (`pr-diff-scoping`) and, on re-runs,
-  by §7 Phase B; a finding outside that scope is not "omitted".
+  by §7 "Scope of a re-run"; a finding outside that scope is not "omitted".
 - Low confidence is not a reason to omit (§4).
 - Every currently-true finding is reflected in the agent's summary
   counts even if its comment was inherited from a prior run.
@@ -566,15 +485,17 @@ in strict order; the earlier wins.
 
 ## 9. Inline comment body shape
 
-Three shapes, depending on whether the comment is a fresh finding, an
-improper-resolution reply, or a disagreement escalation.
+The script builds every body from the fields of the findings file
+(`post-inline-review` §2); a lens writes the fields, not the layout.
 
 ### Fresh finding (initial post on a thread)
 
 ```
-[<review_label>] **<tag>** <one-line description of the issue>
-
-<≤ 5 prose lines of why it matters / how to verify>
+[<review_label>] **<tag>** <title: one line, what is wrong, ≤ 100 characters>
+Why: <one sentence — the consequence, or the claim that is now false>
+Fix: <one sentence — the remedy; or `below` when a suggestion block follows>
+Evidence: <optional, one sentence — how to verify>
+Sites: <rollups only — see §9a>
 
 ```suggestion
 <concrete fix>          (omitted if no fix expressible)
@@ -591,13 +512,26 @@ cc @<maintainer1> @<maintainer2> — low-confidence finding, please confirm.
 `C++ Design`, `Documentation`, `Design`, `Test Quality`,
 `Correctness`, `Operational`, `Maintainability`).
 
-Total prose ≤ 6 lines. The reviewer-label prefix, suggestion block,
-maintainer-ping line, and HTML footer don't count toward the line
-budget.
+The title names the defect, not the rule it breaks. `Why`, `Fix` and
+`Evidence` are one sentence each, at most 240 characters; the script
+rejects a longer or multi-line field instead of posting it. A
+sentence that does not fit is a sign the finding is two findings or
+the rationale is being argued rather than stated.
+
+### 9a. Channels: where a finding is shown
+
+Every in-scope finding is reported (Priority 1); the channel only
+decides how much of the PR page it occupies.
+
+| Channel | What goes there | Rendered as |
+|---|---|---|
+| Inline thread | Every `must fix`. Any finding with a concrete suggestion block. Any below-must-fix finding whose understanding needs the code in view: behaviour changes, state-machine / sequence, ownership / lifetime, timing / resource. Low-confidence findings and incorrect-fix follow-ups. | One comment on the line. |
+| Rollup | Three or more other below-must-fix findings of the same `finding_class` in the same file that share one remedy. | One comment at the first site, with a `Sites:` line listing every site. Each site is its own ledger record. |
+| Note | Any other below-must-fix finding: self-explanatory from its title, no suggestion block, no code needed in view. | One line in the summary's collapsed Notes. No thread. |
 
 ### Improper-resolution reply
 
-Posted by the agent on a thread it un-resolved (see §7, phase C).
+Posted on a thread the script un-resolved (see §7).
 
 ```
 [<review_label>] **Improperly resolved.** This finding still applies on <sha>.
@@ -631,71 +565,52 @@ The `reply-kind` HTML attribute lets the agent recognize its own prior
 escalation replies on subsequent runs and avoid double-escalating the
 same thread.
 
-### Concurrence reply (cross-agent de-duplication, §6a)
+### Concurrence reply (stricter severity only, §6a)
 
-Posted by a reviewer on another agent's open thread that already
-covers the same underlying issue at the same site-key.
+Posted only when a concurring lens's tag is **stricter** than the
+tag of the thread it concurs on. An ordinary concurrence posts
+nothing.
 
 ```
-[<review_label>] **Concur** — also in scope for <my scope>: <≤ 1 line of lens-specific detail>[; severity from my scope: **<tag>**].
+[<review_label>] **Concur** — severity from this lens: **<tag>**. <the finding's Why sentence>
 
 <!-- fprime-agent: <name>; finding-key: <key>; site-key: <skey>; v2; reply-kind: concurrence -->
 ```
 
-The bracketed severity clause appears only when the concurring
-agent's tag is stricter than the thread's current tag. One
-concurrence reply per agent per thread; the `reply-kind: concurrence`
-attribute is the de-dup key on later runs.
+### Replies that are no longer posted
 
-### Severity-promotion reply (severity reconciliation, §14)
-
-Posted by the aggregator on a thread whose finding it promoted to
-`**must fix**` on the strength of the finding's own rationale.
-
-```
-[Summary] **Promoted to must fix** — <the §1a consequence the rationale demonstrates, ≤ 1 line>.
-
-The summary counts this finding as `must fix`; the original tag above stands as posted.
-
-<!-- fprime-review-summary; site-key: <skey>; v2; reply-kind: severity-promotion -->
-```
-
-One severity-promotion reply per thread, ever; the `reply-kind`
-attribute is the de-dup key across runs. Reviewers do not treat this
-reply as contributor pushback (§11) and never un-resolve or re-tag
-because of it.
+`Fixed in <sha>` replies, ordinary concurrence replies,
+`reply-kind: duplicate-close` replies and
+`reply-kind: severity-promotion` replies are not posted. Threads that
+carry them from earlier runs are read correctly: a duplicate-closed
+thread stays closed, and a promoted thread stays promoted.
 
 ---
 
 ## 10. Posting mechanics
 
-Inline review comments are posted through the GitHub Pull Request
-Review API. Mechanics, the suggestion-block syntax, the GraphQL
-mutations (`resolveReviewThread`, `unresolveReviewThread`), and the
-`TOKEN` env var live in `.claude/skills/post-inline-review/SKILL.md`.
+Everything is posted by
+`.claude/skills/post-inline-review/review_post.py`; the skill beside
+it documents the commands and the two input files. No agent calls a
+GitHub write endpoint directly.
 
-Each reviewer submits a single PR review (event: `COMMENT`) whose
-body is the hidden metadata block from §2 and whose inline comments
-are the findings. On re-runs the metadata body is updated in place
-(§6) and any new inline comments go in one additional empty-body
-review; a re-run with nothing new to say posts no review at all.
+- `review_post.py lens` posts a lens's new threads as one review
+  (event `COMMENT`, empty body), resolves and un-resolves threads,
+  posts the exceptional replies of §9, and prints the lens state
+  (§2). With nothing new to post it creates no review.
+- `review_post.py summary` posts the single summary review keyed by
+  `<!-- fprime-review-summary v1 -->`. The review event is
+  **`APPROVE`** when both CI safety and Merge readiness are `Go`,
+  **`REQUEST_CHANGES`** when either is `No-Go`. The body
+  (`review-summary`) carries `<!-- reviewed_head: <sha> -->`, the
+  `run` ordinal, and one hidden `lens-state` line per lens. On
+  re-runs it is updated in place when the event is unchanged, and
+  dismissed-and-resubmitted only when the event flips or the prior
+  review is already `DISMISSED` (§6).
 
-The aggregator submits a single PR review keyed by its HTML marker
-(`<!-- fprime-review-summary v1 -->`). The review event is:
-
-- **`APPROVE`** when both CI safety and Merge readiness are `Go`.
-- **`REQUEST_CHANGES`** when either verdict is `No-Go`.
-
-The review body contains the consolidated summary table (see
-`review-summary`) and carries the
-`<!-- reviewed_head: <sha> -->` line immediately after the marker.
-On re-runs the aggregator updates the body in place when the event
-is unchanged, and dismisses-and-resubmits only when the event flips
-or the prior review is already `DISMISSED` (§6).
-
-On an `APPROVE` event the aggregator additionally requests the core
+On an `APPROVE` event the script additionally requests the core
 maintainers (`maintainer-lookup` §1b) as reviewers, once per PR,
-recorded in its `<!-- maintainers_requested: -->` line
+recorded in the `<!-- maintainers_requested: -->` line
 (`review-summary` §5i). No other agent requests reviewers.
 
 ---
@@ -708,13 +623,12 @@ elevates to a code owner once and stops.
 
 ### Detection
 
-During phase C (§7), a thread qualifies for disagreement escalation
+On a re-run (§7), a thread qualifies for disagreement escalation
 iff ALL of the following hold:
 
-1. The prior `finding-key` is still present on the new head (the
-   finding still applies in the agent's view).
+1. The lens's verdict on the finding is `still_applies`.
 2. The thread is **not** resolved (resolved threads use the
-   improperly-resolved row of phase C instead).
+   improperly-resolved row of §7 instead).
 3. The thread has at least one reply from a user other than the
    agent itself.
 4. The agent has **not** already posted a `reply-kind: disagreement`
@@ -731,8 +645,8 @@ is the whole point.
 2. **Tag the code owner / maintainer** via
    `.claude/skills/maintainer-lookup/SKILL.md` (same 4-step lookup as §4).
 3. **Do not resolve the thread.** Leave it open for the maintainer.
-4. **Increment `disagreements escalated`** in the per-agent review's
-   `since_last_run` metadata (§7 phase D).
+4. The script counts the escalation under `disagreements` in the
+   lens state (§2).
 
 ### Relation to low-confidence pings (§4)
 
@@ -755,12 +669,11 @@ Each entry in `agent-registry.yml` carries a `role` field:
 - `orchestrator` — the single human entry point. Drives the reviewer
   sessions and then performs the aggregation itself. Posts no inline
   comments.
-- `reviewer` — posts inline comments only (no visible summary table).
-  Submits a single PR review (event: `COMMENT`) whose body contains
-  only a hidden metadata block (§2) and whose inline comments are the
-  findings.
-- `aggregator` — consumes per-agent hidden metadata and inline
-  comments, reconciles severity (§14), then submits ONE PR review
+- `reviewer` — writes findings and hands them to the posting script
+  (§10), which posts the inline threads they need. Reports its lens
+  state (§2); posts no review of its own.
+- `aggregator` — consumes the lens states and the open threads,
+  reconciles severity (§14), then has the script submit ONE PR review
   with event `APPROVE` or `REQUEST_CHANGES` based on the consolidated
   Go/No-Go verdict.
 
@@ -772,9 +685,9 @@ occupies is an orchestration decision (§13) and never changes what is
 posted:
 
 - Several `role: reviewer` lenses may share one review session. Each
-  lens still posts its own inline comments under its own
-  `review_label`, its own hidden-metadata review keyed by its own
-  marker (§2), and its own run ordinal. A reader of the PR cannot tell
+  lens still has its own findings file, its own inline comments under
+  its own `review_label`, its own lens state (§2), and its own run
+  ordinal. A reader of the PR cannot tell
   how lenses were packed.
 - The orchestrator executes the `role: aggregator` entry itself rather
   than delegating it to a further session; the aggregator's own file
@@ -824,9 +737,8 @@ candidate cheap to confirm from context already read.
 - Do not open new files or trace new call chains solely to firm up a
   `could fix` or `future work` item. Report those when already
   evident, and stop after roughly three per lens.
-- Note in the lens's hidden metadata how many below-must-fix
-  candidates were left unexplored:
-  `<!-- unexplored_below_must_fix: N -->`.
+- Note in the findings file how many below-must-fix candidates were
+  left unexplored: `unexplored_below_must_fix`.
 
 ### 13c. Slim first-pass reading (non-exempt lenses, run 1 only)
 
@@ -882,8 +794,8 @@ explicitly:
    ledger row is not itself a finding, and never posts.
 
 The ledger is the lens's working state, kept in its own session
-output, not posted to the PR; the hidden metadata records only its
-size: `<!-- ledger_rows: N -->`. The ledger fixes *what is examined*;
+output, not posted to the PR; the findings file records only its
+size: `ledger_rows`. The ledger fixes *what is examined*;
 it does not lower the bar for *what is reported* — Priority 1 (§8) and
 §1a apply to every row exactly as before. Safety lenses keep the ledger
 too: it is a completeness device, not a budget. The ledger of a
@@ -1005,13 +917,14 @@ become" or "might reach" does not match a row.
 - A promoted finding counts as `must fix` in the summary's Totals,
   `Outstanding must-fix items`, and both verdicts (§5c) — so a
   promotion can flip `Merge readiness` to `No-Go`.
-- Reviewer hidden-metadata counts are **not** rewritten (as in §5h):
-  each lens owns its own counts, and the aggregator adjusts only its
-  own consolidated rendering.
+- A lens's own ledger is **not** rewritten: the promotion is held in
+  the summary's hidden state, and the script applies it whenever it
+  counts or lists that finding.
 - Every promotion, and every deliberate non-promotion of a finding the
   aggregator considered, is recorded in the summary's promotion log
   (`review-summary` §5j) so the arbitration is auditable
   rather than silent.
-- The aggregator notes the promoted tag on the thread with one
-  `reply-kind: severity-promotion` reply (§9), once per thread ever,
-  so the maintainer reading the thread sees the tag the summary used.
+- A promotion posts no reply on the thread. The summary's numbered
+  must-fix list links the thread and states `promoted from <tag>`
+  with the consequence, so the reader meets the promotion where the
+  blockers are listed.

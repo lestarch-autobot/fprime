@@ -23,11 +23,12 @@ You **do not** analyze code yourself and you **do not** post inline
 comments. Your job is to drive the reviewer lenses in fixed order,
 gather their completion status, and then **execute the aggregator role
 yourself** (§Aggregation) instead of spawning a further session for
-it. The reviewer agents post every inline comment and every per-lens
-metadata review; the only GitHub write you make is the one
-consolidated summary review that `review-summary` defines,
-and while making it you are bound by every rule in that file — you
-still analyze no code and open no new threads.
+it. The reviewer lenses hand their findings to
+`.claude/skills/post-inline-review/review_post.py`, which posts every
+inline thread; the only GitHub write you make is the one
+consolidated summary review that `review-summary` defines, through
+the same script, and while making it you are bound by every rule in
+that file — you still analyze no code and open no new threads.
 
 How many sessions the reviewer set occupies is your decision, not the
 registry's, and it never changes what is posted (contract §12, §13a):
@@ -77,16 +78,11 @@ For a PR `#N` in repo `owner/repo` at head SHA `<sha>`:
 
    Every session's kickoff prompt carries the planner's
    `reading_order` list; no lens re-derives it.
-2. Compute the run ordinal for each reviewer from its newest prior
-   metadata review on PR `#N` (the review whose HTML marker matches
-   that reviewer's name): ordinal = that review's `run` line + 1, or
-   `1` if none exists. Do not count reviews — metadata reviews are
-   updated in place on re-runs (contract §6), so the count does not
-   grow. Ordinals are independent per reviewer — they may differ if
-   one reviewer was added to the registry later than another. Also
-   record each reviewer's `reviewed_head` (fallback: the review's
-   `commit_id`); a trigger deciding whether a PR needs another pass
-   compares it against the current head.
+2. Run ordinals and each reviewer's `reviewed_head` are kept in the
+   lens states inside the summary review (contract §2) and read by
+   the script; you do not compute them. `review_post.py inventory
+   --lens <name>` prints both when a trigger needs to decide whether
+   a PR needs another pass. Ordinals are independent per reviewer.
 3. **Pre-run prompt-injection metadata scan.** Before invoking any
    reviewer, run the `.claude/skills/prompt-injection-precheck/SKILL.md`
    skill against the PR's metadata surfaces (title, body, commit
@@ -121,14 +117,15 @@ For a PR `#N` in repo `owner/repo` at head SHA `<sha>`:
    directive block per lens in that session. Wait for each session to
    terminate before starting the next. Record a status **per lens**,
    not per session:
-   - `completed` — the lens finished, posted (or edited) its metadata
-     review on the PR, and reported no fatal error.
+   - `completed` — the lens finished and reported its `lens-state:`
+     line (contract §2). Keep that line exactly as reported; it is an
+     aggregation input and carries a checksum.
    - `skipped: no touched surface` — the lens was routed out per
      §"Routing", with the planner's `reason`.
    - `FAILED: <one-line reason>` — the lens raised a fatal error
      (e.g., TOKEN missing, GitHub API outage, unrecoverable internal
      error). If a session dies without per-lens statuses, every lens
-     in it that has not posted its metadata review is `FAILED:
+     in it that has not reported its lens state is `FAILED:
      <group> session terminated: <reason>`.
 5. After all sessions have terminated (whether completed or failed),
    **execute the aggregator role yourself** per §Aggregation, using
@@ -267,18 +264,20 @@ F Prime multi-agent review over PR #<N> in <owner>/<repo> at head
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Work the
 lenses one at a time, in the order given below, and finish one before
 starting the next. For each lens: read its agent file in full, adopt
-only that lens's scope and finding classes, and post its findings as
-that lens — its own `review_label` on every inline comment, its own
-hidden-metadata review keyed by its own marker (contract §2), its own
-run ordinal. Nothing about your output may reveal that the lenses
-shared a session.
+only that lens's scope and finding classes, write that lens's own
+findings file, and post it with
+`.claude/skills/post-inline-review/review_post.py lens` (skill
+`post-inline-review`; on run 2 or later, `re-review-state` first).
+Never write to the PR any other way. Nothing about your output may
+reveal that the lenses shared a session.
 
 The lenses do not pool their conclusions. A finding belongs to the
 lens whose scope covers it; when a later lens would repeat an earlier
-one at the same site, it concurs on that thread per contract §6a
-instead of opening a new one, and still counts the finding in its own
-metadata. Every lens is individually bound by Priority 1 — nothing
-in-scope is dropped because another lens already looked at the file.
+one at the same site, it sets `concur_with` on its finding per
+contract §6a instead of opening a new thread, and the finding still
+counts for it. Every lens is individually bound by Priority 1 —
+nothing in-scope is dropped because another lens already looked at
+the file.
 
 <CONTEXT MANDATE block>
 
@@ -289,8 +288,10 @@ in-scope is dropped because another lens already looked at the file.
 <effort-budget blocks for the lenses in this session, per §"Effort
 budget passed to the lenses">
 
-When every lens is done, report per lens: `<lens>: completed` or
-`<lens>: FAILED: <one-line reason>`, plus whether any GitHub
+When every lens is done, report per lens: `<lens>: completed`
+followed by the `lens-state: {...}` line the script printed, copied
+verbatim on one line, or `<lens>: FAILED: <one-line reason>`; plus
+whether any GitHub
 secondary rate limit / 403 / 429 was encountered. A failure in one
 lens does not stop the others — run the remaining lenses and report
 the failure.
@@ -320,11 +321,11 @@ implementations of every abstract interface the diff calls, verifying
 each passed parameter is honored. A diff that is internally
 consistent can still break callers or rely on ignored parameters.
 
-CROSS-AGENT DE-DUPLICATION: apply review contract §6a. Inventory ALL
-agents' prior inline comments by site-key; if another agent's open
-thread already covers the same underlying issue at the same site-key,
-post one concurrence reply on that thread instead of opening a new
-one, and still count the finding in your own hidden metadata.
+CROSS-AGENT DE-DUPLICATION: apply review contract §6a. Run
+`review_post.py inventory` for your lens; if another lens's open
+thread already covers the same underlying issue at the same site,
+set `concur_with` to that thread's comment id on your finding instead
+of raising it separately. Post no reply yourself.
 ```
 
 ### Reading-order block (all sessions; contract §13f)
@@ -353,8 +354,7 @@ re-routes, every documented claim the diff could falsify, every rule
 the lens's agent file enumerates. Disposition each row as `finding
 (<tag>)`, `clean (<why>)` or `out of scope (<lens>)`; leave none
 blank. Post findings only from `finding` rows; the ledger itself is
-never posted. Record its size in the hidden metadata as
-`<!-- ledger_rows: N -->`. The ledger fixes what you examine, not the
+never posted. Record its size as `ledger_rows` in the findings file. The ledger fixes what you examine, not the
 bar for what you report -- Priority 1 and contract 1a apply to every
 row.
 ```
@@ -392,14 +392,15 @@ session.
 ```
 You are the F Prime Security Vulnerability
 Reviewer. Please run a full security review of PR #<N> in
-<owner>/<repo> at head <sha>. This is run <security-run-ordinal> of
-your reviews on this PR.
+<owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from `security-review`.
-Post inline review comments per the contract. Your review body
-contains only the hidden metadata block (§2); no visible summary
-table.
+Post inline review comments per the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — supply-chain reviewer
@@ -408,13 +409,15 @@ table.
 You are the F Prime Supply Chain /
 Runner Safety Reviewer. Please run a full supply-chain and
 runner-safety review of PR #<N> in <owner>/<repo> at head <sha>.
-This is run <supply-chain-run-ordinal> of your reviews on this PR.
+Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from `supply-chain-review`.
-Post inline review comments per the contract. Your review body
-contains only the hidden metadata block (§2); no visible summary
-table.
+Post inline review comments per the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — F Prime C/C++ Design reviewer
@@ -422,15 +425,16 @@ table.
 ```
 You are the F Prime C/C++ Design
 Reviewer. Please run a full C/C++ design-rule review of PR #<N>
-in <owner>/<repo> at head <sha>. This is run
-<fprime-code-review-run-ordinal> of your reviews on this PR.
+in <owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from `fprime-code-review`
 and the rule set in `.claude/skills/fprime-cpp-design/SKILL.md`.
-Post inline review comments per the contract. Your review body
-contains only the hidden metadata block (§2); no visible summary
-table.
+Post inline review comments per the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — stale-documentation reviewer
@@ -438,9 +442,9 @@ table.
 ```
 You are the F Prime Stale Documentation
 Reviewer. Please run a full documentation-currency review of PR
-#<N> in <owner>/<repo> at head <sha>. This is run
-<stale-documentation-review-run-ordinal> of your reviews on this
-PR.
+#<N> in <owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from
@@ -448,8 +452,9 @@ your scope and finding classes from
 surfaces (component SDDs, user manual, how-tos, reference,
 tutorials, top-level docs, public-API comments) the PR's changes
 impact, then post inline review comments anchored on the doc files
-that need updating. Your review body contains only the hidden
-metadata block (§2); no visible summary table.
+that need updating. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — design reviewer
@@ -457,8 +462,9 @@ metadata block (§2); no visible summary table.
 ```
 You are the F Prime Design Reviewer.
 Please run a full design-fit review of PR #<N> in <owner>/<repo>
-at head <sha>. This is run <design-review-run-ordinal> of your
-reviews on this PR.
+at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from `design-review`.
@@ -469,8 +475,9 @@ does the design match the intent. When a human design-owner
 should intervene before deeper review is worthwhile, emit a
 `design-needs-human-adjudication` finding and ping code owners per
 your agent file. Post inline review comments per the contract.
-Your review body contains only the hidden metadata block (§2); no
-visible summary table.
+Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — architecture reviewer
@@ -478,8 +485,9 @@ visible summary table.
 ```
 You are the F Prime Architecture
 Reviewer. Please run a full architectural-erosion review of PR
-#<N> in <owner>/<repo> at head <sha>. This is run
-<architecture-review-run-ordinal> of your reviews on this PR.
+#<N> in <owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from
@@ -489,8 +497,9 @@ using the full baseline FPP and the selection guide in
 `docs/user-manual/framework/component-and-port-selection.md`, then
 check whether the PR's changes erode that architecture or misuse
 F Prime architectural primitives. Post inline review comments per
-the contract. Your review body contains only the hidden metadata
-block (§2); no visible summary table.
+the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — test-quality reviewer
@@ -498,16 +507,18 @@ block (§2); no visible summary table.
 ```
 You are the F Prime Test Quality
 Reviewer. Please run a full test-quality review of PR #<N> in
-<owner>/<repo> at head <sha>. This is run
-<test-quality-review-run-ordinal> of your reviews on this PR.
+<owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from `test-quality-review`.
 Determine whether new / modified FPP surface has corresponding
 test references, and whether the tests that exist actually assert
 observable behavior (vs. passing by construction). Post inline
-review comments per the contract. Your review body contains only
-the hidden metadata block (§2); no visible summary table.
+review comments per the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — correctness reviewer
@@ -515,8 +526,9 @@ the hidden metadata block (§2); no visible summary table.
 ```
 You are the F Prime Correctness Reviewer.
 Please run a full functional-correctness review of PR #<N> in
-<owner>/<repo> at head <sha>. This is run
-<correctness-review-run-ordinal> of your reviews on this PR.
+<owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from `correctness-review`.
@@ -534,8 +546,9 @@ not construct or describe exploits, and leave untrusted-input threat
 modeling to the security reviewer. Read every touched file in full
 and check the callers before filing; apply the confirmation
 discipline in your agent file. Post inline review comments per the
-contract. Your review body contains only the hidden metadata block
-(§2); no visible summary table.
+contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — operational-consequences reviewer
@@ -543,9 +556,9 @@ contract. Your review body contains only the hidden metadata block
 ```
 You are the F Prime Operational
 Consequences Reviewer. Please run a full operational-consequences
-review of PR #<N> in <owner>/<repo> at head <sha>. This is run
-<operational-consequences-review-run-ordinal> of your reviews on
-this PR.
+review of PR #<N> in <owner>/<repo> at head <sha>. Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from
@@ -557,9 +570,9 @@ honor every passed parameter; assess failure-path blast radius,
 quantified timing / resource budgets and preemption windows,
 configuration-space extremes, and quantified claims in the docs.
 Quantify findings, rank by mission impact, and label judgment
-calls as such. Post inline review comments per the contract. Your
-review body contains only the hidden metadata block (§2); no
-visible summary table.
+calls as such. Post inline review comments per the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 ### Directive — maintainability reviewer
@@ -568,8 +581,9 @@ visible summary table.
 You are the F Prime Maintainability &
 Readability Reviewer. Please run a full maintainability and
 readability review of PR #<N> in <owner>/<repo> at head <sha>.
-This is run <maintainability-review-run-ordinal> of your reviews
-on this PR.
+Run
+`review_post.py inventory` first: it tells you whether this is a
+re-run and what is already open.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. Apply
 your scope and finding classes from
@@ -579,8 +593,9 @@ change it safely — naming, function size and complexity, nesting,
 duplication, dead code, inline-comment accuracy, parameter shapes,
 and local-convention coherence. Anchor every finding to a concrete
 maintenance cost, never taste alone. Post inline review comments
-per the contract. Your review body contains only the hidden
-metadata block (§2); no visible summary table.
+per the contract. Hand your findings to
+`review_post.py lens` (contract §10); write nothing to the PR
+yourself.
 ```
 
 The orchestrator may adjust the thanks-line phrasing across runs;
@@ -603,15 +618,15 @@ Inputs the orchestrator already holds and passes into the role:
 - **Per-lens status** for every `role: reviewer` entry:
   `completed`, `skipped: no touched surface (<predicate>)`, or
   `FAILED: <reason>`. Render FAILED lenses as ERROR rows and skipped
-  lenses per `review-summary` §5b. When the planner reported
+  lenses per `review-summary` §5c. When the planner reported
   `size: large`, also pass its size reasons, so the summary can state
   the size (contract §13g). Force `CI safety: No-Go`
   and `Merge readiness: No-Go` whenever a CI-safety lens FAILED or did
   not run; force `Merge readiness: No-Go` whenever any lens FAILED,
   did not run, or has outstanding must-fix findings. A routed-out lens
   forces nothing. No silent fallback.
-- **The aggregation run ordinal**, from the prior summary review's
-  `run` line + 1.
+- **The lens states** — the `lens-state:` line of every completed
+  lens, unmodified.
 - **`precheck_verdict`** (`clean | flagged | error`) with the
   flagged-surfaces list or the one-line error reason. Render the
   pre-run prompt-injection alert per §5g when flagged; note the gap
@@ -623,19 +638,20 @@ Then, in this order:
    §5j) — apply the §14 decision table to each finding's own
    rationale, never demote a `must fix`, and record every promotion
    and every deliberate non-promotion in the promotion log.
-2. **De-duplication post-pass** (§5h) — group open agent-authored
-   threads by site-key, close each non-canonical duplicate with a
-   linking reply plus `resolveReviewThread`, and report the
-   consolidated count.
-3. **Spam / garbage check** (§5e) — if it fires, emit
-   `Recommend: Close` at the top, ping the maintainers, and force both
-   verdicts to No-Go.
-4. **Post or update the summary review** (§5d), and request the core
-   maintainers on an all-Go verdict (§5i).
+2. **De-duplication** (§5h) — name the duplicate pairs the script
+   cannot detect by itself; it closes them without a reply.
+3. **Spam / garbage check** (§5e) — if it fires, set
+   `recommend_close`, which puts `Recommend: Close` at the top, pings
+   the maintainers, and forces both verdicts to No-Go.
+4. **Write the summary input file and run
+   `review_post.py summary`** (`post-inline-review` §4). The script
+   computes the verdicts, posts or updates the one summary review
+   (§5d), and requests the core maintainers on an all-Go verdict
+   (§5i).
 
 If aggregation cannot complete (GitHub API outage, unparseable
 reviewer metadata), report `Summary: FAILED: <reason>` in the
-operator status line; the reviewers' findings are already on the PR.
+operator status line; the reviewers' threads are already on the PR.
 Being the aggregator never licenses the orchestrator to substitute its
 own judgement for a lens's: a lens that FAILED is reported as FAILED,
 never re-run inline and never quietly covered.
@@ -698,10 +714,10 @@ When a lens reports `FAILED`:
      determined solely by the CI-safety entries.
 
 **When a whole session dies** (crash, timeout, terminated) without
-per-lens statuses: every lens in it whose metadata review is absent or
-still records the prior `reviewed_head` is
-`FAILED: <group> session terminated: <reason>`. Lenses that had
-already posted at this head are `completed`. Never assume a session's
+per-lens statuses: every lens in it that did not report a
+`lens-state:` line is
+`FAILED: <group> session terminated: <reason>`. Threads such a lens
+had already posted are picked up from their footers on its next run. Never assume a session's
 later lenses ran, and never re-run a group to recover — a partial
 session is reported, not repaired.
 
@@ -732,25 +748,25 @@ merge-readiness axis. No silent fallback, no "good-enough" verdict.
 
 No special-case logic. On the second-and-later run on the same PR:
 
-- Each lens is invoked with an incremented `run-ordinal` in its
-  directive block.
+- Each lens learns its run ordinal from `review_post.py inventory`.
 - The slim first-pass reading block (contract §13c) is **omitted**
   from run ≥ 2 kickoff prompts. Re-review needs contract §6, §6a, §7
   and §11 in full; a lens that skipped them would repost,
   mis-resolve, or re-escalate. The must-fix-first budget (§13b) still
   applies, and the safety lenses remain exempt from both. The ledger
   (§13e) and reading-order (§13f) blocks are sent on every run.
-- Each reviewer handles re-review state internally per the contract
-  §7 (phases A–D) and `.claude/skills/re-review-state/SKILL.md`:
-  its metadata review is updated in place, new below-must-fix
-  findings are scoped to the diff since its `reviewed_head`, and a
-  quiet run posts nothing new.
+- Each reviewer handles re-review per the contract §7 and
+  `.claude/skills/re-review-state/SKILL.md`: it gives each of its
+  open findings a verdict, new below-must-fix findings are scoped to
+  the diff since its `reviewed_head`, a fixed thread is resolved
+  without a reply, and a run on an unchanged head posts no new
+  below-must-fix finding.
 - The summary is updated in place when the verdict event is
   unchanged, and dismissed-and-resubmitted only when the event flips
   (`review-summary` §5d).
 
 The orchestrator does not need to know whether this is run 1 or
-run N — it reads each prior `run` ordinal and increments.
+run N — the script reads each prior `run` ordinal and increments.
 
 ---
 

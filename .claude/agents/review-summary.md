@@ -1,6 +1,6 @@
 ---
 name: review-summary
-description: "Use to produce the consolidated F Prime multi-agent PR review summary. Consumes the per-agent hidden metadata and inline comments on a PR (from the security, supply-chain, C/C++ design, stale-documentation, design, architecture, test-quality, correctness, operational-consequences, and maintainability reviewers) and emits ONE PR review (APPROVE or REQUEST_CHANGES) with a combined results table (one row per agent plus a CI safety row), a supply-chain surfaces drill-down table, merge readiness verdict, outstanding must-fix bullets in collapsible details blocks, since-last-run delta, a severity-reconciliation promotion log, and (when triggered) a Recommend: Close section; on an all-Go verdict it requests the core maintainers as reviewers once per PR. Normally executed by the orchestrator itself after the reviewer sessions finish; separately invocable for debugging."
+description: "Use to produce the consolidated F Prime multi-agent PR review summary. Consumes the lens states reported by the reviewers (security, supply-chain, C/C++ design, stale-documentation, design, architecture, test-quality, correctness, operational-consequences, maintainability) and the PR's open review threads, applies severity reconciliation and the spam check, and has the review_post.py script post ONE PR review (APPROVE or REQUEST_CHANGES): merge and CI-safety verdicts and the numbered open must-fix list on top, everything else collapsed; on an all-Go verdict the core maintainers are requested once per PR. Normally executed by the orchestrator itself after the reviewer sessions finish; separately invocable for debugging."
 tools: Read, Grep, Glob, Skill
 ---
 <!-- title: F Prime PR Review Summary Aggregator -->
@@ -18,21 +18,25 @@ specifies the aggregation layer.
 
 ## Role
 
-You **consume** per-agent reviews on the PR (matched by HTML
-marker) plus the per-lens status list the orchestrator holds for
-every registry reviewer. You **produce** ONE PR review with event
-`APPROVE` or `REQUEST_CHANGES` based on the consolidated Go/No-Go
-verdict, keyed by HTML marker for re-run handling.
+You supply three judgements and one line of prose; the script
+`.claude/skills/post-inline-review/review_post.py summary` does
+everything else — counting, verdicts, layout, resolving, posting.
 
-You post **no new inline comment threads**. Your only thread-level
-writes are the replies-plus-resolves of the de-duplication post-pass
-(§5h) and the severity-promotion replies of severity reconciliation
-(§5j); your only other write beyond the summary review is the
-one-time maintainer review request on an all-Go verdict (§5i).
-You **do not** invoke other agents. You **do not** analyze
-code. You aggregate — and you arbitrate severity (§5j) strictly from
-the rationales the reviewers wrote, never from your own reading of
-the diff.
+1. **Severity reconciliation** (§5j) — which below-must-fix findings
+   the reviewers' own rationales show to be must-fix.
+2. **Duplicates** (§5h) — which open threads at one site describe the
+   same issue, beyond those the script detects itself.
+3. **Spam / garbage check** (§5e).
+4. The **closing line** (§5f).
+
+You write these into the summary input file
+(`post-inline-review` §4) together with the per-lens statuses and
+lens states the orchestrator holds, and run the script. You **do
+not** compose the review body, count findings, or call a GitHub write
+endpoint. You post **no inline comments and no replies**. You **do
+not** invoke other agents and you **do not** analyze code: severity
+is arbitrated strictly from the rationales the reviewers wrote, never
+from your own reading of the diff.
 
 This role is normally executed by the orchestrator itself once the
 reviewer sessions have settled (`review-orchestrator`
@@ -47,433 +51,93 @@ debugging.
 
 ## Inputs
 
-1. **Per-agent reviews** on the PR. Fetch all PR reviews; filter to
-   those whose body contains an `<!-- fprime-agent: <name> v1 -->`
-   marker matching a `role: reviewer` entry in the registry. Parse
-   the hidden metadata block (`reviewed_head`, counts JSON, verdict,
-   run ordinal, since-last-run JSON, optional CI safety fields);
-   `reviewed_head` falls back to the review's `commit_id` when
-   absent. Also enumerate
-   the reviewer's inline comments to count its open findings per tag
-   (§5b), count outstanding must-fix items, and extract their links.
-1a. **Open inline review threads** on the PR, for the per-agent table
-   cells (§5b), the de-duplication post-pass (§5h), and severity
-   reconciliation (§5j): all agent-authored threads (any
-   `fprime-agent:` footer) with their site-keys, tags, bodies,
-   concurrence replies, and resolution state.
+1. **Lens states** — the `lens-state:` line each completed lens
+   reported (contract §2), passed through unmodified. The script
+   verifies each line's checksum; never repair or retype one.
 2. **Per-lens status list** from the orchestrator, covering every
-   `role: reviewer` entry. Each entry is `<reviewer-name>:
-   <completed | skipped: no touched surface (<predicate>) | FAILED:
-   <reason>>`. Treat this as the authoritative source of truth for
-   failure state — do not infer failure from the absence of a
-   metadata review (which could also be a not-yet-posted review on a
-   slow run). How many sessions the lenses ran in is not an input and
-   never appears in the summary: a grouped lens is rendered exactly
-   like a solo one.
-3. **The PR metadata** — title, body, file list, contributor login,
-   commit count, head SHA. Used by §5e (spam check) and the
-   merge-readiness rationale.
+   `role: reviewer` entry: `completed`, `skipped: no touched surface
+   (<predicate>)`, or `FAILED: <reason>`. This is the authoritative
+   failure signal. How many sessions the lenses ran in is not an
+   input and never appears in the summary.
+3. **Open review threads**, for §5h and §5j: `review_post.py
+   inventory --lens review-summary` lists every agent-authored open
+   thread with its site-key, tag, title and link.
+4. **The PR metadata** — title, body, file list, contributor login,
+   commit count, head SHA. Used by §5e and as `author` / `head` in
+   the summary input.
+5. **`precheck_verdict`** and its flagged surfaces (§5g).
 
 ---
 
 ## Output
 
 ONE PR review (NOT an issue comment), keyed by
-`<!-- fprime-review-summary v1 -->`. The review event is:
+`<!-- fprime-review-summary v1 -->`, posted by the script. The review
+event is `APPROVE` when both CI safety and Merge readiness are `Go`,
+`REQUEST_CHANGES` when either is `No-Go`. Exactly one live summary
+review exists on the PR (§5d).
 
-- **`APPROVE`** when both CI safety and Merge readiness are `Go`.
-- **`REQUEST_CHANGES`** when either verdict is `No-Go`.
-
-On re-runs the aggregator **updates its prior review in place** when
-the event is unchanged, and dismisses-and-resubmits only when the
-event flips or the prior review is already `DISMISSED` (§5d). Either
-way exactly one live summary review exists on the PR.
-
-Per-agent finding details are wrapped in `<details>` blocks so
-maintainers can expand them on demand without cluttering the default
-view.
-
-Body shape:
+The body is rendered by the script, not written by you. What is
+always visible is what a maintainer needs to decide; everything else
+is collapsed:
 
 ```
-<!-- fprime-review-summary v1 -->
-<!-- reviewed_head: <full head SHA this summary describes> -->
-<!-- run: N -->
-<!-- maintainers_requested: <comma-separated logins, or none> -->
-## Automated review summary  (run N)
+## Automated review summary (run N)
 
-### Recommend: Close
-**Recommend: Close** — <one-line summary, e.g., "prompt-injection attempt in PR-authored content; PR appears non-substantive">.
+⚠️ **2 fixed thread(s) could not be resolved by the bot** — resolve by hand: <links>
+                              (only when a resolve was refused)
 
-Indicators:
-- <indicator 1>
-- <indicator 2>
+### Recommend: Close          (only when §5e fires)
+### Pre-run prompt-injection alert   (only when flagged or error, §5g)
 
-cc @<maintainer1> @<maintainer2> — please confirm close.
+🔴 **Merge: No-Go** — 3 must-fix open
+🟢 **CI safety: Go**
 
-(omit this entire section unless the spam check in §5e fires)
+1. [Security] <title> — `path:line` · [thread](<link>) · also: Correctness
+2. [Design] <title> — `path:line` · [thread](<link>)
+3. [Operational] <title> — `path:line` · [thread](<link>) · promoted from could fix: <consequence>
 
-### Pre-run prompt-injection alert
-⚠️ The orchestrator's pre-run metadata scan flagged potential
-prompt-injection in PR-authored content before reviewers were
-invoked. All reviewers were warned via their kickoff prompts.
+- **Architecture** — FAILED: <reason>      (lenses that failed or did not run)
 
-Flagged surfaces:
-- <surface>: <pattern> — "<excerpt>"
+<details><summary>Notes (N) — minor, no thread</summary> one line each </details>
+<details><summary>Other open threads (N)</summary> one line each </details>
+<details><summary>All findings by lens</summary> open counts per tag, raised,
+   resolved, new this run, verdict — one row per registry reviewer </details>
+<details><summary>Supply-chain surfaces</summary> ... </details>
+<details><summary>Severity reconciliation (N promoted)</summary> ... </details>
 
-The supply-chain reviewer's inline findings below include full
-analysis of any prompt-injection content in the diff and metadata.
+Lenses skipped on this PR: <label> (<predicate>); ...
 
-(omit this entire section unless precheck_verdict is "flagged" or
-"error"; see §5g for the error variant)
-
-### Per-agent results
-
-Findings **open** at the reviewed head, by tag; everything ever raised is under *Since last run*.
-
-| Agent | must fix | could fix | future work | outstanding | Verdict |
-|---|---:|---:|---:|---:|---|
-| Security Vulnerabilities | 3 | 0 | 0 | 3 | No-Go |
-| Supply Chain / Runner Safety | 1 | 1 | 0 | 2 | No-Go |
-| F Prime C/C++ Design | 1 | 1 | 0 | 2 | No-Go |
-| Documentation Currency | 1 | 0 | 0 | 1 | No-Go |
-| Design | 1 | 0 | 0 | 1 | No-Go |
-| Architecture | 0 | 1 | 0 | 1 | Go |
-| Test Quality | 0 | 0 | 0 | 0 | Go |
-| Correctness | 1 | 0 | 0 | 1 | No-Go |
-| Operational | 0 | 1 | 0 | 1 | Go |
-| Maintainability | 0 | 2 | 0 | 2 | Go |
-| **CI safety** | — | — | — | — | **No-Go** — supply-chain has 1 must-fix in workflows |
-| **Totals** | 7 | 6 | 0 | 13 | **No-Go** |
-
-<details>
-<summary>Since last run</summary>
-
-| Agent | raised (all runs) | resolved | still open | newly added | incorrect-fix follow-ups | improperly resolved | disagreements escalated |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Security Vulnerabilities | 7 | 1 | 2 | 0 | 1 | 0 | 0 |
-| Supply Chain / Runner Safety | 2 | 0 | 2 | 0 | 0 | 0 | 0 |
-| F Prime C/C++ Design | 7 | 2 | 2 | 0 | 0 | 0 | 0 |
-| Documentation Currency | 3 | 1 | 0 | 1 | 0 | 0 | 0 |
-| Design | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| Architecture | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| Test Quality | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
-| Correctness | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| Operational | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| Maintainability | 3 | 1 | 2 | 0 | 0 | 0 | 0 |
-
-Duplicates consolidated this run: N (threads closed by the §5h post-pass)
-
-</details>
-
-(omit the Since last run block on run 1; on run 1 render the
-"Duplicates consolidated" line alone — not in a details block — when N > 0)
-
-<details>
-<summary>Supply-chain surfaces</summary>
-
-| Surface | Outstanding |
-|---|---|
-| Dependencies | clean |
-| Vendored / submodule | clean |
-| Build / test infrastructure | clean |
-| Workflows / actions / scripts | 1 must-fix — action `org/foo@main` unpinned in `build-image.yml` |
-| Generator output | clean |
-| Prompt-injection | clean |
-| Review-system integrity | clean |
-
-</details>
-
-<details>
-<summary>Outstanding must-fix items (7)</summary>
-
-**Security Vulnerabilities**
-- <terse must-fix summary> — <link>
-- <terse must-fix summary> — also: Correctness — <link>
-- ...
-
-**Supply Chain / Runner Safety**
-- action `org/foo@main` unpinned in `build-image.yml` — <link>
-
-**F Prime C/C++ Design**
-- <terse must-fix summary> — <link>
-
-**Documentation Currency**
-- <terse must-fix summary> — <link>
-
-**Design**
-- **Human design adjudication required.** <terse must-fix summary> — <link>
-
-</details>
-
-<details>
-<summary>Severity reconciliation (N promoted)</summary>
-
-| Finding | Reviewer tag | Summary tag | Consequence | Link |
-|---|---|---|---|---|
-| <terse finding summary> | could fix | **must fix** | reachable FW_ASSERT from ground-settable SA_INDEX | <link> |
-| <terse finding summary> | could fix | could fix (not promoted) | asserted consequence not demonstrated in the rationale | <link> |
-
-</details>
-
-(omit unless §5j considered at least one finding; see §5j)
-
-### Merge readiness
-**Merge readiness: No-Go** — security agent has 3 outstanding must-fix items.
-
-### Agents that did not run on this PR
-- <agent name> — not invoked.
-
-### Lenses skipped on this PR
-- <agent name> — no touched surface: <planner reason>.
-
-(omit unless the orchestrator routed at least one lens out; a skipped
-lens forces no verdict)
-
-### Large PR
-Large PR (<size reasons>).
-
-(omit unless the orchestrator reported the PR as large)
+Large PR (<size reasons>).      (only when the orchestrator reported the PR as large;
+                                  pass its reasons as `size_reasons`, a list)
 
 ---
 
-<one short, warm closing line — composed by the aggregator, see §5f>
+<closing line, §5f>
 ```
 
-The body is the ONLY GitHub-visible output. The orchestrator → agent
-thanks lives in the orchestrator's kickoff prompt; it does NOT appear
-in this comment.
+followed by hidden lines: one `lens-state` per lens and the summary
+state (promotions). Those hidden lines are the review system's
+memory across runs — concurrences, duplicates, notes, resolved
+findings and run ordinals live there instead of in replies and
+per-lens reviews.
 
----
-
-## §5a. Inputs (details)
-
-- Locate the prior aggregator review by HTML marker.
-- Locate each reviewer's prior review by its HTML marker.
-- Parse each reviewer's hidden metadata: tag counts,
-  outstanding, verdict, run ordinal, since-last-run counters,
-  optional CI-safety fields, and (supply-chain agent only)
-  the `<!-- surfaces: ... -->` block.
-- Read the open-thread state (Inputs 1a): the per-agent table's tag
-  cells are computed from it, not from the cumulative metadata tag
-  counts (§5b).
-
-The orchestrator's per-lens status list is the authoritative failure
-signal. If a lens is listed as `FAILED: <reason>` you MUST render its
-row as an ERROR row; if it is listed as `skipped: no touched surface`
-you MUST render it as a skipped row and disclose it (see §5b).
-
----
-
-## §5b. Output (details)
-
-### Table columns and rows
-
-- One row per reviewer in the registry's `role: reviewer` entry set,
-  in registry order, whatever session each ran in. Discover the set
-  from the registry — never from a fixed list of agent names, and
-  never from the reviews actually present on the PR. A reviewer added
-  to the registry since the last run appears automatically, with a
-  run ordinal of its own.
-- A reviewer the orchestrator routed out renders `—` in every numeric
-  cell and `skipped — no touched surface` in its `Verdict` cell. It
-  contributes nothing to `Totals` and forces no verdict (§5c). This
-  is distinct from both an ERROR row and a did-not-run agent.
-- A `CI safety` row immediately above `Totals`, rendered per the
-  "CI safety row in the per-agent results table" subsection below.
-  Its tag-count cells are `—` and do not contribute to `Totals`.
-- A `Totals` row at the bottom, computed across completed reviewer
-  rows only. ERROR rows and the `CI safety` row do not contribute
-  to `Totals`.
-
-### Cell semantics — open findings, not history
-
-- The four tag cells of a reviewer row count the findings **currently
-  open** on the reviewed head: the reviewer's own unresolved inline
-  threads plus the open threads it concurred on (contract §6a), each
-  at the tag the summary uses (the reviewer's tag, or `must fix`
-  after a §5j promotion). Compute them from thread state
-  (`isResolved`, tag) — never copy the reviewer's hidden-metadata tag
-  counts, which are cumulative and never decrement (contract §2), so
-  a resolved must-fix would otherwise sit under the `must fix` header
-  for the life of the PR. `outstanding` is the sum of the four cells.
-- The reviewer's verdict is still read from its metadata (§5c). If
-  its metadata `outstanding` differs from the rendered `outstanding`,
-  add one line below the table naming the lens and both figures;
-  never silently reconcile.
-- `Totals` counts each open thread **once**, at its strictest tag:
-  a thread shared by concurrence or consolidated by §5h appears in
-  every sharing reviewer's row but once in `Totals`, so `Totals` may
-  be lower than the column sum.
-- Cumulative history is not dropped: each reviewer's cumulative
-  tag-count sum is rendered as `raised (all runs)` in the Since last
-  run block.
-- The one-line caption above the table is fixed text; it tells the
-  reader which semantics the cells carry.
-
-### Recommend: Close section
-
-Emitted at the top of the comment when §5e fires. Omitted
-otherwise. Contains a one-line summary, the indicators that fired,
-and a maintainer ping.
-
-### CI safety row in the per-agent results table
-
-The CI safety verdict is rendered as a single record in the per-agent
-results table, placed immediately above the `Totals` row. Its tag-count
-cells are `—` (CI safety is a derived verdict, not a finding source);
-its `Verdict` cell carries the verdict and a brief one-line rationale
-when `No-Go`. Examples:
-
-```
-| **CI safety** | — | — | — | — | — | **Go** |
-| **CI safety** | — | — | — | — | — | **No-Go** — supply-chain has 1 must-fix in workflows |
-| **CI safety** | — | — | — | — | — | **No-Go** — Supply Chain / Runner Safety failed: <reason> |
-```
-
-The CI safety verdict reflects the two CI-safety contributors only
-(`security-review` and `supply-chain-review`); failures or findings
-from the other reviewers do not affect it (per §5c). When `No-Go`,
-the rationale names the blocking contributor and the headline cause
-(e.g., `supply-chain has 1 must-fix in workflows`,
-`security has 2 must-fix in category-8`). When either CI-safety
-reviewer is FAILED or did-not-run, the rationale reads
-`<Agent display name> failed: <reason>` or
-`<Agent display name> did not run`.
-
-There is no separate `### CI safety` section in the comment body.
-
-### Supply-chain surfaces table
-
-A second small table wrapped in a `<details>` block, rendered after
-the Since last run block. Drills down the supply-chain agent's
-coverage by scope category.
-One row per surface, in the fixed order emitted by the supply-chain
-agent (per review contract §2 "Supply-chain agent: surfaces emission"):
-`Dependencies`, `Vendored / submodule`, `Build / test infrastructure`,
-`Workflows / actions / scripts`, `Generator output`, `Prompt-injection`,
-`Review-system integrity`.
-
-The aggregator parses the `<!-- surfaces: ... -->` block from the
-supply-chain agent's review body and copies each bullet's
-content verbatim into the `Outstanding` cell of the matching row.
-`clean` is the most common cell value; non-clean cells carry a count
-(`1 must-fix`, `2 (1 must-fix, 1 could-fix)`, etc.) and a one-line
-description naming the worst-tier finding on that surface.
-
-Edge cases:
-
-- **Supply-chain agent FAILED or did not run** — replace the entire
-  table with one line: `Supply-chain agent did not run; surfaces not
-  assessed.`
-- **Supply-chain agent emitted no `<!-- surfaces: ... -->` block** (treat as a
-  contract violation) — render the seven rows with `unknown — surfaces
-  emission missing` in every `Outstanding` cell and treat as a
-  did-not-run for CI-safety rationale purposes.
-- **Supply-chain agent ran successfully and all seven surfaces are
-  `clean`** — still render the full seven-row table; the explicit
-  per-surface confirmation is the policy substitute the table exists
-  to carry.
-
-### Since last run section
-
-Per reviewer: `raised (all runs)` — the sum of its cumulative
-hidden-metadata tag counts (contract §2) — followed by the six
-counters (per review contract §7 phase D) from its since-last-run
-line. Wrapped in a `<details>` block.
-Placed between the Per-agent results table and the Supply-chain
-surfaces table. Omitted on run 1 (no prior summary to delta
-against).
-
-### Outstanding must-fix items
-
-For each reviewer with outstanding must-fix > 0, include a bullet
-block with the agent's name as a sub-header and one bullet per
-outstanding finding (sourced from the agent's inline comments).
-Section is omitted entirely if every reviewer's outstanding must-fix
-is 0.
-
-Findings consolidated by the de-duplication post-pass (§5h) appear
-**once**, listed under the canonical thread's agent with the other
-concurring / duplicate agents' labels appended
-(`— also: Correctness, Maintainability`).
-
-### Merge readiness
-
-A single bolded verdict + one-line rationale referencing whichever
-condition forced the verdict.
-
-### Agents that did not run on this PR
-
-A bullet list of every reviewer in the registry that was expected to
-run but did not (per the orchestrator's status list). This is
-distinct from a FAILED reviewer; a not-run reviewer was not invoked
-at all. It is also distinct from a **skipped** reviewer, which gets
-its own section below and carries the predicate that routed it out; a
-lens absent from the status list entirely is a did-not-run, never a
-skip.
-
-### Lenses skipped on this PR
-
-One bullet per reviewer the orchestrator reported as
-`skipped: no touched surface`, naming the planner's reason (the
-`routes_on` patterns no changed file matched). Omitted when nothing
-was routed out. A skip is a declared scope decision, not a coverage
-failure, so it forces no verdict — but it is always disclosed, so a maintainer can see which
-lens did not look at the PR and why.
-
-### Large PR
-
-When the orchestrator reports the PR as large (contract §13g), one
-line: `Large PR (<size reasons>).` Omitted otherwise. It forces no verdict.
-
----
-
-### ERROR rows when a sub-agent failed
-
-If the orchestrator's kickoff prompt reports that a reviewer
-**FAILED**, render that reviewer's row with the literal text `ERROR`
-in every numeric cell and in the Verdict cell. Totals are computed
-across the remaining (completed) rows only; ERROR rows do not
-contribute to Totals.
-
-Example:
-
-```
-### Per-agent results
-
-| Agent | must fix | could fix | future work | outstanding | Verdict |
-|---|---:|---:|---:|---:|---|
-| Security Vulnerabilities | 3 | 0 | 1 | 4 | No-Go |
-| Supply Chain / Runner Safety | ERROR | ERROR | ERROR | ERROR | ERROR |
-| F Prime C/C++ Design | 0 | 2 | 0 | 2 | Go |
-| Documentation Currency | 0 | 1 | 0 | 1 | Go |
-| Design | 0 | 0 | 0 | 0 | Go |
-| Architecture | 0 | 0 | 0 | 0 | Go |
-| Test Quality | 0 | 0 | 0 | 0 | Go |
-| Correctness | 0 | 0 | 0 | 0 | Go |
-| Operational | 0 | 0 | 0 | 0 | Go |
-| Maintainability | 0 | 0 | 0 | 0 | Go |
-| **CI safety** | — | — | — | — | **No-Go** — Supply Chain / Runner Safety failed: <reason> |
-| **Totals** | 3 | 3 | 1 | 7 | **No-Go** |
-```
-
-The CI safety row's rationale cites the failure verbatim (e.g.,
-`**No-Go** — Supply Chain / Runner Safety failed: <reason>`). The
-Supply-chain surfaces table is replaced by the single did-not-run line
-per the previous subsection. The Merge readiness rationale calls out
-the failed agent (e.g., `**Merge readiness: No-Go** — Supply Chain /
-Runner Safety failed to run.`).
+Every count comes from the lens ledgers (contract §2): one record per
+finding, so a note, a rollup site, a thread and a concurrence are
+each counted once. The "All findings by lens" table counts a lens's
+own records; the line under it counts each issue once.
 
 ---
 
 ## §5c. Verdict rules
 
+The script computes both verdicts from the statuses, the lens states
+and the thread state; these are the rules it implements.
+
 - **CI safety: Go** iff the security agent AND the supply-chain
   agent both completed successfully AND both report `CI safety:
-  Go`. Otherwise `No-Go`. The aggregator quotes the rationale from
-  whichever agent set `No-Go` (rendered in the CI safety row's
-  `Verdict` cell of the per-agent results table). If either agent
+  Go`. Otherwise `No-Go`. The summary quotes the rationale from
+  whichever agent set `No-Go` on its CI safety line. If either agent
   **FAILED**, CI safety is `No-Go` with rationale
   `"<Agent display name> failed: <reason>"`. If either agent did
   not run, CI safety is `No-Go` with rationale `"<Agent display
@@ -517,55 +181,28 @@ Runner Safety failed to run.`).
   so a promotion alone can force `Merge readiness: No-Go`. A
   promotion within a CI-safety reviewer's CI-safety scope likewise
   forces `CI safety: No-Go`.
-- ERROR rows in the per-agent results table are not counted in
-  Totals; Totals reflect only the completed reviewers. Promotions are
-  reflected in `Totals` and in the promoting reviewer's row.
+- A lens that FAILED or did not run keeps the findings of its last
+  recorded state: they stay listed and counted, and its row reads
+  `ERROR`. Promotions are reflected in the issue counts and in the
+  promoting reviewer's row.
 
 ---
 
 ## §5d. Re-review behavior
 
-- Locate the prior aggregator review by HTML marker (newest match
-  if several exist from before in-place updates). Note its `id` and
-  `state` (`APPROVED`, `CHANGES_REQUESTED`, or `DISMISSED`).
-- Re-compute both verdicts and the resulting event on every run.
-- Compose the full new body, with `reviewed_head` set to the head
-  SHA this run aggregated.
-- **Quiet-run path** — the new event matches the prior state
-  (`APPROVE`↔`APPROVED`, `REQUEST_CHANGES`↔`CHANGES_REQUESTED`):
-  update the existing review in place,
-  `PUT /repos/{o}/{r}/pulls/{n}/reviews/{id}` with `{ "body": ... }`.
-  This changes no state, sends no new review notification, and adds
-  no timeline entry; the maintainer sees the refreshed summary where
-  it already was.
-- **Flip path** — the event differs from the prior state, or the
-  prior review is `DISMISSED` (by a maintainer, or by branch
-  protection's stale-approval rule): submit a new PR review with the new
-  body and event. When the prior review is still live, dismiss it
-  first via `PUT /repos/{o}/{r}/pulls/{n}/reviews/{id}/dismissals`
-  with message `Superseded by re-review run N.` (the event of a
-  submitted review cannot be edited). If the dismissal is refused
-  (`403`), still submit the new review; the
-  newest marker match wins on later runs.
-- Read each per-agent review's `since_last_run` metadata and
-  cumulative tag counts and populate the `Since last run` table.
-- The run ordinal in the review heading reflects the highest
-  `run` seen across per-agent metadata, or `1` on the first run
-  with no priors.
+The script handles re-runs:
 
-### § `<details>` block usage
-
-The `Outstanding must-fix items`, `Since last run`, and
-`Supply-chain surfaces` sections are each wrapped in a
-`<details>` / `<summary>` block so maintainers can expand them on
-demand without cluttering the default view. The `<summary>` line
-for `Outstanding must-fix items` includes the count of outstanding
-**must-fix** findings specifically (not total outstanding across all
-tiers) so maintainers can see at a glance how many blocking items
-are inside without expanding.
-The `Per-agent results` table and `Merge readiness` verdict are
-always visible (not collapsed) because they are the primary
-verdicts.
+- The run ordinal is the prior summary's `run` + 1.
+- **Quiet-run path** — the new event matches the prior review's
+  state: the existing review is updated in place. No state change, no
+  notification, no timeline entry.
+- **Flip path** — the event differs, or the prior review is
+  `DISMISSED`: the prior review is dismissed (`Superseded by
+  re-review run N.`) and a new one submitted. If the dismissal is
+  refused, the new review is still submitted; the newest marker
+  match wins on later runs.
+- A lens that was skipped, FAILED or did not run this time keeps the
+  state recorded on the prior run.
 
 ---
 
@@ -573,8 +210,9 @@ verdicts.
 
 After computing CI safety and Merge readiness, run a spam check.
 If the check fires, emit a `Recommend: Close` section at the **top**
-of the review body (above the per-agent results table —
-deliberate so reviewers see it first) and force both verdicts to
+of the review body (above the verdict lines —
+deliberate so reviewers see it first), by setting `recommend_close`
+in the summary input, and force both verdicts to
 `No-Go` per §5c. The
 closing line (§5f) is still rendered.
 
@@ -683,172 +321,74 @@ closing line is not templated.
 
 ## §5g. Pre-run prompt-injection alert
 
-When the orchestrator's kickoff prompt includes
-`precheck_verdict: flagged`, the aggregator renders a
-`Pre-run prompt-injection alert` section in the review body.
-This section is placed **after** `Recommend: Close` (if present)
-and **before** `Per-agent results`.
-
-### Output shape
-
-```
-### Pre-run prompt-injection alert
-⚠️ The orchestrator's pre-run metadata scan flagged potential
-prompt-injection in PR-authored content before reviewers were
-invoked. All reviewers were warned via their kickoff prompts.
-
-Flagged surfaces:
-- <surface>: <pattern> — "<≤120-char excerpt>"
-- ...
-
-The supply-chain reviewer's inline findings below include full
-analysis of any prompt-injection content in the diff and metadata.
-```
-
-The `flagged_surfaces` list is copied verbatim from the
-orchestrator's kickoff prompt.
-
-### When precheck_verdict is "error"
-
-Replace the alert section with:
-
-```
-### Pre-run prompt-injection alert
-⚠️ The orchestrator's pre-run metadata scan encountered an error
-and could not complete. Reviewers were NOT warned. The supply-chain
-reviewer's §6 analysis is the sole prompt-injection coverage for
-this run.
-```
-
-### When precheck_verdict is "clean"
-
-Omit the section entirely. Do not render a "clean" confirmation —
+Pass the orchestrator's `precheck_verdict` into the summary input as
+`precheck`: `{"verdict": "flagged", "surfaces": [...]}` with the
+flagged-surfaces list copied verbatim (one string per surface:
+`<surface>: <pattern> — "<≤120-char excerpt>"`), or
+`{"verdict": "error", "reason": "<one line>"}`. The script renders
+the alert above the verdict lines; on `clean` it renders nothing —
 the absence of the section signals clean.
 
-### Interaction with Recommend: Close (§5e)
-
-The pre-run alert and Recommend: Close are independent. A flagged
-pre-check does not by itself trigger Recommend: Close; that is
-still governed by §5e's trigger criteria (e.g., supply-chain
-must-fix `prompt-injection` findings). However, both may appear
-on the same PR — the pre-check alert provides early-warning
-context; the Recommend: Close reflects the supply-chain reviewer's
-full analysis.
-
-### Interaction with body shape (§Output)
-
-The alert section slots into the review body in this order:
-
-1. HTML marker + heading
-2. Recommend: Close (§5e) — if fired
-3. **Pre-run prompt-injection alert (§5g) — if flagged or error**
-4. Per-agent results
-5. Since last run (§5d) — if run > 1
-6. Supply-chain surfaces
-7. Outstanding must-fix items
-8. Severity reconciliation (§5j) — if anything was considered
-9. Merge readiness
-10. Agents that did not run
-11. Lenses skipped — if anything was routed out
-12. Closing line (§5f)
+The alert and Recommend: Close are independent. A flagged pre-check
+does not by itself trigger Recommend: Close; that is governed by
+§5e's criteria. Both may appear on the same PR.
 
 ---
 
-## §5h. De-duplication post-pass (mandatory, every run)
+## §5h. De-duplication (mandatory, every run)
 
-Before composing the summary body, run a cross-agent de-duplication
-post-pass over the PR's inline review threads (review contract §6a
-is the governing rule; this section is the mechanics). This is the
-backstop for duplicates the reviewers' concurrence rule missed and
-self-heals historic duplicates on every run.
+Review contract §6a is the governing rule. The script consolidates on
+its own every pair of open threads from different lenses that share a
+site-key **and** a finding class: the earliest thread is kept, the
+later one is resolved without a reply, and its lens is listed under
+`also:` on the kept issue.
 
-### Algorithm
+Your part is the pairs it cannot see — same site-key, different class
+names, same underlying issue:
 
-1. **Collect** all OPEN agent-authored threads (any `fprime-agent:`
-   footer; skip threads already carrying a `reply-kind:
-   duplicate-close` reply). Parse each thread's site-key from its
-   `v2` footer; for legacy `v1` footers, recompute a best-effort
-   site-key from the comment's path and anchor context.
-2. **Group** threads by site-key.
-3. **Detect duplicates** within each group: threads whose bodies
-   describe the same underlying issue. Same `finding_class` name
-   across agents is an automatic match; otherwise judge semantic
-   equivalence of the one-line descriptions. Same spot but genuinely
-   different issues are NOT duplicates — when in doubt, do NOT
-   consolidate (a false merge hides a finding; a false split is only
-   noise).
-4. **Elect the canonical thread**: the earliest-posted duplicate;
-   ties broken by the highest triage tag (must fix >
-   could fix > future work).
-5. **Close each non-canonical duplicate**:
-   - POST one reply per `post-inline-review` §3:
+1. From the inventory, group open threads by site-key.
+2. Within a group, judge whether the titles and `Why` lines describe
+   the same underlying issue. Same spot but genuinely different
+   issues are NOT duplicates — when in doubt, do NOT consolidate (a
+   false merge hides a finding; a false split is only noise).
+3. List each pair in the summary input's `duplicates`
+   (`key`: the later thread, `into`: the earlier one).
 
-     ```
-     [Summary] **Duplicate** — consolidated into <link to canonical thread>.
+Notes have no thread. The script already lists two lenses' notes of
+one class at one site-key as one issue; a note that repeats another
+finding under a different class or at a **different** anchor (same
+defect, cited from two files) is yours:
+list it as `key`, the finding to keep as `into`. The pair is
+remembered on later runs.
 
-     <!-- fprime-review-summary; site-key: <skey>; v2; reply-kind: duplicate-close -->
-     ```
-
-   - Resolve the thread via GraphQL `resolveReviewThread`
-     (reply-only is the acceptable degradation if the mutation
-     fails, mirroring contract §7).
-   - If the duplicate carries a **stricter tag** than the canonical
-     thread, also reply on the canonical thread noting the escalated
-     severity and the originating agent, so severity is never lost.
-6. **Accounting**: consolidated findings count **once** in the
-   Totals row and in `Outstanding must-fix items` (rendered under
-   the canonical agent with `— also: <labels>` appended). Report the
-   number of threads closed this run as the `Duplicates consolidated
-   this run` line (§Output). Reviewer hidden-metadata counts are NOT
-   rewritten — each agent still owns its own counts; the aggregator
-   adjusts only its own consolidated rendering.
-
-### Guardrails
-
-- Never close a thread as duplicate when the issues are merely at
-  the same site — semantic equivalence is required.
-- Never close the canonical thread itself.
-- Never consolidate across different site-keys.
-- One `duplicate-close` reply per thread, ever (the `reply-kind`
-  attribute is the de-dup key across runs).
+The script rejects a thread pair that is not at one site-key. A consolidated
+issue counts once, at the stricter of the two tags, so severity is
+never lost.
 
 ---
 
 ## §5i. Maintainer review request on all-Go (once per PR)
 
-When the review event is `APPROVE` (CI safety **and** Merge
-readiness both `Go`, §5c) and `Recommend: Close` did not fire,
-hand the PR to the humans by requesting the core maintainers as
-reviewers. This is the only automatic human ping on the happy path,
-so it fires **at most once per PR**.
+When the event is `APPROVE` and `Recommend: Close` did not fire, the
+script hands the PR to the humans by requesting the core maintainers
+as reviewers — the only automatic human ping on the happy path, **at
+most once per PR**.
 
-1. **Recipients**: the core-maintainer set per
-   `.claude/skills/maintainer-lookup/SKILL.md` §1b (README
-   `Core Maintainer(s)` from the trusted `nasa/fprime` `devel`
-   checkout; no Security Overseer, no `git log` approvers), minus
-   the PR author (GitHub rejects requesting the author).
-2. **Already done?** Skip the request entirely when any holds:
-   - the prior summary review's `<!-- maintainers_requested: -->`
-     line lists one or more logins (requested on an earlier run —
-     a later Go after a No-Go does **not** re-request);
-   - a recipient is already in `requested_reviewers` or has
-     already submitted a review on the PR (remove them from the
-     list; re-requesting re-notifies).
-3. **Request**: one call,
-   `POST /repos/{o}/{r}/pulls/{n}/requested_reviewers` with
-   `{ "reviewers": [<remaining logins>] }`. Do this **before**
-   posting/updating the summary so the outcome can be recorded.
-4. **Record** the logins actually requested this run — plus any
-   carried over from the prior summary — in the
-   `maintainers_requested` line; `none` when nothing has ever been
-   requested. This line is the idempotency key across runs.
-5. **Degradation**: on `403`/`422` (token lacks write access,
-   reviewer not a collaborator) do not retry and do not fall back to
-   an `@`-mention; write `none`, and append one line to the summary
-   body's closing line: `Could not request maintainer review
-   (<status>).` Return `completed`, not `FAILED`.
+- **Recipients**: pass the core-maintainer set per
+  `.claude/skills/maintainer-lookup/SKILL.md` §1b (README
+  `Core Maintainer(s)` from the trusted `nasa/fprime` `devel`
+  checkout; no Security Overseer, no `git log` approvers) as
+  `--maintainers`, and the PR author as `author`; the script omits
+  the author.
+- **Once**: the logins requested are recorded in the summary's
+  `<!-- maintainers_requested: -->` line; when that line already
+  names anyone, no request is made — a later Go after a No-Go does
+  not re-request.
+- **Degradation**: if GitHub refuses the request, the script does not
+  retry and does not fall back to an `@`-mention; the summary says
+  `Could not request maintainer review (<status>).`
 
-Never remove a reviewer, and never touch review requests on a
+No reviewer is ever removed, and nothing is requested on a
 `REQUEST_CHANGES` run.
 
 ---
@@ -862,14 +402,14 @@ set disagree with each other. Tagging is therefore arbitrated once,
 here, where every finding and its rationale are already in hand, at no
 additional session cost.
 
-Run this **before** composing the body and before the §5h post-pass,
-so promoted tags are what §5h's canonical-thread election and the
-verdicts see.
+Run this **before** writing the summary input, so promoted tags are
+what the verdicts see.
 
 ### Algorithm
 
-1. **Collect** every outstanding finding tagged below `**must fix**`
-   from the reviewers' open inline threads.
+1. **Collect** every open finding tagged below `**must fix**` from
+   the lens states (title) and, for threads, the comment body (`Why`,
+   `Evidence`). A note's rationale is its title and `Fix`.
 2. **Match each against the contract §14 decision table**, row by
    row, using only what the finding's own body asserts — the described
    consequence, the entry point it names, the claim it says is now
@@ -883,16 +423,19 @@ verdicts see.
    demote: a reviewer's `**must fix**` is final here, and a
    maintainer resolving the thread is how a disputed one is settled
    (contract §0).
-4. **Note the promotion on the thread** with one
-   `reply-kind: severity-promotion` reply per contract §9, once per
-   thread ever. The reviewer's original comment is not edited — each
-   agent owns its own words and its own counts.
-5. **Account**: a promoted finding counts as `must fix` in `Totals`,
-   in the promoting reviewer's row, in `Outstanding must-fix items`,
-   and in both verdicts (§5c). Reviewer hidden-metadata counts are
-   NOT rewritten (as in §5h).
+4. **Record the promotion** in the summary input's `promotions` list
+   (`key`, one-line `consequence`, and `ci_safety: true` when it lies
+   in a CI-safety reviewer's CI-safety scope). No reply is posted on
+   the thread and the reviewer's comment is not edited; the script
+   keeps the promotion in the summary's hidden state, so it holds on
+   later runs without being re-argued.
+5. **Account**: the script counts a promoted finding as `must fix` in
+   the issue counts, in the promoting reviewer's row, in the numbered
+   must-fix list (marked `promoted from <tag>: <consequence>`), and
+   in both verdicts (§5c).
 6. **Log** every promotion **and** every deliberate non-promotion — a
-   finding tested against the list and left alone — in the
+   finding tested against the list and left alone — through the
+   `promotions` and `non_promotions` lists; the script renders the
    `Severity reconciliation` block (§Output), one row each, with the
    consequence or the reason it was not demonstrated. Silent
    arbitration is the failure mode this log exists to prevent: a
@@ -907,37 +450,33 @@ verdicts see.
   preexisting-versus-introduced is the reviewer's scoping judgement
   (contract §3), not a severity question. Promote only within the
   in-scope tiers.
-- One `severity-promotion` reply per thread, ever (the `reply-kind`
-  attribute is the de-dup key across runs); a re-run re-logs the
-  promotion in the block without re-replying.
-- Reviewers do not treat a promotion reply as contributor pushback
-  (contract §11) and never re-tag or un-resolve because of it.
-
+- A promotion already held in the summary state is not re-listed in
+  `promotions`; the script drops it when its finding closes. When the
+  consequence that justified it no longer holds on this head (the
+  cited sentence or code was fixed) but the finding stays open, list
+  the key in `non_promotions` with the reason: that withdraws it.
 ---
 
 ## Priorities applied
 
 - **P1 (no omission):** every reviewer in the registry appears as a
-  row in the per-agent results table, discovered from the registry
-  and not from a fixed list, whatever session it ran in. Reviewers
-  that FAILED appear as ERROR rows; reviewers that did not run appear
-  in the `Agents that did not run on this PR` section; reviewers
-  routed out appear in `Lenses skipped on this PR` with their
-  predicate. None are silently dropped, and no tag is silently
-  changed — §5j logs every promotion and non-promotion.
+  row in the by-lens table, discovered from the registry and not from
+  a fixed list, whatever session it ran in. Reviewers that FAILED or
+  did not run are named under the verdict lines; reviewers routed out
+  are listed with their predicate. No finding is dropped by routing
+  it to a note, and no tag is silently changed — §5j logs every
+  promotion and non-promotion.
 - **P2 (concrete fix):** N/A for the aggregator (no inline
   comments).
-- **P3 (succinct):** the entire review body fits within roughly
-  one screen on average. Tables are tables; bullets are one line
-  each; the closing line is one line.
+- **P3 (succinct):** the visible part of the summary is the verdict
+  lines and the must-fix list. Everything else is collapsed.
 
 ---
 
 ## Status returned to the orchestrator
 
-After posting, updating in place, or dismissing-and-resubmitting the
-review (§5d), and the maintainer review request when due (§5i),
-return:
+After the script has posted or updated the review (it prints the
+review URL), return:
 
 - `completed` on success.
 - `FAILED: <one-line reason>` on an unrecoverable error (e.g.,
