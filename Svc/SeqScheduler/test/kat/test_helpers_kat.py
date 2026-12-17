@@ -2336,17 +2336,25 @@ def test_t_base_b_and_held_rows():
     assert sc.t_base_b()[0]["fileName"] == "short2.bin"
     assert sc.t_base_b()[1:] == sc.t_base()[1:]
 
-    def held(table, change=None, n=2):
+    def held(table, change=None, n=2, dump=T0 + 13.5, inst="seqSched", dumps=1, sets=1):
         rows = table()
         for row in (0, 1):
             rows[row].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED", "fileName": "short.bin", "seconds": 77})
         got = dump_rows(rows)
         if change:
             change(got)
-        return simple(evidence={"read_dp": [dp(got, 4 + i) for i in range(n)]})
 
-    assert holds(sc.held_rows(sc.t_base)(held(sc.t_base)))  # the row times are not compared
-    assert holds(sc.held_rows(sc.t_base_b)(held(sc.t_base_b)))
+        def build(rec):
+            for _ in range(sets):
+                rec.cmd(inst + ".SET_ROW", 7, [0, 0, int(T0) + 12, 0])
+            rec.cmd(inst + ".SET_ROW", 7, [1, 0, int(T0) + 40, 0])
+            for _ in range(dumps):
+                rec.ev(inst + ".TableDumped", dump)
+
+        return simple(build, evidence={"read_dp": [dp(got, 4 + i) for i in range(n)]})
+
+    assert holds(sc.held_rows(sc.t_base)(held(sc.t_base)))  # the row times in the product are not compared
+    assert holds(sc.held_rows(sc.t_base_b, "seqSchedB")(held(sc.t_base_b, inst="seqSchedB")))
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(state="EXECUTED"))))
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[0].update(state="SKIPPED"))))
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(enabled="DISABLED"))))
@@ -2355,6 +2363,79 @@ def test_t_base_b_and_held_rows():
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, lambda got: got[1].update(state="EXECUTED"), 1)))
     assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, n=3)))
     assert not holds(sc.held_rows(sc.t_base)(simple()))
+    # the dump against the time row 0's SET_ROW carries (T0 + 12): more than one tick period after it
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, dump=T0 + 11)))  # before the row time
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, dump=T0 + 12)))  # at the row time
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, dump=T0 + 13)))  # one tick period, not more
+    assert holds(sc.held_rows(sc.t_base)(held(sc.t_base, dump=T0 + 13.01)))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, dumps=0)))  # no dump event
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, dumps=2)))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, sets=0)))  # no SET_ROW of row 0
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, sets=2)))
+    assert not holds(sc.held_rows(sc.t_base)(held(sc.t_base, inst="seqSchedB")))  # the other instance's dump
+
+
+def test_new_products_takes_the_counts_allowed():
+    empty = dump_rows(sc.empty_rows())
+    one = simple(evidence={"count_dp": [{"files": 3}], "read_dp": [dp(empty, 4)]})
+    two = simple(evidence={"count_dp": [{"files": 3}], "read_dp": [dp(empty, 4), dp(empty, 5)]})
+    three = simple(evidence={"count_dp": [{"files": 3}], "read_dp": [dp(empty, 4), dp(empty, 5), dp(empty, 6)]})
+    assert holds(sc.new_products((1, 2))(one)) and holds(sc.new_products((1, 2))(two))
+    assert not holds(sc.new_products((1, 2))(three))
+    assert not holds(sc.new_products((1, 2))(simple(evidence={"count_dp": [{"files": 3}]})))
+    assert not holds(sc.new_products((1, 2))(simple(evidence={"count_dp": [{"files": 4}], "read_dp": [dp(empty, 4)]})))
+
+
+def test_dump_between_and_last_precedes():
+    def case(dumps, done=T0 + 20, saved=T0 + 40, loaded=()):
+        def build(rec):
+            events = [(done, "seqSched.SeqCompleted", {"row": 0}), (saved, "seqSched.TableSaved", {})]
+            events += [(t, "seqSched.TableDumped", {}) for t in dumps]
+            events += [(t, "seqSched.TableLoaded", {"fileName": "t_over.tbl"}) for t in loaded]
+            for t, name, args in sorted((e for e in events if e[0] is not None), key=lambda e: e[0]):
+                rec.ev(name, t, **args)
+
+        return simple(build)
+
+    done, saved = ("seqSched.SeqCompleted", {"row": 0}), ("seqSched.TableSaved", {})
+    mid = sc.dump_between(1, 3, done, saved)
+    assert holds(mid(case([T0 + 10, T0 + 30, T0 + 50])))
+    assert not holds(mid(case([T0 + 10, T0 + 15, T0 + 50])))  # before the completion
+    assert not holds(mid(case([T0 + 10, T0 + 45, T0 + 50])))  # after the save
+    assert not holds(mid(case([T0 + 10, T0 + 30])))  # a dump is missing
+    assert not holds(mid(case([T0 + 10, T0 + 30, T0 + 50], done=None)))
+    assert not holds(mid(case([T0 + 10, T0 + 30, T0 + 50], saved=None)))
+    assert not holds(sc.dump_between(1, 3, done, saved, inst="seqSchedB")(case([T0 + 10, T0 + 30, T0 + 50])))
+    load = ("seqSched.TableLoaded", {"fileName": "t_over.tbl"})
+    assert holds(sc.dump_between(1, 2, load)(case([T0 + 5, T0 + 12], loaded=[T0 + 10])))
+    assert not holds(sc.dump_between(1, 2, load)(case([T0 + 5, T0 + 8], loaded=[T0 + 10])))
+    assert not holds(sc.dump_between(1, 2, load)(case([T0 + 5, T0 + 12])))
+    two = [T0 + 10, T0 + 14]  # last_after: the last of two loads
+    assert holds(sc.dump_between(1, 2, load)(case([T0 + 5, T0 + 12], loaded=two)))
+    assert not holds(sc.dump_between(1, 2, load, last_after=True)(case([T0 + 5, T0 + 12], loaded=two)))
+    assert holds(sc.dump_between(1, 2, load, last_after=True)(case([T0 + 5, T0 + 16], loaded=two)))
+
+    def sets(*times, base=T0 + 30):
+        def build(rec):
+            events = [(t, "seqSched.RowSet", {"row": 0}) for t in times]
+            events += [(base, "timeBaseSetter.TimeBaseSet", {"timeBase": "TB_SC_TIME"})] if base else []
+            for t, name, args in sorted(events, key=lambda e: e[0]):
+                rec.ev(name, t, **args)
+
+        return simple(build)
+
+    rule = sc.last_precedes(("seqSched.RowSet", {"row": 0}), ("timeBaseSetter.TimeBaseSet", {"timeBase": "TB_SC_TIME"}))
+    assert holds(rule(sets(T0 + 5, T0 + 20)))
+    assert not holds(rule(sets(T0 + 5, T0 + 35)))  # the last set follows the report
+    assert not holds(rule(sets(T0 + 5, T0 + 20, base=None)))
+    assert not holds(rule(sets()))
+
+
+def test_t_over_rows():
+    rows = sc.t_over_rows()
+    assert len(rows) == 16 and {r["fileName"] for r in rows} == {"short2.bin"}
+    base = sc.t_base()
+    assert [{**r, "fileName": b["fileName"]} for r, b in zip(rows, base)] == base
 
 
 def test_second_instance_forms():

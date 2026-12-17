@@ -103,7 +103,7 @@ def disable_row(test_id, command_name, args):
     "wrong_seq",
     applies_to=["L2-11"],
     cls="stimulus",
-    mechanism="every SET_ROW naming short2.bin is sent with long.bin; the row holds and runs the wrong file. long.bin is still running when window W2 of L2-11 opens, so W2 is not judged under this fault (its sequencers-idle requirement does not hold)",
+    mechanism="every SET_ROW naming short2.bin is sent with long.bin; the row holds and runs the wrong file. The dump of W1 falls while long.bin runs and shows row 3 EXECUTING. long.bin is still running when window W2 of L2-11 opens, so W2 is not judged under this fault (its sequencers-idle requirement does not hold)",
     fails={
         "L2-11": [
             "event seqSched.RowSet(row=3, mode=ABSOLUTE, fileName=short2.bin, busyPolicy=WAIT_FOR_RUNNING) count == 1",
@@ -111,6 +111,8 @@ def disable_row(test_id, command_name, args):
             "event schedSeq.CS_SequenceComplete(fileName=short2.bin) count == 1",
             "event seqSched.SeqCompleted(row=3, response=OK) count == 1",
             "last(seqSched.RowsExecuted) == 1",
+            "the data product file dumped after the two SET_ROW_ENABLED commands decodes to row 3 EXECUTED and "
+            "every other row PENDING",
         ],
     },
 )
@@ -268,7 +270,9 @@ def bad_row_file_valid(test_id, command_name, args):
             "table file on the bench file system after SAVE_TABLE: valid checksum, zero rows",
             "event seqSched.TableLoaded(rows=0) count == 1",
             "event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0)",
-            "second data product file decodes to 16 empty rows, all PENDING",
+            "the data product file dumped after long.bin completed and before the save decodes to 16 empty "
+            "rows, all PENDING",
+            "last data product file decodes to 16 empty rows, all PENDING",
             "last(seqSched.RowsPending) == 0",
             "last(seqSched.RowsSkipped) == 0",
         ],

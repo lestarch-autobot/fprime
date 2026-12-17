@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("057 058 042"))
+@pytest.mark.req(*reqs("057 058 042 041"))
 def test_L2_16(window, send, bench, check, require):
     try:
         with window(320, 321):
@@ -48,6 +48,17 @@ def test_L2_16(window, send, bench, check, require):
             check("event seqSchedB.RowLate count == 0")
             check(
                 "event seqSchedB.NoActiveRow precedes event seqSchedB.RowSkippedDisabled(row=0)"
+            )
+            check(
+                "every sample of seqSchedB.Enabled between event seqSchedB.EnabledSet(enabled=DISABLED) and event "
+                "seqSchedB.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them",
+                samples_between(
+                    ("seqSchedB.Enabled",),
+                    ("seqSchedB.EnabledSet", {"enabled": "DISABLED"}),
+                    ("seqSchedB.EnabledSet", {"enabled": "ENABLED"}),
+                    "DISABLED",
+                    5,
+                ),
             )
             check("last(seqSchedB.Enabled) == ENABLED")
             check("last(seqSchedB.RowsSkipped) == 1")

@@ -26,13 +26,13 @@ def test_L2_6(window, send, bench, check, require):
         send(
             "Ref.seqSched.SET_ROW", [0, due, "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"]
         )
-        bench.wait(21)
+        bench.wait(18)
         send("CdhCore.cmdDisp.CMD_NO_OP_STRING", [252])
         bench.action("count_dp")
         send("Ref.seqSched.DUMP_TABLE")
         bench.wait_event("dpWriter.FileWritten")
         bench.action("read_dp")
-        bench.wait(23)
+        bench.wait(26)
         send("Ref.seqSched.DUMP_TABLE")
         bench.wait_event("dpWriter.FileWritten")
         bench.action("read_dp")

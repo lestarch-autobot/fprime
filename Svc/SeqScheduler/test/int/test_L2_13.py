@@ -39,7 +39,11 @@ def test_L2_13(window, send, bench, check, require):
             "Ref.seqSchedB.SET_ROW",
             [0, row_time(base, 18), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
         )
-        bench.wait(31)
+        bench.wait(37)
+        bench.action("count_dp")
+        send("Ref.seqSchedB.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket_both(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1")
@@ -77,4 +81,14 @@ def test_L2_13(window, send, bench, check, require):
         check("event seqSched.SeqCancelled count == 0")
         check("event seqSched.RowSkippedByCancel count == 0")
         check("event schedSeq.CS_SequenceCanceled count == 0")
+        check("event seqSchedB.TableDumped count == 1")
+        check(
+            "event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.TableDumped"
+        )
+        require(NEW_PRODUCTS, new_products(1))
+        check(
+            "the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0, 2 and 4 "
+            "EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING",
+            product_states(0, 1, {0: "EXECUTED", 1: "SKIPPED", 2: "EXECUTED", 3: "SKIPPED", 4: "EXECUTED"}),
+        )
         require("SeqSchedB samples >= 2", samples_b)

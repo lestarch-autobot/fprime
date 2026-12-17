@@ -37,6 +37,7 @@ def test_L2_4(window, send, bench, check, require):
             "elapsed is within 3 s of FSW time at the sample less the bench-recorded start of the Ref process",
             elapsed_since_ref_start,
         )
+        require("Ref process up >= 30 s at marker 230", up_at_marker(30))
         require(
             "Ref process not restarted since the bench recorded its start",
             not_restarted,

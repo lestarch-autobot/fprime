@@ -38,6 +38,9 @@ def test_L5_5(window, send, bench, check, require):
             bench.action("read_dp")
             send("Ref.seqSched.TABLE_FILE_PRM_SET", ["t_over.tbl"])
             send("Ref.seqSched.LOAD_TABLE")
+            send("Ref.seqSched.DUMP_TABLE")
+            bench.wait_event("dpWriter.FileWritten")
+            bench.action("read_dp")
             bracket(bench)
             bench.action("compare_faulty")
             require(SET_AHEAD, rows_set_ahead)
@@ -90,13 +93,21 @@ def test_L5_5(window, send, bench, check, require):
             check("event seqSched.TableFileMissing count == 0")
             check("event seqSched.CmdRejected count == 0")
             check("event seqSched.SeqRun count == 0")
-            require(
-                "the data product file decoded was written in this test", new_product
+            require(NEW_PRODUCTS, new_products(2))
+            check(
+                "first data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, "
+                "SKIP_WHEN_RUNNING, enabled; all rows PENDING",
+                product_n(0, 2, t_base_row2(), ALL_PENDING),
+            )
+            check("event seqSched.TableDumped count == 2")
+            check(
+                "the second seqSched.TableDumped event follows event seqSched.TableLoaded(fileName=t_over.tbl)",
+                dump_between(1, 2, ("seqSched.TableLoaded", {"fileName": "t_over.tbl"})),
             )
             check(
-                "data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, "
-                "SKIP_WHEN_RUNNING, enabled; all rows PENDING",
-                product_is(t_base_row2(), ALL_PENDING),
+                "the data product file dumped after the load of t_over.tbl decodes to the first 16 rows of "
+                "T-OVER, each naming short2.bin, all PENDING; the 17th row of the file names short.bin",
+                product_n(1, 2, t_over_rows(), ALL_PENDING),
             )
             check(
                 "files seq_sched.tbl, t_trunc.tbl, t_badsum.tbl, t_over.tbl and t_noseq.tbl on the bench file "

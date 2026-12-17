@@ -216,7 +216,7 @@
     "L7-1"
    ],
    "verification": "Unit Test, L2-1, L7-1",
-   "note": "Unit Test, system test. Check per test — L2-1: \"W: data product file decodes to table T-FIELDS, every field of every row as authored\" | L7-1: \"the data product file dumped after the load decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING\"."
+   "note": "Unit Test, system test. Check per test — L2-1: \"W: data product file decodes to table T-FIELDS, every field of every row as authored\" | L7-1: \"the data product file dumped after the load decodes to T-FINAL with row states: rows 6 and 8 SKIPPED, every other row PENDING\". L7-1 shows file name, busy policy and enabled flag; a time mode and time base other than those of T-BASE are shown by L2-1 only."
   },
   "REQ-SeqScheduler-003": {
    "tests": [
@@ -225,7 +225,7 @@
     "L5-8"
    ],
    "verification": "Unit Test, L5-1, L5-3, L5-8",
-   "note": "Unit Test, system test. Check per test — L5-1: \"W: event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1\"; \"W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1\" | L5-3: \"W: event seqSched.TableLoadFailed(reason=CHECKSUM) count == 1\"; \"W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1\" | L5-8: \"W: event seqSched.TableLoadFailed(fileName=t_longname.tbl, reason=ROW_CONTENT) count == 1\"; \"W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1\". The bench shows the failed load command only (table unchanged: row 0 of the table loaded before still runs); the failed start-up load and the row set on an empty table are unit test."
+   "note": "Unit Test, system test. Check per test — L5-1: \"W: event seqSched.TableLoadFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1\"; \"W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1\" | L5-3: \"W: event seqSched.TableLoadFailed(fileName=t_badcrc.tbl, reason=CHECKSUM) count == 1\"; \"W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1\" | L5-8: \"W: event seqSched.TableLoadFailed(fileName=t_longname.tbl, reason=ROW_CONTENT) count == 1\"; \"W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1\". The bench shows the failed load command only (table unchanged: row 0 of the table loaded before still runs); the failed start-up load and the row set on an empty table are unit test."
   },
   "REQ-SeqScheduler-004": {
    "tests": [
@@ -259,7 +259,7 @@
     "L2-23"
    ],
    "verification": "Unit Test, L2-3, L2-23",
-   "note": "Unit Test, system test. Check per test — L2-3: \"W1: the data product file dumped in W1, after the time of row 0 and before the override, decodes to rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as T-BASE and PENDING\"; \"W2: event seqSched.SeqRun(row=1, fileName=short.bin) count == 1\" | L2-23: \"W1: the data product file dumped in W1, after the time of row 0 and before the override, decodes to rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as T-BASE-B and PENDING\"; \"W2: event seqSchedB.SeqRun(row=1, fileName=short.bin) count == 1\". Held: rows 0 and 1 read PENDING by index while system time is in another base, row 0 past its time. Release: row 1 runs once its base is reported."
+   "note": "Unit Test, system test. Check per test — L2-3: \"W1: the data product file dumped in W1, after the time of row 0 and before the override, decodes to rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as T-BASE and PENDING\"; \"W2: event seqSched.SeqRun(row=1, fileName=short.bin) count == 1\" | L2-23: \"W1: the data product file dumped in W1, after the time of row 0 and before the override, decodes to rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as T-BASE-B and PENDING\"; \"W2: event seqSchedB.SeqRun(row=1, fileName=short.bin) count == 1\". Held: rows 0 and 1 read PENDING by index while system time is in another base; the same check requires the TableDumped event of W1 more than one tick period after the time row 0's SET_ROW carries, so row 0 is past its time at the dump. Release: row 1 runs once its base is reported."
   },
   "REQ-SeqScheduler-008": {
    "tests": [
@@ -288,7 +288,7 @@
     "L2-12"
    ],
    "verification": "Unit Test, L2-5, L2-12",
-   "note": "Unit Test, system test. Check per test — L2-5: \"W2: seconds of NextTimeDue are equal within 1 s across the second TB_PROC_TIME report\" | L2-12: \"elapsed is within 3 s of FSW time at the sample less the time of this start's first timeBaseSetter.TimeBaseSet(TB_SC_TIME) event\". In L2-12 TB_SC_TIME was first reported in an earlier test, was absent, and is reported again in the test; the start the row counts from is the first report."
+   "note": "Unit Test, system test. Check per test — L2-5: \"W2: seconds of NextTimeDue are equal within 1 s across the second TB_PROC_TIME report\" | L2-12: \"row 0 run between 18 and 23 s after the NextTimeDue sample\"; \"event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) count == 1\". In L2-12 TB_SC_TIME was first reported in an earlier test, is absent at the opening marker, and is reported once in the test after the row is set to elapsed + 20 s (required: the last RowSet(row=0) precedes that report); a start tick moved to that report puts the row minutes later. The elapsed check of L2-12 is taken before the second report and is not counted for this requirement."
   },
   "REQ-SeqScheduler-012": {
    "tests": [
@@ -335,7 +335,7 @@
     "L2-14"
    ],
    "verification": "Unit Test, L2-8, L2-14",
-   "note": "Unit Test, system test. Check per test — L2-8: \"event seqSched.RowSkippedBusy(row=1, runningRow=0) count == 1\"; \"event seqSched.SeqRun(row=1) count == 0\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L2-14: \"event seqSchedB.RowSkippedBusy(row=3, runningRow=0) count == 1\"; \"event seqSchedB.SeqRun(row=3) count == 0\"."
+   "note": "Unit Test, system test. Check per test — L2-8: \"event seqSched.RowSkippedBusy(row=1, runningRow=0) count == 1\"; \"event seqSched.SeqRun(row=1) count == 0\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L2-14: \"event seqSchedB.RowSkippedBusy(row=3, runningRow=0) count == 1\"; \"event seqSchedB.SeqRun(row=3) count == 0\". The SKIPPED state by index is read by L2-8 only; L2-14 shows the event by row and the sequence not run."
   },
   "REQ-SeqScheduler-017": {
    "tests": [
@@ -379,7 +379,7 @@
     "L2-23"
    ],
    "verification": "Unit Test, L2-3, L3-1, L2-23",
-   "note": "Unit Test, system test. Check per test — L2-3: \"W2: event seqSched.RowLate(row=0) count == 1\"; \"W2: event seqSched.SeqRun(row=0) count == 0\"; \"W2: the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED and every other row PENDING\" | L3-1: \"W2: event seqSched.RowLate(row=1) count == 1\"; \"W2: event seqSched.SeqRun(row=1) count == 0\" | L2-23: \"W2: event seqSchedB.RowLate(row=0) count == 1\"; \"W2: event seqSchedB.SeqRun(row=0) count == 0\"; \"W2: the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED and every other row PENDING\"."
+   "note": "Unit Test, system test. Check per test — L2-3: \"W2: event seqSched.RowLate(row=0) count == 1\"; \"W2: event seqSched.SeqRun(row=0) count == 0\"; \"W2: the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED and every other row PENDING\" | L3-1: \"W2: event seqSched.RowLate(row=1) count == 1\"; \"W2: event seqSched.SeqRun(row=1) count == 0\" | L2-23: \"W2: event seqSchedB.RowLate(row=0) count == 1\"; \"W2: event seqSchedB.SeqRun(row=0) count == 0\"; \"W2: the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED and every other row PENDING\". The SKIPPED state by index is read by L2-3 and L2-23 only; L3-1 shows the event by row and the sequence not run."
   },
   "REQ-SeqScheduler-022": {
    "tests": [
@@ -421,7 +421,7 @@
     "L7-1"
    ],
    "verification": "Unit Test, L2-9, L2-11, L7-1",
-   "note": "Unit Test, system test. Check per test — L2-9: \"the data product file decodes to row 0 short2.bin enabled and EXECUTED, rows 1 and 2 long.bin not enabled, row 3 not enabled, rows 1 and 3 SKIPPED, every other row and field as T-BASE and PENDING\" | L2-11: \"W1: event seqSched.RowSet(row=3, mode=ABSOLUTE, fileName=short2.bin, busyPolicy=WAIT_FOR_RUNNING) count == 1\"; \"W1: event seqSched.SeqRun(row=3, fileName=short2.bin) count == 1\" | L7-1: \"table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state\". In L2-11 row 3 is not enabled in T-BASE and no command but SET_ROW enables it before it runs."
+   "note": "Unit Test, system test. Check per test — L2-9: \"the data product file decodes to row 0 short2.bin enabled and EXECUTED, rows 1 and 2 long.bin not enabled, row 3 not enabled, rows 1 and 3 SKIPPED, every other row and field as T-BASE and PENDING\" | L2-11: \"W1: event seqSched.RowSet(row=3, mode=ABSOLUTE, fileName=short2.bin, busyPolicy=WAIT_FOR_RUNNING) count == 1\"; \"W1: event seqSched.SeqRun(row=3, fileName=short2.bin) count == 1\" | L7-1: \"table file on the bench file system == T-FINAL: valid checksum; row 5 short2.bin SKIP_WHEN_RUNNING enabled, rows 6 and 7 enabled, row 8 disabled, every other row and field as T-BASE, no row state\". In L2-11 row 3 is not enabled in T-BASE and no command but SET_ROW enables it before it runs. Fields shown per test — L2-9: file name; L2-11: file name, time and the enable; L7-1: file name and busy policy. A mode other than ABSOLUTE set by SET_ROW is stored and used in L2-4, L2-5 and L2-12 (REQ-008, REQ-009), which are not counted here."
   },
   "REQ-SeqScheduler-028": {
    "tests": [
@@ -448,7 +448,7 @@
     "L5-4"
    ],
    "verification": "Unit Test, L2-18, L5-2, L5-4",
-   "note": "Unit Test, system test. Check per test — L2-18: \"event schedSeq.CS_SequenceCanceled count == 0\"; \"event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1\"; \"every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie between them\" | L5-2: \"event schedSeq.CS_SequenceCanceled count == 0\"; \"event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1\"; \"the data product file dumped after long.bin completed decodes to T-BASE, all 16 rows PENDING\" | L5-4: \"event schedSeqB.CS_SequenceCanceled count == 0\"; \"event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 1\"; \"the data product file of seqSchedB dumped after long.bin completed decodes to row 0 short2.bin enabled and PENDING, every other row and field as T-BASE-B and PENDING\". Clear in L2-18, edit and load in L5-2, edit in L5-4."
+   "note": "Unit Test, system test. Check per test — L2-18: \"event schedSeq.CS_SequenceCanceled count == 0\"; \"event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1\"; \"the data product file dumped after long.bin completed and before the save decodes to 16 empty rows, all PENDING\"; \"the second seqSched.TableDumped event lies between event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved\" | L5-2: \"event schedSeq.CS_SequenceCanceled count == 0\"; \"event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1\"; \"the data product file dumped after long.bin completed decodes to T-BASE, all 16 rows PENDING\"; \"event schedSeq.CS_SequenceComplete(fileName=long.bin) precedes event seqSched.TableDumped\" | L5-4: \"event schedSeqB.CS_SequenceCanceled count == 0\"; \"event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 1\"; \"the data product file of seqSchedB dumped after long.bin completed decodes to row 0 short2.bin enabled and PENDING, every other row and field as T-BASE-B and PENDING\"; \"event schedSeqB.CS_SequenceComplete(fileName=long.bin) precedes event seqSchedB.TableDumped\". Clear in L2-18, edit and load in L5-2, edit in L5-4."
   },
   "REQ-SeqScheduler-031": {
    "tests": [
@@ -482,7 +482,7 @@
     "L6-1"
    ],
    "verification": "Unit Test, L2-10, L6-1",
-   "note": "Unit Test, system test. Check per test — L2-10: \"event seqSchedB.CmdRejected(reason=ROW_INDEX) count == 1\"; \"W: the data product file of seqSchedB decodes to row 0 short2.bin enabled and EXECUTED, row 1 enabled in TB_SC_TIME and PENDING, row 2 not enabled and SKIPPED, every other row and field as T-BASE-B and PENDING\" | L6-1: \"event seqSched.CmdRejected(reason=ROW_INDEX) count == 2\"; \"event seqSched.CmdRejected(reason=FILE_NAME) count == 2\"; \"event seqSched.CmdRejected(reason=TIME) count == 1\"; \"event seqSched.CmdRejected(reason=NO_MATCH) count == 1\"; \"data product file decodes to table T-BASE, all rows PENDING\". L2-10 shows the row index error only."
+   "note": "Unit Test, system test. Check per test — L2-10: \"event seqSchedB.CmdRejected(reason=ROW_INDEX) count == 1\"; \"event cmdDisp.OpCodeError count == 1\"; \"W: the data product file of seqSchedB decodes to row 0 short2.bin enabled and EXECUTED, row 1 enabled in TB_SC_TIME and PENDING, row 2 not enabled and SKIPPED, every other row and field as T-BASE-B and PENDING\" | L6-1: \"event cmdDisp.OpCodeError count == 6\"; \"event seqSched.CmdRejected(reason=ROW_INDEX) count == 2\"; \"event seqSched.CmdRejected(reason=FILE_NAME) count == 2\"; \"event seqSched.CmdRejected(reason=TIME) count == 1\"; \"event seqSched.CmdRejected(reason=NO_MATCH) count == 1\"; \"data product file decodes to table T-BASE, all rows PENDING\". L2-10 shows the row index error only. The failed command status is the OpCodeError count of the command dispatcher, outside the component."
   },
   "REQ-SeqScheduler-035": {
    "tests": [
@@ -540,10 +540,13 @@
     "L2-1",
     "L2-4",
     "L2-5",
-    "L2-6"
+    "L2-6",
+    "L2-15",
+    "L2-16",
+    "L2-9"
    ],
-   "verification": "Unit Test, L2-1, L2-4, L2-5, L2-6",
-   "note": "Unit Test, system test. Check per test — L2-1: \"W: last(seqSched.TableLoaded) == True\"; \"W: last(seqSched.RowsPending) == 16\"; \"W: last(seqSched.NextRow) == 16\"; \"W: last(seqSched.RunningRow) == 16\" | L2-4: \"W1: last(seqSched.NextRow) == 0\"; \"W1: seconds of those NextTimeDue samples are equal within 1 s\" | L2-5: \"W1: last(seqSched.NextRow) == 0\"; \"W2: seconds of NextTimeDue are equal within 1 s across the second TB_PROC_TIME report\" | L2-6: \"last(seqSched.RunningRow) before marker 252 == 0\"; \"a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 2 and RunningRow == 0\"; \"last(seqSched.RowsExecuted) == 3\". Each test names the channels it reads; no one test reads all of Section 5.3."
+   "verification": "Unit Test, L2-1, L2-4, L2-5, L2-6, L2-15, L2-16, L2-9",
+   "note": "Unit Test, system test. Check per test — L2-1: \"W: last(seqSched.TableLoaded) == True\"; \"W: last(seqSched.RowsPending) == 16\"; \"W: last(seqSched.NextRow) == 16\"; \"W: last(seqSched.RunningRow) == 16\" | L2-4: \"W1: last(seqSched.NextRow) == 0\"; \"W1: seconds of those NextTimeDue samples are equal within 1 s\" | L2-5: \"W1: last(seqSched.NextRow) == 0\"; \"W2: seconds of NextTimeDue are equal within 1 s across the second TB_PROC_TIME report\" | L2-6: \"last(seqSched.RunningRow) before marker 252 == 0\"; \"a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 2 and RunningRow == 0\"; \"last(seqSched.RowsExecuted) == 3\" | L2-15: \"W: every sample of seqSched.Enabled between event seqSched.EnabledSet(enabled=DISABLED) and event seqSched.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them\"; \"last(seqSched.LastExecutedRow) == 1\"; \"last(seqSched.RowsSkipped) == 1\" | L2-16: \"W: every sample of seqSchedB.Enabled between event seqSchedB.EnabledSet(enabled=DISABLED) and event seqSchedB.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them\"; \"last(seqSchedB.LastExecutedRow) == 1\" | L2-9: \"last(seqSched.RowsSkipped) == 2\". Each test names the channels it reads; no one test reads all of Section 5.3. The ten channels: TableLoaded, RowsPending (L2-1); NextRow (L2-1, L2-4, L2-5); RunningRow (L2-1, L2-6); NextTimeDue (L2-4, L2-5); RowsWaiting, RowsExecuted (L2-6); Enabled, LastExecutedRow (L2-15, L2-16); RowsSkipped (L2-15, L2-9)."
   },
   "REQ-SeqScheduler-042": {
    "tests": [
@@ -558,7 +561,7 @@
     "L5-7"
    ],
    "verification": "Unit Test, L2-10, L2-13, L2-14, L2-16, L2-20, L2-22, L2-23, L5-4, L5-7",
-   "note": "Integration Test, system test. Check per test — L2-10: \"event schedSeq.CS_SequenceLoaded(fileName=short2.bin) count == 0\"; \"event schedSeqB.CS_SequenceLoaded(fileName=short.bin) count == 0\" | L2-13: \"event seqSched.SeqRun count == 0\"; \"event seqSched.SeqCancelled count == 0\" | L2-14: \"event seqSched.SeqRun count == 0\"; \"event seqSched.RowSkippedBusy count == 0\" | L2-16: \"event seqSched.EnabledSet count == 0\"; \"last(seqSched.Enabled) == ENABLED\" | L2-20: \"event seqSched.TableCleared count == 0\"; \"last(seqSched.RowsPending) == 16\" | L2-22: \"event seqQuery.UpcomingRow count == 0\"; \"event seqQuery.QueryDone(found=0, requested=4) count == 1\" | L2-23: \"W2: event seqSched.SeqRun count == 0\"; \"W2: last(seqSched.RowsPending) == 16\" | L5-4: \"event seqSched.SeqDoneUnexpected count == 0\"; \"event seqSched.SeqRun count == 0\" | L5-7: \"no event of seqSched lies in the window\". Each test acts on one instance and names the other instance in a check that it did nothing."
+   "note": "Integration Test, system test. Check per test — L2-10: \"event schedSeq.CS_SequenceLoaded(fileName=short2.bin) count == 0\"; \"event schedSeqB.CS_SequenceLoaded(fileName=short.bin) count == 0\" | L2-13: \"event seqSched.SeqRun count == 0\"; \"event seqSched.SeqCancelled count == 0\" | L2-14: \"event seqSched.SeqRun count == 0\"; \"event seqSched.RowSkippedBusy count == 0\" | L2-16: \"event seqSched.EnabledSet count == 0\"; \"last(seqSched.Enabled) == ENABLED\" | L2-20: \"event seqSched.TableCleared count == 0\" | L2-22: \"event seqQuery.UpcomingRow count == 0\"; \"event seqQuery.QueryDone(found=0, requested=4) count == 1\" | L2-23: \"W2: event seqSched.SeqRun count == 0\" | L5-4: \"event seqSched.SeqDoneUnexpected count == 0\"; \"event seqSched.SeqRun count == 0\" | L5-7: \"no event of seqSched lies in the window\". Each test acts on one instance and names the other instance in a check that it did nothing."
   },
   "REQ-SeqScheduler-044": {
    "tests": [],
@@ -600,7 +603,7 @@
     "L5-5"
    ],
    "verification": "Unit Test, L5-5",
-   "note": "Unit Test, system test. Check per test — L5-5: \"W: event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1\"; \"W: event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1\". Waiver of the second system test: L5-5 is the one test that writes a table file longer than the table; its planted fault (seq_file_present) touches none of its REQ-052 checks, and unit test ShortTableFile covers the row counts around the table size"
+   "note": "Unit Test, system test. Check per test — L5-5: \"W: event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1\"; \"W: event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1\"; \"W: the data product file dumped after the load of t_over.tbl decodes to the first 16 rows of T-OVER, each naming short2.bin, all PENDING; the 17th row of the file names short.bin\"; \"W: the second seqSched.TableDumped event follows event seqSched.TableLoaded(fileName=t_over.tbl)\". Waiver of the second system test: L5-5 is the one test that writes a table file longer than the table; its planted fault (seq_file_present) touches none of its REQ-052 checks, and unit test ShortTableFile covers the row counts around the table size"
   },
   "REQ-SeqScheduler-053": {
    "tests": [],
@@ -636,7 +639,7 @@
     "L2-17"
    ],
    "verification": "Unit Test, L3-1, L2-15, L2-16, L2-17",
-   "note": "Unit Test, system test. Check per test — L3-1: \"W3: first(seqSched.Enabled) == ENABLED\" | L2-15: \"event seqSched.RowSkippedDisabled(row=0) count == 1\"; \"event seqSched.SeqRun(row=0) count == 0\"; \"event seqSched.SeqRun(row=1) count == 1\"; \"each of the three data product files, dumped before the disable, while disabled and after the enable, decodes to rows 0 and 1 enabled and rows 2 to 15 not enabled\" | L2-16: \"event seqSchedB.RowSkippedDisabled(row=0) count == 1\"; \"event seqSchedB.SeqRun(row=0) count == 0\"; \"event seqSchedB.SeqRun(row=1) count == 1\" | L2-17: \"event seqSched.RowSkippedDisabled(row=1, cause=WAITING_AT_DISABLE) count == 1\"; \"event seqSched.SeqRun(row=1) count == 0\". L3-1 shows only \"shall start enabled\". L2-15 and L2-16: row 0, due while disabled, is skipped and not run, and row 1 runs after the enable (the release). L2-17: the waiting row. The unchanged enabled flags are read by L2-15 only."
+   "note": "Unit Test, system test. Check per test — L3-1: \"W3: first(seqSched.Enabled) == ENABLED\" | L2-15: \"event seqSched.RowSkippedDisabled(row=0) count == 1\"; \"event seqSched.SeqRun(row=0) count == 0\"; \"event seqSched.SeqRun(row=1) count == 1\"; \"each of the three data product files, dumped before the disable, while disabled and after the enable, decodes to rows 0 and 1 enabled and rows 2 to 15 not enabled\" | L2-16: \"event seqSchedB.RowSkippedDisabled(row=0) count == 1\"; \"event seqSchedB.SeqRun(row=0) count == 0\"; \"event seqSchedB.SeqRun(row=1) count == 1\" | L2-17: \"event seqSched.RowSkippedDisabled(row=1, cause=WAITING_AT_DISABLE) count == 1\"; \"event seqSched.SeqRun(row=1) count == 0\". L3-1 shows only \"shall start enabled\". L2-15 and L2-16: row 0, due while disabled, is skipped and not run, and row 1 runs after the enable (the release). L2-17: the waiting row. The unchanged enabled flags are read by L2-15 only. L2-17 shows the waiting row only: no row follows its enable; the release is shown by L2-15 and L2-16."
   },
   "REQ-SeqScheduler-059": {
    "tests": [],
@@ -649,7 +652,7 @@
     "L2-13"
    ],
    "verification": "Unit Test, L2-7, L2-13",
-   "note": "Unit Test, system test. Check per test — L2-7: \"event seqSched.RowSkippedByCancel(row=2, cancelRow=1) count == 1\"; \"event seqSched.SeqRun(row=2) count == 0\" | L2-13: \"event seqSchedB.RowSkippedByCancel(row=1, cancelRow=2) count == 1\"; \"event seqSchedB.RowSkippedByCancel(row=3, cancelRow=2) count == 1\"; \"event seqSchedB.SeqRun(row=1) count == 0\"; \"event seqSchedB.SeqRun(row=3) count == 0\"."
+   "note": "Unit Test, system test. Check per test — L2-7: \"event seqSched.RowSkippedByCancel(row=2, cancelRow=1) count == 1\"; \"event seqSched.SeqRun(row=2) count == 0\"; \"the data product file dumped after short.bin completed decodes to rows 0 and 1 EXECUTED, row 2 SKIPPED and every other row PENDING\"; \"event seqSched.RowLate count == 0\" | L2-13: \"event seqSchedB.RowSkippedByCancel(row=1, cancelRow=2) count == 1\"; \"event seqSchedB.RowSkippedByCancel(row=3, cancelRow=2) count == 1\"; \"event seqSchedB.SeqRun(row=1) count == 0\"; \"event seqSchedB.SeqRun(row=3) count == 0\"; \"the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0, 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING\"."
   },
   "REQ-SeqScheduler-061": {
    "tests": [
@@ -863,7 +866,8 @@
   "62. 2026-12-08 builder (order of the Captain, 2026-12-07: \"Also, please switch the enable boolean to the Fw.Enabled enum\") — the row's `enabled`, the argument of SET_ROW_ENABLED, SET_SEQ_ENABLED and SET_ENABLED, the argument of RowEnabledSet, SeqEnabledSet and EnabledSet and the channel Enabled are Fw.Enabled (DISABLED 0, ENABLED 1); TableLoaded and the reply of the query port stay bool. Every step, check and table of the plan that held True or False for one of them holds ENABLED or DISABLED; entries 1 to 61 keep their wording of the time. REQ-071 is reworded by that order: an enabled value that is no member of its enumeration. The file of L5-8 with a bad enabled byte is T-BADENABLED (t_badenabled.tbl, was T-BADBOOL): the byte is 0xFF, the serialized true of a bool, since 0x01 is now ENABLED. No test, check count or planted fault is added or removed; the file version stays 2, since no file of the earlier version 2 form left the bench.",
   "63. 2026-12-08 builder (ruling of the Captain, 2026-12-08 08:43 PST, on a failure of L5-3 in a planted-fault run at a2da1eda8: \"Document in the SDD for configuration of the late time and default it to 2* the tick interval\") — the failure: row 0 due at 647.000 s, ticks handled at 646.9936 and 648.0039 s, the row found 1.004 s past due with LATE_TOLERANCE_SEC = 1 and skipped with RowLate; a weakness of the default, not of the test. The default of LATE_TOLERANCE_SEC is 2 (model), SDD 3.5.1 states how to configure it, and the floor of REQ-SeqScheduler-044 stays at one tick period; no requirement text changes. The plan value of LATE_TOLERANCE_SEC of seqSched and seqSchedB is 2 (files/params.json, PLAN_PARAMS). No test, check or planted fault changes: every row the plan expects late is found far over 2 s past due (L2-3 row 0: 8.28 to 12.11 s on the 17 records at a2da1eda8; L3-1 row 1: its 1 s after start set on an image up over 10 s, its 60 s after start set on one up over 88 s), and every row it expects run is run on the first tick at or after its time, so the bounds on the run time stand.",
   "64. 2026-12-08 builder (test-design review gate 11): the stored parameter file `files/PrmDb.dat` still held `LATE_TOLERANCE_SEC` = 1 at cb838b3a6 and a stored value overrides the default of the model, so the bench would have run with 1 s. The file is rewritten from `files/params.json` with `fprime-prm-write`, the scope names the plan values, and a known-answer test compares the stored file with `params.json` and the plan values. The reviewer's proposal of two requires on the late margin of L2-3 and L3-1 is not taken: the margins observed are 8.28 s and more against the 2 s needed (decision 63), they are recomputed from every chain, and a require would turn a short margin into UNVERIFIED, which fails a run for record all the same.",
-  "65. 2026-12-08 builder (harness review round 38, should-fix `params-in-effect-not-in-record` and `plan-params-text-vs-helper`): the require on the plan parameters judged set commands only, none is sent, and no verdict depends on the tolerance, so a record could not show the value in effect. L0-1 now decodes the parameter file in the work directory of Ref (bench action `stored_params`, the ground system's `decode_dat_to_params`, which refuses a wrong checksum or an unknown id) and requires the plan values; it is a require, a bench condition. The scope text of the require on every test now says what its helper checks."
+  "65. 2026-12-08 builder (harness review round 38, should-fix `params-in-effect-not-in-record` and `plan-params-text-vs-helper`): the require on the plan parameters judged set commands only, none is sent, and no verdict depends on the tolerance, so a record could not show the value in effect. L0-1 now decodes the parameter file in the work directory of Ref (bench action `stored_params`, the ground system's `decode_dat_to_params`, which refuses a wrong checksum or an unknown id) and requires the plan values; it is a require, a bench condition. The scope text of the require on every test now says what its helper checks.",
+  "66. 2026-12-17 builder (system-test review round 1 with question 7, 6 must-fix; harness review, 2 must-fix): REQ-007 the held check of L2-3 and L2-23 now also requires the TableDumped event more than one tick period after the time row 0's SET_ROW carries (row 1 moved to +40 s so the dump has room). REQ-011: L2-12 requires TB_SC_TIME reported once in the test, after the last RowSet(row=0). REQ-030: L2-18 dumps after long.bin completed and before the save and reads 16 empty PENDING rows; L5-2 and L5-4 require the completion before their dump. REQ-052: L5-5 dumps after loading t_over.tbl and reads the first 16 rows by index; the file's 17th row now names short.bin. REQ-060: L2-7 and L2-13 dump after the last completion and read the cancelled waiting rows SKIPPED by index. REQ-041: L2-15, L2-16 and L2-9 added for Enabled, LastExecutedRow and RowsSkipped. Planted fault wrong_seq declares the L2-11 W1 product check; no_clear declares the L2-18 middle product. Suggestions: startup age required in L2-4; notes of REQ-002, -016, -021, -027, -034, -042, -058 state what each test does and does not show. Not done: event severities stay with the unit tests (not_covered)."
  ],
  "tests": [
   {
@@ -1105,14 +1109,14 @@
     "Ref.seqSched.SET_ROW_ENABLED(0, ENABLED)",
     "Ref.seqSched.SET_ROW_ENABLED(1, ENABLED)",
     "Ref.seqSched.SET_ROW(0, FSW time + 11 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
-    "Ref.seqSched.SET_ROW(1, FSW time + 30 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
-    "wait 12 s",
+    "Ref.seqSched.SET_ROW(1, FSW time + 40 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "wait 14 s",
     "Ref.seqSched.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched samples)",
     "CMD_NO_OP_STRING(221)",
     "Ref.timeBaseSetter.SET_TIME_BASE(TB_SC_TIME)",
-    "wait 24 s",
+    "wait 34 s",
     "Ref.seqSched.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched samples)",
@@ -1141,7 +1145,7 @@
     },
     {
      "pred": "W1: last(seqSched.RowsPending) == 16",
-     "text": "row 0 is 7 s past due in W1 yet still PENDING: system time is TB_WORKSTATION_TIME, the row's base is TB_SC_TIME"
+     "text": "row 0 is at least 3 s past due at the dump of W1 yet still PENDING: system time is TB_WORKSTATION_TIME, the row's base is TB_SC_TIME"
     },
     {
      "pred": "W1: last(seqSched.NextRow) == 16",
@@ -1210,10 +1214,14 @@
     {
      "pred": "W1: elapsed is within 3 s of FSW time at the sample less the bench-recorded start of the Ref process (helper)",
      "text": "the origin of START_RELATIVE is the first tick of this start; the bench records the process start time itself. A scheduler counting from the load or the edit reports an elapsed of a few seconds and fails (REQ-047); 3 s = first tick within 2 s of process start + 1 s telemetry age"
+    },
+    {
+     "pred": "W1: Ref process up >= 30 s at marker 230 (require)",
+     "text": "the elapsed check allows 3 s and the load is some 5 s before the sample: with Ref up 30 s or more, a count from the load differs from a count from the process start by far more than the allowance (REQ-047)"
     }
    ],
    "knobs": [],
-   "evidence": "NextTimeDue steady in W1; SeqRun(0) 12 s after the second SET_ROW in W2. Named checks the test declares: W1: STD (require) ; W1: last(seqSched.NextRow) == 0 ; W1: event seqSched.SeqRun count == 0 ; W1: at least 3 NextTimeDue samples time-tagged after RowSet(row=0), spanning >= 4 s (require) ; W1: seconds of those NextTimeDue samples are equal within 1 s (helper) ; W2: STD (require) ; W2: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W2: event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; W2: row 0 run no earlier than its delay after the start of the Ref process (helper) ; W2: row 0 run between 10 and 15 s after the W2 NextTimeDue sample (helper) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; W1: elapsed is within 3 s of FSW time at the sample less the bench-recorded start of the Ref process (helper) ; W1: Ref process not restarted since the bench recorded its start (require)"
+   "evidence": "NextTimeDue steady in W1; SeqRun(0) 12 s after the second SET_ROW in W2. Named checks the test declares: W1: STD (require) ; W1: last(seqSched.NextRow) == 0 ; W1: event seqSched.SeqRun count == 0 ; W1: at least 3 NextTimeDue samples time-tagged after RowSet(row=0), spanning >= 4 s (require) ; W1: seconds of those NextTimeDue samples are equal within 1 s (helper) ; W2: STD (require) ; W2: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W2: event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; W2: row 0 run no earlier than its delay after the start of the Ref process (helper) ; W2: row 0 run between 10 and 15 s after the W2 NextTimeDue sample (helper) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; W1: elapsed is within 3 s of FSW time at the sample less the bench-recorded start of the Ref process (helper) ; W1: Ref process not restarted since the bench recorded its start (require) ; W1: Ref process up >= 30 s at marker 230 (require)"
   },
   {
    "id": "L2-5",
@@ -1318,11 +1326,11 @@
     "Ref.seqSched.SET_ROW(2, FSW time + 16 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSched.SET_ROW(1, same time, ABSOLUTE, missing.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSched.SET_ROW(0, same time, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
-    "wait 21 s",
+    "wait 18 s",
     "CMD_NO_OP_STRING(252)",
     "Ref.seqSched.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
-    "wait 23 s",
+    "wait 26 s",
     "Ref.seqSched.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched samples)",
@@ -1349,6 +1357,10 @@
     {
      "pred": "event seqSched.SeqCompleted(row=1) precedes event seqSched.SeqRun(row=2)",
      "text": "rows 1 and 2 share a time due and were set in the order 2, 1, 0: they run in index order (REQ-017, REQ-045), and row 2 runs after row 1's error report (REQ-014)"
+    },
+    {
+     "pred": "the data product file dumped while long.bin runs decodes to row 0 EXECUTING and every other row PENDING (helper)",
+     "text": "rows are set for 16 s ahead and the first dump is commanded after an 18 s wait, so 2 s or more into the 20 s run of long.bin; a dump taken after long.bin completed fails this check, it does not pass it"
     }
    ],
    "knobs": [],
@@ -1377,6 +1389,8 @@
     "Ref.seqSched.SET_ROW(2, group FSW time + 24 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSched.SET_ROW(0, group FSW time + 19 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
     "wait 37 s",
+    "Ref.seqSched.DUMP_TABLE()",
+    "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched samples)",
     "CMD_NO_OP_STRING(261)"
    ],
@@ -1397,10 +1411,14 @@
     {
      "pred": "event seqSched.RowSkippedByCancel(row=2, cancelRow=1) count == 1",
      "text": "row 2 (WAIT_FOR_RUNNING, higher index) came due 5 s before row 1 and waits; it is ahead of the CANCEL_RUNNING row in the order rows came due, so it is skipped and never run (REQ-060)"
+    },
+    {
+     "pred": "the data product file dumped after short.bin completed decodes to rows 0 and 1 EXECUTED, row 2 SKIPPED and every other row PENDING (helper)",
+     "text": "row 2, waiting when row 1 cancelled long.bin, is read SKIPPED by index (REQ-060); a skipped row left PENDING would read PENDING here and would be found late afterwards"
     }
    ],
    "knobs": [],
-   "evidence": "Run(0) -> RowSkippedByCancel(2 for 1), SeqCancelled(0 for 1) -> schedSeq CS_SequenceCanceled(long.bin) -> Run(1) -> CS_SequenceComplete(short.bin); no SeqRun(2). Named checks the test declares: STD (require) ; event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSched.SeqCancelled(cancelledRow=0, row=1) count == 1 ; event schedSeq.CS_SequenceCanceled(fileName=long.bin) count == 1 ; event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 0 ; event seqSched.RowSkippedByCancel(row=2, cancelRow=1) count == 1 ; event seqSched.RowSkippedByCancel count == 1 ; event seqSched.SeqRun(row=2) count == 0 ; event schedSeq.CS_SequenceLoaded(fileName=short2.bin) count == 0 ; event seqSched.SeqRun(row=1, fileName=short.bin) count == 1 ; event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqSched.SeqCancelled(row=1) precedes event seqSched.SeqRun(row=1) ; event schedSeq.CS_SequenceCanceled(fileName=long.bin) precedes event schedSeq.CS_SequenceLoaded(fileName=short.bin) ; event seqSched.SeqCompleted(row=1, response=OK) count == 1 ; event seqSched.SeqCancelled count == 1 ; last(seqSched.RowsSkipped) == 1 ; last(seqSched.RowsWaiting) == 0 ; event seqSched.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
+   "evidence": "Run(0) -> RowSkippedByCancel(2 for 1), SeqCancelled(0 for 1) -> schedSeq CS_SequenceCanceled(long.bin) -> Run(1) -> CS_SequenceComplete(short.bin); no SeqRun(2). Named checks the test declares: STD (require) ; event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSched.SeqCancelled(cancelledRow=0, row=1) count == 1 ; event schedSeq.CS_SequenceCanceled(fileName=long.bin) count == 1 ; event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 0 ; event seqSched.RowSkippedByCancel(row=2, cancelRow=1) count == 1 ; event seqSched.RowSkippedByCancel count == 1 ; event seqSched.SeqRun(row=2) count == 0 ; event schedSeq.CS_SequenceLoaded(fileName=short2.bin) count == 0 ; event seqSched.SeqRun(row=1, fileName=short.bin) count == 1 ; event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqSched.SeqCancelled(row=1) precedes event seqSched.SeqRun(row=1) ; event schedSeq.CS_SequenceCanceled(fileName=long.bin) precedes event schedSeq.CS_SequenceLoaded(fileName=short.bin) ; event seqSched.SeqCompleted(row=1, response=OK) count == 1 ; event seqSched.SeqCancelled count == 1 ; last(seqSched.RowsSkipped) == 1 ; last(seqSched.RowsWaiting) == 0 ; event seqSched.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSched.RowLate count == 0 ; event seqSched.TableDumped count == 1 ; event seqSched.SeqCompleted(row=1) precedes event seqSched.TableDumped ; the data product file dumped after short.bin completed decodes to rows 0 and 1 EXECUTED, row 2 SKIPPED and every other row PENDING (helper)"
   },
   {
    "id": "L2-8",
@@ -1463,7 +1481,8 @@
     "REQ-SeqScheduler-027",
     "REQ-SeqScheduler-022",
     "REQ-SeqScheduler-029",
-    "REQ-SeqScheduler-012"
+    "REQ-SeqScheduler-012",
+    "REQ-SeqScheduler-041"
    ],
    "covers_note": "",
    "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE",
@@ -1723,10 +1742,14 @@
     {
      "pred": "elapsed is within 3 s of FSW time at the sample less the time of this start's first timeBaseSetter.TimeBaseSet(TB_SC_TIME) event (helper)",
      "text": "as L2-5 for TB_SC_TIME, first reported in L0-2 or L2-3 of the same start: the origin is minutes old, so a scheduler counting from the load or the edit is off by minutes (REQ-047)"
+    },
+    {
+     "pred": "event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) count == 1",
+     "text": "TB_SC_TIME is absent at the opening marker (STD) and is reported once in the test, after the row was set to elapsed + 20 s: a start tick moved to this second report would put the row 20 s after it plus the time since the first report, outside the 18 to 23 s check (REQ-011)"
     }
    ],
    "knobs": [],
-   "evidence": "SeqRun(0) about 20 s after the row is set, across a re-report of TB_SC_TIME, while system time is TB_WORKSTATION_TIME. Named checks the test declares: STD (require) ; ABS ; event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; event seqSched.RowLate count == 0 ; last(seqSched.RowsExecuted) == 1 ; row 0 run between 18 and 23 s after the NextTimeDue sample (helper) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; elapsed is within 3 s of FSW time at the sample less the time of this start's first timeBaseSetter.TimeBaseSet(TB_SC_TIME) event (helper) ; the first TimeBaseSet(TB_SC_TIME) of this start is in the record, in an earlier test (require)"
+   "evidence": "SeqRun(0) about 20 s after the row is set, across a re-report of TB_SC_TIME, while system time is TB_WORKSTATION_TIME. Named checks the test declares: STD (require) ; ABS ; event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; event schedSeq.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; event seqSched.RowLate count == 0 ; last(seqSched.RowsExecuted) == 1 ; row 0 run between 18 and 23 s after the NextTimeDue sample (helper) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; elapsed is within 3 s of FSW time at the sample less the time of this start's first timeBaseSetter.TimeBaseSet(TB_SC_TIME) event (helper) ; the first TimeBaseSet(TB_SC_TIME) of this start is in the record, in an earlier test (require) ; event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) count == 1 ; the last event seqSched.RowSet(row=0) precedes event timeBaseSetter.TimeBaseSet(timeBase=TB_SC_TIME) (require)"
   },
   {
    "id": "L2-13",
@@ -1756,7 +1779,9 @@
     "Ref.seqSchedB.SET_ROW(3, group FSW time + 23 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(1, group FSW time + 21 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(0, group FSW time + 18 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
-    "wait 31 s",
+    "wait 37 s",
+    "Ref.seqSchedB.DUMP_TABLE()",
+    "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched and 2 SeqSchedB samples)",
     "CMD_NO_OP_STRING(296)"
    ],
@@ -1777,10 +1802,14 @@
     {
      "pred": "event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4)",
      "text": "row 4 comes due 4 s after row 2, a margin over the spacing of the SET_ROW commands: it is after the cancel row in the order, so it is kept and is run after row 2 is reported complete (REQ-045, REQ-060)"
+    },
+    {
+     "pred": "the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0, 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING (helper)",
+     "text": "rows 1 and 3, waiting when row 2 cancelled long.bin, are read SKIPPED by index in the product of seqSchedB (REQ-060); the wait is 37 s so that short2.bin of row 4 has completed before the dump"
     }
    ],
    "knobs": [],
-   "evidence": "seqSchedB: Run(0) -> RowSkippedByCancel(1 for 2), RowSkippedByCancel(3 for 2), SeqCancelled(0 for 2) -> schedSeqB CS_SequenceCanceled(long.bin) -> Run(2) -> Run(4); no SeqRun(1) or SeqRun(3); no event from seqSched or schedSeq. Named checks the test declares: STD (require) ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSchedB.SeqCancelled(cancelledRow=0, row=2) count == 1 ; event schedSeqB.CS_SequenceCanceled(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 0 ; event seqSchedB.RowSkippedByCancel(row=1, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel(row=3, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel count == 2 ; event seqSchedB.SeqRun(row=1) count == 0 ; event seqSchedB.SeqRun(row=3) count == 0 ; event seqSchedB.SeqRun(row=2, fileName=short.bin) count == 1 ; event seqSchedB.SeqRun(row=4, fileName=short2.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1 ; event seqSchedB.SeqCancelled(row=2) precedes event seqSchedB.SeqRun(row=2) ; event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4) ; event seqSchedB.SeqCompleted(row=2, response=OK) count == 1 ; event seqSchedB.SeqCompleted(row=4, response=OK) count == 1 ; event seqSchedB.SeqCancelled count == 1 ; last(seqSchedB.RowsSkipped) == 2 ; last(seqSchedB.RowsExecuted) == 3 ; last(seqSchedB.RowsWaiting) == 0 ; event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; event seqSched.SeqRun count == 0 ; event seqSched.SeqCancelled count == 0 ; event seqSched.RowSkippedByCancel count == 0 ; event schedSeq.CS_SequenceCanceled count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require)"
+   "evidence": "seqSchedB: Run(0) -> RowSkippedByCancel(1 for 2), RowSkippedByCancel(3 for 2), SeqCancelled(0 for 2) -> schedSeqB CS_SequenceCanceled(long.bin) -> Run(2) -> Run(4); no SeqRun(1) or SeqRun(3); no event from seqSched or schedSeq. Named checks the test declares: STD (require) ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSchedB.SeqCancelled(cancelledRow=0, row=2) count == 1 ; event schedSeqB.CS_SequenceCanceled(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 0 ; event seqSchedB.RowSkippedByCancel(row=1, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel(row=3, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel count == 2 ; event seqSchedB.SeqRun(row=1) count == 0 ; event seqSchedB.SeqRun(row=3) count == 0 ; event seqSchedB.SeqRun(row=2, fileName=short.bin) count == 1 ; event seqSchedB.SeqRun(row=4, fileName=short2.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1 ; event seqSchedB.SeqCancelled(row=2) precedes event seqSchedB.SeqRun(row=2) ; event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4) ; event seqSchedB.SeqCompleted(row=2, response=OK) count == 1 ; event seqSchedB.SeqCompleted(row=4, response=OK) count == 1 ; event seqSchedB.SeqCancelled count == 1 ; last(seqSchedB.RowsSkipped) == 2 ; last(seqSchedB.RowsExecuted) == 3 ; last(seqSchedB.RowsWaiting) == 0 ; event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; event seqSched.SeqRun count == 0 ; event seqSched.SeqCancelled count == 0 ; event seqSched.RowSkippedByCancel count == 0 ; event schedSeq.CS_SequenceCanceled count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.TableDumped count == 1 ; event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.TableDumped ; the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0, 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING (helper)"
   },
   {
    "id": "L2-14",
@@ -1953,7 +1982,8 @@
    "covers": [
     "REQ-SeqScheduler-057",
     "REQ-SeqScheduler-058",
-    "REQ-SeqScheduler-025"
+    "REQ-SeqScheduler-025",
+    "REQ-SeqScheduler-041"
    ],
    "covers_note": "",
    "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; no override set.",
@@ -2027,10 +2057,14 @@
     {
      "pred": "the seqSched.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin",
      "text": "the report names the row's due time and sequence, not only its index (REQ-057): the time is compared with the seconds the SET_ROW command of row 1 carried, as recorded in the command log"
+    },
+    {
+     "pred": "W: every sample of seqSched.Enabled between event seqSched.EnabledSet(enabled=DISABLED) and event seqSched.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them (helper)",
+     "text": "the Enabled channel is read DISABLED over the 18 s the scheduler is disabled; a channel fixed at ENABLED fails (REQ-041, REQ-057)"
     }
    ],
    "knobs": [],
-   "evidence": "EnabledSet twice, three table dumps, NoActiveRow, RowSkippedDisabled(row 0), ActiveRow(row 1), one SeqRun (row 1). Named checks the test declares: STD (require) ; event seqSched.EnabledSet(enabled=DISABLED) count == 1 ; event seqSched.EnabledSet(enabled=ENABLED) count == 1 ; event seqSched.NoActiveRow count == 1 ; event seqSched.ActiveRow(row=1) count == 1 ; event seqSched.ActiveRow count == 1 ; the seqSched.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin (helper) ; event seqSched.TableDumped count == 3 ; of the three seqSched.TableDumped events one precedes EnabledSet(enabled=DISABLED), one lies between RowSkippedDisabled(row=0) and EnabledSet(enabled=ENABLED), and one follows EnabledSet(enabled=ENABLED) (helper) ; each of the three data product files, dumped before the disable, while disabled and after the enable, decodes to rows 0 and 1 enabled and rows 2 to 15 not enabled (helper) ; the data product file dumped while disabled decodes to row 0 SKIPPED and every other row PENDING (helper) ; event seqSched.RowSkippedDisabled(row=0) count == 1 ; event seqSched.SeqRun(row=0) count == 0 ; event seqSched.SeqRun(row=1) count == 1 ; event seqSched.SeqRun count == 1 ; event schedSeq.CS_SequenceComplete count == 1 ; event seqSched.RowLate count == 0 ; event seqSched.NoActiveRow precedes event seqSched.RowSkippedDisabled(row=0) ; last(seqSched.Enabled) == ENABLED ; first(seqSched.Enabled) == ENABLED (require) ; last(seqSched.RowsSkipped) == 1 ; last(seqSched.RowsExecuted) == 1 ; last(seqSched.LastExecutedRow) == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; C: both markers present (require) ; C: last(seqSched.Enabled) == ENABLED ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "EnabledSet twice, three table dumps, NoActiveRow, RowSkippedDisabled(row 0), ActiveRow(row 1), one SeqRun (row 1). Named checks the test declares: STD (require) ; event seqSched.EnabledSet(enabled=DISABLED) count == 1 ; event seqSched.EnabledSet(enabled=ENABLED) count == 1 ; event seqSched.NoActiveRow count == 1 ; event seqSched.ActiveRow(row=1) count == 1 ; event seqSched.ActiveRow count == 1 ; the seqSched.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin (helper) ; event seqSched.TableDumped count == 3 ; of the three seqSched.TableDumped events one precedes EnabledSet(enabled=DISABLED), one lies between RowSkippedDisabled(row=0) and EnabledSet(enabled=ENABLED), and one follows EnabledSet(enabled=ENABLED) (helper) ; each of the three data product files, dumped before the disable, while disabled and after the enable, decodes to rows 0 and 1 enabled and rows 2 to 15 not enabled (helper) ; the data product file dumped while disabled decodes to row 0 SKIPPED and every other row PENDING (helper) ; event seqSched.RowSkippedDisabled(row=0) count == 1 ; event seqSched.SeqRun(row=0) count == 0 ; event seqSched.SeqRun(row=1) count == 1 ; event seqSched.SeqRun count == 1 ; event schedSeq.CS_SequenceComplete count == 1 ; event seqSched.RowLate count == 0 ; event seqSched.NoActiveRow precedes event seqSched.RowSkippedDisabled(row=0) ; last(seqSched.Enabled) == ENABLED ; first(seqSched.Enabled) == ENABLED (require) ; last(seqSched.RowsSkipped) == 1 ; last(seqSched.RowsExecuted) == 1 ; last(seqSched.LastExecutedRow) == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; C: both markers present (require) ; C: last(seqSched.Enabled) == ENABLED ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require) ; W: every sample of seqSched.Enabled between event seqSched.EnabledSet(enabled=DISABLED) and event seqSched.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them (helper)"
   },
   {
    "id": "L2-16",
@@ -2039,7 +2073,8 @@
    "covers": [
     "REQ-SeqScheduler-057",
     "REQ-SeqScheduler-058",
-    "REQ-SeqScheduler-042"
+    "REQ-SeqScheduler-042",
+    "REQ-SeqScheduler-041"
    ],
    "covers_note": "",
    "setup": "Ref running >= 10 s, GDS attached, no sequence running; table file T-BASE (16 rows, all disabled, ABSOLUTE, year-2100 times in TB_WORKSTATION_TIME, short.bin, WAIT_FOR_RUNNING) written to the path in TABLE_FILE; seqSchedB TABLE_FILE names a second copy of T-BASE; seqSched table T-BASE loaded, all rows disabled; no override set.",
@@ -2095,10 +2130,14 @@
     {
      "pred": "the seqSchedB.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin",
      "text": "the report names the row's due time and sequence, not only its index (REQ-057): the time is compared with the seconds the SET_ROW command of row 1 carried, as recorded in the command log"
+    },
+    {
+     "pred": "W: every sample of seqSchedB.Enabled between event seqSchedB.EnabledSet(enabled=DISABLED) and event seqSchedB.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them (helper)",
+     "text": "as L2-15, on the Enabled channel of Ref.seqSchedB"
     }
    ],
    "knobs": [],
-   "evidence": "EnabledSet twice, NoActiveRow, RowSkippedDisabled(row 0), ActiveRow(row 1), one SeqRun (row 1). Named checks the test declares: STD (require) ; event seqSchedB.EnabledSet(enabled=DISABLED) count == 1 ; event seqSchedB.EnabledSet(enabled=ENABLED) count == 1 ; event seqSchedB.NoActiveRow count == 1 ; event seqSchedB.ActiveRow(row=1) count == 1 ; event seqSchedB.ActiveRow count == 1 ; the seqSchedB.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin (helper) ; event seqSchedB.RowSkippedDisabled(row=0) count == 1 ; event seqSchedB.SeqRun(row=0) count == 0 ; event seqSchedB.SeqRun(row=1) count == 1 ; event seqSchedB.SeqRun count == 1 ; event schedSeqB.CS_SequenceComplete count == 1 ; event seqSchedB.RowLate count == 0 ; event seqSchedB.NoActiveRow precedes event seqSchedB.RowSkippedDisabled(row=0) ; last(seqSchedB.Enabled) == ENABLED ; first(seqSchedB.Enabled) == ENABLED (require) ; last(seqSchedB.RowsSkipped) == 1 ; last(seqSchedB.RowsExecuted) == 1 ; last(seqSchedB.LastExecutedRow) == 1 ; event seqSched.SeqRun count == 0 ; event seqSched.EnabledSet count == 0 ; last(seqSched.Enabled) == ENABLED ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; C: both markers present (require) ; C: last(seqSchedB.Enabled) == ENABLED ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "EnabledSet twice, NoActiveRow, RowSkippedDisabled(row 0), ActiveRow(row 1), one SeqRun (row 1). Named checks the test declares: STD (require) ; event seqSchedB.EnabledSet(enabled=DISABLED) count == 1 ; event seqSchedB.EnabledSet(enabled=ENABLED) count == 1 ; event seqSchedB.NoActiveRow count == 1 ; event seqSchedB.ActiveRow(row=1) count == 1 ; event seqSchedB.ActiveRow count == 1 ; the seqSchedB.ActiveRow event carries the time of row 1's SET_ROW command and its file name short.bin (helper) ; event seqSchedB.RowSkippedDisabled(row=0) count == 1 ; event seqSchedB.SeqRun(row=0) count == 0 ; event seqSchedB.SeqRun(row=1) count == 1 ; event seqSchedB.SeqRun count == 1 ; event schedSeqB.CS_SequenceComplete count == 1 ; event seqSchedB.RowLate count == 0 ; event seqSchedB.NoActiveRow precedes event seqSchedB.RowSkippedDisabled(row=0) ; last(seqSchedB.Enabled) == ENABLED ; first(seqSchedB.Enabled) == ENABLED (require) ; last(seqSchedB.RowsSkipped) == 1 ; last(seqSchedB.RowsExecuted) == 1 ; last(seqSchedB.LastExecutedRow) == 1 ; event seqSched.SeqRun count == 0 ; event seqSched.EnabledSet count == 0 ; last(seqSched.Enabled) == ENABLED ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; C: both markers present (require) ; C: last(seqSchedB.Enabled) == ENABLED ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require) ; W: every sample of seqSchedB.Enabled between event seqSchedB.EnabledSet(enabled=DISABLED) and event seqSchedB.EnabledSet(enabled=ENABLED) == DISABLED, and at least 5 samples lie between them (helper)"
   },
   {
    "id": "L2-17",
@@ -2196,6 +2235,8 @@
     "wait for DataProducts.dpWriter.FileWritten",
     "action: copy the table file to seq_sched.after_clear",
     "wait 35 s",
+    "Ref.seqSched.DUMP_TABLE()",
+    "wait for DataProducts.dpWriter.FileWritten",
     "Ref.seqSched.SAVE_TABLE()",
     "Ref.seqSched.SET_ROW(3, FSW time + 10 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSched.LOAD_TABLE()",
@@ -2281,12 +2322,16 @@
     {
      "pred": "second data product file decodes to 16 empty rows, all PENDING (helper)",
      "text": "the zero-row load replaced a table that was not empty (REQ-051); read from the product file"
+    },
+    {
+     "pred": "W: the data product file dumped after long.bin completed and before the save decodes to 16 empty rows, all PENDING (helper)",
+     "text": "read after the completion report of the row cleared while its sequence ran: no row took a state from that report (REQ-030); the dump is required between SeqCompleted(row=0) and TableSaved"
     }
    ],
    "knobs": [
     "no_clear"
    ],
-   "evidence": "TableCleared while long.bin runs, its completion, an empty dump, the table file unchanged by the clear, no run of row 1, then TableSaved, a row set, and TableLoaded(rows=0) that empties it again. Named checks the test declares: STD (require) ; event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; long.bin is running on Ref.schedSeq when the command the procedure sends in its CLEAR_TABLE step is dispatched, whatever that command is (require) ; event seqSched.TableCleared(rows=16) count == 1 ; event seqSched.TableCleared count == 1 ; event seqSched.SeqCancelled count == 0 ; event schedSeq.CS_SequenceCanceled count == 0 ; event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1 ; event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; event seqSched.TableCleared precedes event seqSched.SeqCompleted(row=0) ; event seqSched.SeqDoneUnexpected count == 0 ; every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie between them (helper) ; first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero time, ABSOLUTE, WAIT_FOR_RUNNING (helper) ; file seq_sched.after_clear == T-BASE, byte for byte (helper) ; event seqSched.SeqRun(row=1) count == 0 ; event seqSched.SeqRun count == 1 ; event seqSched.RowLate count == 0 ; event seqSched.RowSkippedDisabled count == 0 ; event seqSched.TableSaved(rows=0) count == 1 ; event seqSched.TableSaved count == 1 ; table file on the bench file system after SAVE_TABLE: valid checksum, zero rows (helper) ; event seqSched.TableLoaded(rows=0) count == 1 ; event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0) ; event seqSched.SeqRun(row=3) count == 0 ; second data product file decodes to 16 empty rows, all PENDING (helper) ; event seqSched.TableDumped count == 2 ; event seqSched.TableLoaded count == 2 ; event seqSched.TableLoadFailed count == 0 ; event seqSched.CmdRejected count == 0 ; last(seqSched.RowsPending) == 0 ; last(seqSched.RowsExecuted) == 0 ; last(seqSched.RowsSkipped) == 0 ; last(seqSched.NextRow) == 16 ; last(seqSched.TableLoaded) == True ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; C: both markers present (require) ; C: event seqSched.TableLoaded(rows=16) count == 1 ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "TableCleared while long.bin runs, its completion, an empty dump, the table file unchanged by the clear, no run of row 1, then TableSaved, a row set, and TableLoaded(rows=0) that empties it again. Named checks the test declares: STD (require) ; event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; long.bin is running on Ref.schedSeq when the command the procedure sends in its CLEAR_TABLE step is dispatched, whatever that command is (require) ; event seqSched.TableCleared(rows=16) count == 1 ; event seqSched.TableCleared count == 1 ; event seqSched.SeqCancelled count == 0 ; event schedSeq.CS_SequenceCanceled count == 0 ; event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1 ; event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; event seqSched.TableCleared precedes event seqSched.SeqCompleted(row=0) ; event seqSched.SeqDoneUnexpected count == 0 ; every sample of seqSched.RowsExecuted, seqSched.RowsPending and seqSched.RowsSkipped between event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved == 0, and at least 5 samples lie between them (helper) ; first data product file decodes to 16 empty rows: empty file name, not enabled, PENDING, zero time, ABSOLUTE, WAIT_FOR_RUNNING (helper) ; file seq_sched.after_clear == T-BASE, byte for byte (helper) ; event seqSched.SeqRun(row=1) count == 0 ; event seqSched.SeqRun count == 1 ; event seqSched.RowLate count == 0 ; event seqSched.RowSkippedDisabled count == 0 ; event seqSched.TableSaved(rows=0) count == 1 ; event seqSched.TableSaved count == 1 ; table file on the bench file system after SAVE_TABLE: valid checksum, zero rows (helper) ; event seqSched.TableLoaded(rows=0) count == 1 ; event seqSched.RowSet(row=3) precedes event seqSched.TableLoaded(rows=0) ; event seqSched.SeqRun(row=3) count == 0 ; event seqSched.TableLoaded count == 2 ; event seqSched.TableLoadFailed count == 0 ; event seqSched.CmdRejected count == 0 ; last(seqSched.RowsPending) == 0 ; last(seqSched.RowsExecuted) == 0 ; last(seqSched.RowsSkipped) == 0 ; last(seqSched.NextRow) == 16 ; last(seqSched.TableLoaded) == True ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; C: both markers present (require) ; C: event seqSched.TableLoaded(rows=16) count == 1 ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require) ; W: the data product file dumped after long.bin completed and before the save decodes to 16 empty rows, all PENDING (helper) ; W: the second seqSched.TableDumped event lies between event seqSched.SeqCompleted(row=0) and event seqSched.TableSaved (helper) ; W: last data product file decodes to 16 empty rows, all PENDING (helper) ; W: event seqSched.TableDumped count == 3"
   },
   {
    "id": "L2-19",
@@ -2603,14 +2648,14 @@
     "Ref.seqSchedB.SET_ROW_ENABLED(0, ENABLED)",
     "Ref.seqSchedB.SET_ROW_ENABLED(1, ENABLED)",
     "Ref.seqSchedB.SET_ROW(0, FSW time + 11 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
-    "Ref.seqSchedB.SET_ROW(1, FSW time + 30 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
-    "wait 12 s",
+    "Ref.seqSchedB.SET_ROW(1, FSW time + 40 s in TB_SC_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "wait 14 s",
     "Ref.seqSchedB.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched and 2 SeqSchedB samples)",
     "CMD_NO_OP_STRING(391)",
     "Ref.timeBaseSetter.SET_TIME_BASE(TB_SC_TIME)",
-    "wait 24 s",
+    "wait 34 s",
     "Ref.seqSchedB.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched and 2 SeqSchedB samples)",
@@ -2635,7 +2680,7 @@
    "rationale": [
     {
      "pred": "W1: the data product file dumped in W1, after the time of row 0 and before the override, decodes to rows 0 and 1 enabled in TB_SC_TIME and PENDING, every other row as T-BASE-B and PENDING (helper)",
-     "text": "the dump is commanded 12 s after row 0 was set for 11 s ahead, so row 0 is past due by system seconds, and the system time base is still TB_WORKSTATION_TIME: rows 0 and 1 are read PENDING by index in the product of seqSchedB (REQ-007). A scheduler that ignored the time base would show row 0 EXECUTED or SKIPPED here"
+     "text": "the dump is commanded 14 s after row 0 was set for 11 s ahead, and the check requires the TableDumped event more than one tick period after the time of row 0, so row 0 is past due by system seconds, and the system time base is still TB_WORKSTATION_TIME: rows 0 and 1 are read PENDING by index in the product of seqSchedB (REQ-007). A scheduler that ignored the time base would show row 0 EXECUTED or SKIPPED here"
     },
     {
      "pred": "W2: event seqSchedB.SeqRun(row=1, fileName=short.bin) count == 1",
@@ -2647,7 +2692,7 @@
     },
     {
      "pred": "W2: event seqSchedB.RowLate(row=0) count == 1",
-     "text": "row 0 is first judged once the base is reported, about 8 s past due against a tolerance of 2 s: SKIPPED with RowLate, not run (REQ-021)"
+     "text": "row 0 is first judged once the base is reported, more than 3 s past due against a tolerance of 2 s: SKIPPED with RowLate, not run (REQ-021)"
     },
     {
      "pred": "W2: the data product file dumped in W2, after short.bin completed, decodes to row 0 SKIPPED, row 1 EXECUTED and every other row PENDING (helper)",
@@ -2784,7 +2829,7 @@
     }
    ],
    "knobs": [],
-   "evidence": "Run(0, long.bin) -> edits and TableLoaded -> schedSeq CS_SequenceComplete(long.bin) -> SeqCompleted(0, OK); no cancel. Named checks the test declares: STD (require) ; ABS ; event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSched.RowSet(row=0) count == 2 ; event seqSched.TableLoaded count == 2 ; event schedSeq.CS_SequenceCanceled count == 0 ; event seqSched.SeqCancelled count == 0 ; event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1 ; event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; event seqSched.SeqDoneUnexpected count == 0 ; event seqSched.SeqRun(row=0) precedes event seqSched.RowSet(row=0, fileName=short.bin) ; both TableLoaded events precede CS_SequenceComplete(fileName=long.bin), the second after SeqRun(row=0) (helper) ; last(seqSched.RunningRow) == 16 ; last(seqSched.RowsPending) == 16 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSched.TableDumped count == 1 ; the data product file dumped after long.bin completed decodes to T-BASE, all 16 rows PENDING (helper)"
+   "evidence": "Run(0, long.bin) -> edits and TableLoaded -> schedSeq CS_SequenceComplete(long.bin) -> SeqCompleted(0, OK); no cancel. Named checks the test declares: STD (require) ; ABS ; event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSched.RowSet(row=0) count == 2 ; event seqSched.TableLoaded count == 2 ; event schedSeq.CS_SequenceCanceled count == 0 ; event seqSched.SeqCancelled count == 0 ; event schedSeq.CS_SequenceComplete(fileName=long.bin) count == 1 ; event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; event seqSched.SeqDoneUnexpected count == 0 ; event seqSched.SeqRun(row=0) precedes event seqSched.RowSet(row=0, fileName=short.bin) ; both TableLoaded events precede CS_SequenceComplete(fileName=long.bin), the second after SeqRun(row=0) (helper) ; last(seqSched.RunningRow) == 16 ; last(seqSched.RowsPending) == 16 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSched.TableDumped count == 1 ; the data product file dumped after long.bin completed decodes to T-BASE, all 16 rows PENDING (helper) ; event schedSeq.CS_SequenceComplete(fileName=long.bin) precedes event seqSched.TableDumped"
   },
   {
    "id": "L5-3",
@@ -2842,7 +2887,7 @@
     }
    ],
    "knobs": [],
-   "evidence": "TableLoadFailed(CHECKSUM), SeqRun(0) at row 0's time all the same, T-BADCRC byte-identical afterwards; window C restores the table. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 1 ; W: event seqSched.TableLoadFailed(reason=CHECKSUM) count == 1 ; W: event seqSched.TableLoadFailed count == 1 ; W: event seqSched.TableLoaded count == 1 ; W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W: event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; W: event seqSched.TableSaved count == 0 ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsExecuted) == 1 ; W: file T-BADCRC unchanged on the bench file system (helper) ; C: both markers present (require) ; C: event seqSched.TableLoaded count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "TableLoadFailed(CHECKSUM), SeqRun(0) at row 0's time all the same, T-BADCRC byte-identical afterwards; window C restores the table. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 1 ; W: event seqSched.TableLoadFailed count == 1 ; W: event seqSched.TableLoaded count == 1 ; W: event seqSched.SeqRun(row=0, fileName=short.bin) count == 1 ; W: event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; W: event seqSched.TableSaved count == 0 ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsExecuted) == 1 ; W: file T-BADCRC unchanged on the bench file system (helper) ; C: both markers present (require) ; C: event seqSched.TableLoaded count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require) ; W: event seqSched.TableLoadFailed(fileName=t_badcrc.tbl, reason=CHECKSUM) count == 1"
   },
   {
    "id": "L5-4",
@@ -2893,7 +2938,7 @@
     }
    ],
    "knobs": [],
-   "evidence": "seqSchedB: SeqDoneUnexpected after the ground's short.bin; Run(0, long.bin) -> edits -> CS_SequenceComplete(long.bin) -> SeqCompleted(0, OK). Named checks the test declares: STD (require) ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqSchedB.SeqDoneUnexpected count == 1 ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceCanceled count == 0 ; event seqSchedB.SeqCompleted(row=0, response=OK) count == 1 ; event seqSchedB.SeqCompleted count == 1 ; event seqSchedB.SeqDoneUnexpected precedes event seqSchedB.SeqRun(row=0) ; event seqSchedB.SeqRun(row=0) precedes event seqSchedB.RowSet(row=0, fileName=short2.bin) ; event seqSchedB.RowSet(row=0, fileName=short2.bin) precedes event schedSeqB.CS_SequenceComplete(fileName=long.bin) ; last(seqSchedB.RunningRow) == 16 ; last(seqSchedB.RowsExecuted) == 0 ; event seqSched.SeqDoneUnexpected count == 0 ; event seqSched.SeqRun count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.TableDumped count == 1 ; the data product file of seqSchedB dumped after long.bin completed decodes to row 0 short2.bin enabled and PENDING, every other row and field as T-BASE-B and PENDING (helper)"
+   "evidence": "seqSchedB: SeqDoneUnexpected after the ground's short.bin; Run(0, long.bin) -> edits -> CS_SequenceComplete(long.bin) -> SeqCompleted(0, OK). Named checks the test declares: STD (require) ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event seqSchedB.SeqDoneUnexpected count == 1 ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceCanceled count == 0 ; event seqSchedB.SeqCompleted(row=0, response=OK) count == 1 ; event seqSchedB.SeqCompleted count == 1 ; event seqSchedB.SeqDoneUnexpected precedes event seqSchedB.SeqRun(row=0) ; event seqSchedB.SeqRun(row=0) precedes event seqSchedB.RowSet(row=0, fileName=short2.bin) ; event seqSchedB.RowSet(row=0, fileName=short2.bin) precedes event schedSeqB.CS_SequenceComplete(fileName=long.bin) ; last(seqSchedB.RunningRow) == 16 ; last(seqSchedB.RowsExecuted) == 0 ; event seqSched.SeqDoneUnexpected count == 0 ; event seqSched.SeqRun count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.TableDumped count == 1 ; the data product file of seqSchedB dumped after long.bin completed decodes to row 0 short2.bin enabled and PENDING, every other row and field as T-BASE-B and PENDING (helper) ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) precedes event seqSchedB.TableDumped"
   },
   {
    "id": "L5-5",
@@ -2923,6 +2968,8 @@
     "wait for DataProducts.dpWriter.FileWritten",
     "Ref.seqSched.TABLE_FILE_PRM_SET(t_over.tbl)",
     "Ref.seqSched.LOAD_TABLE()",
+    "Ref.seqSched.DUMP_TABLE()",
+    "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched samples)",
     "CMD_NO_OP_STRING(541)",
     "finally (also after a failed procedure), the clean-up window:",
@@ -2990,12 +3037,16 @@
     {
      "pred": "W: event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0",
      "text": "row 4 is the fifth row at fault and is counted, not named; it would be named if one of rows 0 to 3 were not at fault"
+    },
+    {
+     "pred": "W: the data product file dumped after the load of t_over.tbl decodes to the first 16 rows of T-OVER, each naming short2.bin, all PENDING; the 17th row of the file names short.bin (helper)",
+     "text": "the rows that fit are the first 16 of the file, read by index after the load: the 17th row names another file, so a load that kept any other 16 rows shows short.bin in a row (REQ-052)"
     }
    ],
    "knobs": [
     "seq_file_present"
    ],
-   "evidence": "Three TableValidationFailed (OPEN, CHECKSUM, CHECKSUM), one TableValidationRowsOver (17, 16), four TableValidationSeqFileNotOpened and TableValidationSeqFilesNotReported(2); five failed commands; the dump still holding the unsaved edit; then a load of the 17-row file with TableFileRowsDropped; window C restores the table file name. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 5 ; W: event seqSched.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_badsum.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed count == 3 ; W: event seqSched.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableValidationRowsOver count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=nosuch0.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=1, fileName=nosuch1.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=2, fileName=nosuch2.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=3, fileName=nosuch3.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0 ; W: event seqSched.TableValidationSeqFileNotOpened count == 4 ; W: event seqSched.TableValidationSeqFilesNotReported(count=2) count == 1 ; W: event seqSched.TableValidationSeqFilesNotReported count == 1 ; W: event seqSched.TableValidated count == 0 ; W: event seqSched.TableLoaded count == 2 ; W: event seqSched.TableDumped precedes the last event seqSched.TableLoaded (helper) ; W: event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1 ; W: event seqSched.TableLoadFailed count == 0 ; W: event seqSched.TableFileMissing count == 0 ; W: event seqSched.CmdRejected count == 0 ; W: event seqSched.SeqRun count == 0 ; W: data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, SKIP_WHEN_RUNNING, enabled; all rows PENDING (helper) ; W: files seq_sched.tbl, t_trunc.tbl, t_badsum.tbl, t_over.tbl and t_noseq.tbl on the bench file system are byte for byte as written (helper) ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 16 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require)"
+   "evidence": "Three TableValidationFailed (OPEN, CHECKSUM, CHECKSUM), one TableValidationRowsOver (17, 16), four TableValidationSeqFileNotOpened and TableValidationSeqFilesNotReported(2); five failed commands; the dump still holding the unsaved edit; then a load of the 17-row file with TableFileRowsDropped; window C restores the table file name. Named checks the test declares: W: STD-ERR (require) ; W: event cmdDisp.OpCodeError count == 5 ; W: event seqSched.TableValidationFailed(fileName=missing.tbl, reason=OPEN) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_trunc.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed(fileName=t_badsum.tbl, reason=CHECKSUM) count == 1 ; W: event seqSched.TableValidationFailed count == 3 ; W: event seqSched.TableValidationRowsOver(fileName=t_over.tbl, fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableValidationRowsOver count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=0, fileName=nosuch0.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=1, fileName=nosuch1.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=2, fileName=nosuch2.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=3, fileName=nosuch3.bin, status=DOESNT_EXIST) count == 1 ; W: event seqSched.TableValidationSeqFileNotOpened(row=4) count == 0 ; W: event seqSched.TableValidationSeqFileNotOpened count == 4 ; W: event seqSched.TableValidationSeqFilesNotReported(count=2) count == 1 ; W: event seqSched.TableValidationSeqFilesNotReported count == 1 ; W: event seqSched.TableValidated count == 0 ; W: event seqSched.TableLoaded count == 2 ; W: event seqSched.TableDumped precedes the last event seqSched.TableLoaded (helper) ; W: event seqSched.TableFileRowsDropped(fileRows=17, tableRows=16) count == 1 ; W: event seqSched.TableLoaded(fileName=t_over.tbl, rows=16) count == 1 ; W: event seqSched.TableLoadFailed count == 0 ; W: event seqSched.TableFileMissing count == 0 ; W: event seqSched.CmdRejected count == 0 ; W: event seqSched.SeqRun count == 0 ; W: files seq_sched.tbl, t_trunc.tbl, t_badsum.tbl, t_over.tbl and t_noseq.tbl on the bench file system are byte for byte as written (helper) ; W: last(seqSched.TableLoaded) == True ; W: last(seqSched.RowsPending) == 16 ; C: both markers present (require) ; C: event seqSched.TableLoaded(fileName=seq_sched.tbl, rows=16) count == 1 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched before that time (require) ; in the window that carries no STD group: every event of the window was received within 10 s of its FSW time tag (require) ; no two consecutive samples of seqSched.RowsPending in the window are more than 4 s apart (require) ; W: first data product file decodes to T-BASE with row 2 as set by its SET_ROW command: short2.bin, SKIP_WHEN_RUNNING, enabled; all rows PENDING (helper) ; W: event seqSched.TableDumped count == 2 ; W: the second seqSched.TableDumped event follows event seqSched.TableLoaded(fileName=t_over.tbl) (helper) ; W: the data product file dumped after the load of t_over.tbl decodes to the first 16 rows of T-OVER, each naming short2.bin, all PENDING; the 17th row of the file names short.bin (helper)"
   },
   {
    "id": "L5-6",
