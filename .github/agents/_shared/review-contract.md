@@ -886,8 +886,8 @@ output, not posted to the PR; the hidden metadata records only its
 size: `<!-- ledger_rows: N -->`. The ledger fixes *what is examined*;
 it does not lower the bar for *what is reported* — Priority 1 (§8) and
 §1a apply to every row exactly as before. Safety lenses keep the ledger
-too: it is a completeness device, not a budget. On a large PR the
-ledger of a non-safety lens is trimmed per §13g.
+too: it is a completeness device, not a budget. The ledger of a
+non-safety lens is the must-fix-capable ledger of §13g.
 
 ### 13f. Scripted diff and fixed reading order (every lens)
 
@@ -908,16 +908,20 @@ diff`, `gh api .../files`), not re-derived by each lens. A lens that
 finds a file the list omits reads it anyway and notes the omission in
 its session output; the list bounds order, never scope.
 
-### 13g. Large-PR ledger limit (non-safety lenses)
+### 13g. Must-fix-capable ledger (non-safety lenses)
 
 The ledger grows with the diff — about 180 rows on a 2-file PR, over
 1,000 on a 28-file PR — and most of the growth is rows that can at
-worst yield a `could fix`. On a **large** PR a lens without
+worst yield a `could fix`. A lens without
 `contributes_to_ci_safety: true` therefore enumerates the
-**must-fix-capable ledger** only.
+**must-fix-capable ledger** only, at every PR size. On 16 merged PRs
+reviewed once with each ledger, it tagged 72 of 78 true must-fixes
+`must fix` against 63 for the full ledger, with 21 false must-fixes
+against 25, at equal cost.
 
-A PR is large when `.agents/tools/review_plan.py` reports
-`size: large`, from the limits in `agent-registry.yml` (`routing.large_pr`):
+`.agents/tools/review_plan.py` also reports a size class, from the
+limits in `agent-registry.yml` (`routing.large_pr`). It is
+information for the summary and changes nothing a lens does:
 
 | A PR is large when it… | Limit |
 |---|---|
@@ -954,9 +958,8 @@ per consequence; a row added there is added here.
   (Priority 1, §8); the limit bounds what is enumerated, not what may
   be raised.
 - The lens records `<!-- ledger: must-fix-capable -->` beside
-  `ledger_rows`, and the summary states that below-must-fix coverage
-  was reduced for size.
-- A safety lens keeps the full ledger at every size (§13d).
+  `ledger_rows`.
+- A safety lens keeps the full ledger of §13e (§13d).
 
 ---
 

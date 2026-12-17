@@ -229,12 +229,11 @@ in it — each block names the lenses it binds:
 - **Every other lens**: the must-fix-first budget (§13b) and, on run
   1 only, slim first-pass reading (§13c). On run ≥ 2 the slim block is
   omitted — re-review needs contract §6, §6a, §7 and §11 in full.
-- **All lenses**: the tag-by-consequence block (§1a), the ledger block
-  (§13e) and the reading-order block (§13f) with the ordered file list
-  from sequence step 1. When the planner reports `size: large`, each
-  lens whose `ledger` is `must-fix-capable` gets the large-PR ledger
-  block (§13g) in place of the ledger block; safety lenses keep the
-  full one. The budget governs investigation, never
+- **All lenses**: the tag-by-consequence block (§1a), a ledger block
+  and the reading-order block (§13f) with the ordered file list from
+  sequence step 1. Each lens whose planner `ledger` is
+  `must-fix-capable` gets the must-fix-capable ledger block (§13g);
+  safety lenses get the full ledger block (§13e). The budget governs investigation, never
   tagging; the ledger and the reading order govern completeness and
   order, never what is reported.
 
@@ -343,7 +342,7 @@ when tracing demands it; note the omission in your session output.
 The `<class>` is one of `fpp`, `docs`, `header`, `source`, `test`,
 `build`, `other`, and the list is the one sequence step 1 produced.
 
-### Ledger block (all sessions; contract §13e)
+### Ledger block (safety lenses; contract §13e)
 
 ```
 LEDGER: before writing any finding for a lens, enumerate its ledger --
@@ -360,11 +359,11 @@ bar for what you report -- Priority 1 and contract 1a apply to every
 row.
 ```
 
-### Large-PR ledger block (non-safety lenses on a large PR; contract §13g)
+### Must-fix-capable ledger block (non-safety lenses; contract §13g)
 
 ```
-LEDGER (large PR): this PR is large (<planner size reasons>). For
-<lens list>, enumerate the must-fix-capable ledger only -- within the
+LEDGER (must-fix-capable): for <lens list>, before writing any
+finding, enumerate the must-fix-capable ledger only -- within the
 lens's scope every changed or newly reachable FW_ASSERT / bound /
 index / array write; every ground- or hardware-settable value the PR
 introduces or re-routes; every status, event or telemetry report of
@@ -376,8 +375,9 @@ whose violation is tagged must fix. Do not enumerate the remaining
 hunks or rules. Still read every file in the reading order, and still
 report anything you find on the way -- Priority 1 applies. Disposition
 each row as `finding (<tag>)`, `clean (<why>)` or `out of scope
-(<lens>)`; leave none blank. Record `<!-- ledger_rows: N -->` and
-`<!-- ledger: must-fix-capable -->` in the hidden metadata.
+(<lens>)`; leave none blank. Post findings only from `finding` rows;
+the ledger itself is never posted. Record `<!-- ledger_rows: N -->`
+and `<!-- ledger: must-fix-capable -->` in the hidden metadata.
 ```
 
 ### Per-lens directive blocks
@@ -604,8 +604,8 @@ Inputs the orchestrator already holds and passes into the role:
   `completed`, `skipped: no touched surface (<predicate>)`, or
   `FAILED: <reason>`. Render FAILED lenses as ERROR rows and skipped
   lenses per `review-summary` §5b. When the planner reported
-  `size: large`, also pass its size reasons, so the summary states
-  that below-must-fix coverage was reduced (contract §13g). Force `CI safety: No-Go`
+  `size: large`, also pass its size reasons, so the summary can state
+  the size (contract §13g). Force `CI safety: No-Go`
   and `Merge readiness: No-Go` whenever a CI-safety lens FAILED or did
   not run; force `Merge readiness: No-Go` whenever any lens FAILED,
   did not run, or has outstanding must-fix findings. A routed-out lens

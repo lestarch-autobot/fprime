@@ -231,7 +231,7 @@ Duplicates consolidated this run: N (threads closed by the §5h post-pass)
 lens forces no verdict)
 
 ### Large PR
-Large PR (<size reasons>): non-safety lenses enumerated must-fix-capable rows only; could-fix coverage is reduced.
+Large PR (<size reasons>).
 
 (omit unless the orchestrator reported the PR as large)
 
@@ -425,9 +425,7 @@ lens did not look at the PR and why.
 ### Large PR
 
 When the orchestrator reports the PR as large (contract §13g), one
-line: `Large PR (<size reasons>): non-safety lenses enumerated
-must-fix-capable rows only; could-fix coverage is reduced.` Omitted
-otherwise. It forces no verdict.
+line: `Large PR (<size reasons>).` Omitted otherwise. It forces no verdict.
 
 ---
 

@@ -121,7 +121,8 @@ routing:
     - "*/Top/*"
     - "TestDeploymentsProject/*"
     - "FppTestProject/*"
-  # A PR is large (review contract §13g) when it exceeds either
+  # Size class only; the ledger does not depend on it (review contract
+  # §13g). A PR is large when it exceeds either
   # absolute limit, or is cross-cutting: at least
   # `cross_cutting_components` components and more than
   # `cross_cutting_min_files` files. Set from the 300 PRs before

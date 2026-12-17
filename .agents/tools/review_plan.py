@@ -3,8 +3,8 @@
 
 Reads `.github/agents/_shared/agent-registry.yml` and a changed-file
 list, and prints which review lenses run, how they pack into sessions,
-the fixed reading order (review contract 13f) and the PR size class
-(review contract 13g). The review orchestrator runs this once and obeys
+the fixed reading order (review contract 13f), each lens's ledger
+(review contract 13g) and the PR size class. The review orchestrator runs this once and obeys
 the output, so the same file list always yields the same plan.
 
 Input, one changed file per line, on stdin or from `--files PATH`:
@@ -225,7 +225,7 @@ def plan(files, config, lenses):
                 reason="no changed file matches "
                 + " ".join(lens["routes_on"]),
             )
-        if size["size"] == "large" and not lens["safety"]:
+        if not lens["safety"]:
             decision["ledger"] = "must-fix-capable"
         decisions.append(decision)
 
