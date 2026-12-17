@@ -348,10 +348,14 @@ Append a maintainer ping per
 - **`test-invocation-without-assertion`**, **`test-missing-doDispatch-on-async`**,
   **`test-tautological-assertion`**, **`test-weakening`**: `**must
   fix**`. These produce tests that pass without verifying anything.
-- **`test-count-only-without-payload`** on a new event with declared
-  payload arguments: `**must fix**`. On an event with no payload:
-  the agent should not have fired; downgrade to no-finding via the
-  low-confidence rubric above.
+- **`test-count-only-without-payload`**: `**must fix**` when the PR
+  adds or changes the payload the count stands for -- a new command
+  response, event, telemetry channel or output port with declared
+  arguments, or a diff that changes the value an existing one
+  carries. `**could fix**` when the payload is behavior the PR does
+  not touch: the missing check is a test gap, not a defect of this
+  PR. On an element with no payload the agent should not have fired;
+  downgrade to no-finding via the low-confidence rubric above.
 - **`test-coverage-stale-on-modified-fpp`**, **`test-fail-path-missing`**,
   **`test-multi-instance-only-index-0`**, **`test-throttle-or-update-on-change-untested`**:
   `**must fix**` when the missing test would catch a likely-real
