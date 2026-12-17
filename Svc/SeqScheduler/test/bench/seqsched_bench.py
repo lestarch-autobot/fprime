@@ -310,7 +310,7 @@ def tables():
         "T-BADCRC": ("t_badcrc.tbl", base_rows()),
         "T-ZERO": ("t_zero.tbl", base_rows()),
         "T-OTHER": ("t_other.tbl", t_other),
-        "T-OVER": ("t_over.tbl", base_rows("short2.bin") + base_rows("short2.bin")[:1]),
+        "T-OVER": ("t_over.tbl", base_rows("short2.bin") + base_rows()[:1]),
         "T-BADSUM": ("t_badsum.tbl", base_rows()),
         "T-NOSEQ": ("t_noseq.tbl", t_noseq),
         "T-NOTIONAL": ("seq_sched.tbl", t_notional),

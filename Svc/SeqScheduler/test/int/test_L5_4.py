@@ -57,6 +57,9 @@ def test_L5_4(window, send, bench, check, require):
         check("last(seqSchedB.RunningRow) == 16")
         check("last(seqSchedB.RowsExecuted) == 0")
         check("event seqSchedB.TableDumped count == 1")
+        check(
+            "event schedSeqB.CS_SequenceComplete(fileName=long.bin) precedes event seqSchedB.TableDumped"
+        )
         require(NEW_PRODUCTS, new_products(1))
         want = t_base_b()
         want[0]["enabled"] = "ENABLED"

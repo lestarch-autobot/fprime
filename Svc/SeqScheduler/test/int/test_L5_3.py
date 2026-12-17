@@ -26,7 +26,7 @@ def test_L5_3(window, send, bench, check, require):
             bench.action("hash_T_BADCRC")
             require(SET_AHEAD, rows_set_ahead)
             check("event cmdDisp.OpCodeError count == 1")
-            check("event seqSched.TableLoadFailed(reason=CHECKSUM) count == 1")
+            check("event seqSched.TableLoadFailed(fileName=t_badcrc.tbl, reason=CHECKSUM) count == 1")
             check("event seqSched.TableLoadFailed count == 1")
             check("event seqSched.TableLoaded count == 1")
             check("event seqSched.SeqRun(row=0, fileName=short.bin) count == 1")

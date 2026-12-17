@@ -27,13 +27,13 @@ def test_L2_3(window, send, bench, check, require):
             "Ref.seqSched.SET_ROW",
             [
                 1,
-                time_value("TB_SC_TIME", fsw_now(bench) + 30),
+                time_value("TB_SC_TIME", fsw_now(bench) + 40),
                 "ABSOLUTE",
                 "short.bin",
                 "WAIT_FOR_RUNNING",
             ],
         )
-        bench.wait(12)
+        bench.wait(14)
         bench.action("count_dp")
         send("Ref.seqSched.DUMP_TABLE")
         bench.wait_event("dpWriter.FileWritten")
@@ -44,12 +44,13 @@ def test_L2_3(window, send, bench, check, require):
         check("last(seqSched.RowsPending) == 16")
         check("last(seqSched.NextRow) == 16")
         check("event seqSched.TableDumped count == 1")
+        require(NEW_PRODUCTS, new_products((1, 2)))
         check(HELD_ROWS.format(table="T-BASE"), held_rows(t_base))
     with window(221, 222):
         require("STD")
         send("Ref.timeBaseSetter.SET_TIME_BASE", ["TB_SC_TIME"])
         try:
-            bench.wait(24)
+            bench.wait(34)
             send("Ref.seqSched.DUMP_TABLE")
             bench.wait_event("dpWriter.FileWritten")
             bench.action("read_dp")

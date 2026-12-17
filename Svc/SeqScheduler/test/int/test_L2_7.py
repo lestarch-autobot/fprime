@@ -30,6 +30,10 @@ def test_L2_7(window, send, bench, check, require):
             [0, row_time(base, 19), "ABSOLUTE", "long.bin", "WAIT_FOR_RUNNING"],
         )
         bench.wait(37)
+        bench.action("count_dp")
+        send("Ref.seqSched.DUMP_TABLE")
+        bench.wait_event("dpWriter.FileWritten")
+        bench.action("read_dp")
         bracket(bench)
         require(SET_AHEAD, rows_set_ahead)
         check("event seqSched.SeqRun(row=0, fileName=long.bin) count == 1")
@@ -56,4 +60,15 @@ def test_L2_7(window, send, bench, check, require):
         check("event seqSched.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1")
         check(
             "event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1)"
+        )
+        check("event seqSched.RowLate count == 0")
+        check("event seqSched.TableDumped count == 1")
+        check(
+            "event seqSched.SeqCompleted(row=1) precedes event seqSched.TableDumped"
+        )
+        require(NEW_PRODUCTS, new_products(1))
+        check(
+            "the data product file dumped after short.bin completed decodes to rows 0 and 1 EXECUTED, row 2 "
+            "SKIPPED and every other row PENDING",
+            product_states(0, 1, {0: "EXECUTED", 1: "EXECUTED", 2: "SKIPPED"}),
         )
