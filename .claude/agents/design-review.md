@@ -375,6 +375,10 @@ This ping replaces the generic low-confidence / disagreement /
 improper-resolution ping wording for this finding-class. It is the
 trigger-specific line.
 
+`review_post.py` writes this line itself for every finding of this
+class, to the logins given in `--maintainers`; do not set
+`low_confidence` to obtain it.
+
 For all OTHER design finding-classes (`design-intent-mismatch`,
 `design-code-mismatch`, `design-fprime-anti-pattern`,
 `design-scope-creep`, `design-under-scoped`,

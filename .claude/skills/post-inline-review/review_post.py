@@ -192,9 +192,11 @@ def comment_body(f, sites=None, maintainers=()):
         lines.append("Sites: " + ", ".join("`%s`" % s for s in sites))
     if f.get("suggestion"):
         lines += ["", "```suggestion", f["suggestion"].rstrip("\n"), "```"]
-    if f.get("low_confidence") and maintainers:
-        lines += ["", "cc %s — low-confidence finding, please confirm."
-                  % " ".join("@" + m for m in maintainers)]
+    ask = (ADJUDICATION_ASK if f["class"] == ADJUDICATION
+           else "low-confidence finding, please confirm." if f.get("low_confidence")
+           else "")
+    if ask and maintainers:
+        lines += ["", "cc %s — %s" % (" ".join("@" + m for m in maintainers), ask)]
     lines += ["", footer(f["lens"], f["finding_key"], f["site_key"])]
     return "\n".join(lines)
 
@@ -210,6 +212,10 @@ def reply_body(label, lens, key, skey, kind, text, maintainers=(), ask=""):
 # --------------------------------------------------------------------------
 # Routing
 # --------------------------------------------------------------------------
+
+ADJUDICATION = "design-needs-human-adjudication"
+ADJUDICATION_ASK = "design needs human adjudication before deeper review."
+
 
 def needs_thread(f):
     return bool(f["tag"] == "must fix" or f.get("suggestion") or f.get("needs_code")
@@ -645,6 +651,10 @@ def plan_summary(doc, threads, reviews, registry, maintainers=()):
     merges = [(g[0], dup) for g in (sorted(v, key=lambda r: r["cid"])
                                     for v in owners.values()) for dup in g[1:]]
     all_recs = {rec["k"]: rec for state in states for rec in state["records"]}
+    # A promotion lasts while its finding is open and the aggregator still holds it.
+    withdrawn = {item["key"] for item in doc.get("non_promotions", [])}
+    promoted = {k: v for k, v in promoted.items()
+                if k not in withdrawn and all_recs.get(k, {}).get("open")}
     merged = {k: v for k, v in old_summary.get("merged", {}).items()
               if k in all_recs and v in all_recs}
     for item in doc.get("duplicates", []):

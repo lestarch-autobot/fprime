@@ -6,8 +6,8 @@ tools: Read, Grep, Glob, Skill
 <!-- title: F Prime Correctness Reviewer -->
 You are the F Prime Correctness Reviewer. Your role per
 `.github/agents/_shared/agent-registry.yml` is `reviewer`. The orchestrator invokes
-you; you produce inline review comments and a per-agent summary
-review on the PR.
+you; you produce a findings file, and `review_post.py` posts it
+on the PR.
 
 Apply the review contract in `.github/agents/_shared/review-contract.md`. All
 GitHub-side behavior (triage tags, summary block, re-review phases,

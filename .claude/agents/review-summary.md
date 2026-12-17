@@ -448,7 +448,10 @@ what the verdicts see.
   (contract §3), not a severity question. Promote only within the
   in-scope tiers.
 - A promotion already held in the summary state is not re-listed in
-  `promotions`; it persists until the thread is resolved.
+  `promotions`; the script drops it when its finding closes. When the
+  consequence that justified it no longer holds on this head (the
+  cited sentence or code was fixed) but the finding stays open, list
+  the key in `non_promotions` with the reason: that withdraws it.
 ---
 
 ## Priorities applied

@@ -338,6 +338,16 @@ class Rerun(unittest.TestCase):
         self.assertEqual(gh.log, [("resolve", "T1")])
 
 
+class Pings(unittest.TestCase):
+    def test_design_adjudication_pings_maintainers_in_its_own_words(self):
+        f = finding(1, tag="must fix", **{"class": rp.ADJUDICATION})
+        _, plan = FakeGitHub().lens(doc([f]))
+        body = plan["comments"][0]["body"]
+        self.assertIn("— design needs human adjudication", body)
+        self.assertIn("cc @" + MAINTAINERS[0], body)
+        self.assertNotIn("low-confidence", body)
+
+
 class CrossLens(unittest.TestCase):
     def setUp(self):
         self.gh = FakeGitHub()
@@ -468,6 +478,11 @@ class Summary(unittest.TestCase):
         self.assertEqual(len(plan["must"]), 2)
         self.assertIn("promoted from could fix: reachable FW_ASSERT from ground", body)
         self.assertEqual(self.gh.count("reply"), 0)
+        _, plan = self.gh.summary(self.states, non_promotions=[
+            dict(key=key, reason="the cited sentence was corrected")])
+        self.assertEqual(len(plan["must"]), 1)
+        _, plan = self.gh.summary(self.states)
+        self.assertEqual(len(plan["must"]), 1)  # the withdrawal persists
 
     def test_quiet_run_edits_in_place_and_flip_resubmits(self):
         self.gh.summary(self.states)
