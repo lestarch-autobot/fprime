@@ -1191,15 +1191,18 @@ def products(h):
 
 
 def product_n(index, count, want, states=None, skip=()):
-    """Of the `count` data products the test decodes, the one at `index` holds the wanted rows (and states)."""
+    """Of the `count` data products the test decodes, the one at `index` holds the wanted rows (and states).
+    `count` is a number, or the numbers allowed: a check of an earlier window is judged live before the later
+    products are read and in replay after."""
+    counts = count if isinstance(count, tuple) else (count,)
 
     def judge(h):
         rows = products(h)
-        if len(rows) != count or rows[index]["rows"] is None:
+        if len(rows) not in counts or rows[index]["rows"] is None:
             return (
                 False,
                 f"{len(rows)} read_dp rows, {count} wanted"
-                if len(rows) != count
+                if len(rows) not in counts
                 else f"no decoded product: {rows[index]['error']}",
             )
         got = rows[index]["rows"]
@@ -1639,11 +1642,12 @@ HELD_ROWS = (
 
 
 def held_rows(table):
-    """The first of the test's two products: rows 0 and 1 enabled in TB_SC_TIME, all 16 rows PENDING."""
+    """The first of the test's two products (read in W1, the second in W2): rows 0 and 1 enabled in TB_SC_TIME,
+    all 16 rows PENDING."""
     want = table()
     for row in (0, 1):
         want[row].update({"timeBase": "TB_SC_TIME", "enabled": "ENABLED", "fileName": "short.bin"})
-    return product_n(0, 2, want, ALL_PENDING, ((0, "seconds"), (1, "seconds")))
+    return product_n(0, (1, 2), want, ALL_PENDING, ((0, "seconds"), (1, "seconds")))
 
 
 RELEASED_ROWS = (
