@@ -167,8 +167,11 @@ pure run rendered with `--dev`: index with both image identities + tri-state VnV
 matrix, test pages, `commands.md`/`helpers/`/`sdd.md` when `--dictionary`/`--sdd`
 are given, `coverage/ut` + `coverage/system` copied from the bundle) and exits non-zero with a findings
 list when a pure-run verdict is not PASS, runner and replay disagree (DIVERGENCE), or coverage is
-under the plan's `coverage: {lines_min, branches_min, not_covered_ack}` (design
-skill §2). "Iterate until clean" = repeat until it exits 0 and the uncovered
+under the plan's `coverage` thresholds (design skill §2; the system threshold
+is judged on the plan's `coverage.system.unit` files, the tester's coverage is
+reported beside it, not judged). On a hosted (native Linux) deployment there
+is no dump plan: build the instrumented image with an opt-in option into its
+own build cache and install path, and pass `--gcda-dir`/`--gcno-root`. "Iterate until clean" = repeat until it exits 0 and the uncovered
 lines are all in the acknowledgement. **Caveat — provenance, not equivalence:**
 until a toolchain pin is approved, the coverage image may be a different
 compiler and binary than the RfR image (FRAM: GCC 13 instrumented vs GCC 9
