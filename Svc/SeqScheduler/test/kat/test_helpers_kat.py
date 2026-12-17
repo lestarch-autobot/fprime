@@ -891,6 +891,24 @@ def test_first_set_before_test():
     assert not holds(sc.first_set_before_test("TB_PROC_TIME")(case(T0 - 5)))
 
 
+def test_override_cleared_before_test():
+    def case(*before, inside=()):
+        rec = Rec()
+        for n, name in enumerate(before):
+            rec.ev("timeBaseSetter." + name, T0 - 20 + n, timeBase="TB_SC_TIME")
+        start = rec.mark(100, T0)
+        for n, name in enumerate(inside):
+            rec.ev("timeBaseSetter." + name, T0 + 5 + n, timeBase="TB_SC_TIME")
+        return rec.ctx(rec.win(start, rec.mark(101, T0 + 60)))
+
+    assert holds(sc.override_cleared_before_test(case("TimeBaseSet", "TimeBaseCleared")))
+    assert not holds(sc.override_cleared_before_test(case("TimeBaseSet")))  # left set
+    assert not holds(sc.override_cleared_before_test(case("TimeBaseSet", "TimeBaseCleared", "TimeBaseSet")))
+    assert not holds(sc.override_cleared_before_test(case()))  # never set
+    assert not holds(sc.override_cleared_before_test(case("TimeBaseSet", inside=("TimeBaseCleared",))))
+    assert holds(sc.override_cleared_before_test(case("TimeBaseSet", "TimeBaseCleared", inside=("TimeBaseSet",))))
+
+
 def test_up_at_marker():
     assert holds(
         sc.up_at_marker(30)(simple(evidence={"ref_start": [{"start": T0 - 31}]}))
