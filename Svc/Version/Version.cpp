@@ -11,6 +11,27 @@
 
 namespace Svc {
 
+// Library version telemetry channels, in library order
+const Version::LibraryVersionWriter Version::LIBRARY_VERSION_WRITERS[] = {
+    &Version::tlmWrite_LibraryVersion01, &Version::tlmWrite_LibraryVersion02, &Version::tlmWrite_LibraryVersion03,
+    &Version::tlmWrite_LibraryVersion04, &Version::tlmWrite_LibraryVersion05, &Version::tlmWrite_LibraryVersion06,
+    &Version::tlmWrite_LibraryVersion07, &Version::tlmWrite_LibraryVersion08, &Version::tlmWrite_LibraryVersion09,
+    &Version::tlmWrite_LibraryVersion10};
+
+// Custom version telemetry channels, indexed by VersionSlot
+const Version::CustomVersionWriter Version::CUSTOM_VERSION_WRITERS[] = {
+    &Version::tlmWrite_CustomVersion01, &Version::tlmWrite_CustomVersion02, &Version::tlmWrite_CustomVersion03,
+    &Version::tlmWrite_CustomVersion04, &Version::tlmWrite_CustomVersion05, &Version::tlmWrite_CustomVersion06,
+    &Version::tlmWrite_CustomVersion07, &Version::tlmWrite_CustomVersion08, &Version::tlmWrite_CustomVersion09,
+    &Version::tlmWrite_CustomVersion10, &Version::tlmWrite_CustomVersion11, &Version::tlmWrite_CustomVersion12,
+    &Version::tlmWrite_CustomVersion13, &Version::tlmWrite_CustomVersion14, &Version::tlmWrite_CustomVersion15,
+    &Version::tlmWrite_CustomVersion16, &Version::tlmWrite_CustomVersion17, &Version::tlmWrite_CustomVersion18,
+    &Version::tlmWrite_CustomVersion19, &Version::tlmWrite_CustomVersion20, &Version::tlmWrite_CustomVersion21,
+    &Version::tlmWrite_CustomVersion22, &Version::tlmWrite_CustomVersion23, &Version::tlmWrite_CustomVersion24,
+    &Version::tlmWrite_CustomVersion25, &Version::tlmWrite_CustomVersion26, &Version::tlmWrite_CustomVersion27,
+    &Version::tlmWrite_CustomVersion28, &Version::tlmWrite_CustomVersion29, &Version::tlmWrite_CustomVersion30,
+    &Version::tlmWrite_CustomVersion31, &Version::tlmWrite_CustomVersion32};
+
 // ----------------------------------------------------------------------
 // Component construction and destruction
 // ----------------------------------------------------------------------
@@ -48,10 +69,8 @@ void Version ::getVersion_handler(FwIndexType portNum,
                                   Fw::StringBase& version_string,
                                   Svc::VersionStatus& status) {
     FW_ASSERT(version_id.isValid(), version_id.e);
-    FW_ASSERT(static_cast<Svc::VersionCfg::VersionEnum::SerialType>(version_id.e) <
-                  Svc::VersionCfg::VersionEnum::NUM_CONSTANTS,
-              version_id.e);
-    U8 version_slot = VersionSlot(version_id.e);
+    const FwSizeType version_slot = static_cast<FwSizeType>(version_id.e);
+    FW_ASSERT(version_slot < FW_NUM_ARRAY_ELEMENTS(this->verId_db), static_cast<FwAssertArgType>(version_slot));
     version_string = static_cast<const Fw::StringBase&>(this->verId_db[version_slot].get_version_value());
     status = this->verId_db[version_slot].get_version_status();
 }
@@ -162,42 +181,10 @@ void Version ::libraryVersion_tlm(bool sendEvent) {
             this->log_ACTIVITY_LO_LibraryVersions(Fw::LogStringArg(Project::Version::LIBRARY_VERSIONS[i]));
         }
 
-        // Emit TLM on library versions
-        switch (i) {
-            case VER_SLOT_00:
-                this->tlmWrite_LibraryVersion01(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_01:
-                this->tlmWrite_LibraryVersion02(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_02:
-                this->tlmWrite_LibraryVersion03(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_03:
-                this->tlmWrite_LibraryVersion04(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_04:
-                this->tlmWrite_LibraryVersion05(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_05:
-                this->tlmWrite_LibraryVersion06(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_06:
-                this->tlmWrite_LibraryVersion07(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_07:
-                this->tlmWrite_LibraryVersion08(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_08:
-                this->tlmWrite_LibraryVersion09(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            case VER_SLOT_09:
-                this->tlmWrite_LibraryVersion10(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]));
-                break;
-            default:
-                // It is possible to have more than 10 library versions; however design agreed to only
-                //  provide 10 TLM channels for it
-                break;
+        // Emit TLM on library versions. It is possible to have more than 10 library versions; however design
+        //  agreed to only provide 10 TLM channels for it
+        if (static_cast<FwSizeType>(i) < FW_NUM_ARRAY_ELEMENTS(LIBRARY_VERSION_WRITERS)) {
+            (this->*LIBRARY_VERSION_WRITERS[i])(Fw::TlmString(Project::Version::LIBRARY_VERSIONS[i]), Fw::Time());
         }
     }
 }
@@ -212,6 +199,8 @@ void Version ::customVersion_tlm_all(bool sendEvent) {
 }
 // Write custom version tlm; also emit the event when sendEvent is true (default in Version.hpp)
 void Version ::customVersion_tlm(VersionSlot custom_slot, bool sendEvent) {
+    // No more slots than writers: see the static_assert in customVersion_tlm_all
+    FW_ASSERT(custom_slot < FW_NUM_ARRAY_ELEMENTS(this->verId_db), static_cast<FwAssertArgType>(custom_slot));
     // Process custom version TLM only if verbosity is enabled and there are any valid writes to it;
     //  it doesn't necessarily have to be consecutive
     if ((this->verId_db[custom_slot].get_version_value() != "no_ver") &&
@@ -224,109 +213,7 @@ void Version ::customVersion_tlm(VersionSlot custom_slot, bool sendEvent) {
         }
 
         if (m_enable == true) {  // Send TLM only if verbosity is enabled
-            // Write to TLM
-            switch (custom_slot) {
-                case VER_SLOT_00:
-                    this->tlmWrite_CustomVersion01(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_01:
-                    this->tlmWrite_CustomVersion02(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_02:
-                    this->tlmWrite_CustomVersion03(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_03:
-                    this->tlmWrite_CustomVersion04(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_04:
-                    this->tlmWrite_CustomVersion05(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_05:
-                    this->tlmWrite_CustomVersion06(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_06:
-                    this->tlmWrite_CustomVersion07(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_07:
-                    this->tlmWrite_CustomVersion08(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_08:
-                    this->tlmWrite_CustomVersion09(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_09:
-                    this->tlmWrite_CustomVersion10(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_10:
-                    this->tlmWrite_CustomVersion11(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_11:
-                    this->tlmWrite_CustomVersion12(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_12:
-                    this->tlmWrite_CustomVersion13(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_13:
-                    this->tlmWrite_CustomVersion14(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_14:
-                    this->tlmWrite_CustomVersion15(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_15:
-                    this->tlmWrite_CustomVersion16(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_16:
-                    this->tlmWrite_CustomVersion17(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_17:
-                    this->tlmWrite_CustomVersion18(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_18:
-                    this->tlmWrite_CustomVersion19(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_19:
-                    this->tlmWrite_CustomVersion20(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_20:
-                    this->tlmWrite_CustomVersion21(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_21:
-                    this->tlmWrite_CustomVersion22(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_22:
-                    this->tlmWrite_CustomVersion23(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_23:
-                    this->tlmWrite_CustomVersion24(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_24:
-                    this->tlmWrite_CustomVersion25(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_25:
-                    this->tlmWrite_CustomVersion26(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_26:
-                    this->tlmWrite_CustomVersion27(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_27:
-                    this->tlmWrite_CustomVersion28(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_28:
-                    this->tlmWrite_CustomVersion29(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_29:
-                    this->tlmWrite_CustomVersion30(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_30:
-                    this->tlmWrite_CustomVersion31(verId_db[custom_slot]);
-                    break;
-                case VER_SLOT_31:
-                    this->tlmWrite_CustomVersion32(verId_db[custom_slot]);
-                    break;
-                default:
-                    // There are only 32 custom slots available
-                    FW_ASSERT(false, custom_slot);
-                    break;
-            }
+            (this->*CUSTOM_VERSION_WRITERS[custom_slot])(this->verId_db[custom_slot], Fw::Time());
         }
     }
 }
