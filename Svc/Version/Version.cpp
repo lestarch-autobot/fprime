@@ -212,7 +212,9 @@ void Version ::customVersion_tlm_all(bool sendEvent) {
 // The switch is one case per telemetry channel: boilerplate that is longer than the function size
 // limit and kept as is, since each case can be read on its own.
 void Version ::customVersion_tlm(VersionSlot custom_slot, bool sendEvent) {
-    FW_ASSERT(custom_slot < FW_NUM_ARRAY_ELEMENTS(this->verId_db), static_cast<FwAssertArgType>(custom_slot));
+    // Compared as an index: with all 32 slots configured, every VersionSlot value is in range
+    const FwSizeType slot_index = static_cast<FwSizeType>(custom_slot);
+    FW_ASSERT(slot_index < FW_NUM_ARRAY_ELEMENTS(this->verId_db), static_cast<FwAssertArgType>(slot_index));
     // Process custom version TLM only if verbosity is enabled and there are any valid writes to it;
     //  it doesn't necessarily have to be consecutive
     if ((this->verId_db[custom_slot].get_version_value() != "no_ver") &&
