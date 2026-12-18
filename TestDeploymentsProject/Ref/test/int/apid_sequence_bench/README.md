@@ -77,7 +77,8 @@ build cache when it stops; no dump command or dump plan is needed, and `fth dev-
 complete after the run. gcov adds up the counts of every start of `Ref` inside one run (the `reset` action).
 
 The instrumented build is opt-in. `-DREF_APID_SEQUENCE_COVERAGE=ON` instruments three files only:
-`ApidSequenceValidator.cpp`, `ApidSequenceGenerator.cpp` and `ApidSequenceTester.cpp`. It goes in a build cache
+`ApidSequenceValidator.cpp`, `ApidSequenceGenerator.cpp` and `ApidSequenceTester.cpp`, with the count
+arithmetic of `Svc/Ccsds/Utils/SequenceCount.hpp` that the first two compile in. It goes in a build cache
 and an install directory of its own (`DESTDIR`), and its binary is named `Ref-coverage`, so it cannot replace
 the uninstrumented `Ref` wherever it is installed:
 
@@ -97,18 +98,24 @@ python3 $B toolchain <cov>/build > toolchain-coverage.json
 fth manifest --uut uut --harness uut --tool <fth checkout> --plan $I/plan.json --menu $I/faults-menu.json \
     --bench $I/bench.json --tests $I --toolchain-json toolchain-coverage.json \
     --image Ref=<cov>/artifacts/Linux/Ref/bin/Ref-coverage -o manifest-coverage.json
+(cd uut/Svc/Ccsds/$C && fprime-util check --coverage \
+    --pass-through --filter "$(realpath ../Utils/SequenceCount.hpp)" \
+    | tee /dev/stderr | grep -E '^(lines|functions|branches): ' > coverage/print-summary.txt)
 find <cov>/build -name '*.gcda' -delete          # counts of this run only
 fth dev-campaign --out dev-evidence --plan $I/plan.json --tests $I --bench $I/bench.json \
-    --ut-project uut/Svc/Ccsds/$C --coverage-run coverage-run --coverage-manifest manifest-coverage.json \
+    --ut-coverage uut/Svc/Ccsds/$C/coverage --coverage-run coverage-run --coverage-manifest manifest-coverage.json \
     --coverage-toolchain toolchain-coverage.json --gcda-dir <cov>/build --gcno-root <cov>/build \
-    --project-root uut/TestDeploymentsProject --filter ../Svc/Ccsds/$C --gcov gcov \
+    --project-root uut/TestDeploymentsProject --filter ../Svc/Ccsds/$C --filter ../Svc/Ccsds/Utils --gcov gcov \
     --pure-run pure-run --pure-manifest manifest.json --pure-toolchain toolchain-pure.json
 ```
 
 `fth dev-campaign` runs the plan itself on each `Ref`, one after the other, when `coverage-run` and `pure-run`
-do not exist. `--ut-project` runs `fprime-util check --coverage` in the component directory, against the
-unit-test build cache of the repository root (`fprime-util generate --ut` there), which has the default
-configuration. The system report holds the files under the project root, which is the tester, and under
-`--filter`, which is the component of the plan. The plan's `coverage.system` threshold is judged on the
-component's files only, which the plan names in `coverage.system.unit`; the tester's figures are reported
-beside them and not judged. Both plans use the same instrumented build; delete the `.gcda` files before each.
+do not exist. `fprime-util check --coverage` runs in the component directory, against the unit-test build
+cache of the repository root (`fprime-util generate --ut` there), which has the default configuration. It
+reports the component directory only, so the `--pass-through --filter` adds `SequenceCount.hpp`, which is code
+of the unit kept outside that directory; `print-summary.txt` holds the totals `fth` reads. The system report
+holds the files under the project root, which is the tester, and under each `--filter`, which are the
+component of the plan and `SequenceCount.hpp`. The plan's `coverage.system` threshold is judged on the
+component's files and `SequenceCount.hpp` only, which the plan names in `coverage.system.unit`; the tester's
+figures are reported beside them and not judged. Both plans use the same instrumented build; delete the
+`.gcda` files before each.

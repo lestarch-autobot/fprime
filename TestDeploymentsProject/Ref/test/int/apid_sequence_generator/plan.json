@@ -110,7 +110,8 @@
   "system": {
    "lines_min": 75,
    "unit": [
-    "Svc/Ccsds/ApidSequenceGenerator"
+    "Svc/Ccsds/ApidSequenceGenerator",
+    "Svc/Ccsds/Utils/SequenceCount.hpp"
    ]
   },
   "not_covered_ack": [
