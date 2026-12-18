@@ -118,7 +118,8 @@
   "system": {
    "lines_min": 75,
    "unit": [
-    "Svc/Ccsds/ApidSequenceValidator"
+    "Svc/Ccsds/ApidSequenceValidator",
+    "Svc/Ccsds/Utils/SequenceCount.hpp"
    ]
   },
   "not_covered_ack": [

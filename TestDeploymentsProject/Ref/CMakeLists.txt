@@ -38,11 +38,11 @@ if (REF_APID_SEQUENCE_COVERAGE)
         "${FPRIME_FRAMEWORK_PATH}/Svc/Ccsds/ApidSequenceGenerator/ApidSequenceGenerator.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/ApidSequenceTester/ApidSequenceTester.cpp"
     )
-    # The filter leaves out header code compiled into these three files
+    # The filter leaves out header code compiled into these three files, except their shared count arithmetic
     set_source_files_properties(${REF_APID_SEQUENCE_COVERAGE_SOURCES}
         TARGET_DIRECTORY Svc_Ccsds_ApidSequenceValidator Svc_Ccsds_ApidSequenceGenerator Ref_ApidSequenceTester
         PROPERTIES COMPILE_OPTIONS
-            "--coverage;-fprofile-update=atomic;-fprofile-filter-files=ApidSequence(Validator|Generator|Tester)\\.cpp$"
+            "--coverage;-fprofile-update=atomic;-fprofile-filter-files=(ApidSequence(Validator|Generator|Tester)\\.cpp|Utils/SequenceCount\\.hpp)$"
     )
     target_link_options("${PROJECT_NAME}" PRIVATE --coverage)
     # Named apart, so that installing it cannot replace the uninstrumented Ref
