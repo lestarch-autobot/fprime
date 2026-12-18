@@ -93,18 +93,21 @@ if (TARGET Svc_Version_slots32_ut_exe AND NOT FPRIME_IS_SUB_BUILD)
     )
     add_custom_command(
         OUTPUT ${SLOTS32_CFG_GENERATED}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${SLOTS32_CFG_DIR}"
         COMMAND "${FPP_TO_CPP}" -d "${SLOTS32_CFG_DIR}" -i "${SLOTS32_IMPORTS_COMMA_SEP}"
             -p "${SLOTS32_LOCATIONS_COMMA_SEP}" "${SLOTS32_CFG_FPP}"
         DEPENDS "${SLOTS32_CFG_FPP}" ${SLOTS32_IMPORTS}
     )
     add_custom_command(
         OUTPUT ${SLOTS32_PORTS_GENERATED}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${SLOTS32_PORTS_DIR}"
         COMMAND "${FPP_TO_CPP}" -d "${SLOTS32_PORTS_DIR}" -i "${SLOTS32_IMPORTS_COMMA_SEP},${SLOTS32_CFG_FPP}"
             -p "${SLOTS32_LOCATIONS_COMMA_SEP}" "${SLOTS32_PORTS_FPP}"
         DEPENDS "${SLOTS32_CFG_FPP}" "${SLOTS32_PORTS_FPP}" ${SLOTS32_IMPORTS}
     )
     add_custom_command(
         OUTPUT ${SLOTS32_COMPONENT_GENERATED}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${SLOTS32_COMPONENT_DIR}"
         COMMAND "${FPP_TO_CPP}" -d "${SLOTS32_COMPONENT_DIR}"
             -i "${SLOTS32_IMPORTS_COMMA_SEP},${SLOTS32_CFG_FPP},${SLOTS32_PORTS_FPP}"
             -p "${SLOTS32_LOCATIONS_COMMA_SEP}" "${SLOTS32_COMPONENT_FPP}"
@@ -112,6 +115,7 @@ if (TARGET Svc_Version_slots32_ut_exe AND NOT FPRIME_IS_SUB_BUILD)
     )
     add_custom_command(
         OUTPUT ${SLOTS32_TEST_GENERATED}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${SLOTS32_COMPONENT_DIR}"
         COMMAND "${FPP_TO_CPP}" -u -a -d "${SLOTS32_COMPONENT_DIR}"
             -i "${SLOTS32_IMPORTS_COMMA_SEP},${SLOTS32_CFG_FPP},${SLOTS32_PORTS_FPP}"
             -p "${SLOTS32_LOCATIONS_COMMA_SEP}" "${SLOTS32_COMPONENT_FPP}"
