@@ -126,14 +126,6 @@ class Version final : public VersionComponentBase {
         VER_SLOT_31 = 31
     };
 
-    //! Writes one library version telemetry channel
-    using LibraryVersionWriter = void (Version::*)(const Fw::StringBase&, Fw::Time) const;
-    //! Writes one custom version telemetry channel
-    using CustomVersionWriter = void (Version::*)(const CustomVersionDb&, Fw::Time) const;
-
-    static const LibraryVersionWriter LIBRARY_VERSION_WRITERS[10];             //!< One writer per library channel
-    static const CustomVersionWriter CUSTOM_VERSION_WRITERS[VER_SLOT_31 + 1];  //!< One writer per custom slot
-
     // function to log framework version channel, and event when sendEvent is true
     void fwVersion_tlm(bool sendEvent = true);
     // function to log project version channel, and event when sendEvent is true
