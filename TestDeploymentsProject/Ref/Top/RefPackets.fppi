@@ -293,6 +293,7 @@ telemetry packets RefPackets {
     seqSched.RowsPending
     seqSched.RowsExecuted
     seqSched.RowsSkipped
+    seqSched.RowsFailed
     seqSchedB.NextRow
     seqSchedB.NextTimeDue
     seqSchedB.TableLoaded
@@ -303,6 +304,7 @@ telemetry packets RefPackets {
     seqSchedB.RowsPending
     seqSchedB.RowsExecuted
     seqSchedB.RowsSkipped
+    seqSchedB.RowsFailed
   }
 
   # Uncomment to enable DpCompression subtopology
