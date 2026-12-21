@@ -107,6 +107,8 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void makeSeqFile(const char* name);
     //! Set and enable an ABSOLUTE row due at T0 + offset seconds
     void absRow(FwSizeType row, U32 offset, const char* fileName, Policy::T policy = Policy::WAIT_FOR_RUNNING);
+    //! Set MAX_WAIT_SEC, valid
+    void setMaxWait(U32 seconds);
     //! Start from an empty table: missing default file, first tick at T0, history cleared
     void startEmpty();
     //! Row state
@@ -216,6 +218,17 @@ class SeqSchedulerTester final : public SeqSchedulerGTestBase {
     void ValidateDelaysTicks();
     void LoadNotionalSeqFiles();
     void RandomOperations();
+    void FailedByEachResponse();
+    void FailedRowReplaced();
+    void CancelledRowFailed();
+    void RowWaitingEvent();
+    void RowWaitingBounded();
+    void MaxWaitSkips();
+    void MaxWaitFirstTick();
+    void MaxWaitTimeChange();
+    void MaxWaitBeforeRun();
+    void MaxWaitReread();
+    void SeqRunLateness();
 
   private:
     // ----------------------------------------------------------------------

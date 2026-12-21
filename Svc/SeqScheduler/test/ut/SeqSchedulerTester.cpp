@@ -243,6 +243,11 @@ void SeqSchedulerTester::absRow(FwSizeType row, U32 offset, const char* fileName
     this->cmdRowEnabled(row, true);
 }
 
+void SeqSchedulerTester::setMaxWait(U32 seconds) {
+    this->paramSet_MAX_WAIT_SEC(seconds, Fw::ParamValid::VALID);
+    this->paramSend_MAX_WAIT_SEC(0, 0);
+}
+
 void SeqSchedulerTester::startEmpty() {
     this->tick();
     ASSERT_EVENTS_TableFileMissing_SIZE(1);
@@ -339,7 +344,7 @@ void SeqSchedulerTester::MissingTableFile() {
 }
 
 void SeqSchedulerTester::AbsoluteDue() {
-    // REQ-SeqScheduler-006, 012, 020, 040
+    // REQ-SeqScheduler-006, 012, 020, 040, 077, 078
     this->startEmpty();
     this->absRow(0, 3, "a.bin");
     this->clearHistory();
@@ -350,6 +355,7 @@ void SeqSchedulerTester::AbsoluteDue() {
     ASSERT_from_seqRunOut_SIZE(1);
     ASSERT_EVENTS_SeqRun_SIZE(1);
     this->assertRun(0, 0, "a.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(0).lateMs, 0U);  // found at its time
     ASSERT_EQ(this->state(0), State::EXECUTING);
     this->tick();
     ASSERT_EQ(this->state(0), State::EXECUTING);
@@ -360,8 +366,14 @@ void SeqSchedulerTester::AbsoluteDue() {
     ASSERT_EQ(this->state(0), State::EXECUTED);
     ASSERT_TLM_LastExecutedRow_SIZE(1);
     ASSERT_TLM_LastExecutedRow(0, 0);
+    ASSERT_EVENTS_SeqFailed_SIZE(0);
     this->tick(3);
     ASSERT_from_seqRunOut_SIZE(1);
+    // A row found 0.4 s past its time
+    this->cmdSetRow(1, Mode::ABSOLUTE, this->m_seconds + 3, "b.bin", Policy::WAIT_FOR_RUNNING, 600000);
+    this->tick(4);
+    this->assertRun(1, 1, "b.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(1).lateMs, 400U);
 }
 
 void SeqSchedulerTester::AbsoluteOtherBase() {
@@ -577,7 +589,7 @@ void SeqSchedulerTester::CancelRunning() {
     this->done(Fw::CmdResponse::EXECUTION_ERROR);
     this->tick();
     this->assertRun(1, 1, "b.bin");
-    ASSERT_EQ(this->state(0), State::EXECUTED);
+    ASSERT_EQ(this->state(0), State::FAILED);
 }
 
 void SeqSchedulerTester::SkipWhenRunning() {
@@ -658,15 +670,36 @@ void SeqSchedulerTester::WaitingOrder() {
 }
 
 void SeqSchedulerTester::WaitingNotLate() {
-    // REQ-SeqScheduler-014, 021: a row that waits beyond the late tolerance still runs
+    // REQ-SeqScheduler-014, 021, 076: with no maximum wait a row that waits beyond the late tolerance still runs
     this->startEmpty();
+    this->setMaxWait(0);  // the default value
     this->absRow(0, 1, "a.bin");
     this->absRow(1, 2, "b.bin");
-    this->tick(20);
-    ASSERT_EVENTS_RowLate_SIZE(0);
+    for (U32 i = 0; i < 1000; i++) {
+        this->clearHistory();  // the tester histories are bounded
+        this->tick();
+        ASSERT_EVENTS_RowLate_SIZE(0);
+        ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    }
+    ASSERT_EQ(this->state(1), State::PENDING);
     this->done();
     this->tick();
-    this->assertRun(1, 1, "b.bin");
+    this->assertRun(0, 1, "b.bin");
+    // A parameter that is not valid is no limit either
+    this->setMaxWait(5);
+    this->component.m_param_MAX_WAIT_SEC_valid = Fw::ParamValid::INVALID;
+    const U32 now = this->m_seconds - T0;
+    this->absRow(2, now + 1, "c.bin");
+    for (U32 i = 0; i < 1000; i++) {
+        this->clearHistory();
+        this->tick();
+        ASSERT_EVENTS_RowLate_SIZE(0);
+        ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    }
+    ASSERT_EQ(this->state(2), State::PENDING);
+    this->done();
+    this->tick();
+    this->assertRun(0, 2, "c.bin");
 }
 
 void SeqSchedulerTester::LateRow() {
@@ -900,17 +933,23 @@ void SeqSchedulerTester::NoCompletion() {
 }
 
 void SeqSchedulerTester::RunRefused() {
-    // REQ-SeqScheduler-014, 020: a refused run is EXECUTED once its error report arrives, which frees later rows
+    // REQ-SeqScheduler-014, 073: a refused run is FAILED once its error report arrives, which frees later rows
     this->startEmpty();
     this->absRow(0, 1, "missing.bin");
     this->absRow(1, 1, "b.bin");
     this->tick();
     ASSERT_EQ(this->state(0), State::EXECUTING);
+    this->clearHistory();
     this->done(Fw::CmdResponse::EXECUTION_ERROR);
-    ASSERT_EQ(this->state(0), State::EXECUTED);
+    ASSERT_EQ(this->state(0), State::FAILED);
+    ASSERT_EVENTS_SIZE(2);
+    ASSERT_EVENTS_SeqCompleted_SIZE(1);
     ASSERT_EVENTS_SeqCompleted(0, 0, Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EVENTS_SeqFailed_SIZE(1);
+    ASSERT_EVENTS_SeqFailed(0, 0, Fw::CmdResponse::EXECUTION_ERROR);
     this->tick();
-    this->assertRun(1, 1, "b.bin");
+    this->assertRun(0, 1, "b.bin");
+    ASSERT_EQ(this->state(0), State::FAILED);
 }
 
 void SeqSchedulerTester::ExecutingReplaced() {
@@ -1962,8 +2001,11 @@ void SeqSchedulerTester::DumpTable() {
     this->absRow(1, 1, "b.bin", Policy::SKIP_WHEN_RUNNING);
     this->absRow(2, 2, "c.bin");
     this->absRow(3, 50, "d.bin", Policy::CANCEL_RUNNING);
+    this->absRow(4, 2, "e.bin");
     this->tick();
     this->done();
+    this->tick();
+    this->done(Fw::CmdResponse::EXECUTION_ERROR);
     this->tick();
     this->clearHistory();
     this->cmdDump();
@@ -1976,7 +2018,7 @@ void SeqSchedulerTester::DumpTable() {
     ASSERT_EQ(container.deserializeHeader(), Fw::FW_SERIALIZE_OK);
     auto reader = buffer.getDeserializer();
     ASSERT_EQ(reader.deserializeSkip(Fw::DpContainer::DATA_OFFSET), Fw::FW_SERIALIZE_OK);
-    const State::T states[] = {State::EXECUTED, State::SKIPPED, State::EXECUTING, State::PENDING};
+    const State::T states[] = {State::EXECUTED, State::SKIPPED, State::FAILED, State::PENDING, State::EXECUTING};
     for (FwSizeType i = 0; i < this->m_rows; i++) {
         FwDpIdType id = 0;
         SeqScheduler_RowStatus row;
@@ -2348,6 +2390,28 @@ void SeqSchedulerTester::SkipEventsBounded() {
     ASSERT_EVENTS_RowSkippedBusy(0, 148, 140);
     ASSERT_EVENTS_RowSkipsNotReported_SIZE(1);
     ASSERT_EVENTS_RowSkipsNotReported(0, 3);  // one disabled row and two rows skipped by the cancel
+    // Three rows over the maximum wait on one tick: two events and a count of one
+    this->done();
+    this->tick();
+    ASSERT_EQ(this->state(147), State::EXECUTING);
+    this->setMaxWait(2);
+    const U32 later = this->m_seconds - T0;
+    for (FwSizeType row = 150; row < 153; row++) {
+        this->absRow(row, later + 1, "wait4.bin");
+    }
+    this->tick(3);  // 2 s past due
+    ASSERT_EQ(this->component.m_due.getSize(), 3U);
+    this->clearHistory();
+    this->tick();
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(2);
+    ASSERT_EVENTS_RowWaitExceeded(0, 150);
+    ASSERT_EVENTS_RowWaitExceeded(1, 151);
+    ASSERT_EVENTS_RowSkipsNotReported_SIZE(1);
+    ASSERT_EVENTS_RowSkipsNotReported(0, 1);
+    ASSERT_EVENTS_SIZE(3);
+    for (FwSizeType row = 150; row < 153; row++) {
+        ASSERT_EQ(this->state(row), State::SKIPPED) << row;
+    }
 }
 
 void SeqSchedulerTester::ToleranceParameterInvalid() {
@@ -2462,6 +2526,7 @@ void SeqSchedulerTester::Telemetry() {
     ASSERT_LAST_TLM(RowsPending, 0U);
     ASSERT_LAST_TLM(RowsExecuted, 0U);
     ASSERT_LAST_TLM(RowsSkipped, 0U);
+    ASSERT_LAST_TLM(RowsFailed, 0U);
     ASSERT_TLM_LastExecutedRow_SIZE(0);
     this->absRow(0, 2, "a.bin");
     this->absRow(1, 2, "b.bin");
@@ -2483,6 +2548,16 @@ void SeqSchedulerTester::Telemetry() {
     ASSERT_LAST_TLM(RowsExecuted, 1U);
     ASSERT_LAST_TLM(NextRow, 2U);
     ASSERT_LAST_TLM(NextTimeDue, Fw::TimeValue(TimeBase::TB_WORKSTATION_TIME, 0, T0 + 50, 0));
+    ASSERT_LAST_TLM(RowsFailed, 0U);
+    // A FAILED row is counted in RowsFailed, not in RowsExecuted
+    this->done(Fw::CmdResponse::BUSY);
+    this->tick();
+    ASSERT_LAST_TLM(LastExecutedRow, 1U);
+    ASSERT_LAST_TLM(RunningRow, this->m_rows);
+    ASSERT_LAST_TLM(RowsExecuted, 1U);
+    ASSERT_LAST_TLM(RowsFailed, 1U);
+    ASSERT_LAST_TLM(RowsSkipped, 1U);
+    ASSERT_LAST_TLM(RowsPending, 1U);
     this->cmdEnabled(false);
     ASSERT_LAST_TLM(Enabled, Fw::Enabled::DISABLED);
 }
@@ -3230,7 +3305,7 @@ void SeqSchedulerTester::ValidateDelaysTicks() {
 }
 
 void SeqSchedulerTester::LoadNotionalSeqFiles() {
-    // REQ-SeqScheduler-069, 067, 020
+    // REQ-SeqScheduler-069, 067, 073
     const char notional[] = "seqsched_ut_notional.bin";
     this->removeFile(notional);
     const FileRow rows[] = {
@@ -3256,14 +3331,418 @@ void SeqSchedulerTester::LoadNotionalSeqFiles() {
     this->assertLastCmd(SeqScheduler::OPCODE_VALIDATE_TABLE, Fw::CmdResponse::EXECUTION_ERROR);
     ASSERT_EVENTS_SIZE(1);
     ASSERT_EVENTS_TableValidationSeqFileNotOpened(0, 0, notional, Os::FileStatus::DOESNT_EXIST);
-    // The row is run when due and becomes EXECUTED on the sequencer's error report
+    // The row is run when due and becomes FAILED on the sequencer's error report
     this->clearHistory();
     this->tick(2);
     this->assertRun(0, 0, notional);
     ASSERT_FALSE(Os::FileSystem::exists(notional));
     this->done(Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EQ(this->state(0), State::FAILED);
+    ASSERT_EVENTS_SeqCompleted_SIZE(1);
+    ASSERT_EVENTS_SeqFailed_SIZE(1);
+    ASSERT_EVENTS_SeqFailed(0, 0, Fw::CmdResponse::EXECUTION_ERROR);
+}
+
+void SeqSchedulerTester::FailedByEachResponse() {
+    // REQ-SeqScheduler-073, 020, 028: every response other than OK makes the row FAILED, with the response reported
+    const Fw::CmdResponse::T responses[] = {Fw::CmdResponse::INVALID_OPCODE,
+                                            Fw::CmdResponse::VALIDATION_ERROR,
+                                            Fw::CmdResponse::FORMAT_ERROR,
+                                            Fw::CmdResponse::EXECUTION_ERROR,
+                                            Fw::CmdResponse::BUSY,
+                                            Fw::CmdResponse::CLEARED,
+                                            Fw::CmdResponse::DISPATCHED_UNTRACKED};
+    static_assert(FW_NUM_ARRAY_ELEMENTS(responses) + 1 == Fw::CmdResponse::NUM_CONSTANTS,
+                  "Every response other than OK is tried");
+    this->startEmpty();
+    for (FwSizeType i = 0; i < FW_NUM_ARRAY_ELEMENTS(responses); i++) {
+        // SET_ROW returns the row to PENDING, also from FAILED, and it runs when due
+        this->absRow(0, this->m_seconds - T0 + 1, "a.bin");
+        ASSERT_EQ(this->state(0), State::PENDING) << i;
+        this->clearHistory();
+        this->tick();
+        this->assertRun(0, 0, "a.bin");
+        this->done(responses[i]);
+        ASSERT_EQ(this->state(0), State::FAILED) << i;
+        ASSERT_EVENTS_SeqCompleted_SIZE(1);
+        ASSERT_EVENTS_SeqCompleted(0, 0, responses[i]);
+        ASSERT_EVENTS_SeqFailed_SIZE(1);
+        ASSERT_EVENTS_SeqFailed(0, 0, responses[i]);
+        // The FAILED row is not run again
+        this->tick(3);
+        ASSERT_from_seqRunOut_SIZE(1);
+        ASSERT_EQ(this->state(0), State::FAILED) << i;
+    }
+    // A report of OK emits no SeqFailed
+    this->absRow(0, this->m_seconds - T0 + 1, "a.bin");
+    ASSERT_EQ(this->state(0), State::PENDING);
+    this->clearHistory();
+    this->tick();
+    this->assertRun(0, 0, "a.bin");
+    this->done(Fw::CmdResponse::OK);
     ASSERT_EQ(this->state(0), State::EXECUTED);
     ASSERT_EVENTS_SeqCompleted_SIZE(1);
+    ASSERT_EVENTS_SeqFailed_SIZE(0);
+}
+
+void SeqSchedulerTester::FailedRowReplaced() {
+    // REQ-SeqScheduler-073, 030, 020: a non-OK report for a replaced row is reported and changes no row's state
+    this->startEmpty();
+    // Replaced by SET_ROW
+    this->absRow(0, 1, "a.bin");
+    this->tick();
+    ASSERT_EQ(this->state(0), State::EXECUTING);
+    this->cmdSetRow(0, Mode::ABSOLUTE, T0 + 500, "b.bin");
+    this->clearHistory();
+    this->done(Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EVENTS_SeqFailed_SIZE(1);
+    ASSERT_EVENTS_SeqFailed(0, 0, Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_TLM_LastExecutedRow_SIZE(0);
+    for (FwSizeType row = 0; row < this->m_rows; row++) {
+        ASSERT_EQ(this->state(row), State::PENDING) << row;
+    }
+    // Replaced by a load
+    this->absRow(1, 2, "c.bin");
+    this->tick();
+    ASSERT_EQ(this->state(1), State::EXECUTING);
+    this->cmdSave();
+    this->cmdLoad();
+    this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
+    this->clearHistory();
+    this->done(Fw::CmdResponse::BUSY);
+    ASSERT_EVENTS_SeqFailed_SIZE(1);
+    ASSERT_EVENTS_SeqFailed(0, 1, Fw::CmdResponse::BUSY);
+    ASSERT_TLM_LastExecutedRow_SIZE(0);
+    for (FwSizeType row = 0; row < this->m_rows; row++) {
+        ASSERT_EQ(this->state(row), State::PENDING) << row;
+    }
+    // Replaced by CLEAR_TABLE
+    this->tick();  // row 1, 1 s past its time, is run again
+    ASSERT_EQ(this->state(1), State::EXECUTING);
+    this->cmdClear();
+    this->clearHistory();
+    this->done(Fw::CmdResponse::FORMAT_ERROR);
+    ASSERT_EVENTS_SeqFailed_SIZE(1);
+    ASSERT_EVENTS_SeqFailed(0, 1, Fw::CmdResponse::FORMAT_ERROR);
+    ASSERT_TLM_LastExecutedRow_SIZE(0);
+    for (FwSizeType row = 0; row < this->m_rows; row++) {
+        ASSERT_EQ(this->state(row), State::PENDING) << row;
+    }
+}
+
+void SeqSchedulerTester::CancelledRowFailed() {
+    // REQ-SeqScheduler-073, 015: the cancelled row is FAILED on the cancel's error report; the cancel row then runs
+    this->startEmpty();
+    this->absRow(0, 1, "a.bin");
+    this->absRow(1, 2, "b.bin", Policy::CANCEL_RUNNING);
+    this->tick(2);
+    ASSERT_from_seqCancelOut_SIZE(1);
+    ASSERT_EQ(this->state(0), State::EXECUTING);
+    this->done(Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EQ(this->state(0), State::FAILED);
+    ASSERT_EVENTS_SeqFailed_SIZE(1);
+    ASSERT_EVENTS_SeqFailed(0, 0, Fw::CmdResponse::EXECUTION_ERROR);
+    this->tick();
+    this->assertRun(1, 1, "b.bin");
+    ASSERT_EQ(this->state(0), State::FAILED);
+}
+
+void SeqSchedulerTester::RowWaitingEvent() {
+    // REQ-SeqScheduler-074: one RowWaiting per wait, with the row and the running row
+    this->startEmpty();
+    this->absRow(0, 1, "a.bin");
+    this->absRow(1, 2, "b.bin");
+    this->absRow(2, 2, "skip.bin", Policy::SKIP_WHEN_RUNNING);
+    this->absRow(3, 1, "c.bin");
+    // Row 0 is run on the tick it is found due; row 3, found due on that tick behind it, waits
+    this->tick();
+    this->assertRun(0, 0, "a.bin");
+    ASSERT_EVENTS_RowWaiting_SIZE(1);
+    ASSERT_EVENTS_RowWaiting(0, 3, 0);
+    // Row 1 is found due while the sequence runs; the SKIP_WHEN_RUNNING row emits none
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(2);
+    ASSERT_EVENTS_RowWaiting(1, 1, 0);
+    ASSERT_EQ(this->state(2), State::SKIPPED);
+    // None on later ticks of the same wait, also after the running row has changed
+    this->tick(3);
+    ASSERT_EVENTS_RowWaiting_SIZE(2);
+    this->done();
+    this->tick();
+    this->assertRun(1, 3, "c.bin");
+    this->tick(2);
+    ASSERT_EQ(this->state(1), State::PENDING);
+    ASSERT_EVENTS_RowWaiting_SIZE(2);
+    // A CANCEL_RUNNING row emits none
+    U32 now = this->m_seconds - T0;
+    this->absRow(4, now + 1, "x.bin", Policy::CANCEL_RUNNING);
+    this->tick();
+    ASSERT_from_seqCancelOut_SIZE(1);
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(2);
+    this->done(Fw::CmdResponse::EXECUTION_ERROR);
+    this->tick();
+    this->assertRun(2, 4, "x.bin");
+    // A WAIT_FOR_RUNNING row skipped as late on the tick it is found due emits none
+    now = this->m_seconds - T0;
+    this->absRow(5, now + 1, "late.bin");
+    this->tickBatch(3);
+    ASSERT_EQ(this->state(5), State::SKIPPED);
+    ASSERT_EVENTS_RowLate_SIZE(1);
+    ASSERT_EVENTS_RowWaiting_SIZE(2);
+    // A waiting row returned to PENDING by a load and found due again emits it again
+    now = this->m_seconds - T0;
+    this->absRow(6, now + 1, "w.bin");
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(3);
+    ASSERT_EVENTS_RowWaiting(2, 6, 4);
+    this->cmdSave();
+    this->cmdLoad();
+    this->assertLastCmd(SeqScheduler::OPCODE_LOAD_TABLE, Fw::CmdResponse::OK);
+    ASSERT_EQ(this->component.m_due.getSize(), 0U);
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(4);
+    ASSERT_EVENTS_RowWaiting(3, 6, 4);
+    this->tick(2);
+    ASSERT_EVENTS_RowWaiting_SIZE(4);
+}
+
+void SeqSchedulerTester::RowWaitingBounded() {
+    // REQ-SeqScheduler-079, 074: at most four RowWaiting per tick, the rest on the following ticks
+    this->startEmpty();
+    this->absRow(0, 1, "run.bin");
+    for (FwSizeType row = 1; row < 7; row++) {
+        this->absRow(row, 2, "wait.bin");
+    }
+    this->tick();
+    this->assertRun(0, 0, "run.bin");
+    this->clearHistory();
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(4);
+    for (U32 i = 0; i < 4; i++) {
+        ASSERT_EVENTS_RowWaiting(i, i + 1, 0);
+    }
+    // Before the second tick: row 5 is disabled, the sequence is reported complete; the tick runs row 1
+    this->cmdRowEnabled(5, false);
+    this->done();
+    this->clearHistory();
+    this->tick();
+    this->assertRun(0, 1, "wait.bin");
+    ASSERT_EVENTS_RowWaiting_SIZE(1);
+    ASSERT_EVENTS_RowWaiting(0, 6, 1);
+    this->tick(2);
+    ASSERT_EVENTS_RowWaiting_SIZE(1);  // each row once
+    // Ten rows: four, four, two
+    const U32 now = this->m_seconds - T0;
+    for (FwSizeType row = 10; row < 20; row++) {
+        this->absRow(row, now + 1, "ten.bin");
+    }
+    this->clearHistory();
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(4);
+    ASSERT_EVENTS_RowWaiting(0, 10, 1);
+    ASSERT_EVENTS_RowWaiting(3, 13, 1);
+    this->clearHistory();
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(4);
+    ASSERT_EVENTS_RowWaiting(0, 14, 1);
+    ASSERT_EVENTS_RowWaiting(3, 17, 1);
+    this->clearHistory();
+    this->tick();
+    ASSERT_EVENTS_RowWaiting_SIZE(2);
+    ASSERT_EVENTS_RowWaiting(0, 18, 1);
+    ASSERT_EVENTS_RowWaiting(1, 19, 1);
+    this->clearHistory();
+    this->tick(2);
+    ASSERT_EVENTS_RowWaiting_SIZE(0);
+}
+
+void SeqSchedulerTester::MaxWaitSkips() {
+    // REQ-SeqScheduler-075, 014, 015: a waiting row over MAX_WAIT_SEC past due is SKIPPED
+    this->setMaxWait(5);
+    this->startEmpty();
+    this->absRow(0, 1, "long.bin");
+    this->absRow(1, 2, "abs.bin");
+    this->cmdSetRow(2, Mode::START_RELATIVE, 2, "rel.bin");  // due on the same tick as row 1
+    this->tick(2);
+    ASSERT_EQ(this->component.m_due.getSize(), 2U);
+    this->tick(5);  // 5 s past due: not above the limit
+    ASSERT_EQ(this->state(1), State::PENDING);
+    ASSERT_EQ(this->state(2), State::PENDING);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    this->tick();  // 6 s past due
+    ASSERT_EQ(this->state(1), State::SKIPPED);
+    ASSERT_EQ(this->state(2), State::SKIPPED);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(2);
+    ASSERT_EVENTS_RowWaitExceeded(0, 1);
+    ASSERT_EVENTS_RowWaitExceeded(1, 2);
+    this->done();
+    this->tick(2);
+    ASSERT_from_seqRunOut_SIZE(1);  // the completion report runs no row
+    // A row that has waited for less is run on the tick after the completion report
+    U32 now = this->m_seconds - T0;
+    this->absRow(3, now + 1, "long2.bin");
+    this->absRow(4, now + 2, "less.bin");
+    this->tick(5);  // row 4 is 3 s past due
+    ASSERT_EQ(this->state(4), State::PENDING);
+    this->done();
+    this->tick();
+    this->assertRun(2, 4, "less.bin");
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(2);
+    // A CANCEL_RUNNING row waiting for its cancel report is not skipped
+    now = this->m_seconds - T0;
+    this->absRow(5, now + 1, "cancel.bin", Policy::CANCEL_RUNNING);
+    this->clearHistory();
+    this->tick(101);
+    ASSERT_from_seqCancelOut_SIZE(1);
+    ASSERT_EQ(this->state(5), State::PENDING);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    this->done(Fw::CmdResponse::EXECUTION_ERROR);
+    this->tick();
+    this->assertRun(0, 5, "cancel.bin");
+}
+
+void SeqSchedulerTester::MaxWaitFirstTick() {
+    // REQ-SeqScheduler-075: a row is not judged against MAX_WAIT_SEC on the tick that finds it due
+    this->paramSet_LATE_TOLERANCE_SEC(3, Fw::ParamValid::VALID);
+    this->paramSend_LATE_TOLERANCE_SEC(0, 0);
+    this->setMaxWait(1);
+    this->startEmpty();
+    this->absRow(0, 1, "a.bin");
+    this->tickBatch(3);  // first found 2 s past due, no sequence running
+    this->assertRun(0, 0, "a.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(0).lateMs, 2000U);
+    const U32 now = this->m_seconds - T0;
+    this->absRow(1, now + 1, "b.bin");
+    this->tickBatch(3);  // first found 2 s past due while the sequence runs
+    ASSERT_EQ(this->state(1), State::PENDING);
+    ASSERT_EVENTS_RowWaiting_SIZE(1);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    this->tick();
+    ASSERT_EQ(this->state(1), State::SKIPPED);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(1);
+    ASSERT_EVENTS_RowWaitExceeded(0, 1);
+    ASSERT_from_seqRunOut_SIZE(1);
+}
+
+void SeqSchedulerTester::MaxWaitTimeChange() {
+    // REQ-SeqScheduler-078, 075, 077: time past due is counted on ticks, whatever system time does
+    this->setMaxWait(5);
+    this->startEmpty();
+    this->absRow(0, 1, "long.bin");
+    this->absRow(1, 2, "w.bin");
+    this->tick(2);
+    ASSERT_EQ(this->component.m_due.getSize(), 1U);
+    // System time jumps forward an hour: the row is not skipped early
+    this->setTime(this->m_seconds + 3600, 0);
+    this->tick(3);
+    ASSERT_EQ(this->state(1), State::PENDING);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    this->done();
+    this->tick();  // four ticks after the tick that found it due, at its time
+    this->assertRun(1, 1, "w.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(1).lateMs, 4000U);
+    // A change of time base does not keep a waiting ABSOLUTE row
+    const U32 now = this->m_seconds - T0;
+    this->absRow(2, now + 1, "kept.bin");
+    this->tick();
+    ASSERT_EQ(this->component.m_due.getSize(), 1U);
+    this->setTime(this->m_seconds, 0, TimeBase::TB_SC_TIME);
+    this->tick(5);
+    ASSERT_EQ(this->state(2), State::PENDING);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(0);
+    this->tick();
+    ASSERT_EQ(this->state(2), State::SKIPPED);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(1);
+    ASSERT_EVENTS_RowWaitExceeded(0, 2);
+}
+
+void SeqSchedulerTester::MaxWaitBeforeRun() {
+    // REQ-SeqScheduler-075, 017: a row over the limit on the tick after the completion report is skipped, not run
+    this->setMaxWait(5);
+    this->startEmpty();
+    this->absRow(0, 1, "long.bin");
+    this->absRow(1, 2, "old.bin");
+    this->absRow(2, 6, "new.bin");
+    this->tick(7);  // row 1 is 5 s past due, row 2 is 1 s
+    ASSERT_EQ(this->state(1), State::PENDING);
+    ASSERT_EQ(this->component.m_due.getSize(), 2U);
+    this->done();
+    this->clearHistory();
+    this->tick();
+    ASSERT_EQ(this->state(1), State::SKIPPED);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(1);
+    ASSERT_EVENTS_RowWaitExceeded(0, 1);
+    ASSERT_from_seqRunOut_SIZE(1);
+    this->assertRun(0, 2, "new.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(0).lateMs, 2000U);
+}
+
+void SeqSchedulerTester::MaxWaitReread() {
+    // REQ-SeqScheduler-075, 076: MAX_WAIT_SEC is read each tick
+    this->setMaxWait(0);
+    this->startEmpty();
+    this->absRow(0, 1, "long.bin");
+    this->absRow(1, 2, "w.bin");
+    this->tick(12);  // row 1 has waited 10 s
+    ASSERT_EQ(this->state(1), State::PENDING);
+    this->setMaxWait(5);
+    ASSERT_EQ(this->state(1), State::PENDING);
+    this->tick();
+    ASSERT_EQ(this->state(1), State::SKIPPED);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(1);
+    ASSERT_EVENTS_RowWaitExceeded(0, 1);
+    // Set back to 0, a row waiting longer is kept
+    const U32 now = this->m_seconds - T0;
+    this->absRow(2, now + 1, "kept.bin");
+    this->tick(6);  // 5 s past due
+    ASSERT_EQ(this->state(2), State::PENDING);
+    this->setMaxWait(0);
+    this->tick(20);
+    ASSERT_EQ(this->state(2), State::PENDING);
+    ASSERT_EVENTS_RowWaitExceeded_SIZE(1);
+    this->done();
+    this->tick();
+    this->assertRun(1, 2, "kept.bin");
+}
+
+void SeqSchedulerTester::SeqRunLateness() {
+    // REQ-SeqScheduler-077, 078: SeqRun gives the time past due on the tick count in whole milliseconds
+    this->paramSet_LATE_TOLERANCE_SEC(3, Fw::ParamValid::VALID);
+    this->paramSend_LATE_TOLERANCE_SEC(0, 0);
+    this->startEmpty();
+    // A relative row run on its due tick
+    this->cmdSetRow(0, Mode::START_RELATIVE, 3, "rel.bin");
+    this->tick(2);
+    ASSERT_from_seqRunOut_SIZE(0);
+    this->tick();
+    this->assertRun(0, 0, "rel.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(0).lateMs, 0U);
+    this->done();
+    // An ABSOLUTE row found 1.5 s past its time
+    this->cmdSetRow(1, Mode::ABSOLUTE, this->m_seconds, "abs.bin", Policy::WAIT_FOR_RUNNING, 500000);
+    this->tickBatch(2);
+    this->assertRun(1, 1, "abs.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(1).lateMs, 1500U);
+    this->done();
+    // One found 1999 microseconds past its time: rounded down
+    this->cmdSetRow(2, Mode::ABSOLUTE, this->m_seconds + 1, "usec.bin");
+    this->setTime(this->m_seconds, 1999);
+    this->tick();
+    this->assertRun(2, 2, "usec.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(2).lateMs, 1U);
+    this->done();
+    // A row run after waiting seven ticks past its due tick
+    this->setTime(this->m_seconds, 0);
+    const U32 now = this->m_seconds - T0;
+    this->absRow(3, now + 1, "long.bin");
+    this->absRow(4, now + 2, "w.bin");
+    this->tick(8);
+    ASSERT_EQ(this->state(4), State::PENDING);
+    this->done();
+    this->tick();
+    this->assertRun(4, 4, "w.bin");
+    ASSERT_EQ(this->eventHistory_SeqRun->at(4).lateMs, 7000U);
 }
 
 // TESTS-END
