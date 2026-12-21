@@ -476,6 +476,61 @@ TEST(SeqScheduler, RandomOperations) {
     tester.RandomOperations();
 }
 
+TEST(SeqScheduler, FailedByEachResponse) {
+    Svc::SeqSchedulerTester tester;
+    tester.FailedByEachResponse();
+}
+
+TEST(SeqScheduler, FailedRowReplaced) {
+    Svc::SeqSchedulerTester tester;
+    tester.FailedRowReplaced();
+}
+
+TEST(SeqScheduler, CancelledRowFailed) {
+    Svc::SeqSchedulerTester tester;
+    tester.CancelledRowFailed();
+}
+
+TEST(SeqScheduler, RowWaitingEvent) {
+    Svc::SeqSchedulerTester tester;
+    tester.RowWaitingEvent();
+}
+
+TEST(SeqScheduler, RowWaitingBounded) {
+    Svc::SeqSchedulerTester tester(32);
+    tester.RowWaitingBounded();
+}
+
+TEST(SeqScheduler, MaxWaitSkips) {
+    Svc::SeqSchedulerTester tester;
+    tester.MaxWaitSkips();
+}
+
+TEST(SeqScheduler, MaxWaitFirstTick) {
+    Svc::SeqSchedulerTester tester;
+    tester.MaxWaitFirstTick();
+}
+
+TEST(SeqScheduler, MaxWaitTimeChange) {
+    Svc::SeqSchedulerTester tester;
+    tester.MaxWaitTimeChange();
+}
+
+TEST(SeqScheduler, MaxWaitBeforeRun) {
+    Svc::SeqSchedulerTester tester;
+    tester.MaxWaitBeforeRun();
+}
+
+TEST(SeqScheduler, MaxWaitReread) {
+    Svc::SeqSchedulerTester tester;
+    tester.MaxWaitReread();
+}
+
+TEST(SeqScheduler, SeqRunLateness) {
+    Svc::SeqSchedulerTester tester;
+    tester.SeqRunLateness();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     STest::Random::seed();

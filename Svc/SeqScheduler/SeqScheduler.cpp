@@ -21,12 +21,18 @@ constexpr I64 MAX_SIGNED_USEC = 0x1FFFFFFFFFFFFFFFLL;
 
 //! Skipped rows that get an event each on one tick or disable command; the rest are counted in one event
 constexpr FwSizeType MAX_SKIP_EVENTS = 4;
+
+//! Microseconds in a millisecond
+constexpr U64 USEC_PER_MSEC = 1000;
 // Most sequence-file events of one VALIDATE_TABLE command
 constexpr FwSizeType MAX_VALIDATE_SEQ_EVENTS = 4;
 // Of those, the most that rows skipped as disabled or late, and those and rows skipped by a cancel, may take on one
 // tick: the steps of a tick skip in that order, and each later kind keeps at least one event
 constexpr FwSizeType MAX_EARLY_SKIP_EVENTS = 2;
 constexpr FwSizeType MAX_CANCEL_SKIP_EVENTS = 3;
+
+//! Most RowWaiting events of one tick
+constexpr FwSizeType MAX_WAITING_EVENTS = 4;
 
 static_assert(static_cast<FwSizeType>(FileNameStringSize) <= static_cast<FwSizeType>(FW_FIXED_LENGTH_STRING_SIZE),
               "A table file name is decoded through Fw::String and must fit it");
@@ -90,7 +96,8 @@ void SeqScheduler::configure(const Fw::StringBase& defaultTableFile,
     const FwSizeType treeSize = alignUp(Fw::ExternalRedBlackTreeSet<DueRow>::getByteArraySize(rows), alignment);
     static_assert(Fw::ExternalRedBlackTreeSet<DueRow>::getByteArrayAlignment() <= alignof(std::max_align_t),
                   "The due-row tree must fit the alignment of the allocation");
-    const FwSizeType wanted = 2 * tableSize + rowDueSize + 3 * treeSize;
+    const FwSizeType waitReportedSize = alignUp(rows * sizeof(bool), alignment);
+    const FwSizeType wanted = 2 * tableSize + rowDueSize + waitReportedSize + 3 * treeSize;
 
     FwSizeType granted = wanted;
     bool recoverable = false;
@@ -103,12 +110,14 @@ void SeqScheduler::configure(const Fw::StringBase& defaultTableFile,
     this->m_table = static_cast<SeqScheduler_RowStatus*>(static_cast<void*>(bytes));
     this->m_loadRows = static_cast<SeqScheduler_RowStatus*>(static_cast<void*>(bytes + tableSize));
     this->m_rowDue = static_cast<RowDue*>(static_cast<void*>(bytes + 2 * tableSize));
+    this->m_waitReported = static_cast<bool*>(static_cast<void*>(bytes + 2 * tableSize + rowDueSize));
     for (FwSizeType i = 0; i < rows; i++) {
         (void)new (&this->m_table[i]) SeqScheduler_RowStatus();
         (void)new (&this->m_loadRows[i]) SeqScheduler_RowStatus();
         (void)new (&this->m_rowDue[i]) RowDue();
+        (void)new (&this->m_waitReported[i]) bool(false);
     }
-    U8* const trees = bytes + 2 * tableSize + rowDueSize;
+    U8* const trees = bytes + 2 * tableSize + rowDueSize + waitReportedSize;
     this->m_due.setStorage(Fw::ByteArray(trees, treeSize), rows);
     this->m_upcoming[0].setStorage(Fw::ByteArray(trees + treeSize, treeSize), rows);
     this->m_upcoming[1].setStorage(Fw::ByteArray(trees + 2 * treeSize, treeSize), rows);
@@ -137,6 +146,7 @@ void SeqScheduler::cleanup() {
         this->m_table = nullptr;
         this->m_loadRows = nullptr;
         this->m_rowDue = nullptr;
+        this->m_waitReported = nullptr;
         this->m_rows = 0;
     }
 }
@@ -176,8 +186,12 @@ void SeqScheduler::seqDoneIn_handler(FwIndexType portNum,
     }
     const FwSizeType row = this->m_seq.row;
     this->log_ACTIVITY_HI_SeqCompleted(row, response);
+    const bool ok = (response == Fw::CmdResponse::OK);
+    if (!ok) {
+        this->log_WARNING_LO_SeqFailed(row, response);
+    }
     if (this->m_table[row].get_state() == SeqScheduler_RowState::EXECUTING) {
-        this->setRowState(row, SeqScheduler_RowState::EXECUTED);
+        this->setRowState(row, ok ? SeqScheduler_RowState::EXECUTED : SeqScheduler_RowState::FAILED);
         this->tlmWrite_LastExecutedRow(row);
     }
     this->m_seq.state = SeqState::IDLE;
@@ -423,10 +437,12 @@ void SeqScheduler::runInternal_internalInterfaceHandler() {
     if (this->m_enabled == Fw::Enabled::DISABLED) {
         this->skipDueRowsWhileDisabled();
     }
+    this->skipRowsOverMaxWait();
     this->evaluatePendingRows(quiet);
     this->applyCancelRule();
     this->runFirstDueRow();
     this->skipBusyRows();
+    this->reportWaitingRows();
     this->reportSkipsWithoutEvent();
     if (quiet) {
         this->m_loadState = LoadState::LOADED;
@@ -452,6 +468,28 @@ void SeqScheduler::skipDueRowsWhileDisabled() {
     this->lock();
     this->clearDue();
     this->unLock();
+}
+
+void SeqScheduler::skipRowsOverMaxWait() {
+    Fw::ParamValid valid = Fw::ParamValid::INVALID;
+    const U64 maxWaitUsec =
+        static_cast<U64>(this->paramGet_MAX_WAIT_SEC(valid)) * Fw::TimeConstants::USECONDS_PER_SECOND;
+    if (((valid != Fw::ParamValid::VALID) && (valid != Fw::ParamValid::DEFAULT)) || (maxWaitUsec == 0)) {
+        return;
+    }
+    for (FwSizeType row = 0; row < this->m_rows; row++) {
+        if (this->m_rowDue[row].due &&
+            (this->m_table[row].get_row().get_busyPolicy() == SeqScheduler_BusyPolicy::WAIT_FOR_RUNNING) &&
+            (this->pastDueUsec(this->m_rowDue[row].dueUsec) > maxWaitUsec)) {
+            this->setRowState(row, SeqScheduler_RowState::SKIPPED);
+            this->lock();
+            this->removeDue(row);
+            this->unLock();
+            if (this->skipEventAllowed(MAX_EARLY_SKIP_EVENTS)) {
+                this->log_WARNING_LO_RowWaitExceeded(row);
+            }
+        }
+    }
 }
 
 void SeqScheduler::evaluatePendingRows(bool quiet) {
@@ -488,6 +526,7 @@ void SeqScheduler::evaluatePendingRows(bool quiet) {
             this->m_rowDue[row].due = true;
             this->m_rowDue[row].dueUsec = info.dueUsec;
             this->unLock();
+            this->m_waitReported[row] = false;
         }
     }
 }
@@ -538,7 +577,7 @@ void SeqScheduler::runFirstDueRow() {
     this->lock();
     this->removeDue(first.row);
     this->unLock();
-    this->runRow(first.row);
+    this->runRow(first.row, this->pastDueUsec(first.dueUsec));
 }
 
 void SeqScheduler::skipBusyRows() {
@@ -559,11 +598,27 @@ void SeqScheduler::skipBusyRows() {
     }
 }
 
+void SeqScheduler::reportWaitingRows() {
+    if ((this->m_seq.state == SeqState::IDLE) || (this->m_due.getSize() == 0)) {
+        return;
+    }
+    FwSizeType events = 0;
+    for (FwSizeType row = 0; (row < this->m_rows) && (events < MAX_WAITING_EVENTS); row++) {
+        if (this->m_rowDue[row].due && (!this->m_waitReported[row]) &&
+            (this->m_table[row].get_row().get_busyPolicy() == SeqScheduler_BusyPolicy::WAIT_FOR_RUNNING)) {
+            this->log_ACTIVITY_HI_RowWaiting(row, this->m_seq.row);
+            this->m_waitReported[row] = true;
+            events++;
+        }
+    }
+}
+
 void SeqScheduler::writeTelemetry() {
     FW_ASSERT(this->m_table != nullptr);
     FwSizeType pending = 0;
     FwSizeType executed = 0;
     FwSizeType skipped = 0;
+    FwSizeType failed = 0;
     for (FwSizeType row = 0; row < this->m_rows; row++) {
         if (this->isEmpty(row)) {
             continue;
@@ -577,6 +632,9 @@ void SeqScheduler::writeTelemetry() {
                 break;
             case SeqScheduler_RowState::SKIPPED:
                 skipped++;
+                break;
+            case SeqScheduler_RowState::FAILED:
+                failed++;
                 break;
             default:
                 break;
@@ -602,6 +660,7 @@ void SeqScheduler::writeTelemetry() {
     this->tlmWrite_RowsPending(pending);
     this->tlmWrite_RowsExecuted(executed);
     this->tlmWrite_RowsSkipped(skipped);
+    this->tlmWrite_RowsFailed(failed);
 }
 
 // ----------------------------------------------------------------------
@@ -1080,6 +1139,12 @@ SeqScheduler::DueInfo SeqScheduler::dueInfo(FwSizeType row) const {
     return info;
 }
 
+U64 SeqScheduler::pastDueUsec(I64 dueUsec) const {
+    FW_ASSERT(this->m_tick <= MAX_TICK_USEC / this->m_tickPeriodUsec);
+    const I64 nowTickUsec = static_cast<I64>(this->m_tick * this->m_tickPeriodUsec);
+    return (nowTickUsec > dueUsec) ? static_cast<U64>(nowTickUsec - dueUsec) : 0;
+}
+
 U64 SeqScheduler::lateToleranceUsec() {
     Fw::ParamValid valid = Fw::ParamValid::INVALID;
     const U64 tolerance =
@@ -1175,14 +1240,14 @@ void SeqScheduler::reportSkipsWithoutEvent() {
     this->m_skipsWithoutEvent = 0;
 }
 
-void SeqScheduler::runRow(FwSizeType row) {
+void SeqScheduler::runRow(FwSizeType row, U64 lateUsec) {
     FW_ASSERT(row < this->m_rows, static_cast<FwAssertArgType>(row));
     const Svc::SeqArgs args;
     this->seqRunOut_out(0, this->m_table[row].get_row().get_fileName(), args);
     this->setRowState(row, SeqScheduler_RowState::EXECUTING);
     this->m_seq.state = SeqState::RUNNING;
     this->m_seq.row = row;
-    this->log_ACTIVITY_HI_SeqRun(row, this->m_table[row].get_row().get_fileName());
+    this->log_ACTIVITY_HI_SeqRun(row, this->m_table[row].get_row().get_fileName(), lateUsec / USEC_PER_MSEC);
 }
 
 }  // namespace Svc

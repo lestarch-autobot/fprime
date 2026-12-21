@@ -230,6 +230,9 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
     //! Compute when a row is due
     DueInfo dueInfo(FwSizeType row) const;
 
+    //! Time past due on the tick count, in microseconds, of a row that came due at dueUsec
+    U64 pastDueUsec(I64 dueUsec) const;
+
     //! Late tolerance in microseconds, not below the tick period
     U64 lateToleranceUsec();
 
@@ -251,14 +254,18 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
     bool upcomingKey(FwSizeType row, DueRow& key, Fw::Time& timeDue) const;
 
     //! Run the sequence of a row
-    void runRow(FwSizeType row);
+    void runRow(FwSizeType row,  //!< The row
+                U64 lateUsec     //!< Time the row is past due on the tick count
+    );
 
     //! Tick steps
     void skipDueRowsWhileDisabled();
+    void skipRowsOverMaxWait();
     void evaluatePendingRows(bool quiet);
     void applyCancelRule();
     void runFirstDueRow();
     void skipBusyRows();
+    void reportWaitingRows();
     void writeTelemetry();
 
     //! Emit CmdRejected and answer the command
@@ -271,6 +278,7 @@ class SeqScheduler final : public SeqSchedulerComponentBase {
     SeqScheduler_RowStatus* m_table = nullptr;          //!< The rows
     SeqScheduler_RowStatus* m_loadRows = nullptr;       //!< Rows of the file being loaded
     RowDue* m_rowDue = nullptr;                         //!< Per-row due records
+    bool* m_waitReported = nullptr;                     //!< Per row: RowWaiting emitted since the row came due
     FwSizeType m_rows = 0;                              //!< Row count given to configure
     Fw::ExternalRedBlackTreeSet<DueRow> m_due;          //!< The due rows
     Fw::ExternalRedBlackTreeSet<DueRow> m_upcoming[2];  //!< The upcoming order: one read by queries, one being built
