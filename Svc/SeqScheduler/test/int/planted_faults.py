@@ -429,7 +429,7 @@ _QUERIES = {}
 
 @planted_fault(
     "no_max_wait",
-    applies_to=["L2-24", "L2-25"],
+    applies_to=["L2-24"],
     cls="stimulus",
     mechanism="MAX_WAIT_SEC_PRM_SET is sent with 0 (no limit) in place of the limit of the test; row 1 is not skipped at the limit and runs when long.bin completes",
     fails={
@@ -448,13 +448,30 @@ _QUERIES = {}
         ]
         for test, inst, low, high, of, limit in (
             ("L2-24", "seqSched", "at least 9.5 s", "11.5", "", 10),
-            ("L2-25", "seqSchedB", "more than 11.5 s", "14", " of seqSchedB", 12),
         )
     },
 )
 def no_max_wait(test_id, command_name, args):
-    if command_name in (S + ".MAX_WAIT_SEC_PRM_SET", B + ".MAX_WAIT_SEC_PRM_SET") and str(args[0]) != "0":
+    if command_name == S + ".MAX_WAIT_SEC_PRM_SET" and str(args[0]) != "0":
         return ["0"]
+    return None
+
+
+@planted_fault(
+    "short_max_wait",
+    applies_to=["L2-25"],
+    cls="stimulus",
+    mechanism="MAX_WAIT_SEC_PRM_SET of seqSchedB is sent with 10, the limit of L2-24, in place of 12; row 1 is skipped 10 to 11 s after its time, before the window of the test",
+    fails={
+        "L2-25": [
+            "event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 11.5 s and at most 14 s after the time set in row 1",
+            "the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12) completed with OK before SeqRun(row=0)",
+        ],
+    },
+)
+def short_max_wait(test_id, command_name, args):
+    if command_name == B + ".MAX_WAIT_SEC_PRM_SET" and str(args[0]) == "12":
+        return ["10"]
     return None
 
 

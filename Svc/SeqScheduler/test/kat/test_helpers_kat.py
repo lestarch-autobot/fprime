@@ -2538,12 +2538,12 @@ def test_late_ms_matches():
 
 
 def test_event_after_row_time():
-    def case(after, events=1, row=1, inst="seqSched", name="RowWaitExceeded"):
+    def case(after, events=1, row=1, inst="seqSched", name="RowWaitExceeded", event_row=None):
         def build(rec):
             rec.cmd("seqSched.SET_ROW", 7, [2, 0, 1000, 0])  # another row
             rec.cmd(inst + ".SET_ROW", 7, [row, 0, 1010, 0])
             for _ in range(events):
-                rec.ev(f"{inst}.{name}", 1010 + after, row=row)
+                rec.ev(f"{inst}.{name}", 1010 + after, row=row if event_row is None else event_row)
 
         return simple(build)
 
@@ -2555,6 +2555,7 @@ def test_event_after_row_time():
     assert not holds(limit(case(10, events=0)))
     assert not holds(limit(case(10, events=2)))
     assert not holds(limit(case(10, row=3)))  # another row's event
+    assert not holds(limit(case(10, event_row=2)))  # the row is set; the event names another row
     assert not holds(limit(case(10, name="RowWaiting")))  # another event
     assert not holds(limit(case(10, inst="seqSchedB")))  # the other instance
     open_low = sc.event_after_row_time("RowWaitExceeded", 1, 11.5, 14, low_open=True, inst="seqSchedB")
@@ -2570,14 +2571,15 @@ def test_event_after_row_time():
 def test_param_set_ok():
     OPCODE = 0x10000A0E
 
-    def case(raw="['10']", done=T0 + 2, run=T0 + 20, error=False, sets=1, other=None, name="MAX_WAIT_SEC"):
+    def case(raw="['10']", done=T0 + 2, run=T0 + 20, error=False, sets=1, other=None, name="MAX_WAIT_SEC", dones=1):
         def build(rec):
             for _ in range(sets):
                 rec.cmd(f"seqSched.{name}_PRM_SET", OPCODE, raw=raw)
             if other:
                 rec.ev("cmdDisp.OpCodeCompleted", T0 + 2, f"Opcode 0x{other:x} completed")
             if done is not None:
-                rec.ev("cmdDisp.OpCodeCompleted", done, "Opcode 0x10000a0e completed")
+                for _ in range(dones):
+                    rec.ev("cmdDisp.OpCodeCompleted", done, "Opcode 0x10000a0e completed")
             if error:
                 rec.ev("cmdDisp.OpCodeError", T0 + 3, "Opcode 0x10000a0e completed with error EXECUTION_ERROR")
             if run is not None:
@@ -2596,6 +2598,8 @@ def test_param_set_ok():
     assert not holds(before(case(sets=2)))
     assert not holds(before(case(sets=0)))
     assert not holds(before(case(done=T0 + 21)))  # completed after the run
+    assert not holds(before(case(done=T0 + 20)))  # at the time tag of the run: not before
+    assert not holds(before(case(dones=2)))  # reported complete twice
     assert not holds(before(case(run=None)))
     assert not holds(before(case(name="LATE_TOLERANCE_SEC")))  # another parameter
     assert not holds(sc.param_set_ok("seqSchedB", "MAX_WAIT_SEC", 10, before_run=0)(case()))
