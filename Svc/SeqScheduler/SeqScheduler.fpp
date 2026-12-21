@@ -20,7 +20,7 @@ module Svc {
       EXECUTED = 1 @< Sequence was run and is reported complete with response OK
       SKIPPED = 2 @< Passed without a run
       EXECUTING = 3 @< Sequence was run and is not yet reported complete
-    FAILED = 4 @< Sequence was run and is reported complete with a response other than OK
+      FAILED = 4 @< Sequence was run and is reported complete with a response other than OK
     }
 
     @ What a row does when it comes due while a sequence run by this component is running
@@ -180,8 +180,8 @@ module Svc {
       set opcode 0x0A \
       save opcode 0x0B
 
-    @ Seconds past due beyond which a row held under its busy policy is
-    @ skipped; 0 is no limit (SDD 3.5.2)
+    @ Seconds past due beyond which a waiting WAIT_FOR_RUNNING row is skipped;
+    @ 0, or a parameter that is not valid, is no limit (SDD 3.5.2)
     param MAX_WAIT_SEC: U32 default 0 \
       set opcode 0x0E \
       save opcode 0x0F
@@ -219,7 +219,7 @@ module Svc {
     event SeqRun(
       row: FwSizeType
       fileName: string size FileNameStringSize
-      lateMs: U64 @< Milliseconds by which the run is past the row's due time
+      lateMs: U64 @< Whole milliseconds by which the run is past the row's due time, on the tick count
     ) \
       severity activity high format "Row {} ran sequence {}, {} ms past due"
 
@@ -327,17 +327,19 @@ module Svc {
 
     # The events below follow the earlier ones so that the earlier identifiers stay as they were
 
-    @ Sequence of a row reported complete with a response other than OK; the row is FAILED
+    @ Sequence of a row reported complete with a response other than OK; the row is
+    @ FAILED unless it was replaced while its sequence ran
     event SeqFailed(row: FwSizeType, response: Fw.CmdResponse) \
       severity warning low format "Row {} sequence failed: {}"
 
-    @ WAIT_FOR_RUNNING row came due while a sequence was running and is held
+    @ WAIT_FOR_RUNNING row came due while a sequence was running and waits; once
+    @ per wait, at most four per tick
     event RowWaiting(row: FwSizeType, runningRow: FwSizeType) \
       severity activity high format "Row {} waiting: row {} sequence running"
 
-    @ Held row found more than MAX_WAIT_SEC past due and skipped
-    event RowWaitExceeded(row: FwSizeType, runningRow: FwSizeType) \
-      severity warning low format "Row {} skipped: waited beyond the maximum for row {} sequence"
+    @ Waiting WAIT_FOR_RUNNING row found more than MAX_WAIT_SEC past due and skipped
+    event RowWaitExceeded(row: FwSizeType) \
+      severity warning low format "Row {} skipped: past due beyond the maximum wait"
 
     # ----------------------------------------------------------------------
     # Telemetry
