@@ -27,9 +27,13 @@ PLAN_PARAMS = {
     "seqSchedB.TABLE_FILE_PRM_SET": "seq_sched_b.tbl",
     "seqSched.LATE_TOLERANCE_SEC_PRM_SET": 2,
     "seqSchedB.LATE_TOLERANCE_SEC_PRM_SET": 2,
+    "seqSched.MAX_WAIT_SEC_PRM_SET": 0,
+    "seqSchedB.MAX_WAIT_SEC_PRM_SET": 0,
 }
+# MAX_WAIT_SEC is at its default: the parameter file stores none
+NOT_STORED = ("seqSched.MAX_WAIT_SEC_PRM_SET", "seqSchedB.MAX_WAIT_SEC_PRM_SET")
 IDLE = "Ref.schedSeq and Ref.schedSeqB idle at the opening marker"
-PARAMS = "TABLE_FILE and LATE_TOLERANCE_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker"
+PARAMS = "TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker"
 FRESH = "each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading"
 FRESH4 = "each 'FSW time + N s' is taken from the newest recorded event, logged <= 4 s before the reading"
 
@@ -172,7 +176,11 @@ STORED = (
 def stored_params(h):
     """A bench condition: no test sets a parameter, so the values in effect are those of the file Ref starts from."""
     rows = [r for r in h.evidence("stored_params") if r]
-    wanted = {"Ref." + k[: -len("_PRM_SET")]: v for k, v in PLAN_PARAMS.items()}
+    wanted = {
+        "Ref." + k[: -len("_PRM_SET")]: v
+        for k, v in PLAN_PARAMS.items()
+        if k not in NOT_STORED
+    }
     stored = rows[0].get("stored") if len(rows) == 1 else None
     return (stored == wanted, f"{len(rows)} readings; stored {stored}, plan {wanted}")
 
@@ -1742,5 +1750,98 @@ def dump_while_running(row, inst="seqSched"):
         if not dumps or start is None or end is None:
             return (False, f"{len(dumps)} dumps, SeqRun {start}, SeqCompleted {end}")
         return (start < dumps[0] < end, f"dump {dumps[0]}, SeqRun {start}, SeqCompleted {end}")
+
+    return judge
+
+
+def run_event(h, row, inst="seqSched"):
+    rows = [e for e in h.window.events(inst + ".SeqRun") if e.args.get("row") == row]
+    return rows[0] if len(rows) == 1 else None
+
+
+def late_ms_below(row, high, inst="seqSched"):
+    """The one SeqRun of the row in the window gives a lateness below `high` ms."""
+
+    def judge(h):
+        run = run_event(h, row, inst)
+        late = run.args.get("lateMs") if run else None
+        if late is None:
+            return (False, f"SeqRun(row={row}) {'without lateMs' if run else 'not found once'}")
+        return (int(late) < high, f"lateMs {late}")
+
+    return judge
+
+
+LATE_MS_TOLERANCE = 1500
+
+
+def late_ms_matches(row, low, high=None, inst="seqSched"):
+    """The one SeqRun of the row in the window gives a lateness of at least `low` ms (and below `high`) that is
+    within 1500 ms of the event's FSW time tag less the time the row's (first) SET_ROW of the window carries.
+    The tag is taken after the tick's work and the row time may lie up to one tick before the tick that found
+    the row due; both are inside the 1500 ms."""
+
+    def judge(h):
+        run, sent = run_event(h, row, inst), row_commands(h.window, row, inst)
+        seconds = commanded_seconds(sent[0]) if sent else None
+        late = run.args.get("lateMs") if run else None
+        if late is None or seconds is None:
+            return (
+                False,
+                f"SeqRun(row={row}) {'found' if run else 'not found once'}, lateMs {late}, row time {seconds}",
+            )
+        late, record = int(late), (run.fsw - seconds) * 1000.0
+        ok = late >= low and (high is None or late < high)
+        return (
+            ok and abs(late - record) <= LATE_MS_TOLERANCE,
+            f"lateMs {late}; the record shows {record:.0f} ms",
+        )
+
+    return judge
+
+
+def event_after_row_time(name, row, low, high, low_open=False, inst="seqSched"):
+    """The one event `name` of the row in the window is time-tagged at least (`low_open`: more than) `low` s and at
+    most `high` s after the time the row's (first) SET_ROW of the window carries."""
+
+    def judge(h):
+        rows = [e for e in h.window.events(f"{inst}.{name}") if e.args.get("row") == row]
+        sent = row_commands(h.window, row, inst)
+        seconds = commanded_seconds(sent[0]) if sent else None
+        if len(rows) != 1 or seconds is None:
+            return (False, f"{len(rows)} {name}(row={row}) events, row time {seconds}")
+        after = rows[0].fsw - seconds
+        above = after > low if low_open else after >= low
+        return (above and after <= high, f"{after:.3f} s after row time {seconds}")
+
+    return judge
+
+
+def param_set_ok(inst, name, value, before_run=None):
+    """The window sends `<inst>.<name>_PRM_SET` once, with `value` as its whole argument list, and the dispatcher
+    reports that opcode completed and not failed (`before_run`: before SeqRun of that row of the instance)."""
+
+    def judge(h):
+        short = f"{inst}.{name}_PRM_SET"
+        sent = [c for c in h.window.cmds if c.short == short]
+        if len(sent) != 1 or _raw_args(sent[0].raw) != [str(value)]:
+            return (False, f"{len(sent)} {short} commands: {[c.raw for c in sent]}")
+
+        def of_opcode(event):
+            return [
+                e
+                for e in h.window.events(event)
+                if sent[0].opcode in [int(code, 16) for code in re.findall(r"0x([0-9a-f]+)", e.text.lower())]
+            ]
+
+        done, failed = of_opcode("cmdDisp.OpCodeCompleted"), of_opcode("cmdDisp.OpCodeError")
+        if len(done) != 1 or failed:
+            return (False, f"{len(done)} completions, {len(failed)} errors of opcode 0x{sent[0].opcode:x}")
+        if before_run is None:
+            return (True, f"completed at {done[0].fsw:.3f}")
+        run = run_event(h, before_run, inst)
+        if run is None:
+            return (False, f"completed at {done[0].fsw:.3f}; SeqRun(row={before_run}) not found once")
+        return (done[0].fsw < run.fsw, f"completed at {done[0].fsw:.3f}, SeqRun(row={before_run}) at {run.fsw:.3f}")
 
     return judge

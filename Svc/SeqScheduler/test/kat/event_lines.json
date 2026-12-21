@@ -34,7 +34,8 @@
   "Saved sequence schedule table seq_sched.tbl: 0 rows"
  ],
  "seqSched.SeqRun": [
-  "Row 0 ran sequence short.bin"
+  "Row 0 ran sequence short.bin, 0 ms past due",
+  "Row 2 ran sequence short2.bin, 15500 ms past due"
  ],
  "seqSched.SeqCompleted": [
   "Row 0 sequence completed: OK"
@@ -125,7 +126,8 @@
   "Saved sequence schedule table seq_sched.tbl: 0 rows"
  ],
  "seqSchedB.SeqRun": [
-  "Row 0 ran sequence short2.bin"
+  "Row 0 ran sequence short2.bin, 0 ms past due",
+  "Row 2 ran sequence short2.bin, 15500 ms past due"
  ],
  "seqSchedB.SeqCompleted": [
   "Row 0 sequence completed: OK"
@@ -223,5 +225,25 @@
  ],
  "seqQueryB.QueryDone": [
   "Query done: 3 upcoming rows found of 8 requested"
+ ],
+ "seqSched.SeqFailed": [
+  "Row 1 sequence failed: EXECUTION_ERROR",
+  "Row 0 sequence failed: Fw.CmdResponse.BUSY"
+ ],
+ "seqSched.RowWaiting": [
+  "Row 1 waiting: row 0 sequence running"
+ ],
+ "seqSched.RowWaitExceeded": [
+  "Row 1 skipped: past due beyond the maximum wait"
+ ],
+ "seqSchedB.SeqFailed": [
+  "Row 1 sequence failed: EXECUTION_ERROR",
+  "Row 0 sequence failed: Fw.CmdResponse.BUSY"
+ ],
+ "seqSchedB.RowWaiting": [
+  "Row 1 waiting: row 0 sequence running"
+ ],
+ "seqSchedB.RowWaitExceeded": [
+  "Row 1 skipped: past due beyond the maximum wait"
  ]
 }

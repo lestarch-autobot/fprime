@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("015 042 060 045 013"))
+@pytest.mark.req(*reqs("015 042 060 045 013 073"))
 def test_L2_13(window, send, bench, check, require):
     with window(295, 296):
         require("STD")
@@ -69,7 +69,7 @@ def test_L2_13(window, send, bench, check, require):
         check("event seqSchedB.SeqCompleted(row=4, response=OK) count == 1")
         check("event seqSchedB.SeqCancelled count == 1")
         check("last(seqSchedB.RowsSkipped) == 2")
-        check("last(seqSchedB.RowsExecuted) == 3")
+        check("last(seqSchedB.RowsExecuted) == 2")
         check("last(seqSchedB.RowsWaiting) == 0")
         check(
             "event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1"
@@ -87,8 +87,14 @@ def test_L2_13(window, send, bench, check, require):
         )
         require(NEW_PRODUCTS, new_products(1))
         check(
-            "the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0, 2 and 4 "
+            "the data product file of seqSchedB dumped after short2.bin completed decodes to row 0 FAILED, rows 2 and 4 "
             "EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING",
-            product_states(0, 1, {0: "EXECUTED", 1: "SKIPPED", 2: "EXECUTED", 3: "SKIPPED", 4: "EXECUTED"}),
+            product_states(0, 1, {0: "FAILED", 1: "SKIPPED", 2: "EXECUTED", 3: "SKIPPED", 4: "EXECUTED"}),
         )
         require("SeqSchedB samples >= 2", samples_b)
+        check("event seqSchedB.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1")
+        check("event seqSchedB.SeqFailed count == 1")
+        check("last(seqSchedB.RowsFailed) == 1")
+        check("event seqSched.SeqFailed count == 0")
+        check("event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1")
+        check("event seqSchedB.RowWaiting(row=3, runningRow=0) count == 1")

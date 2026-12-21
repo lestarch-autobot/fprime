@@ -53,3 +53,9 @@ def test_L2_2(window, send, bench, check, require):
             "row 0 run no later than 3 s after the time set in the row",
             run_within_row_time(0, 3),
         )
+        check(
+            "lateMs of SeqRun(row=0) is below 2000",
+            late_ms_below(0, 2000),
+        )
+        check("event seqSched.SeqFailed count == 0")
+        check("event seqSched.RowWaiting count == 0")

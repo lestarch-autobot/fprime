@@ -1200,6 +1200,7 @@ def test_every_predicate_has_a_known_answer_test():
     here = Path(__file__).read_text(encoding="utf-8")
     not_predicates = {
         "reqs",
+        "run_event",
         "time_value",
         "fsw_now",
         "this_start",
@@ -2280,7 +2281,9 @@ def test_stored_parameters_hold_the_plan_values():
     ):
         for name, value in wanted[instance].items():
             assert sc.PLAN_PARAMS[f"{short}.{name}_PRM_SET"] == value
-    assert sum(len(v) for v in wanted.values()) == len(sc.PLAN_PARAMS)
+    assert sum(len(v) for v in wanted.values()) == len(sc.PLAN_PARAMS) - len(sc.NOT_STORED)
+    for name in sc.NOT_STORED:  # not stored: the default of the model, 0, is the plan value
+        assert sc.PLAN_PARAMS[name] == 0
     data = (files / "PrmDb.dat").read_bytes()
     stored, at = [], 4  # after the checksum: records of 0xA5, U32 size, U32 id, value
     while at < len(data):
@@ -2492,3 +2495,110 @@ def test_dump_while_running():
     assert not holds(sc.dump_while_running(1)(case([T0 + 20])))  # another row
     assert holds(sc.dump_while_running(0, "seqSchedB")(case([T0 + 20], "seqSchedB")))
     assert not holds(sc.dump_while_running(0, "seqSchedB")(case([T0 + 20])))
+
+
+def test_late_ms_below():
+    def case(late, runs=1):
+        def build(rec):
+            for _ in range(runs):
+                rec.ev("seqSched.SeqRun", T0 + 10, row=0, lateMs=late)
+
+        return simple(build)
+
+    assert holds(sc.late_ms_below(0, 2000)(case("1999")))
+    assert not holds(sc.late_ms_below(0, 2000)(case("2000")))
+    assert not holds(sc.late_ms_below(0, 2000)(case(None)))  # an event without the lateness
+    assert not holds(sc.late_ms_below(0, 2000)(case("0", runs=2)))  # run twice
+    assert not holds(sc.late_ms_below(1, 2000)(case("0")))  # no such row
+    assert not holds(sc.late_ms_below(0, 2000, inst="seqSchedB")(case("0")))  # the other instance
+
+
+def test_late_ms_matches():
+    def case(late, run=1025.2, row=2, inst="seqSched"):
+        def build(rec):
+            rec.cmd("seqSched.SET_ROW", 7, [1, 0, 1030, 0])  # another row
+            rec.cmd(inst + ".SET_ROW", 7, [row, 0, 1010, 0])
+            rec.ev(inst + ".SeqRun", run, row=row, lateMs=late)
+
+        return simple(build)
+
+    assert holds(sc.late_ms_matches(2, 15000)(case("15000")))
+    assert holds(sc.late_ms_matches(2, 15000)(case("16700")))  # 1500 ms off the record
+    assert not holds(sc.late_ms_matches(2, 15000)(case("16701")))
+    assert not holds(sc.late_ms_matches(2, 15000)(case("14999")))  # below the least
+    assert not holds(sc.late_ms_matches(2, 2000)(case("3000")))  # the record shows 15200 ms
+    assert not holds(sc.late_ms_matches(2, 2000)(case("17000", run=1029.0)))  # beyond 1500 ms of the record
+    assert holds(sc.late_ms_matches(2, 2000, 10000)(case("9999", run=1020.0)))
+    assert not holds(sc.late_ms_matches(2, 2000, 10000)(case("10000", run=1020.0)))  # not below the bound
+    assert not holds(sc.late_ms_matches(2, 15000)(case(None)))
+    assert not holds(sc.late_ms_matches(1, 0)(case("0")))  # row 1 was set and not run
+    assert not holds(sc.late_ms_matches(3, 0)(case("15000")))  # no such row
+    assert not holds(sc.late_ms_matches(2, 15000, inst="seqSchedB")(case("15000")))
+    assert holds(sc.late_ms_matches(2, 15000, inst="seqSchedB")(case("15000", inst="seqSchedB")))
+
+
+def test_event_after_row_time():
+    def case(after, events=1, row=1, inst="seqSched", name="RowWaitExceeded"):
+        def build(rec):
+            rec.cmd("seqSched.SET_ROW", 7, [2, 0, 1000, 0])  # another row
+            rec.cmd(inst + ".SET_ROW", 7, [row, 0, 1010, 0])
+            for _ in range(events):
+                rec.ev(f"{inst}.{name}", 1010 + after, row=row)
+
+        return simple(build)
+
+    limit = sc.event_after_row_time("RowWaitExceeded", 1, 9.5, 11.5)
+    assert holds(limit(case(9.5)))
+    assert holds(limit(case(11.5)))
+    assert not holds(limit(case(9.4)))  # early: before the limit
+    assert not holds(limit(case(11.6)))  # late
+    assert not holds(limit(case(10, events=0)))
+    assert not holds(limit(case(10, events=2)))
+    assert not holds(limit(case(10, row=3)))  # another row's event
+    assert not holds(limit(case(10, name="RowWaiting")))  # another event
+    assert not holds(limit(case(10, inst="seqSchedB")))  # the other instance
+    open_low = sc.event_after_row_time("RowWaitExceeded", 1, 11.5, 14, low_open=True, inst="seqSchedB")
+    assert not holds(open_low(case(11.5, inst="seqSchedB")))  # more than, not at least
+    assert holds(open_low(case(11.6, inst="seqSchedB")))
+    assert not holds(open_low(case(12)))
+    waiting = sc.event_after_row_time("RowWaiting", 1, 0, 2)
+    assert holds(waiting(case(0, name="RowWaiting")))
+    assert not holds(waiting(case(-0.1, name="RowWaiting")))  # before the row's time
+    assert not holds(waiting(case(2.1, name="RowWaiting")))
+
+
+def test_param_set_ok():
+    OPCODE = 0x10000A0E
+
+    def case(raw="['10']", done=T0 + 2, run=T0 + 20, error=False, sets=1, other=None, name="MAX_WAIT_SEC"):
+        def build(rec):
+            for _ in range(sets):
+                rec.cmd(f"seqSched.{name}_PRM_SET", OPCODE, raw=raw)
+            if other:
+                rec.ev("cmdDisp.OpCodeCompleted", T0 + 2, f"Opcode 0x{other:x} completed")
+            if done is not None:
+                rec.ev("cmdDisp.OpCodeCompleted", done, "Opcode 0x10000a0e completed")
+            if error:
+                rec.ev("cmdDisp.OpCodeError", T0 + 3, "Opcode 0x10000a0e completed with error EXECUTION_ERROR")
+            if run is not None:
+                rec.ev("seqSched.SeqRun", run, row=0)
+
+        return simple(build)
+
+    before = sc.param_set_ok("seqSched", "MAX_WAIT_SEC", 10, before_run=0)
+    assert holds(before(case()))
+    assert not holds(before(case(raw="['12']")))  # another value
+    assert not holds(before(case(raw="['10', '10']")))
+    assert not holds(before(case(raw="not a list")))
+    assert not holds(before(case(done=None)))  # not reported complete
+    assert not holds(before(case(done=None, other=0x10000A0)))  # another opcode completed
+    assert not holds(before(case(error=True)))
+    assert not holds(before(case(sets=2)))
+    assert not holds(before(case(sets=0)))
+    assert not holds(before(case(done=T0 + 21)))  # completed after the run
+    assert not holds(before(case(run=None)))
+    assert not holds(before(case(name="LATE_TOLERANCE_SEC")))  # another parameter
+    assert not holds(sc.param_set_ok("seqSchedB", "MAX_WAIT_SEC", 10, before_run=0)(case()))
+    restored = sc.param_set_ok("seqSched", "MAX_WAIT_SEC", 0)
+    assert holds(restored(case(raw="['0']", run=None)))
+    assert not holds(restored(case(run=None)))  # left at 10

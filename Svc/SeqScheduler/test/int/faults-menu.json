@@ -68,7 +68,8 @@
           "t(event seqSched.SeqRun(row=0)) - t(seqSched.SET_ROW sent) <= 12 s",
           "row 0 run no earlier than the time set in the row",
           "row 0 run no later than 3 s after the time set in the row",
-          "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING"
+          "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING",
+          "lateMs of SeqRun(row=0) is below 2000"
         ],
         "L7-1": [
           "event seqSched.SeqRun(row=6, fileName=short.bin) count == 1",
@@ -121,6 +122,27 @@
       },
       "mechanism": "SET_TIME_BASE(TB_SC_TIME) is sent in window W1, right after row 0's SET_ROW and so before row 0's time; row 0 is run in W1, where the plan asserts the scheduler does nothing",
       "kind": "insert",
+      "ripples_to": {}
+    },
+    {
+      "name": "failing_seq_present",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-14"
+      ],
+      "fails": {
+        "L2-14": [
+          "event seqSchedB.SeqRun(row=4, fileName=missing.bin) count == 1",
+          "event seqSchedB.SeqCompleted(row=4, response=EXECUTION_ERROR) count == 1",
+          "event seqSchedB.SeqFailed(row=4, response=EXECUTION_ERROR) count == 1",
+          "event seqSchedB.SeqFailed count == 1",
+          "last(seqSchedB.RowsFailed) == 1",
+          "last(seqSchedB.RowsExecuted) == 3",
+          "event schedSeqB.CS_FileNotFound(fileName=missing.bin) count == 1"
+        ]
+      },
+      "mechanism": "the SET_ROW naming missing.bin is sent with short.bin; the sequence of row 4 is found and completes with OK, so the row is EXECUTED and not FAILED",
+      "kind": "rewrite",
       "ripples_to": {}
     },
     {
@@ -199,6 +221,43 @@
       "ripples_to": {}
     },
     {
+      "name": "no_max_wait",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-24",
+        "L2-25"
+      ],
+      "fails": {
+        "L2-24": [
+          "event seqSched.RowWaitExceeded(row=1) count == 1",
+          "event seqSched.RowWaitExceeded count == 1",
+          "event seqSched.RowWaitExceeded(row=1) is time-tagged at least 9.5 s and at most 11.5 s after the time set in row 1",
+          "event seqSched.RowWaiting(row=1) precedes event seqSched.RowWaitExceeded(row=1)",
+          "event seqSched.RowWaitExceeded(row=1) precedes event seqSched.SeqCompleted(row=0)",
+          "event seqSched.SeqRun(row=1) count == 0",
+          "event seqSched.SeqRun count == 2",
+          "last(seqSched.RowsSkipped) == 1",
+          "the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING",
+          "the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(10) completed with OK before SeqRun(row=0)"
+        ],
+        "L2-25": [
+          "event seqSchedB.RowWaitExceeded(row=1) count == 1",
+          "event seqSchedB.RowWaitExceeded count == 1",
+          "event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 11.5 s and at most 14 s after the time set in row 1",
+          "event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.RowWaitExceeded(row=1)",
+          "event seqSchedB.RowWaitExceeded(row=1) precedes event seqSchedB.SeqCompleted(row=0)",
+          "event seqSchedB.SeqRun(row=1) count == 0",
+          "event seqSchedB.SeqRun count == 2",
+          "last(seqSchedB.RowsSkipped) == 1",
+          "the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING",
+          "the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12) completed with OK before SeqRun(row=0)"
+        ]
+      },
+      "mechanism": "MAX_WAIT_SEC_PRM_SET is sent with 0 (no limit) in place of the limit of the test; row 1 is not skipped at the limit and runs when long.bin completes",
+      "kind": "rewrite",
+      "ripples_to": {}
+    },
+    {
       "name": "query_other_instance",
       "class": "stimulus",
       "applies_to": [
@@ -238,7 +297,8 @@
           "t(event seqSched.SeqRun(row=0)) - t(seqSched.SET_ROW sent) <= 12 s",
           "row 0 run no earlier than the time set in the row",
           "row 0 run no later than 3 s after the time set in the row",
-          "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING"
+          "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING",
+          "lateMs of SeqRun(row=0) is below 2000"
         ],
         "L2-11": [
           "event seqSched.SeqRun(row=3, fileName=short2.bin) count == 1",
@@ -338,12 +398,15 @@
     "L2-1",
     "L2-10",
     "L2-11",
+    "L2-14",
     "L2-17",
     "L2-18",
     "L2-19",
     "L2-2",
     "L2-21",
     "L2-22",
+    "L2-24",
+    "L2-25",
     "L2-3",
     "L5-1",
     "L5-5",

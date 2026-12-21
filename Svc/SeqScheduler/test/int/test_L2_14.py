@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("016 045 014 013 017 042"))
+@pytest.mark.req(*reqs("016 045 014 013 017 042 074 076 077 073"))
 def test_L2_14(window, send, bench, check, require):
     with window(297, 298):
         require("STD")
@@ -30,7 +30,7 @@ def test_L2_14(window, send, bench, check, require):
         due = row_time(base, 22)
         send(
             "Ref.seqSchedB.SET_ROW",
-            [4, due, "ABSOLUTE", "short.bin", "WAIT_FOR_RUNNING"],
+            [4, due, "ABSOLUTE", "missing.bin", "WAIT_FOR_RUNNING"],
         )
         send(
             "Ref.seqSchedB.SET_ROW",
@@ -47,7 +47,7 @@ def test_L2_14(window, send, bench, check, require):
         check("event seqSchedB.RowSkippedBusy(row=3, runningRow=0) count == 1")
         check("event seqSchedB.SeqRun(row=3) count == 0")
         check("event seqSchedB.SeqRun(row=2, fileName=short2.bin) count == 1")
-        check("event seqSchedB.SeqRun(row=4, fileName=short.bin) count == 1")
+        check("event seqSchedB.SeqRun(row=4, fileName=missing.bin) count == 1")
         check("event seqSchedB.SeqRun(row=1, fileName=short.bin) count == 1")
         check(
             "event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2)"
@@ -62,8 +62,33 @@ def test_L2_14(window, send, bench, check, require):
         check("event schedSeqB.CS_SequenceCanceled count == 0")
         check("event seqSchedB.RowLate count == 0")
         check("event seqSchedB.RowSkippedByCancel count == 0")
-        check("last(seqSchedB.RowsExecuted) == 4")
+        check("last(seqSchedB.RowsExecuted) == 3")
         check("last(seqSchedB.RowsSkipped) == 1")
         check("event seqSched.SeqRun count == 0")
         check("event seqSched.RowSkippedBusy count == 0")
         require("SeqSchedB samples >= 2", samples_b)
+        check("event seqSchedB.RowWaiting(row=2, runningRow=0) count == 1")
+        check("event seqSchedB.RowWaiting(row=4, runningRow=0) count == 1")
+        check("event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1")
+        check("event seqSchedB.RowWaiting count == 3")
+        check("event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.SeqCompleted(row=0)")
+        check("event seqSchedB.RowWaiting(row=3) count == 0")
+        check("event seqSchedB.RowWaitExceeded count == 0")
+        check("event seqSchedB.SeqFailed count == 1")
+        check("event seqSched.RowWaiting count == 0")
+        check(
+            "lateMs of seqSchedB.SeqRun(row=2) is at least 13000 and within 1500 of the FSW time tag of that event less the time set in row 2",
+            late_ms_matches(2, 13000, inst="seqSchedB"),
+        )
+        check(
+            "lateMs of seqSchedB.SeqRun(row=1) is at least 5000 and within 1500 of the FSW time tag of that event less the time set in row 1",
+            late_ms_matches(1, 5000, inst="seqSchedB"),
+        )
+        check("event seqSchedB.SeqCompleted(row=4, response=EXECUTION_ERROR) count == 1")
+        check("event seqSchedB.SeqFailed(row=4, response=EXECUTION_ERROR) count == 1")
+        check("last(seqSchedB.RowsFailed) == 1")
+        check("event schedSeqB.CS_FileNotFound(fileName=missing.bin) count == 1")
+        check(
+            "event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it",
+            event_after_row_time("RowWaiting", 1, 0, 2, inst="seqSchedB"),
+        )
