@@ -174,7 +174,8 @@ STORED = (
 
 
 def stored_params(h):
-    """A bench condition: no test sets a parameter, so the values in effect are those of the file Ref starts from."""
+    """A bench condition: the file Ref starts from stores the plan values; a parameter a test sets (NOT_STORED) is not
+    stored and holds its model default at start."""
     rows = [r for r in h.evidence("stored_params") if r]
     wanted = {
         "Ref." + k[: -len("_PRM_SET")]: v
@@ -1778,8 +1779,7 @@ LATE_MS_TOLERANCE = 1500
 def late_ms_matches(row, low, high=None, inst="seqSched"):
     """The one SeqRun of the row in the window gives a lateness of at least `low` ms (and below `high`) that is
     within 1500 ms of the event's FSW time tag less the time the row's (first) SET_ROW of the window carries.
-    The tag is taken after the tick's work and the row time may lie up to one tick before the tick that found
-    the row due; both are inside the 1500 ms."""
+    The 1500 ms covers the delay between the tick and the event's time tag."""
 
     def judge(h):
         run, sent = run_event(h, row, inst), row_commands(h.window, row, inst)

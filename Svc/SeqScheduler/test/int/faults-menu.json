@@ -224,8 +224,7 @@
       "name": "no_max_wait",
       "class": "stimulus",
       "applies_to": [
-        "L2-24",
-        "L2-25"
+        "L2-24"
       ],
       "fails": {
         "L2-24": [
@@ -239,18 +238,6 @@
           "last(seqSched.RowsSkipped) == 1",
           "the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING",
           "the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(10) completed with OK before SeqRun(row=0)"
-        ],
-        "L2-25": [
-          "event seqSchedB.RowWaitExceeded(row=1) count == 1",
-          "event seqSchedB.RowWaitExceeded count == 1",
-          "event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 11.5 s and at most 14 s after the time set in row 1",
-          "event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.RowWaitExceeded(row=1)",
-          "event seqSchedB.RowWaitExceeded(row=1) precedes event seqSchedB.SeqCompleted(row=0)",
-          "event seqSchedB.SeqRun(row=1) count == 0",
-          "event seqSchedB.SeqRun count == 2",
-          "last(seqSchedB.RowsSkipped) == 1",
-          "the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING",
-          "the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12) completed with OK before SeqRun(row=0)"
         ]
       },
       "mechanism": "MAX_WAIT_SEC_PRM_SET is sent with 0 (no limit) in place of the limit of the test; row 1 is not skipped at the limit and runs when long.bin completes",
@@ -331,6 +318,22 @@
       },
       "mechanism": "AppendFile(short.bin, nosuch0.bin) of the file manager creates nosuch0.bin before the first VALIDATE_TABLE; the validation of t_noseq.tbl opens row 0's file, names rows 1 to 4 and counts one row",
       "kind": "insert",
+      "ripples_to": {}
+    },
+    {
+      "name": "short_max_wait",
+      "class": "stimulus",
+      "applies_to": [
+        "L2-25"
+      ],
+      "fails": {
+        "L2-25": [
+          "event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 11.5 s and at most 14 s after the time set in row 1",
+          "the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12) completed with OK before SeqRun(row=0)"
+        ]
+      },
+      "mechanism": "MAX_WAIT_SEC_PRM_SET of seqSchedB is sent with 10, the limit of L2-24, in place of 12; row 1 is skipped 10 to 11 s after its time, before the window of the test",
+      "kind": "rewrite",
       "ripples_to": {}
     },
     {
