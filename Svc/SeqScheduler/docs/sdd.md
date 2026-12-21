@@ -27,12 +27,12 @@ deployment.
 | REQ-SeqScheduler-012 | When an enabled row becomes due and no sequence run by this component is running, the component shall run the row's sequence file by a call on its sequence run port, unless REQ-SeqScheduler-060 skips the row. | Unit Test |
 | REQ-SeqScheduler-013 | A row that becomes due while a sequence run by this component is running shall follow its busy policy: `WAIT_FOR_RUNNING`, `CANCEL_RUNNING` or `SKIP_WHEN_RUNNING`. | Unit Test |
 | REQ-SeqScheduler-014 | A `WAIT_FOR_RUNNING` row shall run once the running sequence is reported complete, successfully or not, unless REQ-SeqScheduler-060 or REQ-SeqScheduler-075 skips it first. | Unit Test |
-| REQ-SeqScheduler-015 | A `CANCEL_RUNNING` row shall cancel the running sequence and run once the cancelled sequence is reported complete, unless REQ-SeqScheduler-060 or REQ-SeqScheduler-075 skips it first. | Unit Test |
+| REQ-SeqScheduler-015 | A `CANCEL_RUNNING` row shall cancel the running sequence and run once the cancelled sequence is reported complete, unless REQ-SeqScheduler-060 skips it first. | Unit Test |
 | REQ-SeqScheduler-016 | A `SKIP_WHEN_RUNNING` row shall become `SKIPPED` with `WARNING_LO`, its sequence not run. | Unit Test |
 | REQ-SeqScheduler-017 | Due rows, rows waiting for the running sequence included, shall be handled in the order in which they came due, then row index. | Unit Test |
 | REQ-SeqScheduler-018 | A completion report received while no sequence run by this component is running shall raise `WARNING_LO` and change nothing. | Unit Test |
 | REQ-SeqScheduler-019 | The table data product shall report each row as `PENDING`, `EXECUTING`, `EXECUTED`, `FAILED` or `SKIPPED`. | Unit Test |
-| REQ-SeqScheduler-020 | A row shall become `EXECUTING` when its sequence is run and `EXECUTED` when that sequence is reported complete with response `OK`. | Unit Test |
+| REQ-SeqScheduler-020 | A row shall become `EXECUTING` when its sequence is run and `EXECUTED` when that sequence is reported complete with response `OK`, except as REQ-SeqScheduler-030 states. | Unit Test |
 | REQ-SeqScheduler-021 | An enabled `PENDING` row first found over `LATE_TOLERANCE_SEC` past due, and not waiting under its busy policy, shall become `SKIPPED` with `WARNING_LO`, its sequence not run, except as REQ-SeqScheduler-056 states. | Unit Test |
 | REQ-SeqScheduler-022 | A disabled `PENDING` row reaching its due time shall become `SKIPPED` with `ACTIVITY_LO`, except as REQ-SeqScheduler-056 states. | Unit Test |
 | REQ-SeqScheduler-023 | Every loaded row shall start `PENDING`. Row state shall not be held in the table file. | Unit Test |
@@ -78,11 +78,13 @@ deployment.
 | REQ-SeqScheduler-070 | A table file shall hold its header and each of its rows in the serialized form of the types the component's FPP model defines for them, each sequence file name in the F Prime serialized string form, with no padding and no row state. | Unit Test |
 | REQ-SeqScheduler-071 | A load or validate shall fail when a row of the file, a row beyond the table of REQ-SeqScheduler-052 included, holds a sequence file name longer than a row can hold, a time base, time mode, busy policy or enabled value that is no member of its enumeration, or a file name that holds a NUL character; such a row shall be neither cut nor accepted. | Unit Test |
 | REQ-SeqScheduler-072 | A save command shall write the rows from the first row of the table through its last row that is not empty, and no row after that one. | Unit Test |
-| REQ-SeqScheduler-073 | When a sequence run by this component is reported complete with a response other than `OK`, its row shall become `FAILED`, not `EXECUTED`, and the component shall emit `WARNING_LO` giving the row and the reported response. | Unit Test |
-| REQ-SeqScheduler-074 | A `WAIT_FOR_RUNNING` row that comes due and is held because a sequence run by this component is running shall be reported by one `ACTIVITY_HI` event giving the row and the row whose sequence is running. The event shall be emitted on the tick the row begins to wait, for at most four rows on one tick; a row beyond four shall be reported on a following tick while it still waits. | Unit Test |
-| REQ-SeqScheduler-075 | While parameter `MAX_WAIT_SEC` is above zero, a row held under its busy policy that a tick after the one that found it due finds more than `MAX_WAIT_SEC` past due shall become `SKIPPED` with `WARNING_LO` giving the row and the row whose sequence is running, its sequence not run. | Unit Test |
-| REQ-SeqScheduler-076 | While `MAX_WAIT_SEC` is zero, its default, or is not valid, no row shall be skipped for the time it has been held. | Unit Test |
-| REQ-SeqScheduler-077 | The event emitted when a row's sequence is run (REQ-SeqScheduler-040) shall give the time, in milliseconds, by which the run is past the row's due time. | Unit Test |
+| REQ-SeqScheduler-073 | When a sequence run by this component is reported complete with a response other than `OK`, the component shall emit `WARNING_LO` giving the row and the `Fw.CmdResponse` value as reported, unchanged (a report of `BUSY` gives `BUSY`), and the row shall become `FAILED`, not `EXECUTED`, except as REQ-SeqScheduler-030 states. | Unit Test |
+| REQ-SeqScheduler-074 | A `WAIT_FOR_RUNNING` row that comes due while a sequence run by this component is running shall be reported once per wait by an `ACTIVITY_HI` event giving the row and the row whose sequence is running, on the tick on which it begins to wait, except as REQ-SeqScheduler-079 states. | Unit Test |
+| REQ-SeqScheduler-075 | While parameter `MAX_WAIT_SEC` is above zero, a waiting `WAIT_FOR_RUNNING` row shall become `SKIPPED` with `WARNING_LO` giving the row, its sequence not run, on the first tick after the one that found it due on which its time past due (REQ-SeqScheduler-078) is above `MAX_WAIT_SEC`. | Unit Test |
+| REQ-SeqScheduler-076 | While `MAX_WAIT_SEC` is zero, its default, or is not valid, no row shall be skipped for the time it has waited. | Unit Test |
+| REQ-SeqScheduler-077 | The event emitted when a row's sequence is run (REQ-SeqScheduler-040) shall give the row's time past due (REQ-SeqScheduler-078) on the tick that runs it, in whole milliseconds, rounded down. | Unit Test |
+| REQ-SeqScheduler-078 | The time past due of a row that has come due shall be its lateness on the tick that found it due plus the schedule ticks counted since that tick, at the tick period given to `configure`; a change of system time or of time base after that tick shall not change it. | Unit Test |
+| REQ-SeqScheduler-079 | No tick shall emit more than four of the events of REQ-SeqScheduler-074; waiting rows not yet reported shall be reported on the ticks that follow, lowest row index first, four per tick, and a row that no longer waits shall not be reported. | Unit Test |
 
 ### External References
 
@@ -120,9 +122,10 @@ A held row stays due and is taken through the last three decisions again on ever
 same order with the rows that have come due since. The first due row is run on the first tick
 that finds no sequence running, so waiting rows run one per completion report.
 
-A `WAIT_FOR_RUNNING` row that is held is reported once by `RowWaiting`, with the row whose sequence
-is running. With `MAX_WAIT_SEC` above zero, a held row found more than that time past due on a
-later tick is `SKIPPED` with a `RowWaitExceeded` warning before any row is run (§3.5.2).
+A `WAIT_FOR_RUNNING` row that waits is reported once by `RowWaiting`, with the row whose sequence
+is running when the wait begins. With `MAX_WAIT_SEC` above zero, a waiting `WAIT_FOR_RUNNING` row found
+more than that time past due on a later tick is `SKIPPED` with a `RowWaitExceeded` warning before any
+row is run (§3.5.2).
 
 A due `CANCEL_RUNNING` row takes the place of everything due ahead of it: the running sequence is
 cancelled, and every due row ahead of it in the order, waiting or newly due, is `SKIPPED` with a
@@ -158,7 +161,7 @@ the same. A waiting row is not late: it
 runs whenever the running sequence is reported complete, unless `MAX_WAIT_SEC` is set and it has
 waited longer (§3.5.2). A sequence that is never reported
 complete holds every waiting row until restart; there is no time-out on the sequence itself, and
-with `MAX_WAIT_SEC` set the rows held behind it are skipped one by one as each exceeds it.
+with `MAX_WAIT_SEC` set the `WAIT_FOR_RUNNING` rows waiting behind it are skipped one by one as each exceeds it.
 
 ### 3.2. Component
 
@@ -199,7 +202,8 @@ default assertion.
 | `m_due` | `Fw::ExternalRedBlackTreeSet<DueRow>`, capacity `m_rows` | The due rows: rows that have come due and are not yet run or skipped. A `DueRow` is `{dueUsec, row}` and compares by `dueUsec`, then `row`, so the set is iterated in the order rows came due, then row index. Not saved | no |
 | `m_upcoming[2]`, `m_upcomingActive` | two `Fw::ExternalRedBlackTreeSet<DueRow>`, capacity `m_rows`, and the index of the one queries read | The upcoming order (§3.6.3): built by the component thread in the set not being read, then exchanged | yes: the index, and the set it selects |
 | `m_skipEvents`, `m_skipsWithoutEvent` | `FwSizeType` | Skipped rows of the current tick or disable command with and without an event of their own (§7) | no |
-| `m_rowDue` | `{due, dueUsec, waitReported}[m_rows]` | Per row: the row is among the due rows, the `dueUsec` it was inserted with, and whether `RowWaiting` has been emitted for it since it was inserted (cleared with `due`). The set finds and removes an element by its value, so each row keeps the value it was inserted with, and `queryIn` orders a waiting row by it. Every `due` flag is cleared when the due rows are cleared (successful load, component disable, `CLEAR_TABLE`) | yes |
+| `m_rowDue` | `{due, dueUsec}[m_rows]` | Per row: the row is among the due rows, and the `dueUsec` it was inserted with. The set finds and removes an element by its value, so each row keeps the value it was inserted with, and `queryIn` orders a waiting row by it. Every `due` flag is cleared when the due rows are cleared (successful load, component disable, `CLEAR_TABLE`) | yes |
+| `m_waitReported` | `bool[m_rows]` | Per row: `RowWaiting` has been emitted for the row since it was last inserted among the due rows. Cleared when the row is inserted. Read and written by the component thread only, without the lock | no |
 | `m_loadRows` | `Row[m_rows]` | Rows of the file being loaded, copied into `m_table` when the whole file has been checked; also the rows of the file being validated, which are not copied | no |
 | `m_allocator`, `m_memId` | allocator and its identifier | Given to `configure`; used once to obtain the three arrays above and the storage of `m_due` and of the two `m_upcoming` sets in one allocation, and by `cleanup` to return it | no |
 | `m_defaultTableFile` | string size `FileNameStringSize` | Table file name given to `configure` | no |
@@ -343,29 +347,40 @@ valid and one tick period is used, so the parameters are loaded before the rate 
 
 #### 3.5.2. Configuring the maximum wait
 
-`MAX_WAIT_SEC` (§5.2) bounds how long a row is held under its busy policy (REQ-SeqScheduler-075). Its
-default is 0: no limit, the behaviour before the parameter existed (REQ-SeqScheduler-076). An invalid
-parameter also means no limit.
+`MAX_WAIT_SEC` (§5.2) bounds how far past its due time a waiting `WAIT_FOR_RUNNING` row may still be run
+(REQ-SeqScheduler-075). The limit is on the time past due, not on the time waited: it includes the lateness
+the row was found with. Its default is 0: no limit, the behaviour before the parameter existed
+(REQ-SeqScheduler-076). An invalid parameter also means no limit.
 
-The time a row is past due is measured on the tick count (§3.4): the current tick × the tick period, less
-the `dueUsec` the row was inserted among the due rows with. It is the lateness the row was found with plus the
-ticks handled since, so a change of system time or of time base while the row waits does not change it.
-`SeqRun` reports the same quantity, in milliseconds, when the row is run (REQ-SeqScheduler-077).
+The time a row is past due is measured on the tick count (§3.4, REQ-SeqScheduler-078): the current tick × the
+tick period, less the `dueUsec` the row was inserted among the due rows with. It is the lateness the row was
+found with plus the ticks handled since, so a change of system time or of time base while the row waits does
+not change it. It is never negative. `MAX_WAIT_SEC` is widened to 64 bits before it is scaled to microseconds
+and compared with it. A row is run only on a tick (§3.6.1 step 7), and `SeqRun` reports the same quantity on
+that tick, divided by 1000 and rounded down to whole milliseconds (REQ-SeqScheduler-077).
 
-Each tick, before any row is evaluated or run, every row already among the due rows whose time past due is
-above `MAX_WAIT_SEC` becomes `SKIPPED` with `RowWaitExceeded`. A row is not judged on the tick that finds it
-due, where only `LATE_TOLERANCE_SEC` applies. The rule covers every held row: a `WAIT_FOR_RUNNING` row and a
-`CANCEL_RUNNING` row waiting for its cancel to be reported.
+Each tick, before any row is evaluated or run, every `WAIT_FOR_RUNNING` row already among the due rows whose
+time past due is above `MAX_WAIT_SEC` becomes `SKIPPED` with `RowWaitExceeded`. This holds also on the tick
+that follows the completion report, when no sequence is running any more: a row over the limit is skipped,
+not run late. A row is not judged on the tick that finds it due, where only `LATE_TOLERANCE_SEC` applies.
+The rule covers `WAIT_FOR_RUNNING` rows only; a `CANCEL_RUNNING` row waiting for its cancel to be reported is
+not skipped for its wait.
+
+A waiting row is run at the earliest on the tick after the one that found it due, one tick period further
+past due.
 
 | Setting | Effect |
 |---|---|
-| 0 (default), or not valid | No limit: a held row runs whenever the running sequence is reported complete |
-| Below `LATE_TOLERANCE_SEC` | A row found due within the late tolerance and held is skipped on the next tick if it is by then more than `MAX_WAIT_SEC` past due. Not advised |
-| `LATE_TOLERANCE_SEC` or more | A held row is skipped on the first tick that finds it more than `MAX_WAIT_SEC` past due, up to one tick period after that time |
+| 0 (default), or not valid | No limit: a waiting row runs whenever the running sequence is reported complete |
+| Below `LATE_TOLERANCE_SEC` + one tick period | A row found late within the tolerance that has to wait may be skipped on the next tick although the running sequence was reported complete in between. Not advised |
+| `LATE_TOLERANCE_SEC` + one tick period or more | A waiting row is skipped on the first tick that finds it more than `MAX_WAIT_SEC` past due, up to one tick period after that time |
+
+The parameter is read each tick. Setting it while rows wait skips, on the next tick, every waiting
+`WAIT_FOR_RUNNING` row already more than the new value past due; a skipped row is returned to `PENDING` only
+by `SET_ROW`, `SET_ROW_ENABLED` or a load.
 
 The parameter does not end the wait of the component: the sequence stays running until it is reported
-complete, and rows that come due meanwhile are held and skipped in turn. A `CANCEL_RUNNING` row skipped this
-way leaves its sequence cancelled and the rows ahead of it skipped (§7).
+complete, and `WAIT_FOR_RUNNING` rows that come due meanwhile wait and are skipped in turn.
 
 ### 3.6. Port Handlers
 
@@ -377,16 +392,16 @@ The table is loaded, if no load has been attempted, by the first tick before any
 1. takes the count from `m_ticksPending` with a single atomic exchange with zero, and adds it to `m_tick`; reads system time into `m_tickTime`, and records the reported time base, its tick and its time if it is new and a slot is free; if none is free and the base differs from the last one reported this way, emits `TimeBaseNotRecorded`;
 2. in `NOT_TRIED`, loads the table;
 3. with the component disabled, sets every due row `SKIPPED` with `RowSkippedDisabled` and clears the due rows (the disable command has already done so for the rows due at that time);
-4. with `MAX_WAIT_SEC` above zero, walks the rows by index and, for each row marked due in `m_rowDue` whose time past due on the tick count is above `MAX_WAIT_SEC`, removes it from the due rows and sets it `SKIPPED` with `RowWaitExceeded`, within the event limit that steps 4 and 5 share (step 10, §7). The rows marked due at this point were found due on an earlier tick;
-5. takes each `PENDING`, not empty row that has come due and is not among the due rows, in index order: a disabled row becomes `SKIPPED` with `RowSkippedDisabled`; a row over the late tolerance becomes `SKIPPED` with `RowLate`; any other row is inserted among the due rows with its `dueUsec`. In `LOADED_NEW` neither event is emitted;
+4. with `MAX_WAIT_SEC` above zero, walks the rows by index and, for each `WAIT_FOR_RUNNING` row marked due in `m_rowDue` whose time past due on the tick count is above `MAX_WAIT_SEC`, removes it from the due rows and sets it `SKIPPED` with `RowWaitExceeded`, within the limit of two events that steps 3 to 5 share (step 10, §7). The rows marked due at this point were found due on an earlier tick; the step does not depend on whether a sequence is running;
+5. takes each `PENDING`, not empty row that has come due and is not among the due rows, in index order: a disabled row becomes `SKIPPED` with `RowSkippedDisabled`; a row over the late tolerance becomes `SKIPPED` with `RowLate`; any other row is inserted among the due rows with its `dueUsec`, its `m_waitReported` cleared. In `LOADED_NEW` neither event is emitted;
 6. walks the due rows forward to find the last `CANCEL_RUNNING` row; if there is one, removes the first due row, setting it `SKIPPED` with `RowSkippedByCancel`, until that row is the first, and, if the state is `Running`, sends the cancel, emits `SeqCancelled` and enters `Cancelling`;
 7. in `Idle`, runs the first due row, if there is one, and removes it;
 8. walks the rows by index and, for each `SKIP_WHEN_RUNNING` row marked due in `m_rowDue`, removes it from the due rows by value and sets it `SKIPPED` with `RowSkippedBusy`: a row is left among the due rows only while a sequence is running. The set is not iterated while it is changed;
-9. walks the rows by index and, for each `WAIT_FOR_RUNNING` row marked due whose `waitReported` is not set, emits `RowWaiting` with the row and the running row and sets `waitReported`, for at most four rows; the others are reported by this step on the following ticks;
+9. in `Running` or `Cancelling`, walks the rows by index and, for each `WAIT_FOR_RUNNING` row marked due whose `m_waitReported` is not set, emits `RowWaiting` with the row and `m_seq.row` and sets `m_waitReported`, for at most four rows; the others are reported by this step on the following ticks, lowest index first, if they are then still among the due rows;
 10. emits `RowSkipsNotReported` when steps 3 to 8 skipped more rows than got an event: at most four skipped rows of a tick get their own event, the rest are counted (§5.4, §7); in `LOADED_NEW`, enters `LOADED`; rebuilds the upcoming order (§3.6.3);
 11. writes telemetry.
 
-Running a row is: call `seqRunOut` with the row's file name, set the row `EXECUTING`, emit `SeqRun` with the time the row is past due on the tick count (§3.5.2) in milliseconds,
+Running a row is: call `seqRunOut` with the row's file name, set the row `EXECUTING`, emit `SeqRun` with the time the row is past due on the tick count (§3.5.2) in whole milliseconds, rounded down,
 enter `Running`. `LATE_TOLERANCE_SEC` is read each tick;
 a value below the tick period is taken as the tick period (§3.5.1 states the value to configure). Lateness is system time minus row time for an `ABSOLUTE` row and ticks past due
 for a relative row, compared in 64 bits.
@@ -657,7 +672,7 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 |---|---|---|---|---|
 | `TABLE_FILE` | string size `FileNameStringSize` | `""` | Table file path; when not set or empty, the default name given to `configure` is used | At each load and save |
 | `LATE_TOLERANCE_SEC` | U32 | 2 | Seconds past due within which a row is still run; below the tick period, or while the parameter is not valid (before the parameters are loaded), the tick period is used. The default is two periods of a 1 Hz tick; §3.5.1 states how to set it | Each tick |
-| `MAX_WAIT_SEC` | U32 | 0 | Seconds past due beyond which a row held under its busy policy is skipped; 0, or a parameter that is not valid, is no limit (§3.5.2) | Each tick |
+| `MAX_WAIT_SEC` | U32 | 0 | Seconds past due beyond which a waiting `WAIT_FOR_RUNNING` row is skipped; 0, or a parameter that is not valid, is no limit (§3.5.2) | Each tick |
 
 ### 5.3. Telemetry
 
@@ -668,7 +683,7 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 | `NextRow` | `FwSizeType` | Index of the soonest upcoming row; the table's row count when none |
 | `NextTimeDue` | `Fw.TimeValue` | Time due of that row, as `queryIn` returns it for i = 0; zero time in `TB_NONE` when none. Written every tick |
 | `RunningRow` | `FwSizeType` | Row whose sequence is running or being cancelled; the table's row count when none |
-| `LastExecutedRow` | `FwSizeType` | Row whose sequence was last reported complete, with `OK` or not; not written until there is one |
+| `LastExecutedRow` | `FwSizeType` | Row whose sequence was last reported complete, with `OK` or not, so also a `FAILED` row; not written until there is one |
 | `RowsWaiting` | `FwSizeType` | Number of due rows: rows waiting for the running sequence to be reported complete |
 | `RowsPending` | `FwSizeType` | Count of `PENDING` rows that are not empty |
 | `RowsExecuted` | `FwSizeType` | Count of `EXECUTED` rows; an `EXECUTING` row is in none of the four counts and is shown by `RunningRow` |
@@ -691,18 +706,18 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 | `TableValidationRowsOver` | warning high | `VALIDATE_TABLE`: the file holds more rows than the table; gives the file name and both counts |
 | `TableValidationSeqFileNotOpened` | warning high | `VALIDATE_TABLE`: the sequence file of a row cannot be opened for reading, because it does not exist or for another reason; gives the row, the name and the status of the open. At most four per command |
 | `TableValidationSeqFilesNotReported` | warning high | `VALIDATE_TABLE`: number of rows with a sequence file that cannot be opened beyond the four that got their own event |
-| `SeqRun` | activity high | Sequence of a row run; gives the row, the file name and the milliseconds by which the run is past the row's due time (§3.5.2) |
+| `SeqRun` | activity high | Sequence of a row run; gives the row, the file name and the whole milliseconds by which the run is past the row's due time, measured on the tick count (§3.5.2) |
 | `SeqCompleted` | activity high | Sequence of a row reported complete, with the sequencer's response |
-| `SeqFailed` | warning low | Sequence of a row reported complete with a response other than `OK`; gives the row and the response as reported. Emitted after `SeqCompleted`; the row becomes `FAILED` |
+| `SeqFailed` | warning low | Sequence of a row reported complete with a response other than `OK`; gives the row and the response as reported. Emitted after `SeqCompleted`; the row becomes `FAILED`, unless a load, `CLEAR_TABLE` or `SET_ROW` replaced it while its sequence ran (§3.6.2) |
 | `SeqCancelled` | activity high | Cancel of the running sequence sent for a due `CANCEL_RUNNING` row; names both rows |
 | `SeqDoneUnexpected` | warning low | Completion report received while no sequence run by this component is running |
 | `RowLate` | warning low | Row found over `LATE_TOLERANCE_SEC` past due and skipped; not emitted on the first tick handled after a table load |
 | `RowSkippedBusy` | warning low | `SKIP_WHEN_RUNNING` row came due while a sequence was running and was skipped |
-| `RowWaiting` | activity high | `WAIT_FOR_RUNNING` row came due while a sequence was running and is held; names the row and the running row. Once for each time the row comes to wait; at most four per tick |
-| `RowWaitExceeded` | warning low | Held row found more than `MAX_WAIT_SEC` past due and skipped; names the row and the running row |
+| `RowWaiting` | activity high | `WAIT_FOR_RUNNING` row came due while a sequence was running and waits; names the row and the running row, the index the sequence running at that time was run from. Once for each time the row comes to wait; at most four per tick, the others on the following ticks |
+| `RowWaitExceeded` | warning low | Waiting `WAIT_FOR_RUNNING` row found more than `MAX_WAIT_SEC` past due and skipped; names the row |
 | `RowSkippedByCancel` | warning low | Due row skipped because a `CANCEL_RUNNING` row came due after it; names both rows |
 | `RowSkippedDisabled` | activity low | Time of a disabled row passed, the row or the component being disabled, or a waiting row was skipped at a component disable; argument `cause` tells which (`ROW_DISABLED`, `SCHEDULER_DISABLED`, `WAITING_AT_DISABLE`); not emitted on the first tick handled after a table load |
-| `RowSkipsNotReported` | warning low | One tick, or one `SET_ENABLED` command, skipped more rows than got their own event (`RowSkippedDisabled`, `RowLate`, `RowSkippedByCancel` or `RowSkippedBusy`; at most four, §7); `count` gives the rest. The row states and `RowsSkipped` show them all |
+| `RowSkipsNotReported` | warning low | One tick, or one `SET_ENABLED` command, skipped more rows than got their own event (`RowWaitExceeded`, `RowSkippedDisabled`, `RowLate`, `RowSkippedByCancel` or `RowSkippedBusy`; at most four, §7); `count` gives the rest. The row states and `RowsSkipped` show them all |
 | `ActiveRow` | activity high | Answer to `REPORT_ACTIVE_ROW`: index, time due and file name of the next-due row |
 | `NoActiveRow` | activity high | Answer to `REPORT_ACTIVE_ROW`: no row is upcoming |
 | `EnabledSet` | activity high | Component enabled or disabled |
@@ -758,11 +773,11 @@ base is first reported.
 
 | Behaviour | Owner |
 |---|---|
-| A sequence that is never reported complete holds every waiting row until restart; there is no time-out on the sequence. `RunningRow`, `RowsWaiting` and `RowWaiting` show the hold. With `MAX_WAIT_SEC` above zero each held row is `SKIPPED` with `RowWaitExceeded` once it is that long past due; nothing is run until the sequence is reported complete or the software restarts | Operator |
+| A sequence that is never reported complete holds every waiting row until restart; there is no time-out on the sequence. `RunningRow`, `RowsWaiting` and `RowWaiting` show the hold. With `MAX_WAIT_SEC` above zero each waiting `WAIT_FOR_RUNNING` row is `SKIPPED` with `RowWaitExceeded` once it is that long past due; nothing is run until the sequence is reported complete or the software restarts | Operator |
 | A row is `EXECUTING` once its sequence is run. A report of `OK` makes it `EXECUTED`; any other report makes it `FAILED` with `SeqFailed`, whether the sequencer refused the run, the sequence failed part-way or it was cancelled, a cancel sent for a `CANCEL_RUNNING` row included: the component cannot tell these apart, and `Svc.CmdSequencer` reports `EXECUTION_ERROR` for all of them. A `FAILED` row is not run again; `SET_ROW` returns it to `PENDING`. `Svc.CmdSequencer` reports a refusal at once, which frees the next row | Sequencer events |
-| Row state is not saved. After a restart or a `LOAD_TABLE` every row is `PENDING` and is evaluated again: a row whose time passed more than `LATE_TOLERANCE_SEC` ago becomes `SKIPPED` with no event, also one that had been `EXECUTED`; a relative row counts again from the first tick, so a start-up row runs at every start | Operator |
+| Row state is not saved. After a restart or a `LOAD_TABLE` every row is `PENDING` and is evaluated again: a row whose time passed more than `LATE_TOLERANCE_SEC` ago becomes `SKIPPED` with no event, also one that had been `EXECUTED` or `FAILED`; a relative row counts again from the first tick, so a start-up row runs at every start | Operator |
 | A restart or a `LOAD_TABLE` within `LATE_TOLERANCE_SEC` after a row's due time runs that row a second time. If its first sequence is still running, the row follows its busy policy against it: a `CANCEL_RUNNING` row cancels its own first run. `LATE_TOLERANCE_SEC` must be shorter than the restart time, or a row whose sequence restarts the system is run again at each start | Operator |
-| A `CANCEL_RUNNING` row that is disabled, set again, emptied by `CLEAR_TABLE`, replaced by a load or skipped for exceeding `MAX_WAIT_SEC` after its cancel was sent leaves the sequence cancelled and the rows ahead of it skipped, with nothing run in their place | Operator |
+| A `CANCEL_RUNNING` row that is disabled, set again, emptied by `CLEAR_TABLE`, replaced by a load after its cancel was sent leaves the sequence cancelled and the rows ahead of it skipped, with nothing run in their place | Operator |
 | A component disabled by `SET_ENABLED` is enabled again after a restart | Operator |
 | A file name given by command (`SET_ROW`, `SET_SEQ_ENABLED`, `VALIDATE_TABLE`) is cut to `FW_CMD_STRING_MAX_SIZE` characters (40 by default) by the framework; a table file carries names of up to `FileNameStringSize` characters | Operator |
 | A single row cannot be emptied by command: `CLEAR_TABLE` empties all rows, a load empties the rows its file does not hold, and `SET_ROW_ENABLED` disables one row | Operator |
@@ -781,7 +796,7 @@ base is first reported.
 | At most four skipped rows of one tick or disable command get an event of their own; `RowSkipsNotReported` gives the number of the others, and the row states in the table data product name them. A tick skips in the order of its steps (§3.6.1): rows skipped for exceeding `MAX_WAIT_SEC`, as disabled or as late may together take the first two of the four events, rows skipped by a cancel may bring the count to three, and rows skipped as busy to four, so that each kind of skip on one tick is reported by at least one event. A disable command may use all four | Operator |
 | Rows skipped on the first tick handled after a load get no event and are not counted in `RowSkipsNotReported` either; `RowsSkipped` gives their number | Operator |
 | From the moment a load exchanges the table until the upcoming order of the new table is built, one pass over the rows later on the component thread, a query reports no upcoming row | Integrator (callers of `queryIn`) |
-| `Svc.FpySequencer` does not report a run it refuses while busy; such a refusal holds waiting rows until restart, or skips each once it exceeds `MAX_WAIT_SEC` when that is set | Deployment (sequencer choice) |
+| `Svc.FpySequencer` does not report a run it refuses while busy; such a refusal holds waiting rows until restart, or skips each `WAIT_FOR_RUNNING` row once it exceeds `MAX_WAIT_SEC` when that is set | Deployment (sequencer choice) |
 | `SET_ROW` always enables the row. A row that must stay disabled is disabled by `SET_ROW_ENABLED` after it; a row set with a time already due may be run on a tick handled between the two commands. Set such a row with a time not yet due, or while the component is disabled, where a due row is skipped and not run | Operator |
 | `SAVE_TABLE` on a table of empty rows, after `CLEAR_TABLE`, after a missing start-up file or after a failed start-up load, replaces the table file with a file of zero rows and is not rejected; after a failed start-up load it thus replaces the file that failed. `TableSaved` gives the number of rows written | Operator |
 | A row whose sequence file does not exist when it comes due is run: the sequencer refuses the file and reports the run complete with an error, the row becomes `FAILED`, and `SeqCompleted` and `SeqFailed` carry the sequencer's response. `LOAD_TABLE` does not look for sequence files; `VALIDATE_TABLE` does | Operator |
@@ -789,10 +804,13 @@ base is first reported.
 | A row is treated as disabled by a component disable on the ticks handled while the component is disabled. A row whose time passes while disabled with no tick handled before the enable (the enable follows the disable within one tick period, or the component thread was held meanwhile, as by a long `VALIDATE_TABLE`) is judged on the first tick after the enable as an enabled row: it is run if within `LATE_TOLERANCE_SEC` | Operator |
 | `VALIDATE_TABLE` reads the whole file as a load does, and opens one sequence file per row that is not empty, the same file once for each row that names it; the sequence files are opened without the component lock. The component thread handles nothing else for that time, no tick included: a row that comes due meanwhile is handled late and may be skipped with `RowLate`. Raise `LATE_TOLERANCE_SEC` above the validation time around a validation of a large table; disabling the component is no substitute: every row that comes due while it is disabled is `SKIPPED` for good | Operator, Integrator (queue size, table file size) |
 | `VALIDATE_TABLE` with an empty `fileName` checks the file `TABLE_FILE` names when the command is handled, as `LOAD_TABLE` does. A file name given in a command is cut to the length of a command string argument; a longer path is validated through `TABLE_FILE`. `TableValidated`, `TableValidationFailed` and `TableValidationRowsOver` give the name that was checked; a validation that fails only on sequence files emits no event with the table file name | Operator |
-| The sequencer attached to a scheduler must be used by that scheduler alone. "A sequence is running" is the scheduler's record of its own last run, not the state of the sequencer, and the run and completion ports carry nothing that names the caller (every sequencer reports opcode 0 and command sequence 0). A sequence started on that sequencer by other means, for example its `CS_RUN` command, has the two consequences of the next two rows | Deployment (give other users their own sequencer) |
+| The sequencer attached to a scheduler must be used by that scheduler alone. "A sequence is running" is the scheduler's record of its own last run, not the state of the sequencer, and the run and completion ports carry nothing that names the caller (every sequencer reports opcode 0 and command sequence 0). A sequence started on that sequencer by other means, for example its `CS_RUN` command, has the two consequences of the next two rows; a cancel sent to the sequencer by other means ends the running row as `FAILED` | Deployment (give other users their own sequencer) |
 | Foreign use, a row comes due while the foreign sequence runs: the scheduler holds no sequence of its own, so the busy policy is not consulted and the row is run. `Svc.CmdSequencer` refuses the run and reports `EXECUTION_ERROR`, not `BUSY`. Signs on the ground: the sequencer's warning that it is busy (`CS_InvalidMode` for `Svc.CmdSequencer`), then `SeqCompleted` with `EXECUTION_ERROR` and `SeqFailed` for the row. The row is `FAILED`; it did not run and is not run again | Deployment (give other users their own sequencer) |
 | Foreign use, the foreign sequence is reported complete: the report is taken as the scheduler's own. With no row running it raises `SeqDoneUnexpected` and changes nothing. With a row running it ends that row early: `SeqCompleted` for the row while its sequence still runs, the row `EXECUTED` or `FAILED` by the foreign response, and the next due row run into the busy sequencer, where it is refused as in the row above. The row's own completion report then raises `SeqDoneUnexpected` or ends the next row early in turn | Deployment (give other users their own sequencer) |
 | The component has no command or port that returns a free row or the index of the row holding a given sequence: `queryIn` returns time due and file name, `SET_ROW` takes the index, and the table itself is read through `DUMP_TABLE`, a data product that must be downlinked. The ground keeps its own copy of the table and of the indices it has set | Operator (ground keeps the table) |
+| `RowWaiting` names the row whose sequence was running when the wait began. When that sequence is reported complete and a row ahead of the waiting row is run, the row waits on with no further event; `SeqRun` names what runs now. The running row is the index the sequence was run from: after a `SET_ROW` or load of that row it may hold another sequence, or be the waiting row itself | Operator |
+| `lateMs` of `SeqRun` and the limit of `MAX_WAIT_SEC` are measured on the tick count from the tick that found the row due (§3.5.2), not as event time less row time: after a change of system time while an `ABSOLUTE` row waits the two differ. A row over `MAX_WAIT_SEC` is skipped also on the tick after the completion report, when the sequencer is free | Operator |
+| `LastExecutedRow` is also written for a row that became `FAILED`; `RowsExecuted` counts `EXECUTED` rows only | Operator |
 | A time base first reported after `SeqSchedulerTimeBases` others is not recorded; rows relative to it stay `PENDING` (`TimeBaseNotRecorded`) | Deployment (`SeqSchedulerTimeBases`) |
 | A relative row's time due in a query is fixed when its origin is recorded, in the time base of that tick. After a change of system time or of time base it names a time at which the row is not run; the row runs by tick count. It is up to one tick period before the run | Query caller |
 | Rows are ordered by when they came due on the tick count. An `ABSOLUTE` row and a relative row due within the same tick are ordered by the `ABSOLUTE` row's time within that tick; the relative row is due at the tick itself. After a change of system time the order of a query is not the order of the times due it returns | Table author, Query caller |
@@ -834,8 +852,8 @@ No command, event, channel or parameter identifier changes; `LoadFailure` keeps 
 | Change | Effect on a user |
 |---|---|
 | `RowState` gains `FAILED` (4). A row whose sequence is reported complete with a response other than `OK` is `FAILED`, where it was `EXECUTED`; new event `SeqFailed` (warning low) gives the row and the response | Ground tools that read the row state of the data product. A cancelled row, a refused run and a sequence that failed are now `FAILED` and raise a warning; they are counted in the new channel `RowsFailed`, no longer in `RowsExecuted` |
-| New event `RowWaiting` (activity high) when a `WAIT_FOR_RUNNING` row is held | One more event for each held row, at most four per tick |
-| New parameter `MAX_WAIT_SEC`, default 0 (no limit); new event `RowWaitExceeded` (warning low) | None while the parameter is 0 |
+| New event `RowWaiting` (activity high) when a `WAIT_FOR_RUNNING` row is held | One more event for each waiting row, at most four per tick |
+| New parameter `MAX_WAIT_SEC`, default 0 (no limit), for `WAIT_FOR_RUNNING` rows; new event `RowWaitExceeded` (warning low) | None while the parameter is 0 |
 | `SeqRun` gains `lateMs` | Ground displays of the event |
 
 The new parameter commands take the opcodes after `VALIDATE_TABLE`, the new events and the new channel the
@@ -865,7 +883,7 @@ change: it holds no row state.
 | `SetRowAfterFailedLoad` | After a failed start-up load a row set by command is `PENDING`, runs when due, and can be saved. | REQ-SeqScheduler-003 |
 | `CommandedLoad` | A load command replaces the table, discarding unsaved edits. | REQ-SeqScheduler-005 |
 | `LoadKeepsOrigins` | A relative row comes due on the same tick whether or not a load command comes first. | REQ-SeqScheduler-047 |
-| `AbsoluteDue` | An `ABSOLUTE` row is run when due, is `EXECUTING` until the completion report of `OK` and `EXECUTED` after it, with run and completion events and no `SeqFailed`; `SeqRun` gives the milliseconds the row was found past due, zero for a row found at its time. | REQ-SeqScheduler-006, REQ-SeqScheduler-012, REQ-SeqScheduler-020, REQ-SeqScheduler-040, REQ-SeqScheduler-077 |
+| `AbsoluteDue` | An `ABSOLUTE` row is run when due, is `EXECUTING` until the completion report of `OK` and `EXECUTED` after it, with run and completion events and no `SeqFailed`; `SeqRun` gives the milliseconds the row was found past due, zero for a row found at its time. | REQ-SeqScheduler-006, REQ-SeqScheduler-012, REQ-SeqScheduler-020, REQ-SeqScheduler-040, REQ-SeqScheduler-077, REQ-SeqScheduler-078 |
 | `AbsoluteOtherBase` | An `ABSOLUTE` row stays `PENDING` while system time has another base. | REQ-SeqScheduler-007 |
 | `StartRelativeDue` | A `START_RELATIVE` row is due its delay after the first tick. | REQ-SeqScheduler-008, REQ-SeqScheduler-010 |
 | `TimeBaseRelativeDue` | A `TIME_BASE_RELATIVE` row is due its delay after its base's first tick, also when the base goes and returns. | REQ-SeqScheduler-009, REQ-SeqScheduler-010, REQ-SeqScheduler-011 |
@@ -921,7 +939,7 @@ change: it holds no row state.
 | `SaveFailures` | A save that cannot open or rename its file fails, warns with the reason, and leaves no temporary file after a failed rename. | REQ-SeqScheduler-033 |
 | `SaveWriteFailureKeepsFile` | A save whose write fails warns with `WRITE`, leaves the old file byte for byte and removes its temporary file. Runs only where `/dev/full` exists (skipped on macOS). | REQ-SeqScheduler-033 |
 | `ArgumentErrors` | Each argument error of §5.1, enabling an empty-named row included, fails with `WARNING_HI`, table unchanged. | REQ-SeqScheduler-034 |
-| `DumpTable` | The data product holds one record per row, in index order, with each row's state. | REQ-SeqScheduler-019, REQ-SeqScheduler-035, REQ-SeqScheduler-059 |
+| `DumpTable` | The data product holds one record per row, in index order, with each row's state, each of the five states read at least once. | REQ-SeqScheduler-019, REQ-SeqScheduler-035, REQ-SeqScheduler-059 |
 | `DumpTruncated` | A container that fills before the last row is sent with the rows that fit and `WARNING_LO`. | REQ-SeqScheduler-059 |
 | `DumpNoBuffer` | A refused product buffer fails the command with `WARNING_HI`. | REQ-SeqScheduler-036 |
 | `QueryByPosition` | A query with argument i returns the i-th upcoming row's time due and file, ordered by when they will come due, then index. | REQ-SeqScheduler-037, REQ-SeqScheduler-039 |
@@ -932,7 +950,7 @@ change: it holds no row state.
 | `LoadExchange` | Each of three loads in a row replaces the whole table: rows beyond the file are empty, every state is `PENDING`, and a row that was in no earlier order is upcoming. That a load makes an emptied order the one read until the new order is built is verified by inspection: only a query from another thread between the exchange and the rebuild can see it. | REQ-SeqScheduler-005, REQ-SeqScheduler-023, REQ-SeqScheduler-039 |
 | `QueryWaitingAfterBaseChange` | A waiting `ABSOLUTE` row stays upcoming, in the query, `NextRow` and `REPORT_ACTIVE_ROW`, after system time changes to another time base, and runs on the completion report. | REQ-SeqScheduler-039 |
 | `QueryFromSecondThread` | Queries through the guarded port from a second thread, while the component thread sets rows, ticks, saves and loads, return only rows the test set. | REQ-SeqScheduler-037 |
-| `SkipEventsBounded` | One tick or disable command that skips more rows than its event limit emits the per-row events of §7 and one `RowSkipsNotReported` with the rest: three for skips by a cancel row, four at a disable command, two while disabled and two as late; three rows skipped for exceeding `MAX_WAIT_SEC` get two events and a count of one; four rows skipped as busy get four events and no count; a tick with disabled, cancelled and busy skips reports each kind. | REQ-SeqScheduler-021, REQ-SeqScheduler-022, REQ-SeqScheduler-058 |
+| `SkipEventsBounded` | One tick or disable command that skips more rows than its event limit emits the per-row events of §7 and one `RowSkipsNotReported` with the rest: three for skips by a cancel row, four at a disable command, two while disabled and two as late; three rows skipped for exceeding `MAX_WAIT_SEC` get two `RowWaitExceeded` and a count of one; four rows skipped as busy get four events and no count; a tick with disabled, cancelled and busy skips reports each kind. | REQ-SeqScheduler-021, REQ-SeqScheduler-022, REQ-SeqScheduler-058, REQ-SeqScheduler-075 |
 | `ToleranceParameterInvalid` | A `LATE_TOLERANCE_SEC` that is not valid counts as one tick period. | REQ-SeqScheduler-021 |
 | `ToleranceDefault` | With no stored parameter value the tolerance is the default of 2 s: a row found 2 s past due is run, one found 3 s past due is `SKIPPED` with `RowLate`. | REQ-SeqScheduler-021 |
 | `QueryNotUpcoming` | Disabled, empty, non-`PENDING`, other-base `ABSOLUTE` and unknown-origin rows are not upcoming. | REQ-SeqScheduler-039 |
@@ -940,17 +958,17 @@ change: it holds no row state.
 | `Telemetry` | Every channel of §5.3 reports the value the table implies, `RowsFailed` the number of `FAILED` rows, which `RowsExecuted` does not count; `NextTimeDue` is zero in `TB_NONE` with no upcoming row. | REQ-SeqScheduler-041 |
 | `TwoInstances` | Two instances in one test hold separate tables and run separate sequences. | REQ-SeqScheduler-042 |
 | `ParamReread` | The table file name is resolved at each load, save and `VALIDATE_TABLE` with an empty file name; `LATE_TOLERANCE_SEC` is read each tick. | REQ-SeqScheduler-001, REQ-SeqScheduler-005, REQ-SeqScheduler-032, REQ-SeqScheduler-064 |
-| `FailedByEachResponse` | For each member of `Fw.CmdResponse` other than `OK`, `BUSY` included, a completion report with that response sets the row `FAILED` and emits `SeqFailed` with the row and that same response; the row is not run again on later ticks; `SET_ROW` returns it to `PENDING` and it runs when due. A report of `OK` emits no `SeqFailed`. | REQ-SeqScheduler-073, REQ-SeqScheduler-020, REQ-SeqScheduler-028 |
-| `FailedRowReplaced` | A non-`OK` report for a row replaced by `SET_ROW`, a load or `CLEAR_TABLE` while its sequence ran emits `SeqFailed` and changes no row's state. | REQ-SeqScheduler-073, REQ-SeqScheduler-030 |
+| `FailedByEachResponse` | For each member of `Fw.CmdResponse` other than `OK`, `BUSY` included, a completion report with that response sets the row `FAILED` and emits `SeqFailed`, `WARNING_LO`, with the row and that same response; the row is not run again on later ticks; `SET_ROW` returns it to `PENDING` and it runs when due. A report of `OK` emits no `SeqFailed`. | REQ-SeqScheduler-073, REQ-SeqScheduler-020, REQ-SeqScheduler-028 |
+| `FailedRowReplaced` | A non-`OK` report for a row replaced by `SET_ROW`, a load or `CLEAR_TABLE` while its sequence ran emits `SeqFailed` with the row index the sequence was run from and the response, and changes no row's state. | REQ-SeqScheduler-073, REQ-SeqScheduler-030, REQ-SeqScheduler-020 |
 | `CancelledRowFailed` | The row whose sequence a `CANCEL_RUNNING` row cancels becomes `FAILED` with `SeqFailed` on the cancel's error report, and the cancel row is then run. | REQ-SeqScheduler-073, REQ-SeqScheduler-015 |
-| `RowWaitingEvent` | A `WAIT_FOR_RUNNING` row found due while a sequence runs, and one found due on the tick that runs another row ahead of it, each emit one `RowWaiting` with the row and the running row on that tick, and none on later ticks of the same wait; a `SKIP_WHEN_RUNNING` row, a `CANCEL_RUNNING` row and a row that is run on the tick it is found due emit none; a waiting row returned to `PENDING` by a load and held again emits it again. | REQ-SeqScheduler-074 |
-| `RowWaitingBounded` | Six `WAIT_FOR_RUNNING` rows found due on one tick while a sequence runs emit four `RowWaiting` on that tick and the other two on the next, each row once; a row of the six that is disabled before the second tick emits none. | REQ-SeqScheduler-074 |
-| `MaxWaitSkips` | With `MAX_WAIT_SEC` of 5 and a 1 s tick, a held `WAIT_FOR_RUNNING` row is still held on the tick 5 s past its due time and is `SKIPPED` with `RowWaitExceeded`, naming it and the running row, on the tick 6 s past, for an `ABSOLUTE` and a relative row; the completion report that follows runs no row; a held `CANCEL_RUNNING` row is skipped likewise. A row held for less is run on the completion report. | REQ-SeqScheduler-075, REQ-SeqScheduler-014, REQ-SeqScheduler-015 |
-| `MaxWaitFirstTick` | With `MAX_WAIT_SEC` of 1 and `LATE_TOLERANCE_SEC` of 3, a row first found 2 s past due with no sequence running is run, and one first found 2 s past due while a sequence runs is held on that tick and skipped with `RowWaitExceeded` on the next. | REQ-SeqScheduler-075 |
-| `MaxWaitTimeChange` | A held `ABSOLUTE` row is skipped by the ticks counted since it came due: a jump of system time forward by an hour does not skip it early, and a change of time base does not keep it. | REQ-SeqScheduler-075 |
-| `MaxWaitBeforeRun` | A row past `MAX_WAIT_SEC` on the tick that follows the completion report is skipped, not run, and the next due row within the limit is run on that tick. | REQ-SeqScheduler-075, REQ-SeqScheduler-017 |
+| `RowWaitingEvent` | A `WAIT_FOR_RUNNING` row found due while a sequence runs, and one found due on the tick that runs another row ahead of it, each emit one `RowWaiting`, `ACTIVITY_HI`, with the row and the running row on that tick, and none on later ticks of the same wait, also after the running row has changed; a `SKIP_WHEN_RUNNING` row, a `CANCEL_RUNNING` row and a row that is run on the tick it is found due emit none; a waiting row returned to `PENDING` by a load and found due again while a sequence runs emits it again. | REQ-SeqScheduler-074 |
+| `RowWaitingBounded` | Six `WAIT_FOR_RUNNING` rows found due on one tick while a sequence runs emit `RowWaiting` for the four of lowest index on that tick and for the other two on the next, each row once; with ten such rows the third tick reports the last two; a row of the six that is disabled before the second tick emits none. | REQ-SeqScheduler-079, REQ-SeqScheduler-074 |
+| `MaxWaitSkips` | With `MAX_WAIT_SEC` of 5 and a 1 s tick, a waiting `WAIT_FOR_RUNNING` row still waits on the tick 5 s past its due time and is `SKIPPED` with `RowWaitExceeded`, `WARNING_LO`, naming it, on the tick 6 s past, for an `ABSOLUTE` and a relative row; the completion report that follows runs no row. A row that has waited for less is run on the tick after the completion report. A `CANCEL_RUNNING` row waiting 100 s for its cancel report is not skipped and is run on that report. | REQ-SeqScheduler-075, REQ-SeqScheduler-014, REQ-SeqScheduler-015 |
+| `MaxWaitFirstTick` | With `MAX_WAIT_SEC` of 1 and `LATE_TOLERANCE_SEC` of 3, a row first found 2 s past due with no sequence running is run, and one first found 2 s past due while a sequence runs waits on that tick and is skipped with `RowWaitExceeded` on the next. | REQ-SeqScheduler-075 |
+| `MaxWaitTimeChange` | A waiting `ABSOLUTE` row is skipped by the ticks counted since it came due: a jump of system time forward by an hour does not skip it early, and a change of time base does not keep it; a waiting row run after such a jump gives in `SeqRun` the lateness it was found with plus the ticks counted since. | REQ-SeqScheduler-078, REQ-SeqScheduler-075, REQ-SeqScheduler-077 |
+| `MaxWaitBeforeRun` | A row past `MAX_WAIT_SEC` on the tick that follows the completion report is skipped with `RowWaitExceeded` naming it, not run, and the next due row within the limit is run on that tick. | REQ-SeqScheduler-075, REQ-SeqScheduler-017 |
 | `MaxWaitReread` | `MAX_WAIT_SEC` is read each tick: set from 0 to 5 while a row has waited 10 s, the row is skipped on the next tick; set back to 0, a row waiting longer is kept. | REQ-SeqScheduler-075, REQ-SeqScheduler-076 |
-| `SeqRunLateness` | `SeqRun` gives 0 for a relative row run on its due tick, 1500 for an `ABSOLUTE` row found 1.5 s past its time, and 7000 for a row run after waiting seven 1 s ticks past its due tick. | REQ-SeqScheduler-077 |
+| `SeqRunLateness` | `SeqRun` gives 0 for a relative row run on its due tick, 1500 for an `ABSOLUTE` row found 1.5 s past its time, 1 for one found 1999 µs past its time, and 7000 for a row run after waiting seven 1 s ticks past its due tick. | REQ-SeqScheduler-077, REQ-SeqScheduler-078 |
 | `Ping` | A ping is echoed with its key. | — |
 | `PingOnFullQueue` | Pings arriving on a full queue are dropped without an assertion; the queued ones are echoed. | — |
 | `RandomOperations` | Random commands, ticks and completions keep the invariants: the table fields equal those a reference model of the commands holds, at most one row is `EXECUTING`, and the row counts add up. The model does not predict which row runs. | REQ-SeqScheduler-004, REQ-SeqScheduler-013, REQ-SeqScheduler-020, REQ-SeqScheduler-029 |
@@ -984,7 +1002,7 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 | L2-3 | An ABSOLUTE row in another time base stays pending, and is judged only once that base is reported. | REQ-SeqScheduler-007, REQ-SeqScheduler-021, REQ-SeqScheduler-006 |
 | L2-4 | A START_RELATIVE row is run its delay after the first schedule tick, whenever the table was loaded. | REQ-SeqScheduler-008, REQ-SeqScheduler-041, REQ-SeqScheduler-047 |
 | L2-5 | A TIME_BASE_RELATIVE row counts from its base's first tick, also while that base is not reported. | REQ-SeqScheduler-009, REQ-SeqScheduler-011, REQ-SeqScheduler-061, REQ-SeqScheduler-041 |
-| L2-6 | Rows due together are run one at a time in the order they came due, then index, each after the previous is reported complete, successfully or not; each held row is reported once as waiting, the row whose sequence is refused is FAILED with the reported response, and each run reports how far past due it is. | REQ-SeqScheduler-013, REQ-SeqScheduler-014, REQ-SeqScheduler-017, REQ-SeqScheduler-045, REQ-SeqScheduler-012, REQ-SeqScheduler-040, REQ-SeqScheduler-041, REQ-SeqScheduler-019, REQ-SeqScheduler-020, REQ-SeqScheduler-073, REQ-SeqScheduler-074, REQ-SeqScheduler-076, REQ-SeqScheduler-077 |
+| L2-6 | Rows due together are run one at a time in the order they came due, then index, each after the previous is reported complete, successfully or not; each waiting row is reported once as waiting, the row whose sequence is refused is FAILED with the reported response, and each run reports how far past due it is. | REQ-SeqScheduler-013, REQ-SeqScheduler-014, REQ-SeqScheduler-017, REQ-SeqScheduler-045, REQ-SeqScheduler-012, REQ-SeqScheduler-040, REQ-SeqScheduler-041, REQ-SeqScheduler-019, REQ-SeqScheduler-020, REQ-SeqScheduler-073, REQ-SeqScheduler-074, REQ-SeqScheduler-076, REQ-SeqScheduler-077 |
 | L2-7 | A due CANCEL_RUNNING row cancels the running sequence, the row waiting ahead of it is skipped, and the cancel row is run once the cancel is reported. | REQ-SeqScheduler-015, REQ-SeqScheduler-013, REQ-SeqScheduler-060, REQ-SeqScheduler-073 |
 | L2-8 | A SKIP_WHEN_RUNNING row that comes due while a sequence is running is skipped with a warning, and is run when none is running. | REQ-SeqScheduler-016, REQ-SeqScheduler-013, REQ-SeqScheduler-012, REQ-SeqScheduler-019, REQ-SeqScheduler-020 |
 | L2-9 | Enable, disable-by-name and row edits take effect on the rows named and on no other. | REQ-SeqScheduler-025, REQ-SeqScheduler-026, REQ-SeqScheduler-027, REQ-SeqScheduler-022, REQ-SeqScheduler-029, REQ-SeqScheduler-012, REQ-SeqScheduler-041 |
@@ -992,7 +1010,7 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 | L2-11 | A row set by one command, with no enable command, is enabled and run at that time with that file, keeps its state through enable edits, and runs again once set again. | REQ-SeqScheduler-006, REQ-SeqScheduler-012, REQ-SeqScheduler-020, REQ-SeqScheduler-040, REQ-SeqScheduler-027, REQ-SeqScheduler-028, REQ-SeqScheduler-029 |
 | L2-12 | A TIME_BASE_RELATIVE row in TB_SC_TIME counts from that base's first tick, unmoved by a later load or a later report of the base. | REQ-SeqScheduler-009, REQ-SeqScheduler-011, REQ-SeqScheduler-047, REQ-SeqScheduler-061 |
 | L2-13 | On seqSchedB a CANCEL_RUNNING row that comes due between other due rows cancels the sequence running on schedSeqB only, the rows waiting ahead of it are skipped, and the row due after it is run after it. | REQ-SeqScheduler-015, REQ-SeqScheduler-042, REQ-SeqScheduler-060, REQ-SeqScheduler-045, REQ-SeqScheduler-013, REQ-SeqScheduler-073 |
-| L2-14 | On seqSchedB waiting rows run in the order they came due, then by index, and a SKIP_WHEN_RUNNING row due meanwhile is skipped. Each held WAIT_FOR_RUNNING row is reported once as waiting, and each run reports how far past due it is. | REQ-SeqScheduler-016, REQ-SeqScheduler-045, REQ-SeqScheduler-014, REQ-SeqScheduler-013, REQ-SeqScheduler-017, REQ-SeqScheduler-042, REQ-SeqScheduler-074, REQ-SeqScheduler-076, REQ-SeqScheduler-077 |
+| L2-14 | On seqSchedB waiting rows run in the order they came due, then by index, and a SKIP_WHEN_RUNNING row due meanwhile is skipped. Each waiting WAIT_FOR_RUNNING row is reported once as waiting, and each run reports how far past due it is; the row whose sequence is refused is FAILED and the row waiting behind it is run all the same. | REQ-SeqScheduler-016, REQ-SeqScheduler-045, REQ-SeqScheduler-014, REQ-SeqScheduler-013, REQ-SeqScheduler-017, REQ-SeqScheduler-042, REQ-SeqScheduler-074, REQ-SeqScheduler-076, REQ-SeqScheduler-077, REQ-SeqScheduler-073 |
 | L2-15 | A disabled component runs no row and reports none upcoming, and changes no row's enabled flag: the flags dumped before the disable, while disabled and after the enable are the same; once enabled it reports the next-due row and runs it. | REQ-SeqScheduler-057, REQ-SeqScheduler-058, REQ-SeqScheduler-025, REQ-SeqScheduler-041 |
 | L2-16 | The second instance, disabled, runs no row and reports none upcoming, and once enabled reports and runs its next-due row, while the first instance stays enabled and runs nothing. | REQ-SeqScheduler-057, REQ-SeqScheduler-058, REQ-SeqScheduler-042, REQ-SeqScheduler-041 |
 | L2-17 | A row waiting for a running sequence when the component is disabled is skipped and does not run, also when the component is enabled again before the sequence completes. | REQ-SeqScheduler-058 |
@@ -1002,8 +1020,8 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 | L2-21 | A query of the first instance returns the upcoming rows by position, ordered by time due and then by row index, leaves out a disabled row and a row of another time base, and is invalid beyond the last upcoming row. | REQ-SeqScheduler-037, REQ-SeqScheduler-038, REQ-SeqScheduler-039 |
 | L2-22 | A query of the second instance is invalid when no row is upcoming, returns rows once they are set, and no longer returns a row that has run; a query of the first instance meanwhile finds none of them. | REQ-SeqScheduler-037, REQ-SeqScheduler-038, REQ-SeqScheduler-039, REQ-SeqScheduler-042 |
 | L2-23 | On Ref.seqSchedB, two ABSOLUTE rows in another time base stay PENDING past the first row's time, and once that base is reported the first is skipped as late and the second is run at its time. | REQ-SeqScheduler-007, REQ-SeqScheduler-021, REQ-SeqScheduler-042 |
-| L2-24 | With MAX_WAIT_SEC set to 6 on seqSched, a WAIT_FOR_RUNNING row held longer than that behind a long sequence is SKIPPED with a warning naming it and the running row and is never run, while a row held for less is run when the long sequence is reported complete, its run event giving how far past due it is. | REQ-SeqScheduler-075, REQ-SeqScheduler-074, REQ-SeqScheduler-077, REQ-SeqScheduler-014, REQ-SeqScheduler-019 |
-| L2-25 | With MAX_WAIT_SEC set to 4 on seqSchedB, a WAIT_FOR_RUNNING row held longer than that behind a long sequence is SKIPPED with a warning naming it and the running row and is never run, while a row held for less is run when the long sequence is reported complete, its run event giving how far past due it is. | REQ-SeqScheduler-075, REQ-SeqScheduler-074, REQ-SeqScheduler-077, REQ-SeqScheduler-042 |
+| L2-24 | With MAX_WAIT_SEC set to 10 on seqSched, a WAIT_FOR_RUNNING row more than that long past due behind a long sequence is SKIPPED with a warning naming it and is never run, while a row waiting for less is run when the long sequence is reported complete, its run event giving how far past due it is. | REQ-SeqScheduler-075, REQ-SeqScheduler-074, REQ-SeqScheduler-077, REQ-SeqScheduler-014, REQ-SeqScheduler-019 |
+| L2-25 | With MAX_WAIT_SEC set to 12 on seqSchedB, a WAIT_FOR_RUNNING row more than that long past due behind a long sequence is SKIPPED with a warning naming it and is never run, while a row waiting for less is run when the long sequence is reported complete, its run event giving how far past due it is. | REQ-SeqScheduler-075, REQ-SeqScheduler-074, REQ-SeqScheduler-077, REQ-SeqScheduler-042 |
 | L3-1 | A saved table is loaded at start-up with every row pending: a row whose time has passed is skipped with no event and a relative row is run. | REQ-SeqScheduler-023, REQ-SeqScheduler-032, REQ-SeqScheduler-056, REQ-SeqScheduler-021, REQ-SeqScheduler-008, REQ-SeqScheduler-069, REQ-SeqScheduler-058 |
 | L5-1 | A load command naming a table file that is missing, truncated, or of zero bytes fails with its reason and leaves the table as it was: the row due afterwards is run. | REQ-SeqScheduler-003 |
 | L5-2 | Edits and a load during a running sequence leave it running to completion, and its completion is still reported. | REQ-SeqScheduler-030, REQ-SeqScheduler-040 |

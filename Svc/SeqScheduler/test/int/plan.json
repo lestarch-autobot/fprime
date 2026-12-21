@@ -84,10 +84,10 @@
   "seqQueryB.QueryDone": "Query done: (?P<found>\\d+) upcoming rows found of (?P<requested>\\d+) requested$",
   "seqSched.SeqFailed": "Row (?P<row>\\d+) sequence failed: (?:[\\w.]*\\.)?(?P<response>\\w+)$",
   "seqSched.RowWaiting": "Row (?P<row>\\d+) waiting: row (?P<runningRow>\\d+) sequence running$",
-  "seqSched.RowWaitExceeded": "Row (?P<row>\\d+) skipped: waited beyond the maximum for row (?P<runningRow>\\d+) sequence$",
+  "seqSched.RowWaitExceeded": "Row (?P<row>\\d+) skipped: past due beyond the maximum wait$",
   "seqSchedB.SeqFailed": "Row (?P<row>\\d+) sequence failed: (?:[\\w.]*\\.)?(?P<response>\\w+)$",
   "seqSchedB.RowWaiting": "Row (?P<row>\\d+) waiting: row (?P<runningRow>\\d+) sequence running$",
-  "seqSchedB.RowWaitExceeded": "Row (?P<row>\\d+) skipped: waited beyond the maximum for row (?P<runningRow>\\d+) sequence$"
+  "seqSchedB.RowWaitExceeded": "Row (?P<row>\\d+) skipped: past due beyond the maximum wait$"
  },
  "packets": {
   "SeqSched": [
@@ -326,7 +326,7 @@
     "L2-24"
    ],
    "verification": "Unit Test, L2-6, L2-14, L2-24",
-   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1)\"; \"event seqSched.SeqCompleted(row=1, response=EXECUTION_ERROR) count == 1\"; \"event seqSched.SeqCompleted(row=1) precedes event seqSched.SeqRun(row=2)\" | L2-14: \"event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2)\" | L2-24: \"W: event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=2)\"; \"W: event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1\". The completion that is not a success is shown by L2-6 only."
+   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1)\"; \"event seqSched.SeqCompleted(row=1, response=EXECUTION_ERROR) count == 1\"; \"event seqSched.SeqCompleted(row=1) precedes event seqSched.SeqRun(row=2)\" | L2-14: \"event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2)\"; \"event seqSchedB.SeqCompleted(row=4, response=EXECUTION_ERROR) count == 1\"; \"event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.SeqRun(row=1)\" | L2-24: \"W: event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=2)\"; \"W: event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1\". The release after a completion that is not a success is shown by two tests: in L2-6 row 2 is run after the EXECUTION_ERROR report of row 1, in L2-14 row 1 after that of row 4. L2-24 shows the release after OK only."
   },
   "REQ-SeqScheduler-015": {
    "tests": [
@@ -368,7 +368,7 @@
     "L2-24"
    ],
    "verification": "Unit Test, L2-6, L2-8, L5-6, L2-24",
-   "note": "Unit Test, system test. Check per test — L2-6: \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and every other row PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and every other row PENDING\" | L2-8: \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and row 2 PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L5-6: \"W: the data product file dumped after the completion report decodes to row 0 FAILED and every other row PENDING\" | L2-24: \"W: the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\". SKIPPED is read in L2-8 and L2-24; L2-6 reads the other four states; FAILED is read in L2-6 and L5-6."
+   "note": "Unit Test, system test. Check per test — L2-6: \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and every other row PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and every other row PENDING\" | L2-8: \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and row 2 PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L5-6: \"W: the data product file dumped after the completion report decodes to row 0 FAILED and every other row PENDING\" | L2-24: \"W: the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\". Each state is read by row index in two tests: PENDING and EXECUTED in all four but L5-6 (EXECUTED), EXECUTING in L2-6 and L2-8, FAILED in L2-6 and L5-6, SKIPPED in L2-8 and L2-24."
   },
   "REQ-SeqScheduler-020": {
    "tests": [
@@ -378,7 +378,7 @@
     "L2-11"
    ],
    "verification": "Unit Test, L2-2, L2-6, L2-8, L2-11",
-   "note": "Unit Test, system test. Check per test — L2-2: \"the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING\" | L2-6: \"the first seqSched.TableDumped event lies between SeqRun(row=0) and SeqCompleted(row=0)\"; \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and every other row PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and every other row PENDING\" | L2-8: \"the first seqSched.TableDumped event lies between SeqRun(row=0) and SeqCompleted(row=0)\"; \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and row 2 PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L2-11: \"W1: the data product file dumped after the two SET_ROW_ENABLED commands decodes to row 3 EXECUTED and every other row PENDING\". Both states by row index in L2-6 and L2-8; L2-2 and L2-11 show EXECUTED after the completion report only. In L2-6 row 1, reported with EXECUTION_ERROR, is not EXECUTED: the \"with response OK\" of the requirement."
+   "note": "Unit Test, system test. Check per test — L2-2: \"the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING\" | L2-6: \"the first seqSched.TableDumped event lies between SeqRun(row=0) and SeqCompleted(row=0)\"; \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and every other row PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and every other row PENDING\" | L2-8: \"the first seqSched.TableDumped event lies between SeqRun(row=0) and SeqCompleted(row=0)\"; \"the data product file dumped while long.bin runs decodes to row 0 EXECUTING and row 2 PENDING\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L2-11: \"W1: the data product file dumped after the two SET_ROW_ENABLED commands decodes to row 3 EXECUTED and every other row PENDING\". Both states by row index in L2-6 and L2-8; L2-2 and L2-11 show EXECUTED after the completion report only. In L2-6 row 1, reported with EXECUTION_ERROR, is not EXECUTED: the \"with response OK\" of the requirement. The exception of REQ-030 (a row replaced while its sequence ran): L2-18 and unit test FailedByEachResponse."
   },
   "REQ-SeqScheduler-021": {
    "tests": [
@@ -760,10 +760,11 @@
     "L2-6",
     "L2-7",
     "L2-13",
+    "L2-14",
     "L5-6"
    ],
-   "verification": "Unit Test, L2-6, L2-7, L2-13, L5-6",
-   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.SeqFailed(row=1, response=EXECUTION_ERROR) count == 1\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and every other row PENDING\" | L2-7: \"event seqSched.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1\"; \"the data product file dumped after short.bin completed decodes to row 0 FAILED, row 1 EXECUTED, row 2 SKIPPED and every other row PENDING\" | L2-13: \"event seqSchedB.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1\"; \"the data product file of seqSchedB dumped after short2.bin completed decodes to row 0 FAILED, rows 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING\" | L5-6: \"W: event seqSched.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1\"; \"W: the data product file dumped after the completion report decodes to row 0 FAILED and every other row PENDING\". The status value named is EXECUTION_ERROR in every test: it is the only response other than OK that Svc.CmdSequencer reports (refused run in L2-6 and L5-6, cancelled sequence in L2-7 and L2-13). That the event carries any other value as reported, BUSY included, is shown by unit test FailedByEachResponse; the bench has no sequencer that reports BUSY. Severity: unit test."
+   "verification": "Unit Test, L2-6, L2-7, L2-13, L2-14, L5-6",
+   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.SeqFailed(row=1, response=EXECUTION_ERROR) count == 1\"; \"the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and every other row PENDING\" | L2-7: \"event seqSched.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1\"; \"the data product file dumped after short.bin completed decodes to row 0 FAILED, row 1 EXECUTED, row 2 SKIPPED and every other row PENDING\" | L2-13: \"event seqSchedB.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1\"; \"the data product file of seqSchedB dumped after short2.bin completed decodes to row 0 FAILED, rows 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING\" | L2-14: \"event seqSchedB.SeqFailed(row=4, response=EXECUTION_ERROR) count == 1\" | L5-6: \"W: event seqSched.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1\"; \"W: the data product file dumped after the completion report decodes to row 0 FAILED and every other row PENDING\". The event with its status value is shown by all five; the row state FAILED by index in the product by L2-6, L2-7, L2-13 and L5-6 (L2-14 dumps no product and shows the event only). The status value named is EXECUTION_ERROR in every test: it is the only response other than OK that Svc.CmdSequencer reports (refused run in L2-6, L2-14 and L5-6, cancelled sequence in L2-7 and L2-13). That the event carries any other value as reported, BUSY included, is shown by unit test FailedByEachResponse, which names BUSY; the bench has no sequencer that reports BUSY. Severity and the exception of REQ-030: unit test FailedByEachResponse."
   },
   "REQ-SeqScheduler-074": {
    "tests": [
@@ -773,7 +774,7 @@
     "L2-25"
    ],
    "verification": "Unit Test, L2-6, L2-14, L2-24, L2-25",
-   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.RowWaiting(row=1, runningRow=0) count == 1\"; \"event seqSched.RowWaiting(row=2, runningRow=0) count == 1\"; \"event seqSched.RowWaiting count == 2\" | L2-14: \"event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1\"; \"event seqSchedB.RowWaiting count == 3\"; \"event seqSchedB.RowWaiting(row=3) count == 0\" | L2-24: \"W: event seqSched.RowWaiting(row=1, runningRow=0) count == 1\"; \"W: event seqSched.RowWaiting count == 2\" | L2-25: \"W: event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1\"; \"W: event seqSchedB.RowWaiting count == 2\". The release of each held row is shown in the same test: SeqRun of the row after SeqCompleted(row=0) in L2-6 and L2-14, RowWaitExceeded(row=1) and SeqRun(row=2) in L2-24 and L2-25. \"Once\" is shown by the window count: in L2-6 row 2 still waits while row 1 runs and is not reported again. The limit of four rows on one tick and the report on a following tick: unit test RowWaitingBounded (no test holds more than three rows). Severity: unit test."
+   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.RowWaiting(row=1, runningRow=0) count == 1\"; \"event seqSched.RowWaiting(row=2, runningRow=0) count == 1\"; \"event seqSched.RowWaiting count == 2\"; \"event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=1)\" | L2-14: \"event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1\"; \"event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it\"; \"event seqSchedB.RowWaiting count == 3\"; \"event seqSchedB.RowWaiting(row=3) count == 0\"; \"event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.SeqRun(row=1)\" | L2-24: \"W: event seqSched.RowWaiting(row=1, runningRow=0) count == 1\"; \"W: event seqSched.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it\"; \"W: event seqSched.RowWaiting count == 2\"; \"W: event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=2)\" | L2-25: \"W: event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1\"; \"W: event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it\"; \"W: event seqSchedB.RowWaiting count == 2\"; \"W: event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2)\". \"On the tick on which it begins to wait\" is shown by the time check of L2-14, L2-24 and L2-25; in L2-6 the rows are due at the time of the running row and it shows the row, the running row and \"once\" only. \"Once\" is the row-named count with the window count over a wait of 10 s or more: in L2-6 row 2 still waits while row 1 runs and is not reported again. The release of each waiting row is the last check named per test (in L2-24 and L2-25 row 1 is released by RowWaitExceeded). Severity: unit test RowWaitingEvent."
   },
   "REQ-SeqScheduler-075": {
    "tests": [
@@ -781,7 +782,7 @@
     "L2-25"
    ],
    "verification": "Unit Test, L2-24, L2-25",
-   "note": "Unit Test, system test. Check per test — L2-24: \"W: event seqSched.RowWaitExceeded(row=1, runningRow=0) count == 1\"; \"W: event seqSched.RowWaitExceeded(row=1) is time-tagged more than 6 s and at most 8 s after the time set in row 1\"; \"W: event seqSched.SeqRun(row=1) count == 0\"; \"W: the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\" | L2-25: \"W: event seqSchedB.RowWaitExceeded(row=1, runningRow=0) count == 1\"; \"W: event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 4 s and at most 6 s after the time set in row 1\"; \"W: event seqSchedB.SeqRun(row=1) count == 0\"; \"W: the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\". Both tests also show the row held for less than the limit run on the completion report (SeqRun(row=2) after SeqCompleted(row=0)). A held CANCEL_RUNNING row, the row not judged on the tick that finds it due, and the measure on the tick count across a change of system time: unit tests MaxWaitSkips, MaxWaitFirstTick, MaxWaitTimeChange. Severity: unit test."
+   "note": "Unit Test, system test. Check per test — L2-24: \"W: event seqSched.RowWaitExceeded(row=1) count == 1\"; \"W: event seqSched.RowWaitExceeded(row=1) is time-tagged more than 10 s and at most 12 s after the time set in row 1\"; \"W: event seqSched.SeqRun(row=1) count == 0\"; \"W: the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\"; \"W: event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1\" | L2-25: \"W: event seqSchedB.RowWaitExceeded(row=1) count == 1\"; \"W: event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 12 s and at most 14 s after the time set in row 1\"; \"W: event seqSchedB.SeqRun(row=1) count == 0\"; \"W: the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING\"; \"W: event seqSchedB.SeqRun(row=2, fileName=short2.bin) count == 1\". The limits differ (10 s on seqSched, 12 s on seqSchedB) and the time windows do not overlap, so a unit that took the limit of the other instance fails. The last check per test shows the row past due by less than the limit run on the completion report. A CANCEL_RUNNING row not skipped, the row not judged on the tick that finds it due, the skip on the tick after the completion report, and the measure on the tick count across a change of system time: unit tests MaxWaitSkips, MaxWaitFirstTick, MaxWaitBeforeRun, MaxWaitTimeChange. Severity: unit test MaxWaitSkips."
   },
   "REQ-SeqScheduler-076": {
    "tests": [
@@ -789,7 +790,7 @@
     "L2-14"
    ],
    "verification": "Unit Test, L2-6, L2-14",
-   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.RowWaitExceeded count == 0\"; \"lateMs of SeqRun(row=1) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 1\" | L2-14: \"event seqSchedB.RowWaitExceeded count == 0\"; \"lateMs of seqSchedB.SeqRun(row=2) is at least 10000 and within 1500 of the FSW time tag of that event less the time set in row 2\". In both tests MAX_WAIT_SEC is 0 by the parameter require at the opening marker, and the named row is run after a wait longer than the limits L2-24 (6 s) and L2-25 (4 s) skip at. A parameter that is not valid: unit test WaitingNotLate."
+   "note": "Unit Test, system test. Check per test — L2-6: \"event seqSched.RowWaitExceeded count == 0\"; \"lateMs of SeqRun(row=1) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 1\" | L2-14: \"event seqSchedB.RowWaitExceeded count == 0\"; \"lateMs of seqSchedB.SeqRun(row=2) is at least 13000 and within 1500 of the FSW time tag of that event less the time set in row 2\". In both tests MAX_WAIT_SEC is 0 by the parameter require at the opening marker, and the lateMs check shows the named row run more past due than the limits L2-24 (10 s) and L2-25 (12 s) skip at. A parameter that is not valid: unit test WaitingNotLate."
   },
   "REQ-SeqScheduler-077": {
    "tests": [
@@ -799,7 +800,17 @@
     "L2-25"
    ],
    "verification": "Unit Test, L2-6, L2-14, L2-24, L2-25",
-   "note": "Unit Test, system test. Check per test — L2-6: \"lateMs of SeqRun(row=1) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 1\"; \"lateMs of SeqRun(row=2) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 2\" | L2-14: \"lateMs of seqSchedB.SeqRun(row=2) is at least 10000 and within 1500 of the FSW time tag of that event less the time set in row 2\"; \"lateMs of seqSchedB.SeqRun(row=1) is at least 5000 and within 1500 of the FSW time tag of that event less the time set in row 1\" | L2-24: \"W: lateMs of seqSched.SeqRun(row=2) is at least 2000, at most 6000 and within 1500 of the FSW time tag of that event less the time set in row 2\" | L2-25: \"W: lateMs of seqSchedB.SeqRun(row=2) is at least 2000, at most 4000 and within 1500 of the FSW time tag of that event less the time set in row 2\". Each check compares the value in the event with the wait the record shows for that row (time tag of SeqRun less the time set in the row), within 1.5 s: a tick period and the jitter of the tick. L2-2 checks only that a row run at its time gives less than 2000 and is not counted. Exact values: unit test SeqRunLateness."
+   "note": "Unit Test, system test. Check per test — L2-6: \"lateMs of SeqRun(row=1) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 1\"; \"lateMs of SeqRun(row=2) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 2\" | L2-14: \"lateMs of seqSchedB.SeqRun(row=2) is at least 13000 and within 1500 of the FSW time tag of that event less the time set in row 2\"; \"lateMs of seqSchedB.SeqRun(row=1) is at least 5000 and within 1500 of the FSW time tag of that event less the time set in row 1\" | L2-24: \"W: lateMs of seqSched.SeqRun(row=2) is at least 2000, below 10000 and within 1500 of the FSW time tag of that event less the time set in row 2\" | L2-25: \"W: lateMs of seqSchedB.SeqRun(row=2) is at least 2000, below 12000 and within 1500 of the FSW time tag of that event less the time set in row 2\". Each check compares the value in the event with the time past due the record shows for that row (time tag of SeqRun less the time set in the row), within 1.5 s: the value is measured on the tick count and may be up to one tick period below the event time, plus the jitter of the tick. L2-2 checks only that a row run at its time gives less than 2000 and is not counted. Exact values and rounding: unit test SeqRunLateness."
+  },
+  "REQ-SeqScheduler-078": {
+   "tests": [],
+   "verification": "Unit Test",
+   "note": "unit test (MaxWaitTimeChange, SeqRunLateness): on a bench with no system-time jump the tick count and elapsed time cannot be told apart; the lateMs checks of REQ-SeqScheduler-077 show the value agrees with elapsed time"
+  },
+  "REQ-SeqScheduler-079": {
+   "tests": [],
+   "verification": "Unit Test",
+   "note": "unit test (RowWaitingBounded): no system test has more than three rows waiting; five rows due on one tick behind a running sequence add bench time for a bound the unit test shows exactly"
   }
  },
  "scope": [
@@ -825,7 +836,7 @@
   "- The known-answer tests of the helper checks and of the event patterns pass: `pytest Svc/SeqScheduler/test/kat` (they need the test tool, so the repository's CI does not run them; the campaign runs them before every bench run and records the result).",
   "- Marker round-trip: `CdhCore.cmdDisp.CMD_NO_OP_STRING(\"100\")` logged as `Received a NO-OP string=100` (L0-1).",
   "- Event budget: the busiest window (L2-14) raises under 50 events in 60 s; Ref's TCP downlink has no rate limit. A `QUERY_UPCOMING` command raises one event per upcoming row and one more, at once: 4 at most in this plan (L2-21), against a `Ref` event queue of 30.",
-  "- Sequence files built and present: `short.bin` and `short2.bin` = two `CdhCore.cmdDisp.CMD_NO_OP` records, relative delay 0, no wait, run time under 2 s; `long.bin` = `CMD_NO_OP`, a 20 s relative wait, `CMD_NO_OP`. `missing.bin` absent. The dry run confirms the run times.",
+  "- Sequence files built and present: `short.bin` and `short2.bin` = two `CdhCore.cmdDisp.CMD_NO_OP` records, relative delay 0, no wait, run time under 2 s; `long.bin` = `CMD_NO_OP`, a 20 s relative wait, `CMD_NO_OP`: reported complete 20 to 23 s after it is run, the sequencers being on the 0.5 Hz rate group. `missing.bin` absent. The dry run confirms the run times.",
   "- A time base override does not stop the image: confirmed in L0-2, which runs short.bin under the override, before any other test. `Fw::Time` comparison across bases is `INCOMPARABLE`, not an assert (`Fw/Time/Time.cpp`), but a `Svc.CmdSequencer` wait started in one base never expires in another: no test changes the override while `long.bin` runs.",
   "- Run order: L0-1, L0-2 first; L2-5 and L2-11 in the same start of `Ref` as the first report of their time base; L3-1 (restart) after them. The order is fixed, not drawn."
  ],
@@ -846,15 +857,19 @@
   "- REQ-SeqScheduler-053: unit test: needs a restart of the image with no table file, which every later test would have to undo",
   "- REQ-SeqScheduler-054: unit test: an empty row is observable on the bench only as an absence",
   "- REQ-SeqScheduler-059: unit test: a full container is not plantable on this bench; L2-1 decodes one record per row",
+  "- REQ-SeqScheduler-078: unit test (MaxWaitTimeChange, SeqRunLateness): on a bench with no system-time jump the tick count and elapsed time cannot be told apart",
+  "- REQ-SeqScheduler-079: unit test (RowWaitingBounded): no system test has more than three rows waiting",
   "- REQ-SeqScheduler-039, clauses left to the unit tests: a row whose time due is not known (a relative row whose reference is not yet set; `QueryNotUpcoming`, `QueryRelative`), an `ABSOLUTE` row of another time base that has come due and waits for a running sequence (`QueryWaitingAfterBaseChange`), and `SKIPPED` and `EXECUTING` rows (`QueryNotUpcoming`). L2-21 and L2-22 show a disabled row, an `ABSOLUTE` row of another time base that has not come due, an `EXECUTED` row, and the order by time due then row index.",
-  "- Event severities (REQ-SeqScheduler-003, -016, -018, -021, -022, -034, -036, -040, -052, -057, -060, -065, -066, -067, -068): unit tests assert the severity; system predicates count events by name.",
+  "- Event severities (REQ-SeqScheduler-003, -016, -018, -021, -022, -034, -036, -040, -052, -057, -060, -065, -066, -067, -068, -073, -074, -075): unit tests assert the severity; system predicates count events by name.",
   "- Tick-counted relative delays (REQ-SeqScheduler-010): unit tests; see the requirements table.",
   "- A sequence that is never reported complete (SDD §7): `Svc.CmdSequencer` always reports; unit test `NoCompletion`.",
   "- Argument error of SDD §5.1 not sent by L6-1: `FILE_NAME` from `SET_ROW_ENABLED` on a row with no file name; unit test `ArgumentErrors`.",
   "- Sequencers other than `Svc.CmdSequencer`.",
   "- Schedule ticks other than 1 Hz.",
   "- Behaviour over a system-time jump (Ref's clock is the host clock).",
-  "- Rows beyond the table of an over-long file that do not deserialize (REQ-SeqScheduler-071, SDD §7.2): unit test `LongTableFile`; L5-5 loads an over-long file whose rows are all valid."
+  "- Rows beyond the table of an over-long file that do not deserialize (REQ-SeqScheduler-071, SDD §7.2): unit test `LongTableFile`; L5-5 loads an over-long file whose rows are all valid.",
+  "- `SeqFailed` with a response other than `EXECUTION_ERROR`, `BUSY` included: `Svc.CmdSequencer` reports no other; unit test `FailedByEachResponse`.",
+  "- `MAX_WAIT_SEC`: a waiting `CANCEL_RUNNING` row, the tick after the completion report, a change of the parameter while rows wait: unit tests `MaxWaitSkips`, `MaxWaitBeforeRun`."
  ],
  "event_reorder_s": 0.01,
  "decision_log": [
@@ -925,7 +940,8 @@
   "65. 2026-12-08 builder (harness review round 38, should-fix `params-in-effect-not-in-record` and `plan-params-text-vs-helper`): the require on the plan parameters judged set commands only, none is sent, and no verdict depends on the tolerance, so a record could not show the value in effect. L0-1 now decodes the parameter file in the work directory of Ref (bench action `stored_params`, the ground system's `decode_dat_to_params`, which refuses a wrong checksum or an unknown id) and requires the plan values; it is a require, a bench condition. The scope text of the require on every test now says what its helper checks.",
   "66. 2026-12-17 builder (system-test review round 1 with question 7, 6 must-fix; harness review, 2 must-fix): REQ-007 the held check of L2-3 and L2-23 now also requires the TableDumped event more than one tick period after the time row 0's SET_ROW carries (row 1 moved to +40 s so the dump has room). REQ-011: L2-12 requires TB_SC_TIME reported once in the test, after the last RowSet(row=0). REQ-030: L2-18 dumps after long.bin completed and before the save and reads 16 empty PENDING rows; L5-2 and L5-4 require the completion before their dump. REQ-052: L5-5 dumps after loading t_over.tbl and reads the first 16 rows by index; the file's 17th row now names short.bin. REQ-060: L2-7 and L2-13 dump after the last completion and read the cancelled waiting rows SKIPPED by index. REQ-041: L2-15, L2-16 and L2-9 added for Enabled, LastExecutedRow and RowsSkipped. Planted fault wrong_seq declares the L2-11 W1 product check; no_clear declares the L2-18 middle product. Suggestions: startup age required in L2-4; notes of REQ-002, -016, -021, -027, -034, -042, -058 state what each test does and does not show. Not done: event severities stay with the unit tests (not_covered).",
   "67. 2026-12-17 builder (system-test review round 2: N-01, N-02, S-05, S-08; harness review round 2: H2-1): notes of REQ-005, -051 and -064 quote the renamed product checks of L2-18 and L5-5; the severities line of not_covered lists every requirement with a severity clause; L2-12 checks RowSet(row=0) count == 2 and requires that no override is left set at its opening marker. Not done: C-01 (L7-1 keeps the window count, stated in the note of REQ-056), H2-2 and H2-3 (dump timing with a safe failure direction; changed only if a run shows it).",
-  "68. 2026-12-21 builder (Captain's test report P1-P5, orders R1-R4; R5 withdrawn): design change, plan ahead of the harness. REQ-073 (non-OK completion -> FAILED and SeqFailed with the response), REQ-074 (RowWaiting), REQ-075/-076 (MAX_WAIT_SEC, RowWaitExceeded), REQ-077 (lateMs in SeqRun) added; REQ-019 and REQ-020 reworded. New tests L2-24 (seqSched) and L2-25 (seqSchedB) set MAX_WAIT_SEC by command and restore it. Changed: L2-2, L2-6, L2-7, L2-13, L2-14, L5-6 (rows reported with EXECUTION_ERROR are FAILED, not EXECUTED; waiting events; lateness); L5-6 no longer covers REQ-020. MAX_WAIT_SEC = 0 joins the parameter require of every test. The status value the system tests name is EXECUTION_ERROR, the only non-OK response of Svc.CmdSequencer; BUSY is named by unit test only. The test files, helpers and planted faults for these checks are built after the design is approved; until then `fth verify-plan --tests` does not match."
+  "68. 2026-12-21 builder (Captain's test report P1-P5, orders R1-R4; R5 withdrawn): design change, plan ahead of the harness. REQ-073 (non-OK completion -> FAILED and SeqFailed with the response), REQ-074 (RowWaiting), REQ-075/-076 (MAX_WAIT_SEC, RowWaitExceeded), REQ-077 (lateMs in SeqRun) added; REQ-019 and REQ-020 reworded. New tests L2-24 (seqSched) and L2-25 (seqSchedB) set MAX_WAIT_SEC by command and restore it. Changed: L2-2, L2-6, L2-7, L2-13, L2-14, L5-6 (rows reported with EXECUTION_ERROR are FAILED, not EXECUTED; waiting events; lateness); L5-6 no longer covers REQ-020. MAX_WAIT_SEC = 0 joins the parameter require of every test. The status value the system tests name is EXECUTION_ERROR, the only non-OK response of Svc.CmdSequencer; BUSY is named by unit test only. The test files, helpers and planted faults for these checks are built after the design is approved; until then `fth verify-plan --tests` does not match.",
+  "69. 2026-12-21 builder (gate 13 review round 1: requirements, design, principles, test design): RowWaitExceeded names the row only and MAX_WAIT_SEC covers WAIT_FOR_RUNNING rows only; REQ-078 (time past due on the tick count) and REQ-079 (bound and order of RowWaiting) added, unit test only. L2-24 and L2-25 retimed for a completion report 20 to 23 s after the run: limits 10 s and 12 s, row 2 due 17 s after row 0. L2-14: row 4 runs missing.bin, so the release after a report that is not OK is shown on both instances (REQ-014) and L2-14 covers REQ-073. RowWaiting time checks added to L2-14, L2-24, L2-25 (REQ-074). Notes of REQ-014, -019, -073 to -077 name the direct check per test; stale product predicates of L2-7 and L2-13 corrected."
  ],
  "tests": [
   {
@@ -1364,7 +1380,7 @@
   {
    "id": "L2-6",
    "title": "WAIT_FOR_RUNNING rows wait, in index order",
-   "purpose": "Rows due together are run one at a time in the order they came due, then index, each after the previous is reported complete, successfully or not; each held row is reported once as waiting, the row whose sequence is refused is FAILED with the reported response, and each run reports how far past due it is.",
+   "purpose": "Rows due together are run one at a time in the order they came due, then index, each after the previous is reported complete, successfully or not; each waiting row is reported once as waiting, the row whose sequence is refused is FAILED with the reported response, and each run reports how far past due it is.",
    "covers": [
     "REQ-SeqScheduler-013",
     "REQ-SeqScheduler-014",
@@ -1430,7 +1446,7 @@
     },
     {
      "pred": "event seqSched.RowWaiting(row=1, runningRow=0) count == 1",
-     "text": "row 1 is held behind row 0 and says so once, with the row it waits for; it is not said again when row 1 itself runs and row 2 still waits (count of 2 over the window) (REQ-074)"
+     "text": "row 1 waits behind row 0 and says so once, with the row it waits for; it is not said again when row 1 itself runs and row 2 still waits (count of 2 over the window) (REQ-074)"
     },
     {
      "pred": "event seqSched.SeqFailed(row=1, response=EXECUTION_ERROR) count == 1",
@@ -1492,7 +1508,7 @@
      "text": "row 2 (WAIT_FOR_RUNNING, higher index) came due 5 s before row 1 and waits; it is ahead of the CANCEL_RUNNING row in the order rows came due, so it is skipped and never run (REQ-060)"
     },
     {
-     "pred": "the data product file dumped after short.bin completed decodes to rows 0 and 1 EXECUTED, row 2 SKIPPED and every other row PENDING (helper)",
+     "pred": "the data product file dumped after short.bin completed decodes to row 0 FAILED, row 1 EXECUTED, row 2 SKIPPED and every other row PENDING (helper)",
      "text": "row 2, waiting when row 1 cancelled long.bin, is read SKIPPED by index (REQ-060); a skipped row left PENDING would read PENDING here and would be found late afterwards"
     },
     {
@@ -1501,7 +1517,7 @@
     },
     {
      "pred": "event seqSched.RowWaiting(row=2, runningRow=0) count == 1",
-     "text": "row 2, WAIT_FOR_RUNNING, is held from its time until the cancel row comes due 5 s later; the CANCEL_RUNNING row itself raises no RowWaiting (REQ-074)"
+     "text": "row 2, WAIT_FOR_RUNNING, waits from its time until the cancel row comes due 5 s later; the CANCEL_RUNNING row itself raises no RowWaiting (REQ-074)"
     }
    ],
    "knobs": [],
@@ -1896,7 +1912,7 @@
      "text": "row 4 comes due 4 s after row 2, a margin over the spacing of the SET_ROW commands: it is after the cancel row in the order, so it is kept and is run after row 2 is reported complete (REQ-045, REQ-060)"
     },
     {
-     "pred": "the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0, 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING (helper)",
+     "pred": "the data product file of seqSchedB dumped after short2.bin completed decodes to row 0 FAILED, rows 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING (helper)",
      "text": "rows 1 and 3, waiting when row 2 cancelled long.bin, are read SKIPPED by index in the product of seqSchedB (REQ-060); the wait is 37 s so that short2.bin of row 4 has completed before the dump"
     },
     {
@@ -1905,12 +1921,12 @@
     }
    ],
    "knobs": [],
-   "evidence": "seqSchedB: Run(0) -> RowSkippedByCancel(1 for 2), RowSkippedByCancel(3 for 2), SeqCancelled(0 for 2) -> schedSeqB CS_SequenceCanceled(long.bin) -> Run(2) -> Run(4); no SeqRun(1) or SeqRun(3); no event from seqSched or schedSeq. Named checks the test declares: STD (require) ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSchedB.SeqCancelled(cancelledRow=0, row=2) count == 1 ; event schedSeqB.CS_SequenceCanceled(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 0 ; event seqSchedB.RowSkippedByCancel(row=1, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel(row=3, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel count == 2 ; event seqSchedB.SeqRun(row=1) count == 0 ; event seqSchedB.SeqRun(row=3) count == 0 ; event seqSchedB.SeqRun(row=2, fileName=short.bin) count == 1 ; event seqSchedB.SeqRun(row=4, fileName=short2.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1 ; event seqSchedB.SeqCancelled(row=2) precedes event seqSchedB.SeqRun(row=2) ; event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4) ; event seqSchedB.SeqCompleted(row=2, response=OK) count == 1 ; event seqSchedB.SeqCompleted(row=4, response=OK) count == 1 ; event seqSchedB.SeqCancelled count == 1 ; last(seqSchedB.RowsSkipped) == 2 ; last(seqSchedB.RowsExecuted) == 2 ; last(seqSchedB.RowsWaiting) == 0 ; event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; event seqSched.SeqRun count == 0 ; event seqSched.SeqCancelled count == 0 ; event seqSched.RowSkippedByCancel count == 0 ; event schedSeq.CS_SequenceCanceled count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.TableDumped count == 1 ; event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.TableDumped ; the data product file of seqSchedB dumped after short2.bin completed decodes to row 0 FAILED, rows 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING (helper) ; event seqSchedB.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqFailed count == 1 ; last(seqSchedB.RowsFailed) == 1 ; event seqSched.SeqFailed count == 0"
+   "evidence": "seqSchedB: Run(0) -> RowSkippedByCancel(1 for 2), RowSkippedByCancel(3 for 2), SeqCancelled(0 for 2) -> schedSeqB CS_SequenceCanceled(long.bin) -> Run(2) -> Run(4); no SeqRun(1) or SeqRun(3); no event from seqSched or schedSeq. Named checks the test declares: STD (require) ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSchedB.SeqCancelled(cancelledRow=0, row=2) count == 1 ; event schedSeqB.CS_SequenceCanceled(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 0 ; event seqSchedB.RowSkippedByCancel(row=1, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel(row=3, cancelRow=2) count == 1 ; event seqSchedB.RowSkippedByCancel count == 2 ; event seqSchedB.SeqRun(row=1) count == 0 ; event seqSchedB.SeqRun(row=3) count == 0 ; event seqSchedB.SeqRun(row=2, fileName=short.bin) count == 1 ; event seqSchedB.SeqRun(row=4, fileName=short2.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short.bin) count == 1 ; event schedSeqB.CS_SequenceComplete(fileName=short2.bin) count == 1 ; event seqSchedB.SeqCancelled(row=2) precedes event seqSchedB.SeqRun(row=2) ; event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4) ; event seqSchedB.SeqCompleted(row=2, response=OK) count == 1 ; event seqSchedB.SeqCompleted(row=4, response=OK) count == 1 ; event seqSchedB.SeqCancelled count == 1 ; last(seqSchedB.RowsSkipped) == 2 ; last(seqSchedB.RowsExecuted) == 2 ; last(seqSchedB.RowsWaiting) == 0 ; event seqSchedB.SeqCompleted(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; event seqSched.SeqRun count == 0 ; event seqSched.SeqCancelled count == 0 ; event seqSched.RowSkippedByCancel count == 0 ; event schedSeq.CS_SequenceCanceled count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.TableDumped count == 1 ; event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.TableDumped ; the data product file of seqSchedB dumped after short2.bin completed decodes to row 0 FAILED, rows 2 and 4 EXECUTED, rows 1 and 3 SKIPPED and every other row PENDING (helper) ; event seqSchedB.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqFailed count == 1 ; last(seqSchedB.RowsFailed) == 1 ; event seqSched.SeqFailed count == 0 ; event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1 ; event seqSchedB.RowWaiting(row=3, runningRow=0) count == 1"
   },
   {
    "id": "L2-14",
    "title": "Waiting order and SKIP_WHEN_RUNNING on the second instance",
-   "purpose": "On seqSchedB waiting rows run in the order they came due, then by index, and a SKIP_WHEN_RUNNING row due meanwhile is skipped. Each held WAIT_FOR_RUNNING row is reported once as waiting, and each run reports how far past due it is.",
+   "purpose": "On seqSchedB waiting rows run in the order they came due, then by index, and a SKIP_WHEN_RUNNING row due meanwhile is skipped. Each waiting WAIT_FOR_RUNNING row is reported once as waiting, and each run reports how far past due it is; the row whose sequence is refused is FAILED and the row waiting behind it is run all the same.",
    "covers": [
     "REQ-SeqScheduler-016",
     "REQ-SeqScheduler-045",
@@ -1920,7 +1936,8 @@
     "REQ-SeqScheduler-042",
     "REQ-SeqScheduler-074",
     "REQ-SeqScheduler-076",
-    "REQ-SeqScheduler-077"
+    "REQ-SeqScheduler-077",
+    "REQ-SeqScheduler-073"
    ],
    "covers_note": "",
    "setup": "As L2-10; schedSeq idle.",
@@ -1936,7 +1953,7 @@
     "action: read FSW time once, the group FSW time of the rows below",
     "Ref.seqSchedB.SET_ROW(1, group FSW time + 28 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(3, group FSW time + 25 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, SKIP_WHEN_RUNNING)",
-    "Ref.seqSchedB.SET_ROW(4, group FSW time + 22 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSchedB.SET_ROW(4, group FSW time + 22 s in TB_WORKSTATION_TIME, ABSOLUTE, missing.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(2, same time, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(0, group FSW time + 18 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
     "wait 44 s",
@@ -1963,15 +1980,23 @@
     },
     {
      "pred": "event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1",
-     "text": "row 1 comes due 10 s into the 20 s run of long.bin and is held: the event names it and the running row 0; the SKIP_WHEN_RUNNING row 3 is skipped and raises none (REQ-074)"
+     "text": "row 1 comes due 10 s into the 20 s run of long.bin and waits: the event names it and the running row 0; the SKIP_WHEN_RUNNING row 3 is skipped and raises none (REQ-074)"
     },
     {
-     "pred": "lateMs of seqSchedB.SeqRun(row=2) is at least 10000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper)",
-     "text": "row 2 waits from 4 s into the run of long.bin to its end with MAX_WAIT_SEC at 0 and is run (REQ-076); SeqRun gives that wait (REQ-077)"
+     "pred": "lateMs of seqSchedB.SeqRun(row=2) is at least 13000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper)",
+     "text": "row 2 waits from 4 s after long.bin is run to its completion report 20 s or more after the run, more than 13 s, with MAX_WAIT_SEC at 0, and is run (REQ-076); SeqRun gives that time (REQ-077)"
+    },
+    {
+     "pred": "event seqSchedB.SeqCompleted(row=4, response=EXECUTION_ERROR) count == 1",
+     "text": "missing.bin of row 4 is refused by schedSeqB, which reports EXECUTION_ERROR; row 1, waiting since the run of long.bin, is run after that report (\"event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.SeqRun(row=1)\"): the release after a completion that is not a success, on the second instance (REQ-014). Row 4 is FAILED with the response in SeqFailed (REQ-073)"
+    },
+    {
+     "pred": "event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it (helper)",
+     "text": "the wait is reported on the tick the row begins to wait, 10 s before long.bin ends, not at its end (REQ-074)"
     }
    ],
    "knobs": [],
-   "evidence": "seqSchedB: Run(0) -> RowSkippedBusy(3) -> Completed(0) -> Run(2) -> Run(4) -> Run(1). Named checks the test declares: STD (require) ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSchedB.RowSkippedBusy(row=3, runningRow=0) count == 1 ; event seqSchedB.SeqRun(row=3) count == 0 ; event seqSchedB.SeqRun(row=2, fileName=short2.bin) count == 1 ; event seqSchedB.SeqRun(row=4, fileName=short.bin) count == 1 ; event seqSchedB.SeqRun(row=1, fileName=short.bin) count == 1 ; event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4) ; event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.SeqRun(row=1) ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceCanceled count == 0 ; event seqSchedB.RowLate count == 0 ; event seqSchedB.RowSkippedByCancel count == 0 ; last(seqSchedB.RowsExecuted) == 4 ; last(seqSchedB.RowsSkipped) == 1 ; event seqSched.SeqRun count == 0 ; event seqSched.RowSkippedBusy count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.RowWaiting(row=2, runningRow=0) count == 1 ; event seqSchedB.RowWaiting(row=4, runningRow=0) count == 1 ; event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1 ; event seqSchedB.RowWaiting count == 3 ; event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.SeqCompleted(row=0) ; event seqSchedB.RowWaiting(row=3) count == 0 ; event seqSchedB.RowWaitExceeded count == 0 ; event seqSchedB.SeqFailed count == 0 ; event seqSched.RowWaiting count == 0 ; lateMs of seqSchedB.SeqRun(row=2) is at least 10000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper) ; lateMs of seqSchedB.SeqRun(row=1) is at least 5000 and within 1500 of the FSW time tag of that event less the time set in row 1 (helper)"
+   "evidence": "seqSchedB: Run(0) -> RowSkippedBusy(3) -> Completed(0) -> Run(2) -> Run(4) -> Completed(4, EXECUTION_ERROR), SeqFailed(4) -> Run(1). Named checks the test declares: STD (require) ; event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; event seqSchedB.RowSkippedBusy(row=3, runningRow=0) count == 1 ; event seqSchedB.SeqRun(row=3) count == 0 ; event seqSchedB.SeqRun(row=2, fileName=short2.bin) count == 1 ; event seqSchedB.SeqRun(row=4, fileName=missing.bin) count == 1 ; event seqSchedB.SeqRun(row=1, fileName=short.bin) count == 1 ; event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.SeqRun(row=4) ; event seqSchedB.SeqCompleted(row=4) precedes event seqSchedB.SeqRun(row=1) ; event schedSeqB.CS_SequenceComplete(fileName=long.bin) count == 1 ; event schedSeqB.CS_SequenceCanceled count == 0 ; event seqSchedB.RowLate count == 0 ; event seqSchedB.RowSkippedByCancel count == 0 ; last(seqSchedB.RowsExecuted) == 3 ; last(seqSchedB.RowsSkipped) == 1 ; event seqSched.SeqRun count == 0 ; event seqSched.RowSkippedBusy count == 0 ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; SeqSchedB samples >= 2 (require) ; every ABSOLUTE row set for a coming time was dispatched before that time (require) ; event seqSchedB.RowWaiting(row=2, runningRow=0) count == 1 ; event seqSchedB.RowWaiting(row=4, runningRow=0) count == 1 ; event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1 ; event seqSchedB.RowWaiting count == 3 ; event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.SeqCompleted(row=0) ; event seqSchedB.RowWaiting(row=3) count == 0 ; event seqSchedB.RowWaitExceeded count == 0 ; event seqSchedB.SeqFailed count == 1 ; event seqSched.RowWaiting count == 0 ; lateMs of seqSchedB.SeqRun(row=2) is at least 13000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper) ; lateMs of seqSchedB.SeqRun(row=1) is at least 5000 and within 1500 of the FSW time tag of that event less the time set in row 1 (helper) ; event seqSchedB.SeqCompleted(row=4, response=EXECUTION_ERROR) count == 1 ; event seqSchedB.SeqFailed(row=4, response=EXECUTION_ERROR) count == 1 ; last(seqSchedB.RowsFailed) == 1 ; event schedSeqB.CS_FileNotFound(fileName=missing.bin) count == 1 ; event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it (helper)"
   },
   {
    "id": "L3-1",
@@ -2819,8 +2844,8 @@
   },
   {
    "id": "L2-24",
-   "title": "Maximum wait: a held row is skipped",
-   "purpose": "With MAX_WAIT_SEC set to 6 on seqSched, a WAIT_FOR_RUNNING row held longer than that behind a long sequence is SKIPPED with a warning naming it and the running row and is never run, while a row held for less is run when the long sequence is reported complete, its run event giving how far past due it is.",
+   "title": "Maximum wait: a waiting row is skipped",
+   "purpose": "With MAX_WAIT_SEC set to 10 on seqSched, a WAIT_FOR_RUNNING row more than that long past due behind a long sequence is SKIPPED with a warning naming it and is never run, while a row waiting for less is run when the long sequence is reported complete, its run event giving how far past due it is.",
    "covers": [
     "REQ-SeqScheduler-075",
     "REQ-SeqScheduler-074",
@@ -2829,20 +2854,20 @@
     "REQ-SeqScheduler-019"
    ],
    "covers_note": "",
-   "setup": "Ref running >= 10 s, GDS attached, no sequence running on either sequencer; table file T-BASE written to the path in TABLE_FILE of seqSched; MAX_WAIT_SEC of both instances 0 (require). long.bin runs 20 s.",
+   "setup": "Ref running >= 10 s, GDS attached, no sequence running on either sequencer; table file T-BASE written to the path in TABLE_FILE of seqSched; MAX_WAIT_SEC of both instances 0 (require). long.bin is reported complete 20 to 23 s after it is run (a 20 s wait; the sequencer is on the 0.5 Hz rate group).",
    "procedure": [
     "CMD_NO_OP_STRING(420)",
     "action: write table file T-BASE",
     "Ref.seqSched.LOAD_TABLE()",
-    "Ref.seqSched.MAX_WAIT_SEC_PRM_SET(6)",
+    "Ref.seqSched.MAX_WAIT_SEC_PRM_SET(10)",
     "Ref.seqSched.SET_ROW_ENABLED(0, ENABLED)",
     "Ref.seqSched.SET_ROW_ENABLED(1, ENABLED)",
     "Ref.seqSched.SET_ROW_ENABLED(2, ENABLED)",
     "action: read FSW time once, the group FSW time of the rows below",
-    "Ref.seqSched.SET_ROW(2, group FSW time + 34 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSched.SET_ROW(2, group FSW time + 35 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSched.SET_ROW(1, group FSW time + 20 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSched.SET_ROW(0, group FSW time + 18 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
-    "wait 46 s",
+    "wait 50 s",
     "Ref.seqSched.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched and 2 SeqSchedB samples)",
@@ -2871,33 +2896,37 @@
    "metrics": [],
    "rationale": [
     {
-     "pred": "W: event seqSched.RowWaitExceeded(row=1, runningRow=0) count == 1",
-     "text": "row 1 is due 2 s into the 20 s run of long.bin and is held; the first tick that finds it more than 6 s past due skips it. The event names the row and the row whose sequence it waited for (REQ-075)"
+     "pred": "W: event seqSched.RowWaitExceeded(row=1) count == 1",
+     "text": "row 1 is due 2 s after long.bin is run and waits; the first tick that finds it more than 10 s past due skips it, 8 s or more before long.bin can be reported complete (REQ-075)"
     },
     {
-     "pred": "W: event seqSched.RowWaitExceeded(row=1) is time-tagged more than 6 s and at most 8 s after the time set in row 1 (helper)",
-     "text": "the skip is neither early nor a late one at the end of the run: more than 6 s, and no more than one tick period and the event latency after it. A component that never skipped, or skipped on the completion report 18 s after the row time, fails this check"
+     "pred": "W: event seqSched.RowWaitExceeded(row=1) is time-tagged more than 10 s and at most 12 s after the time set in row 1 (helper)",
+     "text": "the skip is neither early nor a late one at the completion report: more than 10 s, and no more than one tick period (1 s) and the event latency after it. A component that never skipped, or skipped only on the completion report 18 s or more after the row time, fails this check; so does one that used the limit of the other instance (12 s)"
     },
     {
      "pred": "W: event seqSched.SeqRun(row=1) count == 0",
      "text": "the skipped row is not run when long.bin completes: the completion report runs row 2 instead (REQ-075, \"its sequence not run\")"
     },
     {
-     "pred": "W: lateMs of seqSched.SeqRun(row=2) is at least 2000, at most 6000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper)",
-     "text": "row 2 is due 16 s into the run and is held some 4 s, less than 6 s: it is run on the completion report (REQ-014, the release), so the limit skips by time held, not every held row. Its SeqRun gives that wait (REQ-077)"
+     "pred": "W: lateMs of seqSched.SeqRun(row=2) is at least 2000, below 10000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper)",
+     "text": "row 2 is due 17 s after row 0; long.bin is run within 1 s of the time of row 0 and reported complete 20 to 23 s later, and row 2 is run on the next tick: 3 to 8 s past due, less than 10 s, in either phase of the 0.5 Hz sequencer tick. It is run (REQ-014, the release), so the limit skips by time past due, not every waiting row. Its SeqRun gives that time (REQ-077)"
     },
     {
-     "pred": "W: the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(6) completed with OK before SeqRun(row=0) (helper)",
+     "pred": "W: event seqSched.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it (helper)",
+     "text": "the wait is reported on the tick the row begins to wait, not later in the run or at its end: one tick period and the event latency (REQ-074)"
+    },
+    {
+     "pred": "W: the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(10) completed with OK before SeqRun(row=0) (helper)",
      "text": "the limit in effect is the one the test set, by a command of the record; the clean-up window sets 0 again, and the parameter require of the next test fails if it did not"
     }
    ],
    "knobs": [],
-   "evidence": "seqSched: Run(0) -> RowWaiting(1 for 0) -> RowWaitExceeded(1 for 0) -> RowWaiting(2 for 0) -> Completed(0, OK) -> Run(2) -> Completed(2, OK); no SeqRun(1); product: row 1 SKIPPED. Named checks the test declares: W: STD (require) ; C: both markers present (require) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched or skipped as the test expects no earlier than that time (require) ; W: event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; W: event seqSched.RowWaiting(row=1, runningRow=0) count == 1 ; W: event seqSched.RowWaiting(row=2, runningRow=0) count == 1 ; W: event seqSched.RowWaiting count == 2 ; W: event seqSched.RowWaitExceeded(row=1, runningRow=0) count == 1 ; W: event seqSched.RowWaitExceeded count == 1 ; W: event seqSched.RowWaitExceeded(row=1) is time-tagged more than 6 s and at most 8 s after the time set in row 1 (helper) ; W: event seqSched.RowWaiting(row=1) precedes event seqSched.RowWaitExceeded(row=1) ; W: event seqSched.RowWaitExceeded(row=1) precedes event seqSched.SeqCompleted(row=0) ; W: event seqSched.SeqRun(row=1) count == 0 ; W: event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; W: event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1 ; W: event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=2) ; W: event seqSched.SeqCompleted(row=2, response=OK) count == 1 ; W: lateMs of seqSched.SeqRun(row=2) is at least 2000, at most 6000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper) ; W: event seqSched.SeqRun count == 2 ; W: event seqSched.RowLate count == 0 ; W: event seqSched.SeqFailed count == 0 ; W: last(seqSched.RowsSkipped) == 1 ; W: last(seqSched.RowsWaiting) == 0 ; W: event seqSched.SeqCompleted(row=2) precedes event seqSched.TableDumped ; W: the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING (helper) ; W: the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(6) completed with OK before SeqRun(row=0) (helper) ; W: event seqSchedB.SeqRun count == 0 ; C: the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(0) completed with OK (helper) ; C: event seqSched.TableLoaded(rows=16) count == 1"
+   "evidence": "seqSched: Run(0) -> RowWaiting(1 for 0) -> RowWaitExceeded(1) -> RowWaiting(2 for 0) -> Completed(0, OK) -> Run(2) -> Completed(2, OK); no SeqRun(1); product: row 1 SKIPPED. Named checks the test declares: W: STD (require) ; C: both markers present (require) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched or skipped as the test expects no earlier than that time (require) ; W: event seqSched.SeqRun(row=0, fileName=long.bin) count == 1 ; W: event seqSched.RowWaiting(row=1, runningRow=0) count == 1 ; W: event seqSched.RowWaiting(row=2, runningRow=0) count == 1 ; W: event seqSched.RowWaiting count == 2 ; W: event seqSched.RowWaitExceeded(row=1) count == 1 ; W: event seqSched.RowWaitExceeded count == 1 ; W: event seqSched.RowWaitExceeded(row=1) is time-tagged more than 10 s and at most 12 s after the time set in row 1 (helper) ; W: event seqSched.RowWaiting(row=1) precedes event seqSched.RowWaitExceeded(row=1) ; W: event seqSched.RowWaitExceeded(row=1) precedes event seqSched.SeqCompleted(row=0) ; W: event seqSched.SeqRun(row=1) count == 0 ; W: event seqSched.SeqCompleted(row=0, response=OK) count == 1 ; W: event seqSched.SeqRun(row=2, fileName=short2.bin) count == 1 ; W: event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqRun(row=2) ; W: event seqSched.SeqCompleted(row=2, response=OK) count == 1 ; W: lateMs of seqSched.SeqRun(row=2) is at least 2000, below 10000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper) ; W: event seqSched.SeqRun count == 2 ; W: event seqSched.RowLate count == 0 ; W: event seqSched.SeqFailed count == 0 ; W: last(seqSched.RowsSkipped) == 1 ; W: last(seqSched.RowsWaiting) == 0 ; W: event seqSched.SeqCompleted(row=2) precedes event seqSched.TableDumped ; W: the data product file dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING (helper) ; W: the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(10) completed with OK before SeqRun(row=0) (helper) ; W: event seqSchedB.SeqRun count == 0 ; C: the command Ref.seqSched.MAX_WAIT_SEC_PRM_SET(0) completed with OK (helper) ; C: event seqSched.TableLoaded(rows=16) count == 1 ; W: event seqSched.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it (helper) ; W: event seqSched.RowWaiting(row=2) is time-tagged no earlier than the time set in row 2 and at most 2 s after it (helper) ; W: event seqSched.RowWaiting(row=2) precedes event seqSched.SeqCompleted(row=0)"
   },
   {
    "id": "L2-25",
    "title": "Maximum wait on the second instance",
-   "purpose": "With MAX_WAIT_SEC set to 4 on seqSchedB, a WAIT_FOR_RUNNING row held longer than that behind a long sequence is SKIPPED with a warning naming it and the running row and is never run, while a row held for less is run when the long sequence is reported complete, its run event giving how far past due it is.",
+   "purpose": "With MAX_WAIT_SEC set to 12 on seqSchedB, a WAIT_FOR_RUNNING row more than that long past due behind a long sequence is SKIPPED with a warning naming it and is never run, while a row waiting for less is run when the long sequence is reported complete, its run event giving how far past due it is.",
    "covers": [
     "REQ-SeqScheduler-075",
     "REQ-SeqScheduler-074",
@@ -2905,20 +2934,20 @@
     "REQ-SeqScheduler-042"
    ],
    "covers_note": "",
-   "setup": "Ref running >= 10 s, GDS attached, no sequence running on either sequencer; table file T-BASE-B written to the path in TABLE_FILE of seqSchedB; MAX_WAIT_SEC of both instances 0 (require). long.bin runs 20 s.",
+   "setup": "Ref running >= 10 s, GDS attached, no sequence running on either sequencer; table file T-BASE-B written to the path in TABLE_FILE of seqSchedB; MAX_WAIT_SEC of both instances 0 (require). long.bin is reported complete 20 to 23 s after it is run (a 20 s wait; the sequencer is on the 0.5 Hz rate group).",
    "procedure": [
     "CMD_NO_OP_STRING(430)",
     "action: write table file T-BASE-B",
     "Ref.seqSchedB.LOAD_TABLE()",
-    "Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(4)",
+    "Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12)",
     "Ref.seqSchedB.SET_ROW_ENABLED(0, ENABLED)",
     "Ref.seqSchedB.SET_ROW_ENABLED(1, ENABLED)",
     "Ref.seqSchedB.SET_ROW_ENABLED(2, ENABLED)",
     "action: read FSW time once, the group FSW time of the rows below",
-    "Ref.seqSchedB.SET_ROW(2, group FSW time + 34 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
+    "Ref.seqSchedB.SET_ROW(2, group FSW time + 35 s in TB_WORKSTATION_TIME, ABSOLUTE, short2.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(1, group FSW time + 20 s in TB_WORKSTATION_TIME, ABSOLUTE, short.bin, WAIT_FOR_RUNNING)",
     "Ref.seqSchedB.SET_ROW(0, group FSW time + 18 s in TB_WORKSTATION_TIME, ABSOLUTE, long.bin, WAIT_FOR_RUNNING)",
-    "wait 46 s",
+    "wait 50 s",
     "Ref.seqSchedB.DUMP_TABLE()",
     "wait for DataProducts.dpWriter.FileWritten",
     "bracket (2 SeqSched and 2 SeqSchedB samples)",
@@ -2947,28 +2976,32 @@
    "metrics": [],
    "rationale": [
     {
-     "pred": "W: event seqSchedB.RowWaitExceeded(row=1, runningRow=0) count == 1",
-     "text": "row 1 is due 2 s into the 20 s run of long.bin and is held; the first tick that finds it more than 4 s past due skips it. The event names the row and the row whose sequence it waited for (REQ-075)"
+     "pred": "W: event seqSchedB.RowWaitExceeded(row=1) count == 1",
+     "text": "row 1 is due 2 s after long.bin is run and waits; the first tick that finds it more than 12 s past due skips it, 8 s or more before long.bin can be reported complete (REQ-075)"
     },
     {
-     "pred": "W: event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 4 s and at most 6 s after the time set in row 1 (helper)",
-     "text": "the skip is neither early nor a late one at the end of the run: more than 4 s, and no more than one tick period and the event latency after it. A component that never skipped, or skipped on the completion report 18 s after the row time, fails this check"
+     "pred": "W: event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 12 s and at most 14 s after the time set in row 1 (helper)",
+     "text": "the skip is neither early nor a late one at the completion report: more than 12 s, and no more than one tick period (1 s) and the event latency after it. A component that never skipped, or skipped only on the completion report 18 s or more after the row time, fails this check; so does one that used the limit of the other instance (10 s)"
     },
     {
      "pred": "W: event seqSchedB.SeqRun(row=1) count == 0",
      "text": "the skipped row is not run when long.bin completes: the completion report runs row 2 instead (REQ-075, \"its sequence not run\")"
     },
     {
-     "pred": "W: lateMs of seqSchedB.SeqRun(row=2) is at least 2000, at most 4000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper)",
-     "text": "row 2 is due 16 s into the run and is held some 4 s, less than 4 s: it is run on the completion report (REQ-014, the release), so the limit skips by time held, not every held row. Its SeqRun gives that wait (REQ-077)"
+     "pred": "W: lateMs of seqSchedB.SeqRun(row=2) is at least 2000, below 12000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper)",
+     "text": "row 2 is due 17 s after row 0; long.bin is run within 1 s of the time of row 0 and reported complete 20 to 23 s later, and row 2 is run on the next tick: 3 to 8 s past due, less than 12 s, in either phase of the 0.5 Hz sequencer tick. It is run (REQ-014, the release), so the limit skips by time past due, not every waiting row. Its SeqRun gives that time (REQ-077)"
     },
     {
-     "pred": "W: the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(4) completed with OK before SeqRun(row=0) (helper)",
+     "pred": "W: event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it (helper)",
+     "text": "the wait is reported on the tick the row begins to wait, not later in the run or at its end: one tick period and the event latency (REQ-074)"
+    },
+    {
+     "pred": "W: the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12) completed with OK before SeqRun(row=0) (helper)",
      "text": "the limit in effect is the one the test set, by a command of the record; the clean-up window sets 0 again, and the parameter require of the next test fails if it did not"
     }
    ],
    "knobs": [],
-   "evidence": "seqSchedB: Run(0) -> RowWaiting(1 for 0) -> RowWaitExceeded(1 for 0) -> RowWaiting(2 for 0) -> Completed(0, OK) -> Run(2) -> Completed(2, OK); no SeqRun(1); product: row 1 SKIPPED. Named checks the test declares: W: STD (require) ; C: both markers present (require) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched or skipped as the test expects no earlier than that time (require) ; W: event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; W: event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1 ; W: event seqSchedB.RowWaiting(row=2, runningRow=0) count == 1 ; W: event seqSchedB.RowWaiting count == 2 ; W: event seqSchedB.RowWaitExceeded(row=1, runningRow=0) count == 1 ; W: event seqSchedB.RowWaitExceeded count == 1 ; W: event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 4 s and at most 6 s after the time set in row 1 (helper) ; W: event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.RowWaitExceeded(row=1) ; W: event seqSchedB.RowWaitExceeded(row=1) precedes event seqSchedB.SeqCompleted(row=0) ; W: event seqSchedB.SeqRun(row=1) count == 0 ; W: event seqSchedB.SeqCompleted(row=0, response=OK) count == 1 ; W: event seqSchedB.SeqRun(row=2, fileName=short2.bin) count == 1 ; W: event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; W: event seqSchedB.SeqCompleted(row=2, response=OK) count == 1 ; W: lateMs of seqSchedB.SeqRun(row=2) is at least 2000, at most 4000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper) ; W: event seqSchedB.SeqRun count == 2 ; W: event seqSchedB.RowLate count == 0 ; W: event seqSchedB.SeqFailed count == 0 ; W: last(seqSchedB.RowsSkipped) == 1 ; W: last(seqSchedB.RowsWaiting) == 0 ; W: event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.TableDumped ; W: the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING (helper) ; W: the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(4) completed with OK before SeqRun(row=0) (helper) ; W: event seqSched.SeqRun count == 0 ; C: the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(0) completed with OK (helper) ; C: event seqSchedB.TableLoaded(rows=16) count == 1"
+   "evidence": "seqSchedB: Run(0) -> RowWaiting(1 for 0) -> RowWaitExceeded(1) -> RowWaiting(2 for 0) -> Completed(0, OK) -> Run(2) -> Completed(2, OK); no SeqRun(1); product: row 1 SKIPPED. Named checks the test declares: W: STD (require) ; C: both markers present (require) ; Ref.schedSeq and Ref.schedSeqB idle at the opening marker (require) ; TABLE_FILE, LATE_TOLERANCE_SEC and MAX_WAIT_SEC of Ref.seqSched and Ref.seqSchedB hold their plan values at the opening marker (require) ; each 'FSW time + N s' is taken from the newest recorded event, logged <= 2 s before the reading (require) ; W: every ABSOLUTE row set for a coming time was dispatched or skipped as the test expects no earlier than that time (require) ; W: event seqSchedB.SeqRun(row=0, fileName=long.bin) count == 1 ; W: event seqSchedB.RowWaiting(row=1, runningRow=0) count == 1 ; W: event seqSchedB.RowWaiting(row=2, runningRow=0) count == 1 ; W: event seqSchedB.RowWaiting count == 2 ; W: event seqSchedB.RowWaitExceeded(row=1) count == 1 ; W: event seqSchedB.RowWaitExceeded count == 1 ; W: event seqSchedB.RowWaitExceeded(row=1) is time-tagged more than 12 s and at most 14 s after the time set in row 1 (helper) ; W: event seqSchedB.RowWaiting(row=1) precedes event seqSchedB.RowWaitExceeded(row=1) ; W: event seqSchedB.RowWaitExceeded(row=1) precedes event seqSchedB.SeqCompleted(row=0) ; W: event seqSchedB.SeqRun(row=1) count == 0 ; W: event seqSchedB.SeqCompleted(row=0, response=OK) count == 1 ; W: event seqSchedB.SeqRun(row=2, fileName=short2.bin) count == 1 ; W: event seqSchedB.SeqCompleted(row=0) precedes event seqSchedB.SeqRun(row=2) ; W: event seqSchedB.SeqCompleted(row=2, response=OK) count == 1 ; W: lateMs of seqSchedB.SeqRun(row=2) is at least 2000, below 12000 and within 1500 of the FSW time tag of that event less the time set in row 2 (helper) ; W: event seqSchedB.SeqRun count == 2 ; W: event seqSchedB.RowLate count == 0 ; W: event seqSchedB.SeqFailed count == 0 ; W: last(seqSchedB.RowsSkipped) == 1 ; W: last(seqSchedB.RowsWaiting) == 0 ; W: event seqSchedB.SeqCompleted(row=2) precedes event seqSchedB.TableDumped ; W: the data product file of seqSchedB dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, row 1 SKIPPED and every other row PENDING (helper) ; W: the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(12) completed with OK before SeqRun(row=0) (helper) ; W: event seqSched.SeqRun count == 0 ; C: the command Ref.seqSchedB.MAX_WAIT_SEC_PRM_SET(0) completed with OK (helper) ; C: event seqSchedB.TableLoaded(rows=16) count == 1 ; W: event seqSchedB.RowWaiting(row=1) is time-tagged no earlier than the time set in row 1 and at most 2 s after it (helper) ; W: event seqSchedB.RowWaiting(row=2) is time-tagged no earlier than the time set in row 2 and at most 2 s after it (helper) ; W: event seqSchedB.RowWaiting(row=2) precedes event seqSchedB.SeqCompleted(row=0)"
   },
   {
    "id": "L5-1",
