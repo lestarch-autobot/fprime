@@ -28,6 +28,7 @@ L2_2_NOT_RUN = [
     "row 0 run no earlier than the time set in the row",
     "row 0 run no later than 3 s after the time set in the row",
     "the data product file dumped after short.bin completed decodes to row 0 EXECUTED and every other row PENDING",
+    "lateMs of SeqRun(row=0) is below 2000",
 ]
 # SET_ROW arguments: row, time, mode, fileName, busyPolicy
 ROW, TIME, MODE, FILE, POLICY = range(5)
@@ -424,6 +425,60 @@ def query_other_instance(test_id, command_name, args):
 
 # Per test: QUERY_UPCOMING commands seen so far by query_other_instance (process lifetime, as _SEEN)
 _QUERIES = {}
+
+
+@planted_fault(
+    "no_max_wait",
+    applies_to=["L2-24", "L2-25"],
+    cls="stimulus",
+    mechanism="MAX_WAIT_SEC_PRM_SET is sent with 0 (no limit) in place of the limit of the test; row 1 is not skipped at the limit and runs when long.bin completes",
+    fails={
+        test: [
+            f"event {inst}.RowWaitExceeded(row=1) count == 1",
+            f"event {inst}.RowWaitExceeded count == 1",
+            f"event {inst}.RowWaitExceeded(row=1) is time-tagged {low} and at most {high} s after the time set in row 1",
+            f"event {inst}.RowWaiting(row=1) precedes event {inst}.RowWaitExceeded(row=1)",
+            f"event {inst}.RowWaitExceeded(row=1) precedes event {inst}.SeqCompleted(row=0)",
+            f"event {inst}.SeqRun(row=1) count == 0",
+            f"event {inst}.SeqRun count == 2",
+            f"last({inst}.RowsSkipped) == 1",
+            f"the data product file{of} dumped after short2.bin completed decodes to rows 0 and 2 EXECUTED, "
+            "row 1 SKIPPED and every other row PENDING",
+            f"the command Ref.{inst}.MAX_WAIT_SEC_PRM_SET({limit}) completed with OK before SeqRun(row=0)",
+        ]
+        for test, inst, low, high, of, limit in (
+            ("L2-24", "seqSched", "at least 9.5 s", "11.5", "", 10),
+            ("L2-25", "seqSchedB", "more than 11.5 s", "14", " of seqSchedB", 12),
+        )
+    },
+)
+def no_max_wait(test_id, command_name, args):
+    if command_name in (S + ".MAX_WAIT_SEC_PRM_SET", B + ".MAX_WAIT_SEC_PRM_SET") and str(args[0]) != "0":
+        return ["0"]
+    return None
+
+
+@planted_fault(
+    "failing_seq_present",
+    applies_to=["L2-14"],
+    cls="stimulus",
+    mechanism="the SET_ROW naming missing.bin is sent with short.bin; the sequence of row 4 is found and completes with OK, so the row is EXECUTED and not FAILED",
+    fails={
+        "L2-14": [
+            "event seqSchedB.SeqRun(row=4, fileName=missing.bin) count == 1",
+            "event seqSchedB.SeqCompleted(row=4, response=EXECUTION_ERROR) count == 1",
+            "event seqSchedB.SeqFailed(row=4, response=EXECUTION_ERROR) count == 1",
+            "event seqSchedB.SeqFailed count == 1",
+            "last(seqSchedB.RowsFailed) == 1",
+            "last(seqSchedB.RowsExecuted) == 3",
+            "event schedSeqB.CS_FileNotFound(fileName=missing.bin) count == 1",
+        ],
+    },
+)
+def failing_seq_present(test_id, command_name, args):
+    if command_name == B + ".SET_ROW" and args[FILE] == "missing.bin":
+        return list(args[:FILE]) + ["short.bin", args[POLICY]]
+    return None
 
 
 @helper("commands_dispatched")

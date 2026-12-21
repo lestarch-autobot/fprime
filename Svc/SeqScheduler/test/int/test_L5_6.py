@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("069 067 020 040"))
+@pytest.mark.req(*reqs("069 067 040 073 019 041"))
 def test_L5_6(window, send, bench, check, require):
     bench.action("remove_files")
     try:
@@ -56,16 +56,21 @@ def test_L5_6(window, send, bench, check, require):
             )
             check("event seqSched.SeqDoneUnexpected count == 0")
             check("event seqSched.RowLate count == 0")
-            check("last(seqSched.RowsExecuted) == 1")
+            check("last(seqSched.RowsExecuted) == 0")
             check("last(seqSched.RowsPending) == 15")
             check("last(seqSched.RunningRow) == 16")
             check("event seqSched.TableDumped count == 1")
             require(NEW_PRODUCTS, new_products(1))
             check(
-                "the data product file dumped after the completion report decodes to row 0 EXECUTED and every other "
+                "the data product file dumped after the completion report decodes to row 0 FAILED and every other "
                 "row PENDING",
-                product_states(0, 1, {0: "EXECUTED"}),
+                product_states(0, 1, {0: "FAILED"}),
             )
+            check("event seqSched.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1")
+            check("event seqSched.SeqFailed count == 1")
+            check("event seqSched.SeqCompleted(row=0) precedes event seqSched.SeqFailed(row=0)")
+            check("last(seqSched.RowsFailed) == 1")
+            check("last(seqSched.LastExecutedRow) == 0")
             check("last(seqSched.TableLoaded) == True")
     finally:
         with window(551, 552):

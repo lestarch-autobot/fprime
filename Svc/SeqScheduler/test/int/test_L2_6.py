@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("013 014 017 045 012 040 041 019 020"))
+@pytest.mark.req(*reqs("013 014 017 045 012 040 041 019 020 073 074 076 077"))
 def test_L2_6(window, send, bench, check, require):
     with window(250, 251):
         require("STD")
@@ -67,7 +67,7 @@ def test_L2_6(window, send, bench, check, require):
             "event schedSeq.CS_FileNotFound(fileName=missing.bin)"
         )
         check("row 1 run at least 15 s after row 0", run_gap(0, 1, 15))
-        check("last(seqSched.RowsExecuted) == 3")
+        check("last(seqSched.RowsExecuted) == 2")
         check("event seqSched.TableDumped count == 2")
         require(NEW_PRODUCTS, new_products(2))
         check(
@@ -79,13 +79,35 @@ def test_L2_6(window, send, bench, check, require):
             product_states(0, 2, {0: "EXECUTING"}),
         )
         check(
-            "the data product file dumped after the last completion decodes to rows 0, 1 and 2 EXECUTED and every "
-            "other row PENDING",
-            product_states(1, 2, {0: "EXECUTED", 1: "EXECUTED", 2: "EXECUTED"}),
+            "the data product file dumped after the last completion decodes to rows 0 and 2 EXECUTED, row 1 FAILED and "
+            "every other row PENDING",
+            product_states(1, 2, {0: "EXECUTED", 1: "FAILED", 2: "EXECUTED"}),
         )
         check("last(seqSched.RowsWaiting) == 0")
         check(
             "a SeqSched sample time-tagged between SeqRun(row=0) and SeqCompleted(row=0) holds RowsWaiting == 2 "
             "and RunningRow == 0",
             sample_while_running(0, 2),
+        )
+        check("event seqSched.RowWaiting(row=1, runningRow=0) count == 1")
+        check("event seqSched.RowWaiting(row=2, runningRow=0) count == 1")
+        check("event seqSched.RowWaiting count == 2")
+        check("event seqSched.RowWaiting(row=1) precedes event seqSched.SeqCompleted(row=0)")
+        check("event seqSched.RowWaiting(row=2) precedes event seqSched.SeqCompleted(row=0)")
+        check("event seqSched.SeqFailed(row=1, response=EXECUTION_ERROR) count == 1")
+        check("event seqSched.SeqFailed count == 1")
+        check("event seqSched.SeqCompleted(row=1) precedes event seqSched.SeqFailed(row=1)")
+        check("last(seqSched.RowsFailed) == 1")
+        check("event seqSched.RowWaitExceeded count == 0")
+        check(
+            "lateMs of SeqRun(row=0) is below 2000",
+            late_ms_below(0, 2000),
+        )
+        check(
+            "lateMs of SeqRun(row=1) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 1",
+            late_ms_matches(1, 15000),
+        )
+        check(
+            "lateMs of SeqRun(row=2) is at least 15000 and within 1500 of the FSW time tag of that event less the time set in row 2",
+            late_ms_matches(2, 15000),
         )

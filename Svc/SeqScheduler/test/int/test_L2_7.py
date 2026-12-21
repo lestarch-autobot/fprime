@@ -4,7 +4,7 @@ import pytest
 from seqsched_common import *  # noqa: F401,F403
 
 
-@pytest.mark.req(*reqs("015 013 060"))
+@pytest.mark.req(*reqs("015 013 060 073"))
 def test_L2_7(window, send, bench, check, require):
     with window(260, 261):
         require("STD")
@@ -68,7 +68,11 @@ def test_L2_7(window, send, bench, check, require):
         )
         require(NEW_PRODUCTS, new_products(1))
         check(
-            "the data product file dumped after short.bin completed decodes to rows 0 and 1 EXECUTED, row 2 "
+            "the data product file dumped after short.bin completed decodes to row 0 FAILED, row 1 EXECUTED, row 2 "
             "SKIPPED and every other row PENDING",
-            product_states(0, 1, {0: "EXECUTED", 1: "EXECUTED", 2: "SKIPPED"}),
+            product_states(0, 1, {0: "FAILED", 1: "EXECUTED", 2: "SKIPPED"}),
         )
+        check("event seqSched.SeqFailed(row=0, response=EXECUTION_ERROR) count == 1")
+        check("event seqSched.SeqFailed count == 1")
+        check("event seqSched.RowWaiting(row=2, runningRow=0) count == 1")
+        check("event seqSched.RowWaiting count == 1")
