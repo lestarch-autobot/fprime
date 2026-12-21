@@ -37,7 +37,6 @@ module Ref {
     instance rateGroup3Comp
     instance rateGroupDriverComp
     instance typeDemo
-    instance apidSequenceTester
     instance systemResources
     instance dpDemo
     instance linuxTimer
@@ -145,12 +144,6 @@ module Ref {
 
       wasmSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
       wasmSeq.getParam ->   FileHandling.prmDb.getPrm
-    }
-
-    # Test harness: a second caller of the APID sequence count ports, driven by command
-    connections ApidSequenceTest {
-      apidSequenceTester.validateOut -> ComCcsds.apidSequenceValidator.validateApidSeqCountIn
-      apidSequenceTester.requestOut -> ComCcsds.apidSequenceGenerator.getApidSeqCountIn
     }
 
     connections ComCcsds_CdhCore {
