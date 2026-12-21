@@ -17,9 +17,10 @@ module Svc {
     @ State of a row
     enum RowState : U8 {
       PENDING = 0 @< Not yet run or skipped
-      EXECUTED = 1 @< Sequence was run and is reported complete
+      EXECUTED = 1 @< Sequence was run and is reported complete with response OK
       SKIPPED = 2 @< Passed without a run
       EXECUTING = 3 @< Sequence was run and is not yet reported complete
+    FAILED = 4 @< Sequence was run and is reported complete with a response other than OK
     }
 
     @ What a row does when it comes due while a sequence run by this component is running
@@ -179,6 +180,12 @@ module Svc {
       set opcode 0x0A \
       save opcode 0x0B
 
+    @ Seconds past due beyond which a row held under its busy policy is
+    @ skipped; 0 is no limit (SDD 3.5.2)
+    param MAX_WAIT_SEC: U32 default 0 \
+      set opcode 0x0E \
+      save opcode 0x0F
+
 
     # ----------------------------------------------------------------------
     # Events
@@ -209,8 +216,12 @@ module Svc {
       severity warning high format "Failed to save sequence schedule table {}: {}"
 
     @ Sequence of a row run
-    event SeqRun(row: FwSizeType, fileName: string size FileNameStringSize) \
-      severity activity high format "Row {} ran sequence {}"
+    event SeqRun(
+      row: FwSizeType
+      fileName: string size FileNameStringSize
+      lateMs: U64 @< Milliseconds by which the run is past the row's due time
+    ) \
+      severity activity high format "Row {} ran sequence {}, {} ms past due"
 
     @ Sequence of a row completed
     event SeqCompleted(row: FwSizeType, response: Fw.CmdResponse) \
@@ -314,6 +325,20 @@ module Svc {
     event TableValidationSeqFilesNotReported(count: FwSizeType) \
       severity warning high format "{} more rows with a sequence file that cannot be opened"
 
+    # The events below follow the earlier ones so that the earlier identifiers stay as they were
+
+    @ Sequence of a row reported complete with a response other than OK; the row is FAILED
+    event SeqFailed(row: FwSizeType, response: Fw.CmdResponse) \
+      severity warning low format "Row {} sequence failed: {}"
+
+    @ WAIT_FOR_RUNNING row came due while a sequence was running and is held
+    event RowWaiting(row: FwSizeType, runningRow: FwSizeType) \
+      severity activity high format "Row {} waiting: row {} sequence running"
+
+    @ Held row found more than MAX_WAIT_SEC past due and skipped
+    event RowWaitExceeded(row: FwSizeType, runningRow: FwSizeType) \
+      severity warning low format "Row {} skipped: waited beyond the maximum for row {} sequence"
+
     # ----------------------------------------------------------------------
     # Telemetry
     # ----------------------------------------------------------------------
@@ -347,6 +372,9 @@ module Svc {
 
     @ Count of SKIPPED rows
     telemetry RowsSkipped: FwSizeType
+
+    @ Count of FAILED rows
+    telemetry RowsFailed: FwSizeType
 
     # ----------------------------------------------------------------------
     # Data products
