@@ -5,13 +5,14 @@ This guide shows how to develop an F´ component with an AI coding agent using a
 This guide covers a single component. The agent also drafts a system test plan and writes component integration tests as part of the same process; those, system-level testing, and whole-project development are outside the scope of this guide.
 
 *Contents*
+
 1. [Prerequisites](#prerequisites)
 2. [Overview](#overview)
-3. [Step 1 - Make the Request](#step-1---make-the-request)
-4. [Step 2 - Let the Agent Design](#step-2---let-the-agent-design)
-5. [Step 3 - Approve the SDD](#step-3---approve-the-sdd)
-6. [Step 4 - Let the Agent Iterate](#step-4---let-the-agent-iterate)
-7. [Step 5 - Perform the Final Review](#step-5---perform-the-final-review)
+3. [Step 1: Make the Request](#step-1-make-the-request)
+4. [Step 2: Let the Agent Design](#step-2-let-the-agent-design)
+5. [Step 3: Approve the SDD](#step-3-approve-the-sdd)
+6. [Step 4: Let the Agent Iterate](#step-4-let-the-agent-iterate)
+7. [Step 5: Perform the Final Review](#step-5-perform-the-final-review)
 8. [Best Practices](#best-practices)
 9. [Additional Resources](#additional-resources)
 
@@ -35,14 +36,14 @@ The approach rests on three concepts:
 | Concept | Meaning |
 |---|---|
 | Skills codify the standards | A *skill* is a short, version-controlled procedure that tells an agent how to do one job. F´ keeps its requirements, FPP design, C++, and unit-test standards as skills in [`.claude/skills/`](https://github.com/nasa/fprime/tree/devel/.claude/skills), listed in [`AGENTS.md`](https://github.com/nasa/fprime/blob/devel/AGENTS.md). The agent follows them instead of improvising. |
-| Adversarial review | An agent that reviews its own work tends to agree with it. Each artifact is reviewed by a *separate* agent session whose job is to find what is wrong. The author fixes the *must-fix* findings and the reviewer verifies the fixes. A review the author performed on its own work does not count. |
-| Gating unit tests | The unit-test list is written from the requirements and the FPP model before implementation and approved with the design. Each test is written before the code it exercises, implementation is not complete until `fprime-util check` passes, and the agent never weakens a test to make it pass. |
+| Adversarial review | An agent that reviews its own work tends to agree with it. Each artifact is reviewed by a *separate* agent session whose job is to find what is wrong. The author fixes the *must-fix* findings and the reviewer verifies the fixes. A review the author performed on its own work does not pass a gate. |
+| Gating unit tests | The unit-test list is written from the requirements and the FPP model before implementation and approved by you before any code is written. Each test is written before the code it exercises, implementation is not complete until `fprime-util check` passes, and the agent never weakens a test to make it pass. |
 
 The process has two phases and three human stages:
 
 ```
 Request → requirements → FPP model → test list → code + unit tests ⇄ review → Final review
-          └── DESIGN (each reviewed, then approved) ──┘   └─ DEVELOPMENT (bounded loop) ─┘
+          └───── DESIGN (approve each) ──────┘   └── DEVELOPMENT (loop) ──┘
 ```
 
 | Human stage | When | What you read | What you decide |
@@ -55,7 +56,7 @@ The agent runs everything else and returns to you between stages only when it ca
 
 ---
 
-## Step 1 - Make the Request
+## Step 1: Make the Request
 
 Start the [`fprime-development`](https://github.com/nasa/fprime/blob/devel/.claude/agents/fprime-development.md) agent and ask it to use the [`fprime-iterative-development`](https://github.com/nasa/fprime/blob/devel/.claude/skills/fprime-iterative-development/SKILL.md) skill. Claude Code and GitHub Copilot start the agent by name; in any other tool, open a fresh session and tell the agent to read that file and follow it. State what the component must do, where it lives, and any constraint the agent cannot discover from the repository.
 
@@ -66,9 +67,9 @@ The agent replies with its loop plan: the scope, the tests it will run, the revi
 
 ---
 
-## Step 2 - Let the Agent Design
+## Step 2: Let the Agent Design
 
-The agent writes three SDD sections in order. Each is closed by an adversarial review, three rounds by default, and then approved by you (Step 3) before the next begins:
+The agent writes three SDD sections in order. Each is followed by an adversarial review, three rounds by default, and then approved by you (Step 3) before the next begins:
 
 1. **Requirements**: a table of one-sentence, verifiable requirements.
 2. **Design**: the `.fpp` model and the `docs/sdd.md` draft.
@@ -78,24 +79,24 @@ No implementation or test code is written in this step. If a review finds behavi
 
 ---
 
-## Step 3 - Approve the SDD
+## Step 3: Approve the SDD
 
-The agent stops for your approval as each section's review closes. Review the section as you would a human-written design:
+The agent stops for your approval as each section's review ends. Review the section as you would a human-written design:
 
 - **Requirements**: does each requirement state something you asked for, and is anything missing?
 - **Design**: do the ports, commands, events, telemetry, and parameters fit the deployment?
-- **Tests**: does each requirement trace to a test that would fail if the requirement were not met?
+- **Tests**: does each requirement that is verified by unit test trace to a test that would fail if the requirement were not met?
 
 Then read the review summary that accompanies the section:
 
-- Read the disagreements the author and reviewer could not close; both positions are recorded for you to settle.
+- Settle every open item: questions referred to you, disagreements between author and reviewer, and must-fix findings still open or unverified when the review reached its round limit.
 - Check that no review is marked *inline*, meaning that the author reviewed its own work. An inline review does not pass the gate; start the reviewer in a separate session before you approve.
 
 Approve or reject. A rejection returns the agent to that phase; approving the test list completes the SDD approval and releases the agent to write code.
 
 ---
 
-## Step 4 - Let the Agent Iterate
+## Step 4: Let the Agent Iterate
 
 The agent writes each listed unit test, then the code that passes it, and then repeats this loop on its own:
 
@@ -107,11 +108,11 @@ The loop succeeds when all tests pass and no new significant findings appear. It
 
 ---
 
-## Step 5 - Perform the Final Review
+## Step 5: Perform the Final Review
 
 The agent presents the branch, the test results, the final review summary, and the ledger. Review them before the pull request is opened, in this order:
 
-1. **The ledger and review summary.** Each ledger row is a finding the agent accepted as designed or deferred. Findings it dismissed as false positives appear only in the summary. Confirm that you agree with each reason.
+1. **The ledger and review summary.** Each ledger row is a finding the agent accepted as designed or deferred. Confirm that you agree with each reason. Findings it dismissed as false positives or nits are not in the ledger; ask the agent to list them with reasons.
 2. **The test results.** Confirm that all tests pass, that coverage meets the 95% target of the unit-test skill, and that no test in the approved list is missing or weakened.
 3. **The diff.** The agents review at scale, but you remain accountable for the code.
 
