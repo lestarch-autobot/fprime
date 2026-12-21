@@ -79,11 +79,11 @@ deployment.
 | REQ-SeqScheduler-071 | A load or validate shall fail when a row of the file, a row beyond the table of REQ-SeqScheduler-052 included, holds a sequence file name longer than a row can hold, a time base, time mode, busy policy or enabled value that is no member of its enumeration, or a file name that holds a NUL character; such a row shall be neither cut nor accepted. | Unit Test |
 | REQ-SeqScheduler-072 | A save command shall write the rows from the first row of the table through its last row that is not empty, and no row after that one. | Unit Test |
 | REQ-SeqScheduler-073 | When a sequence run by this component is reported complete with a response other than `OK`, the component shall emit `WARNING_LO` giving the row and the `Fw.CmdResponse` value as reported, unchanged (a report of `BUSY` gives `BUSY`), and the row shall become `FAILED`, not `EXECUTED`, except as REQ-SeqScheduler-030 states. | Unit Test |
-| REQ-SeqScheduler-074 | A `WAIT_FOR_RUNNING` row that comes due while a sequence run by this component is running shall be reported once per wait by an `ACTIVITY_HI` event giving the row and the row whose sequence is running, on the tick on which it begins to wait, except as REQ-SeqScheduler-079 states. | Unit Test |
-| REQ-SeqScheduler-075 | While parameter `MAX_WAIT_SEC` is above zero, a waiting `WAIT_FOR_RUNNING` row shall become `SKIPPED` with `WARNING_LO` giving the row, its sequence not run, on the first tick after the one that found it due on which its time past due (REQ-SeqScheduler-078) is above `MAX_WAIT_SEC`. | Unit Test |
+| REQ-SeqScheduler-074 | A `WAIT_FOR_RUNNING` row that a tick finds due and does not run, a sequence run by this component being running when that tick ends, shall be reported once per wait by an `ACTIVITY_HI` event giving the row and the row whose sequence is running when the event is emitted, on that tick, except as REQ-SeqScheduler-079 states. | Unit Test |
+| REQ-SeqScheduler-075 | While parameter `MAX_WAIT_SEC` is above zero, a waiting `WAIT_FOR_RUNNING` row shall become `SKIPPED`, its sequence not run, on the first tick after the one that found it due on which its time past due (REQ-SeqScheduler-078) is above `MAX_WAIT_SEC`. The component shall emit `WARNING_LO` giving the row for at least the first two such rows of a tick, and one `WARNING_LO` giving the number of the rows a tick skipped with no event of their own. | Unit Test |
 | REQ-SeqScheduler-076 | While `MAX_WAIT_SEC` is zero, its default, or is not valid, no row shall be skipped for the time it has waited. | Unit Test |
 | REQ-SeqScheduler-077 | The event emitted when a row's sequence is run (REQ-SeqScheduler-040) shall give the row's time past due (REQ-SeqScheduler-078) on the tick that runs it, in whole milliseconds, rounded down. | Unit Test |
-| REQ-SeqScheduler-078 | The time past due of a row that has come due shall be its lateness on the tick that found it due plus the schedule ticks counted since that tick, at the tick period given to `configure`; a change of system time or of time base after that tick shall not change it. | Unit Test |
+| REQ-SeqScheduler-078 | The time past due of a row that has come due shall be its time past due on the tick that found it due plus the schedule ticks counted since that tick, at the tick period given to `configure`; a change of system time or of time base after that tick shall not change it. | Unit Test |
 | REQ-SeqScheduler-079 | No tick shall emit more than four of the events of REQ-SeqScheduler-074; waiting rows not yet reported shall be reported on the ticks that follow, lowest row index first, four per tick, and a row that no longer waits shall not be reported. | Unit Test |
 
 ### External References
@@ -123,7 +123,7 @@ same order with the rows that have come due since. The first due row is run on t
 that finds no sequence running, so waiting rows run one per completion report.
 
 A `WAIT_FOR_RUNNING` row that waits is reported once by `RowWaiting`, with the row whose sequence
-is running when the wait begins. With `MAX_WAIT_SEC` above zero, a waiting `WAIT_FOR_RUNNING` row found
+is running when the event is emitted. With `MAX_WAIT_SEC` above zero, a waiting `WAIT_FOR_RUNNING` row found
 more than that time past due on a later tick is `SKIPPED` with a `RowWaitExceeded` warning before any
 row is run (§3.5.2).
 
@@ -158,8 +158,8 @@ The sequencer reports each sequence complete on `seqDoneIn`, successfully or not
 frees the component to run the first due row on the following tick. A report other than `OK` sets
 the row `FAILED` with a `SeqFailed` warning that carries the response; the next due row is run all
 the same. A waiting row is not late: it
-runs whenever the running sequence is reported complete, unless `MAX_WAIT_SEC` is set and it has
-waited longer (§3.5.2). A sequence that is never reported
+runs whenever the running sequence is reported complete, unless `MAX_WAIT_SEC` is set and the row is
+more than that past due (§3.5.2). A sequence that is never reported
 complete holds every waiting row until restart; there is no time-out on the sequence itself, and
 with `MAX_WAIT_SEC` set the `WAIT_FOR_RUNNING` rows waiting behind it are skipped one by one as each exceeds it.
 
@@ -205,7 +205,7 @@ default assertion.
 | `m_rowDue` | `{due, dueUsec}[m_rows]` | Per row: the row is among the due rows, and the `dueUsec` it was inserted with. The set finds and removes an element by its value, so each row keeps the value it was inserted with, and `queryIn` orders a waiting row by it. Every `due` flag is cleared when the due rows are cleared (successful load, component disable, `CLEAR_TABLE`) | yes |
 | `m_waitReported` | `bool[m_rows]` | Per row: `RowWaiting` has been emitted for the row since it was last inserted among the due rows. Cleared when the row is inserted. Read and written by the component thread only, without the lock | no |
 | `m_loadRows` | `Row[m_rows]` | Rows of the file being loaded, copied into `m_table` when the whole file has been checked; also the rows of the file being validated, which are not copied | no |
-| `m_allocator`, `m_memId` | allocator and its identifier | Given to `configure`; used once to obtain the three arrays above and the storage of `m_due` and of the two `m_upcoming` sets in one allocation, and by `cleanup` to return it | no |
+| `m_allocator`, `m_memId` | allocator and its identifier | Given to `configure`; used once to obtain the four arrays above and the storage of `m_due` and of the two `m_upcoming` sets in one allocation, and by `cleanup` to return it | no |
 | `m_defaultTableFile` | string size `FileNameStringSize` | Table file name given to `configure` | no |
 | `m_tickPeriodUsec` | U32 | Tick period in microseconds given to `configure` | yes |
 | `m_enabled` | `Fw.Enabled` | The component is enabled; `ENABLED` at start. Changed only by `SET_ENABLED`, which changes no row's enabled flag | yes |
@@ -290,7 +290,7 @@ void configure(const Fw::StringBase& defaultTableFile,  // table file used when 
 void cleanup();                                         // returns the memory at teardown
 ```
 
-`configure` makes one allocation, for `rows` rows, the load copy, the per-row due records and the storage of the due-row set and of the two upcoming orders (§3.4),
+`configure` makes one allocation, for `rows` rows, the load copy, the per-row due records, the per-row `m_waitReported` flags and the storage of the due-row set and of the two upcoming orders (§3.4),
 and asserts unless `rows` is 1 to 65535, `tickPeriodUsec` is above zero, `defaultTableFile` is
 not empty, and the allocation is the size asked. It asserts if called twice. The
 table has that many rows from then on. There is no compile-time table size. `rows` is at most
@@ -713,7 +713,7 @@ A command fails with `CmdRejected` (`WARNING_HI`), the table unchanged, on these
 | `SeqDoneUnexpected` | warning low | Completion report received while no sequence run by this component is running |
 | `RowLate` | warning low | Row found over `LATE_TOLERANCE_SEC` past due and skipped; not emitted on the first tick handled after a table load |
 | `RowSkippedBusy` | warning low | `SKIP_WHEN_RUNNING` row came due while a sequence was running and was skipped |
-| `RowWaiting` | activity high | `WAIT_FOR_RUNNING` row came due while a sequence was running and waits; names the row and the running row, the index the sequence running at that time was run from. Once for each time the row comes to wait; at most four per tick, the others on the following ticks |
+| `RowWaiting` | activity high | `WAIT_FOR_RUNNING` row came due while a sequence was running and waits; names the row and the running row, the index the sequence running when the event is emitted was run from. Once for each time the row comes to wait; at most four per tick, the others on the following ticks |
 | `RowWaitExceeded` | warning low | Waiting `WAIT_FOR_RUNNING` row found more than `MAX_WAIT_SEC` past due and skipped; names the row |
 | `RowSkippedByCancel` | warning low | Due row skipped because a `CANCEL_RUNNING` row came due after it; names both rows |
 | `RowSkippedDisabled` | activity low | Time of a disabled row passed, the row or the component being disabled, or a waiting row was skipped at a component disable; argument `cause` tells which (`ROW_DISABLED`, `SCHEDULER_DISABLED`, `WAITING_AT_DISABLE`); not emitted on the first tick handled after a table load |
@@ -777,7 +777,7 @@ base is first reported.
 | A row is `EXECUTING` once its sequence is run. A report of `OK` makes it `EXECUTED`; any other report makes it `FAILED` with `SeqFailed`, whether the sequencer refused the run, the sequence failed part-way or it was cancelled, a cancel sent for a `CANCEL_RUNNING` row included: the component cannot tell these apart, and `Svc.CmdSequencer` reports `EXECUTION_ERROR` for all of them. A `FAILED` row is not run again; `SET_ROW` returns it to `PENDING`. `Svc.CmdSequencer` reports a refusal at once, which frees the next row | Sequencer events |
 | Row state is not saved. After a restart or a `LOAD_TABLE` every row is `PENDING` and is evaluated again: a row whose time passed more than `LATE_TOLERANCE_SEC` ago becomes `SKIPPED` with no event, also one that had been `EXECUTED` or `FAILED`; a relative row counts again from the first tick, so a start-up row runs at every start | Operator |
 | A restart or a `LOAD_TABLE` within `LATE_TOLERANCE_SEC` after a row's due time runs that row a second time. If its first sequence is still running, the row follows its busy policy against it: a `CANCEL_RUNNING` row cancels its own first run. `LATE_TOLERANCE_SEC` must be shorter than the restart time, or a row whose sequence restarts the system is run again at each start | Operator |
-| A `CANCEL_RUNNING` row that is disabled, set again, emptied by `CLEAR_TABLE`, replaced by a load after its cancel was sent leaves the sequence cancelled and the rows ahead of it skipped, with nothing run in their place | Operator |
+| A `CANCEL_RUNNING` row that is disabled, set again, emptied by `CLEAR_TABLE` or replaced by a load after its cancel was sent leaves the sequence cancelled and the rows ahead of it skipped, with nothing run in their place | Operator |
 | A component disabled by `SET_ENABLED` is enabled again after a restart | Operator |
 | A file name given by command (`SET_ROW`, `SET_SEQ_ENABLED`, `VALIDATE_TABLE`) is cut to `FW_CMD_STRING_MAX_SIZE` characters (40 by default) by the framework; a table file carries names of up to `FileNameStringSize` characters | Operator |
 | A single row cannot be emptied by command: `CLEAR_TABLE` empties all rows, a load empties the rows its file does not hold, and `SET_ROW_ENABLED` disables one row | Operator |
@@ -808,7 +808,7 @@ base is first reported.
 | Foreign use, a row comes due while the foreign sequence runs: the scheduler holds no sequence of its own, so the busy policy is not consulted and the row is run. `Svc.CmdSequencer` refuses the run and reports `EXECUTION_ERROR`, not `BUSY`. Signs on the ground: the sequencer's warning that it is busy (`CS_InvalidMode` for `Svc.CmdSequencer`), then `SeqCompleted` with `EXECUTION_ERROR` and `SeqFailed` for the row. The row is `FAILED`; it did not run and is not run again | Deployment (give other users their own sequencer) |
 | Foreign use, the foreign sequence is reported complete: the report is taken as the scheduler's own. With no row running it raises `SeqDoneUnexpected` and changes nothing. With a row running it ends that row early: `SeqCompleted` for the row while its sequence still runs, the row `EXECUTED` or `FAILED` by the foreign response, and the next due row run into the busy sequencer, where it is refused as in the row above. The row's own completion report then raises `SeqDoneUnexpected` or ends the next row early in turn | Deployment (give other users their own sequencer) |
 | The component has no command or port that returns a free row or the index of the row holding a given sequence: `queryIn` returns time due and file name, `SET_ROW` takes the index, and the table itself is read through `DUMP_TABLE`, a data product that must be downlinked. The ground keeps its own copy of the table and of the indices it has set | Operator (ground keeps the table) |
-| `RowWaiting` names the row whose sequence was running when the wait began. When that sequence is reported complete and a row ahead of the waiting row is run, the row waits on with no further event; `SeqRun` names what runs now. The running row is the index the sequence was run from: after a `SET_ROW` or load of that row it may hold another sequence, or be the waiting row itself | Operator |
+| `RowWaiting` names the row whose sequence is running when the event is emitted: on the tick the wait begins, or a later tick for a row beyond the four of one tick. When that sequence is reported complete and a row ahead of the waiting row is run, the row waits on with no further event; `SeqRun` names what runs now. The running row is the index the sequence was run from: after a `SET_ROW` or load of that row it may hold another sequence, or be the waiting row itself | Operator |
 | `lateMs` of `SeqRun` and the limit of `MAX_WAIT_SEC` are measured on the tick count from the tick that found the row due (§3.5.2), not as event time less row time: after a change of system time while an `ABSOLUTE` row waits the two differ. A row over `MAX_WAIT_SEC` is skipped also on the tick after the completion report, when the sequencer is free | Operator |
 | `LastExecutedRow` is also written for a row that became `FAILED`; `RowsExecuted` counts `EXECUTED` rows only | Operator |
 | A time base first reported after `SeqSchedulerTimeBases` others is not recorded; rows relative to it stay `PENDING` (`TimeBaseNotRecorded`) | Deployment (`SeqSchedulerTimeBases`) |
@@ -852,7 +852,7 @@ No command, event, channel or parameter identifier changes; `LoadFailure` keeps 
 | Change | Effect on a user |
 |---|---|
 | `RowState` gains `FAILED` (4). A row whose sequence is reported complete with a response other than `OK` is `FAILED`, where it was `EXECUTED`; new event `SeqFailed` (warning low) gives the row and the response | Ground tools that read the row state of the data product. A cancelled row, a refused run and a sequence that failed are now `FAILED` and raise a warning; they are counted in the new channel `RowsFailed`, no longer in `RowsExecuted` |
-| New event `RowWaiting` (activity high) when a `WAIT_FOR_RUNNING` row is held | One more event for each waiting row, at most four per tick |
+| New event `RowWaiting` (activity high) when a `WAIT_FOR_RUNNING` row begins to wait | One more event for each waiting row, at most four per tick |
 | New parameter `MAX_WAIT_SEC`, default 0 (no limit), for `WAIT_FOR_RUNNING` rows; new event `RowWaitExceeded` (warning low) | None while the parameter is 0 |
 | `SeqRun` gains `lateMs` | Ground displays of the event |
 
