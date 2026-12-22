@@ -89,8 +89,7 @@ environment/hardware access). Do not spin in place or guess.
    agent) | disposition | reason (one sentence) | who ruled`. Every
    reviewer kickoff from the next iteration on names the ledger and
    says: do not re-raise a ledger row unless new evidence is cited.
-   Attach the ledger with every review summary; the human reads it
-   before the findings.
+   Attach the ledger with every review summary as supporting record.
 7. **Loop**: return to step 1.
 
 ### Adversarial children
@@ -124,9 +123,10 @@ Stop iterating when:
 Deliverables: the implementation and tests (delivered per the user's
 PR workflow; the PR description may summarize the final local review
 outcome, but never post the raw review as PR comments/reviews), plus
-the test results and a V&V matrix — one row per SDD requirement, the
-tests that verify it and their results — which are what the user
-reads at the final review. The final iteration's `review-iter-N/`
+the test results with coverage and a V&V matrix — one row per SDD
+requirement, its verification method, the tests or inspection that
+verify it, and the result — which are what the user reads at the
+final review. The final iteration's `review-iter-N/`
 artifacts (per-agent findings and summary) and the ledger are the
 supporting record, attached and not required reading.
 

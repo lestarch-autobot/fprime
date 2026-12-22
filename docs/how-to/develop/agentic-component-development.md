@@ -45,19 +45,19 @@ The approach rests on three concepts:
 The process has two phases and two human review gates:
 
 ```mermaid
-flowchart LR
-    request([Request]) --> req[Requirements]
-    subgraph DESIGN
-        req --> fpp[FPP model] --> tests[Test list]
+flowchart TD
+    request([Request]) --> req
+    subgraph DESIGN["DESIGN: each step adversarially reviewed"]
+        req[Requirements] --> fpp[FPP model] --> tests[Test list]
     end
-    tests --> approve{{"Human: Approve SDD"}}
-    approve -- rejected --> req
-    subgraph DEVELOPMENT
-        code[Code + unit tests] --> review[Local review]
+    tests --> approve{{"Human gate: Approve SDD"}}
+    approve -- "rejected: redo the affected phase" --> DESIGN
+    approve -- approved --> code
+    subgraph DEVELOPMENT["DEVELOPMENT: at most five iterations"]
+        code[Code + unit tests] --> review[Local adversarial review]
         review -- findings --> code
     end
-    approve -- approved --> code
-    review --> final{{"Human: Final review"}}
+    review --> final{{"Human gate: Final review"}}
 ```
 
 | Human gate | When | What you read | What you decide |
@@ -80,7 +80,7 @@ Start the [`fprime-development`](https://github.com/nasa/fprime/blob/devel/.clau
 
 ## Step 2: Let the Agent Design
 
-The agent writes three SDD sections in order. Each is followed by an adversarial review, three rounds by default, before the next begins:
+The agent writes three SDD sections in order. Each is followed by an adversarial review, at most three rounds by default, before the next begins:
 
 1. **Requirements**: a table of one-sentence, verifiable requirements.
 2. **Design**: the `.fpp` model and the `docs/sdd.md` draft.
@@ -121,10 +121,10 @@ The loop succeeds when all tests pass and no new significant findings appear. It
 
 ## Step 5: Perform the Final Review
 
-This is the second gate. The agent presents the test results and the V&V matrix: one row per SDD requirement, with the tests that verify it and their results. Before the pull request is opened, confirm that:
+This is the second gate. The agent presents the test results with coverage and the V&V matrix: one row per SDD requirement, with its verification method, the tests or inspection that verify it, and the result. Before the pull request is opened, confirm that:
 
-1. Every requirement has a passing test, and no test in the approved list is missing or weakened.
-2. All tests pass and coverage meets the 95% target of the unit-test skill.
+1. Every requirement verified by test has a passing test, and every other requirement shows its verification method and result.
+2. Every test in the approved list appears in the results, all tests pass, and coverage meets the 95% target of the unit-test skill.
 
 The review output and the ledger are attached as a supporting record; you are not required to read them. The pull-request description may summarize the review outcome and must disclose the AI usage; the raw review output is not posted.
 

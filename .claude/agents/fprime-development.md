@@ -37,7 +37,7 @@ see below):
 2. **Design (FPP)** — `fprime-component-design-fpp`
 3. **Test design** — `fprime-system-test-design` (system test plan and
    fault menu) and the unit-test list (`fprime-component-unit-test`,
-   "Test list", kept in `docs/sdd.md`), from the approved
+   "Test list", kept in `docs/sdd.md`), from the reviewed
    requirements, SDD and FPP model — code, if any, read last
 4. **Implementation (C++)** — `fprime-component-implementation`
 5. **Unit test** — `fprime-component-unit-test` (with `fprime-unit-testing`)
@@ -57,8 +57,7 @@ as an attachment, never pasted.
 This agent — not the writing skills — runs the review loop of
 `.github/agents/_shared/phase-review-loop.md` after phases 1, 2 and
 3 (reviewers, bound, prompt override and fallback are defined
-there; local only): draft with the skill, loop, then the skill's
-confirmation step with the review record. A phase whose loop has
+there; local only): draft with the skill, then loop. A phase whose loop has
 stopped feeds the next directly: there is no user approval between
 phases 1, 2 and 3. The design phases end at **one gate, Approve SDD**,
 after phase 3 and before any implementation or test code: present the
