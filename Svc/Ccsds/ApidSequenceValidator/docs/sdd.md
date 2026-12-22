@@ -170,7 +170,7 @@ sequenceDiagram
 
 | Not handled by this component | Owner |
 |---|---|
-| Telecommand packets that carry a Packet Name instead of a count | Not handled: the name is validated as a count and reported as mismatches |
+| Telecommand packets that carry a Packet Name instead of a count (CCSDS 133.0-B-2 allows either in the 14-bit field) | Not supported: the component cannot tell the two apart, so the name is validated as a count and reported as mismatches. Operator: `SET_REPORTING(DISABLED)` |
 | Telling a dropped packet from a repeated or reordered one | Operator, from the event arguments |
 | A mismatch on one APID after five events on any APIDs and no match since | No event; counted in `MismatchCount`, which does not name the APID |
 | Mismatches that alternate with matches, on the same or another APID | Never throttled: every match clears the throttle, so an event is emitted for each; Operator: `SET_REPORTING(DISABLED)` |
