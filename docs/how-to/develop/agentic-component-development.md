@@ -45,19 +45,21 @@ The approach rests on three concepts:
 The process has two phases and two human review gates:
 
 ```mermaid
-flowchart TD
-    request([Request]) --> req
-    subgraph DESIGN["DESIGN: each step adversarially reviewed"]
+flowchart TB
+    request([Request]) --> design
+    subgraph design ["DESIGN: each step adversarially reviewed"]
+        direction LR
         req[Requirements] --> fpp[FPP model] --> tests[Test list]
     end
-    tests --> approve{{"Human gate: Approve SDD"}}
-    approve -- "rejected: redo the affected phase" --> DESIGN
-    approve -- approved --> code
-    subgraph DEVELOPMENT["DEVELOPMENT: at most five iterations"]
+    design --> approve{{"Human gate: Approve SDD"}}
+    approve -- rejected --> design
+    approve -- approved --> dev
+    subgraph dev ["DEVELOPMENT: at most five iterations"]
+        direction LR
         code[Code + unit tests] --> review[Local adversarial review]
         review -- findings --> code
     end
-    review --> final{{"Human gate: Final review"}}
+    dev --> final{{"Human gate: Final review"}}
 ```
 
 | Human gate | When | What you read | What you decide |

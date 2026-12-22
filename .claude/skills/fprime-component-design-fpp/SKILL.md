@@ -118,7 +118,7 @@ for naming conventions:
 - Parameters: `PascalCase`
 
 For each construct, derive names, types, and semantics from the
-confirmed requirements. Define an event for each command that
+the requirements. Define an event for each command that
 describes what the command did, including the command arguments, so
 the implementation can emit it (CPP-37). Every event emission must be
 traceable to a single call site (CPP-36): give each site its own
@@ -168,7 +168,7 @@ Numbered sections, in this order and nothing more:
 
 1. **Introduction** — what the component manages and for whom, one
    paragraph. No out-of-scope list here (see Idiosyncrasies).
-2. **Requirements** — the approved table.
+2. **Requirements** — the requirements table.
    Followed by the **External References** table (Document | Identifier /
    Revision | Type | Governs; a single `None` row when there are none) —
    the datasheets, ICDs and FDDs the requirements lean on, once, by
