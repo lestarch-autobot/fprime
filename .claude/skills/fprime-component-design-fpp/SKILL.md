@@ -39,7 +39,8 @@ solutions exist for common needs:
 Before writing any FPP:
 
 1. **Requirements must be confirmed** (see
-   `fprime-component-requirements`).
+   `fprime-component-requirements`) — under `fprime-development`,
+   reviewed: its review loop has stopped.
 2. **Ask the user** about any ambiguity in:
    - Port types (does a suitable port already exist, or do we need a
      new one?)
@@ -260,6 +261,9 @@ pushing — GitHub shows a parse error, not the diagram.
 Present the SDD draft — the one document the user reads, with the
 FPP model attached — and **wait for confirmation**. The model is the
 interface contract — implementation and tests are written against it.
+Under `fprime-development` this confirmation is given once, with the
+requirements and the tests, at the Approve SDD gate: proceed to test
+design when the review loop stops.
 
 ---
 
