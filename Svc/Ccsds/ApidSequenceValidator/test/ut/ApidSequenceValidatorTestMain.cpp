@@ -95,7 +95,7 @@ TEST(ApidSequenceValidator, ConcurrentApids) {
 }
 
 TEST(ApidSequenceValidator, PacketNameAsCount) {
-    REQUIREMENT("REQ-ApidSequenceValidator-013");
+    REQUIREMENT("REQ-ApidSequenceValidator-005");
     ApidSequenceValidatorTester tester;
     tester.testPacketNameAsCount();
 }
