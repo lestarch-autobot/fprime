@@ -23,8 +23,8 @@ module Ccsds {
             severity activity high \
             format "Sequence count mismatch reporting {}"
 
-        @ Mismatches detected since startup, including those with no event; holds at 4294967295
-        telemetry MismatchCount: U32 update on change
+        @ Mismatches detected since startup, including those with no event; holds at the FwSizeType maximum
+        telemetry MismatchCount: FwSizeType update on change
 
         @ Whether mismatches are reported as SequenceCountMismatch events
         telemetry ReportingEnabled: Fw.Enabled update on change

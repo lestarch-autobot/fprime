@@ -85,7 +85,7 @@ class ApidSequenceValidatorTester : public ApidSequenceValidatorGTestBase {
     void assertExpected(ComCfg::Apid::T apid, U16 expected);
 
     //! Check the latest value of each telemetry channel
-    void assertLastTelemetry(U32 mismatchCount, Fw::Enabled::T reporting);
+    void assertLastTelemetry(FwSizeType mismatchCount, Fw::Enabled::T reporting);
 
     //! Connect ports
     void connectPorts();
