@@ -52,6 +52,8 @@ defects and idiosyncrasies follow.
   ground system that kept running across a flight software restart, causes an event on its first packet.
 - **Received counts are not range checked.** A value above 16383 always mismatches; the count is then set to that
   value plus one, modulo 16384.
+- **A Packet Name is validated as a count.** CCSDS 133.0-B-2 lets a telecommand packet carry a Packet Name in the
+  14-bit field instead of a count. The component cannot tell the two apart and reports such names as mismatches.
 - **Every APID is validated alike.** `SPP_IDLE_PACKET` is counted as an ordinary APID, and so is
   `INVALID_UNINITIALIZED`, which `SpacePacketDeframer` substitutes for every APID it does not know; unknown APIDs
   therefore share one count.
