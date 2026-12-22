@@ -40,7 +40,7 @@ The three concepts of the component guide apply at system level as follows:
 |---|---|
 | Skills codify the standards | The [`fprime-project-campaign`](https://github.com/nasa/fprime/blob/devel/.claude/skills/fprime-project-campaign/SKILL.md) skill sequences one skill per job: decomposition, allocation, topology, system-test design, and run-for-record. The standard that matters most at this level is *inherit without change wherever possible*. |
 | Adversarial review | The system requirements, the decomposition, the allocation, the system test plan, and every new component's SDD are each reviewed by a separate agent session. |
-| Gating tests | The system test plan is written from the requirements before any new component exists. Unit tests gate each component; system tests gate the deployment. The final results come from one *run for record* of every new component and of the system, on the frozen deployment. |
+| Gating tests | The system test plan is written from the requirements before any new component exists. Unit tests gate each component; system tests gate the deployment. The final results come from the *run for record*: one final, audited run of each new component, and then of the system, on the frozen deployment. |
 
 Two documents carry the work:
 
@@ -76,7 +76,7 @@ flowchart TB
 | Approve SSDD | After system design and a prototype that ran; before development | The SSDD package: the SSDD and the SDD of every new component | Whether the system design, each red flag, and each new component's design are correct |
 | Read RDD | After the run for record | The RDD | Whether the release is accepted |
 
-The agents run everything else. Outside the gates they return to you only for system behavior you did not state, a change to an approved requirement or test, a red flag, a test result that needs your judgment, a bench fact, or a prototype they cannot make work.
+The agents run everything else. Outside the gates they return to you only when they cannot proceed without you: for example, for system behavior you did not state, a change to an approved requirement or test, a red flag, a test result that needs your judgment, a prototype they cannot make work, or an input that only you can supply.
 
 ---
 
@@ -87,7 +87,7 @@ Open a fresh agent session and tell the agent to read and follow the [`fprime-pr
 - **The ask and your goals**: what the deployment must do. The agents quote it verbatim to every session they start.
 - **The project repository** and its branch workflow.
 - **The catalogs**: the repositories that components may be inherited from, each at a fixed version.
-- **The bench facts**: the platform, devices, links, and ground data system.
+- **The bench facts**: the platform, devices, links, power control, and ground data system.
 
 ---
 
@@ -136,9 +136,9 @@ A system test failure is traced to its cause. A harness defect is fixed in place
 
 This is the second gate. The agents deliver the RDD as the tool built it, with the project ledger and the run logs. Before you accept the release, confirm that:
 
-1. Every system requirement in the V&V matrix passes.
+1. Every system requirement in the V&V matrix passes, or the RDD shows that its failure was expected.
 2. Every new component is listed with its SDD, checklist, coverage, and run-for-record result. An inherited component may show *unavailable* records.
-3. No row is marked *stale*, unless you waived it by name, and the RDD is not marked incomplete.
+3. No row is marked *stale* (its result does not match the frozen deployment), unless you waived it by name, and the RDD is not marked incomplete.
 4. The open items, and the differences between the SSDD's elements and the built topology, are acceptable.
 
 ---
