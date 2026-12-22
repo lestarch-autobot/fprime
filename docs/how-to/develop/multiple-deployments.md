@@ -31,6 +31,9 @@ These are limits of F´ today, not of the layouts below.
   the `CMakeLists.txt` that calls `project()`. Every deployment built from that root gets the same
   `library_locations`, default toolchain and CMake options. Passing `-DFPRIME_LIBRARY_LOCATIONS=...` to
   `fprime-util generate` does not change the libraries of one build cache; the `settings.ini` value is used.
+- **`build-artifacts/hashes.txt` is per project root, not per build cache.** Every build cache of a project root
+  writes it, so it holds only the entries of the build cache built last. Projects that decode file-ID assertions must
+  keep a copy per deployment.
 - **There is no command that builds every deployment across several build caches.** Each build cache is generated and
   built by its own `fprime-util` commands.
 - **The GDS finds a deployment automatically only when it was built for the host platform**, see
@@ -121,6 +124,11 @@ can live in one project when each deployment is skipped in the build caches it d
 `restrict_platforms()` as the first statement of the deployment's `CMakeLists.txt`. It takes toolchain names, platform
 names or `Posix`, and returns from the file when none match, so nothing below it is added to the build.
 
+Because a restricted deployment is absent from the other build cache, it may carry its own configuration. A generated
+deployment has no directory for this: create `config/` inside the deployment, copy each configuration file to
+override into it (here `lib/fprime/Svc/Subtopologies/CdhCore/CdhCoreConfig/CdhCoreConfig.fpp`), edit the copy, and
+add the directory below `restrict_platforms()`.
+
 ```cmake
 # FlightDeployment/CMakeLists.txt
 restrict_platforms(aarch64-linux)
@@ -145,8 +153,7 @@ restrict_platforms(native)
 `native` is the toolchain name of a build that does not cross-compile. Both deployments here run on the `Linux`
 platform, so they are told apart by toolchain name, not by platform name.
 
-Because a restricted deployment is absent from the other build cache, it may carry its own configuration. Put the
-overrides in a directory inside the deployment and add it below `restrict_platforms()`, as `config/` is above:
+`config/` registers the copied files as overrides:
 
 ```cmake
 # FlightDeployment/config/CMakeLists.txt
@@ -224,21 +231,23 @@ register_fprime_config(
 ```
 
 The default build cache builds the default deployment. Every other deployment is generated into a named build cache
-with `--build-cache`, and every later command for it repeats `--build-cache`.
+with `--build-cache`, and every later command for it repeats `--build-cache`. Every `fprime-util generate` for that
+build cache, including `generate -f`, must also repeat `-DMY_PROJECT_DEPLOYMENT=SimDeployment`; without it the build
+cache is regenerated for the default deployment and no error is printed.
 
 ```bash
 fprime-util generate
 fprime-util build                                           # FlightDeployment
 
-fprime-util generate --build-cache "$PWD/build-sim" -DMY_PROJECT_DEPLOYMENT=SimDeployment
-fprime-util build --build-cache "$PWD/build-sim"            # SimDeployment
+fprime-util generate --build-cache "$PWD/build-fprime-sim" -DMY_PROJECT_DEPLOYMENT=SimDeployment
+fprime-util build --build-cache "$PWD/build-fprime-sim"            # SimDeployment
 ```
 
 Both deployments are installed under `build-artifacts/Linux/`, as in the shared case.
 
 > [!WARNING]
 > Without `--build-cache`, `fprime-util` uses the default build cache. In `SimDeployment/` a plain `fprime-util build`
-> fails with `ninja: error: unknown target 'SimDeployment'`; use `fprime-util build --build-cache ../build-sim`.
+> fails with `ninja: error: unknown target 'SimDeployment'`; use `fprime-util build --build-cache ../build-fprime-sim`.
 
 Each build cache compiles the framework, the libraries and the shared project code again. Two deployments built this
 way take about twice the time and disk space of two deployments in one build cache.
@@ -288,8 +297,8 @@ default_cmake_options:  FPRIME_ENABLE_FRAMEWORK_UTS=OFF
 
 `project_root` still names the repository root, so module names and include paths are the same in both project roots.
 
-`fprime-util` uses the project root nearest to the current directory. Run it in `builds/sim`, or name the root with
-`-r` from elsewhere:
+Run `fprime-util` in `builds/sim`, or name the root with `-r` from elsewhere. Outside `builds/sim`, every
+`fprime-util` command without `-r` uses the repository root project and its build cache, not `builds/sim`:
 
 ```bash
 cd builds/sim
@@ -328,7 +337,8 @@ register_fprime_deployment(
 
 Every library in `library_locations` is configured in every build cache, but a library module is compiled only when
 something being built depends on it. A module of `lib-b` that does not compile for the flight platform therefore does
-not break `FlightDeployment` as long as `FlightDeployment` does not depend on it.
+not break `FlightDeployment` as long as `FlightDeployment` does not depend on it. `fprime-util build --all` and
+`fprime-util check --all` build every module and do fail on it.
 
 What cannot be avoided this way is a library that fails while the build cache is being generated, for example one
 that requires a package missing from the cross-compilation toolchain. Either the library guards the affected modules
@@ -359,8 +369,9 @@ In the project root with more than one deployment installed, `fprime-gds` stops 
 > that deployment's dictionary without an error. Always name a cross-compiled deployment:
 > `fprime-gds -n -d build-artifacts/aarch64-linux/FlightDeployment`.
 
-For a deployment built from its own project root, run `fprime-gds` in that root (`builds/sim` above); it uses the
-`build-artifacts` directory of that root.
+For a deployment built from its own project root, run `fprime-gds` in that root (`builds/sim` above), or name the
+deployment from elsewhere: `fprime-gds -d <path to builds/sim>/build-artifacts/Linux/SimDeployment`. `fprime-gds` has
+no `-r` option; run elsewhere without `-d`, it looks in the repository root's `build-artifacts`.
 
 ## Run Unit Tests
 
@@ -379,12 +390,13 @@ against the configuration of a deployment that is selected by a
 [cache variable](#deployments-with-different-configuration-on-one-platform), generate a second unit-test build cache:
 
 ```bash
-fprime-util generate --ut --build-cache "$PWD/build-sim-ut" -DMY_PROJECT_DEPLOYMENT=SimDeployment
-fprime-util check --build-cache "$PWD/build-sim-ut"
+fprime-util generate --ut --build-cache "$PWD/build-fprime-sim-ut" -DMY_PROJECT_DEPLOYMENT=SimDeployment
+fprime-util check --build-cache "$PWD/build-fprime-sim-ut"
 ```
 
 In a [second project root](#deployments-with-different-settings), use `fprime-util check --all`, or run
-`fprime-util check -r <path to builds/sim>` in a module directory.
+`fprime-util check -r <path to builds/sim>` in a module directory. A plain `fprime-util check` in `builds/sim` fails
+like a plain `fprime-util build` there.
 
 ## Not Supported
 
