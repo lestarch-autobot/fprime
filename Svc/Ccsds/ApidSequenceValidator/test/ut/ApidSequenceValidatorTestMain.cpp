@@ -82,10 +82,10 @@ TEST(ApidSequenceValidator, IgnoredApids) {
     tester.testIgnoredApids();
 }
 
-TEST(ApidSequenceValidator, InvalidApidAsserts) {
+TEST(ApidSequenceValidator, InvalidApidDiscarded) {
     REQUIREMENT("REQ-ApidSequenceValidator-010");
     ApidSequenceValidatorTester tester;
-    tester.testInvalidApidAsserts();
+    tester.testInvalidApidDiscarded();
 }
 
 TEST(ApidSequenceValidator, ConcurrentApids) {
