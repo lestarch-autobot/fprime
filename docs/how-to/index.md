@@ -49,6 +49,7 @@ How-To guides offer step-by-step instructions for specific development tasks in 
 <details markdown="1">
 <summary><strong>Test</strong> — Learn how to test F´ components and applications.</summary>
 
+- [Set Up Continuous Integration for an F´ Project](test/project-continuous-integration.md)
 - [Write Rule-Based Tests for F Prime Components](test/rule-based-testing.md)
 - [Test-Driven Development in F Prime (F´)](test/test-driven-development.md)
 

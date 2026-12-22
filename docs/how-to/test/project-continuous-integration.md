@@ -1,0 +1,293 @@
+# Set Up Continuous Integration for an F´ Project
+
+This guide shows how to add continuous integration (CI) to a project repository that uses F´. It gives one GitHub Actions workflow file to start from. On every pull request that workflow builds the project, runs its unit tests, and runs its integration tests against a running deployment.
+
+Setting CI up when the project is new costs one file. Adding it later means first repairing every test that broke while nothing was running them.
+
+---
+
+## Prerequisites
+
+Before starting, you should have:
+
+* A project created with `fprime-bootstrap project`, with F´ as a git submodule at `lib/fprime` (see [Installing F´](../../getting-started/installing-fprime.md)).
+* At least one deployment (`fprime-util new --deployment`) registered in the project's CMake files.
+* The project hosted on GitHub. The workflow uses GitHub Actions and the composite actions in [nasa/fprime-actions](https://github.com/nasa/fprime-actions).
+
+The examples use a project named `my-project` with the namespace `MyProject`, a component `Blinker`, and a deployment `MyDeployment`. Replace these names with your own.
+
+---
+
+## What CI Should Run
+
+A new project should run three checks. Each one is a command you already run locally:
+
+| Check | Local command | What it catches |
+| --- | --- | --- |
+| Build | `fprime-util generate` then `fprime-util build` | FPP model errors, compile errors and link errors in every deployment |
+| Unit tests | `fprime-util generate --ut` then `fprime-util check --all` | Component behavior regressions |
+| Integration tests | `fprime-gds`, the deployment binary, then `pytest` | Topology wiring and end-to-end command, event and telemetry errors |
+
+All three run from the project root, so one CMake run covers every module and deployment that the root `CMakeLists.txt` registers.
+
+---
+
+## Step 1 — Check the Project Layout
+
+The workflow depends on these paths. This is the layout produced by `fprime-bootstrap project`, `fprime-util new --component` and `fprime-util new --deployment`, plus the two files this guide adds:
+
+```
+my-project/
+├── .github
+│   └── workflows
+│       └── ci.yml                                  <- added in Step 4
+├── CMakeLists.txt
+├── settings.ini
+├── requirements.txt
+├── lib
+│   └── fprime                                      <- F´ git submodule
+└── MyProject
+    ├── CMakeLists.txt
+    ├── Components
+    │   ├── CMakeLists.txt
+    │   └── Blinker
+    │       ├── CMakeLists.txt
+    │       ├── Blinker.fpp
+    │       ├── Blinker.cpp
+    │       ├── Blinker.hpp
+    │       └── test
+    │           └── ut                              <- unit tests
+    └── MyDeployment
+        ├── CMakeLists.txt
+        ├── Main.cpp
+        ├── Top
+        └── test
+            └── int
+                └── my_deployment_integration_test.py   <- added in Step 3
+```
+
+The generated `settings.ini` turns the framework's own unit tests off, so CI builds and runs only the project's tests:
+
+```ini
+[project]
+project_root: .
+framework_path: ./lib/fprime
+
+default_cmake_options:  FPRIME_ENABLE_FRAMEWORK_UTS=OFF
+                        FPRIME_ENABLE_AUTOCODER_UTS=OFF
+```
+
+Keep these options. See [`settings.ini`](../../user-manual/build-system/settings.md) for the full list.
+
+---
+
+## Step 2 — Register a Unit Test
+
+The unit-test job runs every unit test registered with `register_fprime_ut`. The `CMakeLists.txt` that `fprime-util new --component` generates has that call commented out, so a new component has no unit test until you enable it.
+
+Generate the test files from the component directory while the `register_fprime_ut` call is still commented out:
+
+```bash
+cd MyProject/Components/Blinker
+fprime-util generate --ut
+fprime-util impl --ut
+```
+
+This writes `BlinkerTestMain.template.cpp`, `BlinkerTester.template.cpp` and `BlinkerTester.template.hpp` into `test/ut/`. Rename each file to drop `.template`, then uncomment the `register_fprime_ut` call in the component's `CMakeLists.txt`:
+
+```cmake
+register_fprime_ut(
+    AUTOCODER_INPUTS
+        "${CMAKE_CURRENT_LIST_DIR}/Blinker.fpp"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/BlinkerTestMain.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/BlinkerTester.cpp"
+    DEPENDS
+        STest # For rules-based testing
+    UT_AUTO_HELPERS
+)
+```
+
+Regenerate the unit-test build cache so it picks up the new test, then run it:
+
+```bash
+fprime-util generate --ut -f
+fprime-util check
+```
+
+> [!NOTE]
+> The order matters. The build cache does not generate while `register_fprime_ut` lists source files that do not exist yet.
+
+Writing the tests themselves is covered in [Test-Driven Development in F Prime](test-driven-development.md) and [Rule-Based Testing](rule-based-testing.md).
+
+---
+
+## Step 3 — Add an Integration Test
+
+An integration test is a `pytest` file that talks to a running deployment through the GDS. Start with one test that proves the deployment starts and accepts a command. Create `MyProject/MyDeployment/test/int/my_deployment_integration_test.py`:
+
+```python
+"""Integration tests for MyDeployment, run against a live deployment through the GDS."""
+
+
+def test_send_no_op(fprime_test_api):
+    """A no-op command is dispatched and reported as completed."""
+    fprime_test_api.send_and_assert_command("CdhCore.cmdDisp.CMD_NO_OP", max_delay=5)
+    fprime_test_api.assert_event("CdhCore.cmdDisp.NoOpReceived", timeout=5)
+```
+
+`CdhCore.cmdDisp` is the command dispatcher instance in the deployment that `fprime-util new --deployment` generates. The `fprime_test_api` fixture is described in the [GDS Integration Test API Guide](../../user-manual/gds/gds-test-api-guide.md). To also run the tests that ship with framework components, see [Reusable Integration Tests](../../user-manual/gds/reusable-integration-tests.md).
+
+---
+
+## Step 4 — Add the Workflow
+
+Create `.github/workflows/ci.yml` with this content:
+
+```yaml
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: "Build and Integration Tests"
+    runs-on: ubuntu-22.04
+    steps:
+      - name: "Checkout project"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: "Setup F´ toolchain"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: lib/fprime
+      - name: "Build"
+        uses: nasa/fprime-actions/build@devel
+        with:
+          jobs: "4"
+      - name: "Integration Tests"
+        uses: nasa/fprime-actions/run-integration-tests@devel
+        with:
+          gds-working-directory: "."
+          test-working-directory: "MyProject/MyDeployment/test/int"
+          binary: "build-artifacts/Linux/MyProject_MyDeployment/bin/MyProject_MyDeployment"
+          gds-args: "--dictionary build-artifacts/Linux/MyProject_MyDeployment/dict/MyDeploymentTopologyDictionary.json"
+          pytest-args: "--dictionary ${{ github.workspace }}/build-artifacts/Linux/MyProject_MyDeployment/dict/MyDeploymentTopologyDictionary.json"
+      - name: "Archive logs"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gds-logs
+          path: gds-logs
+          if-no-files-found: ignore
+          retention-days: 5
+
+  unit-tests:
+    name: "Unit Tests"
+    runs-on: ubuntu-22.04
+    steps:
+      - name: "Checkout project"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: "Setup F´ toolchain"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: lib/fprime
+      - name: "Unit Tests"
+        uses: nasa/fprime-actions/run-unit-tests@devel
+        with:
+          jobs: "4"
+```
+
+Change these values for your project:
+
+| Value | Change it to |
+| --- | --- |
+| `branches: [ main ]` | The project's default branch |
+| `MyProject/MyDeployment/test/int` | The directory holding the deployment's integration tests |
+| `MyProject_MyDeployment` | `<Namespace>_<Deployment>`, the name of the directory the build creates under `build-artifacts/Linux/` |
+| `MyDeploymentTopologyDictionary.json` | `<Deployment>TopologyDictionary.json` |
+
+What each step does:
+
+* **Checkout project** fetches the project and the F´ submodule. Without `submodules: recursive`, `lib/fprime` is empty.
+* **Setup F´ toolchain** creates a Python virtual environment, installs `lib/fprime/requirements.txt` into it, and puts `fprime-util`, `fprime-gds` and the FPP tools on the `PATH`. CI therefore uses the tool versions pinned by the F´ revision the project has checked out. It also enables `ccache`.
+* **Build** runs `fprime-util generate` and `fprime-util build` from the project root.
+* **Integration Tests** starts `fprime-gds` without a GUI, starts the deployment binary, waits ten seconds, and runs `pytest` in `test-working-directory`. `binary` and `gds-args` are relative to `gds-working-directory`; `pytest-args` are relative to `test-working-directory`, which is why the dictionary path there is absolute.
+* **Archive logs** uploads the GDS and flight software logs so a failed run can be diagnosed.
+* **Unit Tests** runs `fprime-util generate --ut`, `fprime-util build --all --ut` and `fprime-util check --all` from the project root.
+
+The two jobs run in parallel because the unit-test build uses a separate build cache from the deployment build.
+
+If the project has no integration tests yet, delete the "Integration Tests" and "Archive logs" steps. Add them back when the first test exists.
+
+Commit the files and open a pull request. Both jobs appear as checks on the pull request.
+
+---
+
+## Run the Same Checks Locally
+
+Each job is a short list of commands. Run them from the project root, with the project's virtual environment active, to reproduce a CI failure:
+
+```bash
+# Build job
+fprime-util generate
+fprime-util build -j4
+
+# Integration tests, after the build
+fprime-gds -n -g none -l gds-logs \
+    --dictionary build-artifacts/Linux/MyProject_MyDeployment/dict/MyDeploymentTopologyDictionary.json &
+build-artifacts/Linux/MyProject_MyDeployment/bin/MyProject_MyDeployment -a 127.0.0.1 -p 50000 &
+sleep 10
+(cd MyProject/MyDeployment/test/int && pytest \
+    --dictionary "$PWD/../../../../build-artifacts/Linux/MyProject_MyDeployment/dict/MyDeploymentTopologyDictionary.json")
+kill %1 %2
+
+# Unit-test job
+fprime-util generate --ut
+fprime-util build --all --ut -j4
+fprime-util check --all -j4 --pass-through --output-on-failure
+```
+
+---
+
+## Which Actions a Project Can Use
+
+[nasa/fprime-actions](https://github.com/nasa/fprime-actions) holds more actions than this workflow uses. Its top-level README does not describe them for project use; each action's inputs are in its own `action.yml`. They fall into three groups:
+
+| Group | Actions | Use in a project |
+| --- | --- | --- |
+| General | `setup`, `build`, `run-unit-tests`, `run-integration-tests`, `ccache`, `output-cleaner` | Yes. They take a working directory and make no assumption about the repository. |
+| Built around the framework's process | `coverage-common`, `coverage-check`, `coverage-update`, `component-checks`, `clang-tidy-scan`, `checklist-*`, `soak-*`, `timing-check` | Not as a starting point. They read or write baseline branches, pull request comments and checklist records that a new project does not have. |
+| Framework CI only | `external-repository-setup`, `get-pr-branch`, `ccb-resolver`, `workflows-done`, `codeql-publish`, `upgrade-package` | No. They exist so the F´ repository can test itself against other repositories. |
+
+The reusable workflows in the F´ repository's `.github/workflows/` (`reusable-project-builder.yml`, `reusable-project-ci.yml`) belong to the last group. They check out another repository and overlay the F´ revision under test onto it. Do not call them from a project.
+
+---
+
+## A Component Library
+
+A repository that holds an [F´ library](../develop/develop-fprime-libraries.md) uses the same workflow, with one requirement: the repository must contain something to build. A library alone has no root `CMakeLists.txt`, no `settings.ini` and no F´ checkout. Give the library repository a project root (F´ as a submodule, a root `CMakeLists.txt`, `settings.ini`) and a small test deployment that instantiates the library's components. The three checks then apply unchanged.
+
+---
+
+## Current Limits
+
+* **The actions have no releases.** `nasa/fprime-actions` has one branch, `devel`, and no tags. `@devel` follows every change to the actions. To freeze them, replace `@devel` with a commit SHA.
+* **One configuration per CMake run.** Every deployment registered in the root `CMakeLists.txt` builds in the same CMake run, so they must share one configuration and one toolchain. A deployment that needs a different configuration cannot be built by the same `build` step.
+* **Linux only as written.** The paths under `build-artifacts/Linux/` and the `ubuntu-22.04` runner are specific to a native Linux build. Cross-compiled builds can be compiled in CI through the `target-platform` input of `build`, but their binaries cannot run on the runner, so the integration-test step does not apply to them.
+* **No coverage in the starter workflow.** The coverage actions compare against a baseline branch that the F´ repository maintains for itself. This guide does not cover setting that up in a project.
+* **Fixed startup delay.** `run-integration-tests` waits a fixed `startup-delay` (default ten seconds) before running `pytest`. Raise it if the deployment is slow to start on the runner.
+* **Pull requests only read the compiler cache.** A pull request run restores `ccache` data but does not save it; only `push` runs save. Until the workflow has run once on the default branch, every pull request compiles from scratch.
