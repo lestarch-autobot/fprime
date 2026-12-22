@@ -320,7 +320,9 @@ Runtime behavior is controlled through the `WasmSequencerConfig.hpp` parameters 
 
 #### Build Dependencies
 
-The [spacewasm](https://github.com/nasa/spacewasm) engine is written in Rust and compiled into a static library at build time, so building this component requires a [Rust toolchain](https://www.rust-lang.org/tools/install) (`cargo` and `rustc`) on the `PATH`. This is the framework's only Rust dependency, so it is treated as optional: `cmake/required.cmake` detects `cargo`, and `Svc/CMakeLists.txt` skips `Svc::WasmSequencer`.
+The [spacewasm](https://github.com/nasa/spacewasm) engine is written in Rust and compiled at build time, so building this component requires a [Rust toolchain](https://www.rust-lang.org/tools/install) (`cargo` and `rustc`) on the `PATH`. The component is optional: without a usable toolchain, its `CMakeLists.txt` leaves it out of the build.
+
+The component's Rust code is the crate `fprime_spacewasm`, registered with `register_fprime_rust_crate`. Each executable that includes the component links it from its [Rust archive](../../../docs/user-manual/build-system/rust.md), together with any other Rust code of the executable. The crate does not use the Rust standard library.
 
 SpaceWasm uses Rust `1.87` therefore `Svc::WasmSequencer` depends on Rust `>= 1.87` using the 2024 Edition of Rust.
 
@@ -436,7 +438,7 @@ Unlike most production-grade Wasm engines, spacewasm is an _interpreter_ — mor
 - **Dynamic memory**: spacewasm allocates its module data structures and compiled IR from a "global allocator" the embedder (WasmSequencer) provides. This component backs it with a per-instance pool of up to `SPACEWASM_MAX_PAGES` fixed-size (`SPACEWASM_PAGE_SIZE`) pages, allocated up front in `configure()`, keeping peak memory deterministic and free of heap fragmentation. Guest linear memory is served from a second per-instance pool, also sized in `configure()`. See [Heap Memory](#311-heap-memory) and [Guest Memory](#310-guest-memory).
 - **Panics**:
   - **Guest Panics**: The Wasm guest can panic due to some invariant which fails the sequence execution and emits an event with the reason. The store is reset.
-  - **Rust Panics**: spacewasm is written in Rust and compiled with `panic = "abort"`. A panic is routed through a `spacewasm_panic` callback that logs the location to `Os::Console` and then `FW_ASSERT(false)`. This path is reserved for an engine invariant violation: untrusted or malformed module bytes are contractually handled by graceful `SPACEWASM_ERR_*` load-failure codes (surfaced as load-failure events), not panics. To keep the panic path from firing on arbitrary input, the upstream engine is [fuzzed](https://github.com/nasa/spacewasm/tree/main/fuzz/fuzz_targets) against valid and invalid Wasm modules using industry standard practices.
+  - **Rust Panics**: spacewasm is written in Rust and compiled with `panic = "abort"`. [Fw/Rust](../../../Fw/Rust/docs/sdd.md) raises a panic as an F´ assertion at its Rust source location and does not return to the engine, so the component's thread stops there. This path is reserved for an engine invariant violation: untrusted or malformed module bytes are contractually handled by graceful `SPACEWASM_ERR_*` load-failure codes (surfaced as load-failure events), not panics. To keep the panic path from firing on arbitrary input, the upstream engine is [fuzzed](https://github.com/nasa/spacewasm/tree/main/fuzz/fuzz_targets) against valid and invalid Wasm modules using industry standard practices.
 
 **Specification divergences.** spacewasm diverges from the spec in a few documented ways for determinism and adherence to flight-software standards:
 

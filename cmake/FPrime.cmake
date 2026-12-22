@@ -64,6 +64,8 @@ include(API)
 include(sub-build/sub-build)
 # C and C++ settings for building the framework
 include(settings)
+# Rust archives of the linked binaries
+include(rust)
 
 ####
 # Function `fprime_detect_libraries`:
@@ -117,8 +119,10 @@ macro(fprime_setup_standard_targets)
         register_fprime_target(target/version)
         register_fprime_target(target/dictionary)
         register_fprime_target(target/dictionary_check)
+        register_fprime_target(target/rust)
         register_fprime_target(target/install)
         register_fprime_ut_target(target/ut)
+        register_fprime_ut_target(target/rust)
         register_fprime_target(target/sbom)
         register_fprime_target(target/refresh_cache)
     endif()
@@ -230,6 +234,7 @@ function(fprime_setup_included_code)
     # Build the `universe` target from every registered module once the whole project has been configured
     if (NOT FPRIME_IS_SUB_BUILD)
         cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL fprime__internal_setup_universe_target)
+        cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL fprime__internal_setup_rust_archives)
     endif()
     # Modules registered while this is set belong to the framework or a library, not to the project
     set(FPRIME__INTERNAL_INCLUDED_CODE ON)

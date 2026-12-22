@@ -53,6 +53,11 @@ BUILD_22 | The build system shall support execution of individual, sets, or all 
 BUILD_24 | The build system shall support execution of custom Autocoders. | | Unit-Test |
 BUILD_25 | The build system shall build, by default, only a project's modules and the framework and library modules they depend upon, while providing a target (`universe`) that builds every registered module. | Projects should not pay to build framework and library code they do not use (`FPRIME_EXCLUDE_LIBRARIES_FROM_ALL`). | Unit-Test |
 
+BUILD_26 | The build system shall link at most one Rust static library into an executable, holding every Rust crate its modules depend on. | Each Rust static library brings a Rust runtime and a panic handler. | Unit-Test |
+BUILD_27 | The build system shall build Rust crates with the third-party versions that their lock files pin. | Flight builds must be reproducible. | Unit-Test |
+BUILD_28 | The build system shall link the Rust standard library only into executables with a crate that uses it. | Embedded targets have no Rust standard library. | Unit-Test |
+BUILD_29 | The build system shall fail the build of an executable that holds more than one Rust core library. | Rust code can reach an executable through a library built elsewhere, often without a link error. | Unit-Test |
+
 ## 3 Operations Concepts
 
 In the build system, F´ is included as a sub directory to the project. All adaptations are kept out of
@@ -298,3 +303,24 @@ specific steps will be described in `fprime/cmake/platform/README.md`.
 Toolchain files can also be added to `fprime/cmake/toolchain/` if they need to be provided with F´
 in order to make compiling with new toolchains easier.
 
+### 5.5 Rust Archives
+
+`register_fprime_rust_crate` declares a Rust crate as an INTERFACE target with the crate's location. No module builds a Rust static library. `cmake/rust.cmake` runs at the end of the configuration, when every target and dependency is known, and does the following:
+
+1. It lists the binaries of the project: executables, run-time loaded modules, and shared libraries that no other binary links.
+2. For each it follows `LINK_LIBRARIES` and `INTERFACE_LINK_LIBRARIES` to the crate targets it depends on.
+3. For a binary with crates it adds a command that runs `cmake/rust/rust_archive.py`, an imported library for the archive this produces, and the property `FPRIME_RUST_ARCHIVE` on the binary, naming that library.
+
+Each crate target links `$<TARGET_PROPERTY:FPRIME_RUST_ARCHIVE>`, which CMake evaluates for the binary being linked. The archive thus appears on the link line where the modules that need it are, once, and no module is changed for an executable.
+
+`rust_archive.py` generates a cargo package that depends on the crates, merges their `Cargo.lock` files, and runs cargo. It writes a dependency file from the one cargo writes, so the archive is rebuilt when a source file, build script input, manifest, or lock file of a crate changes.
+
+**Third-party static libraries.** Cargo builds every crate type a dependency declares. The static library of a `no_std` package cannot be built unless that package defines a panic handler, and the archive already has one. `rust_archive.py` replaces packages from crates.io that declare `rlib` and `staticlib`, such as `spacewasm_c_api`, with a copy that declares `rlib`, using `[patch.crates-io]`. The copy is made from the package that cargo verified against the lock file.
+
+**Check after the link.** `target/rust` verifies that an executable holds one copy of `core`. The check is part of the build system and not of a library such as `fprime-rust` because the build system produces the archive, and because the check applies to an executable whichever modules use Rust. It runs before the installation, so an executable that fails is not installed.
+
+**Alternatives not used:**
+
+- One static library per module: executables with two of them do not link, or hold two Rust runtimes.
+- Linking `rlib` files with the C++ linker: the format is not stable, and the allocator and panic symbols that rustc generates for a final library would have to be written by hand.
+- A dynamic Rust standard library shared by the static libraries: not available for embedded targets.

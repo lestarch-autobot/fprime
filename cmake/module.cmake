@@ -203,7 +203,21 @@ function(fprime__process_module_setup FPRIME_MODULE_TYPE ADDITIONAL_CONTROL_SETS
             #
             # Thus to make life easier on tool developers, we automatically resolve all paths as part of the interface
             # ensuring that this step is not required on each tool integration.
-            resolve_path_variables(LIST_${CONTROL_SET})
+            #
+            # A dependency is a target or a library file. One that is named like a directory is a target.
+            if (NOT CONTROL_SET STREQUAL "DEPENDS")
+                resolve_path_variables(LIST_${CONTROL_SET})
+            else()
+                set(RESOLVED_DEPENDS)
+                foreach (DEPENDENCY IN LISTS LIST_DEPENDS)
+                    get_filename_component(DEPENDENCY_PATH "${DEPENDENCY}" ABSOLUTE)
+                    if (NOT IS_DIRECTORY "${DEPENDENCY_PATH}")
+                        resolve_path_variables(DEPENDENCY)
+                    endif()
+                    list(APPEND RESOLVED_DEPENDS "${DEPENDENCY}")
+                endforeach()
+                set(LIST_DEPENDS "${RESOLVED_DEPENDS}")
+            endif()
             set(INTERNAL_${CONTROL_SET} "${LIST_${CONTROL_SET}}" PARENT_SCOPE)
         endif()
     endforeach(CONTROL_SET IN LISTS CONTROL_SETS)
