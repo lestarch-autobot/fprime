@@ -321,12 +321,36 @@ void ApidSequenceValidatorTester ::testIgnoredApids() {
     this->assertMismatchEvents(THROTTLE);
 }
 
-void ApidSequenceValidatorTester ::testInvalidApidAsserts() {
+void ApidSequenceValidatorTester ::testInvalidApidDiscarded() {
+    // A known APID is in sequence and five mismatches have used up the throttle
+    this->validate(ComCfg::Apid::FW_PACKET_COMMAND, 4);
+    for (U16 i = 0; i < THROTTLE; i++) {
+        this->validate(ComCfg::Apid::FW_PACKET_FILE, static_cast<U16>(100 * (i + 1)));
+    }
+    this->validate(ComCfg::Apid::FW_PACKET_FILE, 700);
+    this->clearHistory();
     for (FwSizeType i = 0; i < CcsdsTestUtils::NUM_NON_MEMBER_APIDS; i++) {
         const ComCfg::Apid apid = CcsdsTestUtils::getNonMemberApid(i);
         ASSERT_FALSE(apid.isValid());
-        ASSERT_DEATH_IF_SUPPORTED(this->invoke_to_validateApidSeqCountIn(0, apid, 0), "ApidSequenceValidator.cpp");
+        // Repeated and out-of-order counts; the port still returns the low 14 bits
+        ASSERT_EQ(this->invoke_to_validateApidSeqCountIn(0, apid, 0), 0);
+        ASSERT_EQ(this->invoke_to_validateApidSeqCountIn(0, apid, 16391), 7);
+        ASSERT_EQ(this->invoke_to_validateApidSeqCountIn(0, apid, 3), 3);
     }
+    this->assertMismatchEvents(0);
+    ASSERT_TLM_SIZE(0);
+    ASSERT_EQ(this->component.m_mismatchCount, static_cast<U32>(THROTTLE));
+    ASSERT_EQ(this->component.m_expectedCounts.getSize(), 2U);
+    this->assertExpected(ComCfg::Apid::FW_PACKET_COMMAND, 5);
+    this->assertExpected(ComCfg::Apid::FW_PACKET_FILE, 701);
+    // A discarded count is not a match: the throttle is still in force
+    this->validate(ComCfg::Apid::FW_PACKET_FILE, 900);
+    this->assertMismatchEvents(0);
+    // The known APID is validated as before
+    this->validate(ComCfg::Apid::FW_PACKET_COMMAND, 5);
+    this->validate(ComCfg::Apid::FW_PACKET_FILE, 800);
+    this->assertMismatchEvents(1);
+    ASSERT_EVENTS_SequenceCountMismatch(0, ComCfg::Apid::FW_PACKET_FILE, 800, 901);
 }
 
 void ApidSequenceValidatorTester ::testConcurrentApids() {

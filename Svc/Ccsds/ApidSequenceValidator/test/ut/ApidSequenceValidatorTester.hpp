@@ -59,7 +59,7 @@ class ApidSequenceValidatorTester : public ApidSequenceValidatorGTestBase {
     void testApidIndependence();
     void testLowFourteenBits();
     void testIgnoredApids();
-    void testInvalidApidAsserts();
+    void testInvalidApidDiscarded();
     void testConcurrentApids();
     void testPacketNameAsCount();
     void testMismatchCountTelemetry();

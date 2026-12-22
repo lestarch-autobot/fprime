@@ -26,11 +26,9 @@ U16 ApidSequenceValidator ::validateApidSeqCountIn_handler(FwIndexType portNum,
                                                            const ComCfg::Apid& apid,
                                                            U16 sequenceCount) {
     static_cast<void>(portNum);
-    // The deframer maps every APID it does not know to INVALID_UNINITIALIZED, so a non-member
-    // value is a flight software error, not something the ground can send
-    FW_ASSERT(apid.isValid(), static_cast<FwAssertArgType>(apid.e));
     const U16 received = static_cast<U16>(sequenceCount % Utils::SequenceCount::MODULUS);
-    if ((apid == ComCfg::Apid::INVALID_UNINITIALIZED) || (apid == ComCfg::Apid::SPP_IDLE_PACKET)) {
+    // A value outside ComCfg::Apid is discarded like the two ignored members: the APID is ground input
+    if ((!apid.isValid()) || (apid == ComCfg::Apid::INVALID_UNINITIALIZED) || (apid == ComCfg::Apid::SPP_IDLE_PACKET)) {
         return received;
     }
     U16 expected = 0;
