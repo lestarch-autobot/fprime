@@ -308,7 +308,7 @@ Each instance is attached to one rate group, whose period is given to `configure
 sequencer of its own. The sequencer must report on `seqDoneIn` exactly once for each sequence run
 on `seqRunOut`, including one it refuses and one it cancels, and must report nothing for a cancel
 received while no sequence is running; `Svc.CmdSequencer` does. `Svc.FpySequencer` does not report
-a run it refuses while busy (§7). A sequence
+a run it refuses while busy. A sequence
 started on the same sequencer by any other means produces a report this component cannot tell from
 its own.
 
@@ -781,9 +781,7 @@ base is first reported.
 | A row changed, disabled, cleared or reloaded after its sequence was run or its cancel was sent leaves that action standing; events still name its index. | Operator |
 | A load, save, validation or data product holds the component thread: a row coming due meanwhile is handled late, and is skipped with `RowLate` beyond `LATE_TOLERANCE_SEC`. | Operator (`LATE_TOLERANCE_SEC`), Integrator (queue size, table file size) |
 | After a failed start-up load the table is empty, and `SAVE_TABLE` replaces the file that failed, also with a file of zero rows. | Operator |
-| A row whose time passes while the component is disabled, with no tick handled before the enable, is judged as enabled on the next tick and may run. | Operator |
-| The sequencer must be used by its scheduler alone. A row due while a foreign sequence runs is run and refused, and is `FAILED` without having run: the sequencer's busy warning, then `SeqCompleted` and `SeqFailed` with `EXECUTION_ERROR`. A foreign completion report raises `SeqDoneUnexpected`, or ends the running row early. `Svc.FpySequencer` reports no refusal: the row stays `EXECUTING` until the foreign report. | Deployment (give other users their own sequencer) |
-| No command or port returns a free row or the index of a sequence's row, and none empties a single row; the ground keeps its own copy of the table. | Operator (ground keeps the table) |
+| The sequencer must be used by its scheduler alone. A row due while a foreign sequence runs is run and refused, and is `FAILED` without having run: the sequencer's busy warning, then `SeqCompleted` and `SeqFailed` with `EXECUTION_ERROR`. | Deployment (give other users their own sequencer) |
 
 ## 8. Tests
 
