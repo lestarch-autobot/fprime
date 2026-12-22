@@ -32,8 +32,10 @@ const PanicInitializer panicInitializer;
     const Fw::TimeInterval period(1, 0);
     while (Os::Task::delay(period) == Os::Task::OP_OK) {
     }
-    // The platform has no delay
+    // The platform has no delay. The volatile read keeps the compiler from removing the loop
+    const volatile bool parked = true;
     while (true) {
+        static_cast<void>(parked);
     }
 }
 

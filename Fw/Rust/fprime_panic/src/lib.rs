@@ -70,7 +70,11 @@ pub extern "C" fn fprime_rust_panic_init() {
         let text = payload
             .downcast_ref::<&str>()
             .copied()
-            .or_else(|| payload.downcast_ref::<std::string::String>().map(|text| text.as_str()))
+            .or_else(|| {
+                payload
+                    .downcast_ref::<std::string::String>()
+                    .map(|text| text.as_str())
+            })
             .unwrap_or("panic");
         report(info.location(), text)
     }));
