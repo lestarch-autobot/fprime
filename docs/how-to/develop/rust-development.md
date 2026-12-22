@@ -1,10 +1,10 @@
 # Develop Components in Rust
 
-This guide shows how to implement F Prime components in Rust and build and run a deployment that contains them.
+This guide shows how to implement F Prime components in Rust, build and run a deployment that contains them, and command them from a sequence.
 
 [`fprime-rust`](https://github.com/lestarch-autobot/fprime-rust) is an F Prime autocoder plugin with a small Rust runtime. It autocodes the bindings between a component's C++ base class and an implementation written in Rust, so that the rest of the system calls the Rust component like any other component. The FPP model stays the source of truth: Rust replaces only the hand-written `.cpp` and `.hpp` of the component.
 
-For a complete project, see the [F Prime Rust Reference](https://github.com/lestarch-autobot/fprime-rust-reference).
+For a complete project, see the [F Prime Rust Reference](https://github.com/lestarch-autobot/fprime-rust-reference). The commands and examples below come from it.
 
 ---
 
@@ -14,13 +14,15 @@ For a complete project, see the [F Prime Rust Reference](https://github.com/lest
 - [Why Rust](#why-rust)
 - [Prerequisites](#prerequisites)
 - [Rust in F Prime](#rust-in-f-prime)
-- [One Rust Runtime per Executable](#one-rust-runtime-per-executable)
+- [One Rust Archive per Executable](#one-rust-archive-per-executable)
 - [Project Setup](#project-setup)
 - [Create the Component](#create-the-component)
 - [Set Up the Deployment](#set-up-the-deployment)
 - [Build and Run](#build-and-run)
+- [Command Rust Components from a Sequence](#command-rust-components-from-a-sequence)
 - [Passing Data Between Rust and F Prime](#passing-data-between-rust-and-f-prime)
 - [Testing](#testing)
+- [Known Limits](#known-limits)
 - [Troubleshooting](#troubleshooting)
 - [References](#references)
 
@@ -36,36 +38,44 @@ Use this guide when you:
 
 Reasons to implement a component in Rust rather than C++:
 
-1. Rust enforces memory and thread safety at compile time without a garbage collector, so a component keeps the deterministic, allocation-free execution F Prime expects while ruling out whole classes of memory errors.
+1. Rust checks memory and thread safety at compile time and has no garbage collector, which rules out whole classes of memory errors.
 2. Rust compiles to a static library linked into the deployment executable: there is no interpreter, no extension module, and no change to how the deployment starts or runs.
 3. The generated bindings expose the component's commands, events, telemetry, parameters, and ports as plain Rust methods, so the implementation reads like the C++ one.
 
 Prefer C++ for a component whose interface uses types `fprime-rust` does not yet support (structs, arrays, `Fw.Buffer`, see [Rust in F Prime](#rust-in-f-prime)), or that must share code with existing C++ libraries. The FPP model does not change when a component moves between the two languages.
 
 > [!CAUTION]
-> `fprime-rust` is a young project (version 0.1.0) and has not been through a flight qualification. Its runtime aborts the flight software on a Rust panic, by design, through F Prime's assertion hook. Evaluate with care before electing to use `fprime-rust` on a flight system.
+> `fprime-rust` is a young project (version 0.1.0) and has not been through a flight qualification. A Rust panic ends the flight software, by design, through F Prime's assertion hook. The Rust standard library is available to components, so avoiding memory allocation after initialization is up to the author of the component. Evaluate with care before electing to use `fprime-rust` on a flight system.
 
 ## Prerequisites
 
 - A working F Prime development environment and an F Prime project
-- Python 3.9 or newer in the virtual environment used to build the project. This guide was verified with Python 3.12.
-- A Rust toolchain installed with [`rustup`](https://rustup.rs), providing `cargo` and `rustc` on the `PATH`. This guide was verified with the stable toolchain, `rustc`/`cargo` 1.99.1:
+- Python 3.10 or newer in the virtual environment used to build the project
+- A Rust toolchain installed with [`rustup`](https://rustup.rs), providing `cargo` and `rustc` on the `PATH`. A deployment that includes `Svc.WasmSequencer` needs Rust 1.87 or newer, the minimum of F Prime's own Rust code.
 
     ```bash
     curl https://sh.rustup.rs -sSf | sh -s -- -y && source ~/.cargo/env
     cargo --version
     ```
 
-- A C++ toolchain for the native build. This guide was verified on Ubuntu 22.04 x86_64 with GCC 11.
-- Linux x86_64, where this guide was verified. `fprime-rust` reads the FPP model with [`fprime-fpp-python`](https://pypi.org/project/fprime-fpp-python/), which publishes wheels for Linux x86_64, macOS arm64, and Windows x64 only.
+- Linux x86_64. `fprime-rust` reads the FPP model with [`fprime-fpp-python`](https://pypi.org/project/fprime-fpp-python/), which publishes wheels for Linux x86_64, macOS arm64, and Windows x64 only, and only Linux x86_64 has been tested.
 - Basic familiarity with FPP, topologies, and Rust development
+
+Tested versions:
+
+| What | Rust | Where |
+| --- | --- | --- |
+| `fprime-rust` tests, with Rust components and `Svc.WasmSequencer` in one executable | 1.87.0 and 1.100.0 | CI |
+| The reference project, with its unit, sequence, and integration tests | 1.100.0 | CI |
+| The commands in this guide | 1.100.0 | Ubuntu 22.04 x86_64, GCC 11, Python 3.10, F Prime `devel` at `921de8e2bc8` |
+| [Project Setup](#project-setup) and [Create the Component](#create-the-component) in a new project, without `Svc.WasmSequencer` | 1.100.0 | The same machine, F Prime 4.4.2 |
 
 ## Rust in F Prime
 
-A component marked for Rust is modeled in FPP, registered in CMake, and implemented in a single `<Component>.rs` file. The build does the rest:
+A component marked for Rust is modeled in FPP, registered in CMake, and implemented in a `<Component>.rs` file next to its model. The build does the rest:
 
 1. For each component annotated `@ fprime-rust`, the `fprime-rust-ac` autocoder reads the FPP model and generates a C++ *shim* and a Rust *base module* into the component's build directory. The shim derives from the autocoded `<Component>ComponentBase` and forwards every handler across an `extern "C"` boundary. The base module declares a `Component` trait with one method per handler and a `Context` type giving the implementation its output ports, events, telemetry channels, and parameters.
-2. For each executable that depends on at least one Rust component, the build generates a Cargo workspace with one library crate per component and one static-library crate that re-exports them all, builds it with `cargo build`, and links the resulting archive into the executable together with the `fprime-rust` runtime.
+2. For each executable that depends on at least one Rust component, the build compiles all of its Rust code into one static archive and links it, together with the `fprime-rust` runtime. See [One Rust Archive per Executable](#one-rust-archive-per-executable).
 
 Components written in C++ run unchanged beside those written in Rust, and the ground system cannot tell them apart: the Rust component has the same commands, events, channels, and parameters, under the same names, as it would in C++.
 
@@ -77,7 +87,7 @@ For each Rust component the build writes these files into its build directory, `
 | `<component>_base.rs` | The Rust base module: the `Component` trait, `Context`, `InitContext`, and the `extern "C"` entry points. The lower-case component name is the module name. |
 | `<Component>.template.rs` | A complete stub implementation of the trait, regenerated whenever the model changes. |
 
-A Rust component may not use the following. Each is rejected at build time with an error naming the offender and the reason:
+A Rust component may not use the following. Each is rejected with an error naming the offender and the reason:
 
 - Struct and array types, and `Fw.Buffer` or `Fw.Com` arguments
 - Serial ports
@@ -86,45 +96,49 @@ A Rust component may not use the following. Each is rejected at build time with 
 - `ref` port parameters
 - A `string` without a `size` as a parameter or port return value
 
-## One Rust Runtime per Executable
+## One Rust Archive per Executable
 
-Every Rust static library embeds the Rust standard library and runtime it was built against. Were each component built into its own archive, a deployment with several Rust components would link several copies of the Rust runtime: duplicate symbols at best, and a larger footprint at least. `fprime-rust` therefore builds **one Cargo workspace and one static archive per executable**, containing every Rust component the executable depends on, and links the runtime exactly once.
+Every Rust static library contains its own copy of the Rust standard library and panic handling. Two of them in one executable fail to link (`multiple definition of rust_eh_personality`) or leave two Rust runtimes in one process. `fprime-rust` therefore builds **one Cargo workspace and one static archive per executable**. The archive holds:
 
-This is handled by the `fprime_rust` build target that `include(FprimeRust)` registers (see [Project Setup](#project-setup)):
+- every Rust component the executable depends on, from any module of the project and from any F Prime library
+- the interpreter of `Svc.WasmSequencer`, when the executable depends on it
+- the `fprime-rust` runtime and one Rust standard library
 
-1. When the build cache is generated, the target walks each executable's dependency list and collects the modules whose sources include a `.rs` file. An executable with no Rust component is left alone; `cargo` never runs for it.
-2. For each executable with Rust components it writes a workspace to `<build cache>/<path to executable>/fprime_rust/<EXECUTABLE>/`, with one `rlib` member per component and a `staticlib` root crate, and arranges for `cargo build` to produce `libfprime_rust_<EXECUTABLE>.a`.
-3. It links the executable so that the shim objects precede the archive and the runtime library follows it.
-
-The reference deployment has two Rust components, `RustCounter` (active) and `RustMonitor` (queued), beside two C++ components. Generating its build cache reports the single archive it links:
-
-```
--- [fprime_rust] cargo: /home/ubuntu/.cargo/bin/cargo; target: x86_64-unknown-linux-gnu; profile: release
--- [fprime_rust] FprimeRustReference_ReferenceDeployment links .../build-fprime-automatic-native/FprimeRustReference/ReferenceDeployment/fprime_rust/FprimeRustReference_ReferenceDeployment/target/x86_64-unknown-linux-gnu/release/libfprime_rust_FprimeRustReference_ReferenceDeployment.a
-```
-
-and the build compiles both components into it:
-
-```
-[fprime_rust] cargo build of FprimeRustReference_ReferenceDeployment Rust components
-   Compiling fprimerustreference_rustcounter v0.1.0 (...)
-   Compiling fprimerustreference_rustmonitor v0.1.0 (...)
-   Compiling fprime_rust_FprimeRustReference_ReferenceDeployment v0.1.0 (...)
+```mermaid
+flowchart LR
+  A[Rust components of the project] --> S[one Rust archive, one standard library]
+  B[Rust components of F Prime libraries] --> S
+  W[spacewasm, the interpreter of Svc.WasmSequencer] --> S
+  S --> E[deployment executable]
+  C[C++ components and generated shims] --> E
 ```
 
-Unit-test executables are executables too: each `<Module>_ut_exe` gets its own workspace and archive, so a unit test links the components it tests and nothing else.
+Nothing in a project configures this. Do not add a `Cargo.toml` to a component, do not link a Rust archive yourself, and do not list the generated `.rs` or `.cpp` files in CMake. An executable without Rust components is left alone: `cargo` never runs for it. Each unit-test executable gets an archive of its own with the components it tests.
 
-Nothing in a project configures this. Do not add a `Cargo.toml` to a component, do not link a Rust archive yourself, and do not list the generated `.rs` or `.cpp` files in CMake: the only Rust input the build takes is `<Component>.rs`.
+**`Svc.WasmSequencer`.** The sequencer's WebAssembly interpreter, `spacewasm`, is written in Rust. F Prime builds it as a Rust static library of its own, which cannot be linked next to the one of the Rust components. In an executable that has both, `fprime-rust` compiles F Prime's `fprime_spacewasm` crate into the executable's archive instead, at exactly the versions in F Prime's `Cargo.lock`. F Prime is not modified, and executables without Rust components keep F Prime's archive.
 
-> [!TIP]
-> The workspace is generated with a `release` profile, link-time optimization, `panic = "abort"`, and a set of `deny` lints (`unwrap_used`, `expect_used`, `indexing_slicing`, `arithmetic_side_effects`, `unsafe_op_in_unsafe_fn`). Write the component accordingly: use checked or saturating arithmetic and avoid `unwrap()`.
+**Panics.** All Rust code in the archive is built with `panic = "abort"`. A panic in a component or in the interpreter is logged with its message through `Fw::Logger`, then raised as an F Prime assertion with the Rust file and line. In a deployment without Rust components, F Prime's own handler for the interpreter writes the message to `Os::Console` and asserts at its own C++ location instead.
+
+**Cargo profile.** The profile follows the CMake build type: `Debug`, which unit-test builds use, selects `dev`, where an integer overflow panics; every other build type selects `release`, where it wraps. Override it with `-DFPRIME_RUST_PROFILE=dev` or `release` at `fprime-util generate`. Because the two profiles differ, use checked, saturating, or wrapping arithmetic where a value can overflow.
+
+**Check after the link.** After each link `fprime-rust-ac verify` inspects the executable. The build fails, and the executable is deleted before it is installed, when Rust code came from a second archive, when there is more than one Rust standard library, or when the `spacewasm` version is not the one F Prime locks. A successful check prints nothing with Ninja, the default build tool.
+
+**Network access.** With `Svc.WasmSequencer` in the deployment, the first `fprime-util generate` downloads `spacewasm`, `spacewasm_c_api`, and `libm` from crates.io, checks them against F Prime's `Cargo.lock`, and unpacks them into the build cache. Later generates and builds in that cache need no network. For a machine without network access, fill Cargo's home directory (`~/.cargo` by default) on a connected machine and copy it over:
+
+```bash
+cargo fetch --locked --manifest-path lib/fprime/Svc/WasmSequencer/fprime_spacewasm/Cargo.toml
+```
+
+The design and the alternatives considered are in the [`fprime-rust` software design document](https://github.com/lestarch-autobot/fprime-rust/blob/devel/docs/sdd.md#one-rust-standard-library-shared-with-f-primes-wasmsequencer).
 
 ## Project Setup
 
-1. Add `fprime-rust` to the project as a submodule:
+The reference project is already set up this way; these steps are for your own project.
+
+1. Add `fprime-rust` to the project as a submodule that tracks its `devel` branch:
 
     ```bash
-    git submodule add https://github.com/lestarch-autobot/fprime-rust.git lib/fprime-rust
+    git submodule add -b devel https://github.com/lestarch-autobot/fprime-rust.git lib/fprime-rust
     ```
 
 2. List it as an F Prime library in the project's `settings.ini`. Separate multiple libraries with `:`.
@@ -149,19 +163,23 @@ Nothing in a project configures this. Do not add a `Cargo.toml` to a component, 
     fprime_setup_included_code()
     ```
 
-    This registers the `fprime_rust` autocoder and build target for normal and unit-test builds, locates `cargo`, and chooses the Cargo target triple and profile. Override the location of `cargo` with `-DFPRIME_RUST_CARGO=<path>` when it is not on the `PATH`.
+    This registers the `fprime_rust` autocoder and build target for normal and unit-test builds, locates `cargo`, and chooses the Cargo target triple and profile. When `cargo` is not on the `PATH`, pass `-DFPRIME_RUST_CARGO=<path to cargo>`.
 
-5. Generate the build cache from the deployment's directory:
+5. Generate the build cache from the root of the project:
 
     ```bash
     fprime-util generate
     ```
 
-    The output confirms the toolchain `fprime-rust` will use: `[fprime_rust] cargo: ...; target: ...; profile: release`.
+    The output names the toolchain `fprime-rust` will use:
+
+    ```
+    -- [fprime_rust] cargo: /home/user/.cargo/bin/cargo; target: x86_64-unknown-linux-gnu; profile: release
+    ```
 
 ## Create the Component
 
-A Rust component consists of an FPP model, a Rust implementation, and a `CMakeLists.txt`. It has no C++ implementation files. Create it in either of two ways.
+A Rust component consists of an FPP model, a Rust implementation, and a `CMakeLists.txt`. It has no C++ implementation files. Create it in either of two ways. The examples add a component `HelloRust` to `FprimeRustReference/Components` of the reference project; to follow along, clone and build that project first as in [Build and Run](#build-and-run).
 
 **From the template (recommended).** Point `fprime-util new` at the Rust component cookiecutter in `settings.ini`:
 
@@ -178,13 +196,12 @@ fprime-util new --component
 
 Answer the prompts for the component's name, description, namespace, and kind (active, passive, or queued), and add the component to the build when asked. Answer **no** to `Generate implementation files?`: that step generates C++ implementation files, which a Rust component does not have. The new component is complete: its model is the one shown [below](#model-the-component), with the name you chose. Continue at [Set Up the Deployment](#set-up-the-deployment), and return to the following sections when changing the component.
 
-The cookiecutter can also be run directly, from the root of the project: `cookiecutter lib/fprime-rust/cookiecutters/component`. Add the component's directory to the enclosing `CMakeLists.txt` yourself in that case.
+**From a C++ component.** Convert an existing component, or one created with F Prime's default cookiecutter (no `component_cookiecutter` in `settings.ini`):
 
-**From a C++ component.** Run `fprime-util new --component` with the default cookiecutter, then:
-
-1. Delete the generated `<Component>.cpp` and `<Component>.hpp` files from disk.
-2. Remove both files from the `SOURCES` block of the component's `CMakeLists.txt`.
-3. Annotate the model, implement it, and register the Rust file as described below.
+1. Annotate the model as described below.
+2. Delete `<Component>.cpp` and `<Component>.hpp`.
+3. Remove the `.cpp` file from the component's `CMakeLists.txt`, and the `SOURCES` keyword when nothing is left under it.
+4. Run `fprime-util generate -f`, which creates `<Component>.rs` with a stub for each handler.
 
 ### Model the Component
 
@@ -244,30 +261,28 @@ module FprimeRustReference {
 
 ### Implement the Component
 
-1. Register the model and the Rust file in the component's `CMakeLists.txt`. No C++ file belongs there:
+1. Register the model in the component's `CMakeLists.txt`. No C++ file belongs there:
 
     ```cmake
     register_fprime_module(
         AUTOCODER_INPUTS
             "${CMAKE_CURRENT_LIST_DIR}/HelloRust.fpp"
-        SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/HelloRust.rs"
     )
     ```
 
-    List the modules whose ports or types the model uses under `DEPENDS`, as for a C++ component.
+    The build finds `HelloRust.rs` next to the model. List it under `SOURCES` only once it exists: F Prime rejects a listed file that is missing. When the implementation is split into several files with `mod`, list the additional `.rs` files under `SOURCES`, so that editing one of them rebuilds the archive. List the modules whose ports or types the model uses under `DEPENDS`, as for a C++ component.
 
-2. Build the project:
+2. Generate the build cache:
 
     ```bash
-    fprime-util build
+    fprime-util generate -f
     ```
 
-    Every build writes `<Component>.template.rs` into the component's build directory, `build-fprime-automatic-native/<path to component>/`, with a stub for each handler in the model. It replaces `fprime-util impl`.
+    `-f` replaces an existing build cache. When the component has no `<Component>.rs`, this creates it with a stub for each handler in the model. It replaces `fprime-util impl`. An existing `<Component>.rs` is never overwritten.
 
-    `<Component>.rs` must exist for the build to configure, since it is listed in `SOURCES`. The cookiecutter provides one; when converting a C++ component, create an empty one, build once to obtain the template, and copy the template over it. After a later change to the model, copy the stubs of the new handlers from the template into `<Component>.rs` instead.
+    Every build also writes `<Component>.template.rs` into the component's build directory. After a later change to the model, copy the stubs of the new handlers from there into `<Component>.rs`.
 
-3. Implement the handlers in `<Component>.rs`. The file is compiled as the root of the component's crate, so it starts by importing the generated base module, named after the component in lower case:
+3. Implement the handlers in `<Component>.rs`. The file starts by importing the generated base module, named after the component in lower case:
 
     ```rust
     //! `FprimeRustReference.HelloRust`: Greets from Rust
@@ -357,7 +372,7 @@ Synchronous connections between Rust components must not form a cycle. Break a c
 
 ## Set Up the Deployment
 
-A Rust component is instantiated and connected like any other, and the deployment needs no change beyond that: no annotation, no change to `Main.cpp`, no change to the deployment's `CMakeLists.txt`. The build detects the Rust components among an executable's dependencies by itself.
+A Rust component is instantiated and connected like any other. The deployment needs no annotation and no change to `Main.cpp` or its `CMakeLists.txt`: the build finds the Rust components among an executable's dependencies by itself.
 
 1. **Instantiate the component.** Define the instance in `Top/instances.fpp`:
 
@@ -374,71 +389,152 @@ A Rust component is instantiated and connected like any other, and the deploymen
     instance helloRust
     ```
 
-2. **Connect it.** Connect its ports in `Top/topology.fpp` as for a C++ component. The standard command, event, telemetry, parameter, and time ports connect automatically through the `command`, `event`, `telemetry`, `param`, and `time` connection graphs. The reference connects a rate group to the `tick` port of `rustCounter` and to the `run` port of `rustMonitor`.
+2. **Connect it.** Connect its ports in `Top/topology.fpp` as for a C++ component. The standard command, event, telemetry, parameter, and time ports connect automatically through the `command`, `event`, `telemetry`, `param`, and `time` connection graphs.
 
-3. **List its channels.** If the deployment defines telemetry packets (`Top/Packets.fppi` in the reference), add the component's channels to a packet or to the `omit` list, as for any component. Otherwise the build fails with `error: invalid telemetry packet set Packets`.
+3. **List its channels.** If the deployment defines telemetry packets (`Top/ReferenceDeploymentPackets.fppi` in the reference), add the component's channels to a packet or to the `omit` list, as for any component. For `HelloRust` that is `helloRust.HelloCount`.
+
+4. **Build.** Run `fprime-util build` from the root of the project.
+
+The reference deployment has three Rust components of three kinds, from two F Prime libraries, and one C++ component between them:
+
+| Component | Kind | Language | Purpose |
+| --- | --- | --- | --- |
+| `FprimeRustReference.RustCounter` | active | Rust | Counter with commands, events, telemetry, and a `THRESHOLD` parameter |
+| `FprimeRustReference.RustMonitor` | queued | Rust | Compares each count with a commanded limit |
+| `RustUtilities.RollingStats` | passive | Rust | Statistics of the counts. Lives in a second library, `lib/rust-utilities`, listed in `library_locations` |
+| `FprimeRustReference.Relay` | passive | C++ | Forwards counts from `RustCounter` to `RustMonitor` |
+
+A count travels from Rust to C++ to Rust to Rust:
+
+```fpp
+rustCounter.countOut -> relay.countIn
+relay.countOut       -> rustMonitor.countIn
+rustMonitor.sampleOut -> rollingStats.sampleIn
+```
 
 ## Build and Run
 
-The commands below run in the reference project, from a clean clone, and were used to verify this guide. Replace the paths for your own project.
-
-1. Clone the reference with its submodules, create the virtual environment, and generate the build cache:
+1. Clone the reference with its submodules, and install its requirements into a virtual environment:
 
     ```bash
-    git clone --recurse-submodules https://github.com/lestarch-autobot/fprime-rust-reference.git
+    git clone --branch devel --recurse-submodules https://github.com/lestarch-autobot/fprime-rust-reference.git
     cd fprime-rust-reference
-    python3.12 -m venv venv && source venv/bin/activate
-    pip install -r lib/fprime/requirements.txt
-    pip install -e lib/fprime-rust
-    cd FprimeRustReference/ReferenceDeployment
+    python3 -m venv fprime-venv
+    . fprime-venv/bin/activate
+    pip install -r requirements.txt
+    ```
+
+2. Build from the root of the project:
+
+    ```bash
     fprime-util generate
+    fprime-util build
     ```
 
-2. Build from the deployment's directory:
+    `fprime-util generate` reports the one Rust archive of the deployment: `[fprime_rust] FprimeRustReference_ReferenceDeployment links .../libfprime_rust_FprimeRustReference_ReferenceDeployment.a`. The build then compiles the three components and the sequencer's interpreter into it (paths left out):
+
+    ```
+    [fprime_rust] cargo build of FprimeRustReference_ReferenceDeployment Rust components
+       Compiling libm v0.2.16
+       Compiling fprime-rust v0.1.0
+       Compiling spacewasm_c_api v0.8.0-rc.6
+       Compiling fprime_spacewasm v0.0.0
+       Compiling fprimerustreference_rustcounter v0.1.0
+       Compiling fprimerustreference_rustmonitor v0.1.0
+       Compiling rustutilities_rollingstats v0.1.0
+       Compiling spacewasm v0.8.0-rc.6
+       Compiling fprime_rust_FprimeRustReference_ReferenceDeployment v0.1.0
+        Finished `release` profile [optimized] target(s)
+    ```
+
+    The executable and the dictionary are installed to `build-artifacts/<platform>/FprimeRustReference_ReferenceDeployment/`.
+
+3. Start the GDS from the root of the project. It also starts the flight software, and serves its GUI at `http://127.0.0.1:5000`:
 
     ```bash
-    fprime-util build -j8
+    fprime-gds --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
     ```
 
-    The build runs the autocoder (`[fprime_rust] Generating Rust bindings for ...`), then `cargo build` for the deployment, then installs the executable and dictionary to `build-artifacts/<platform>/<deployment>/`:
+    > [!NOTE]
+    > The flight software runs in the directory of its executable, so uplinked files and `PrmDb.dat` are stored there. Without `--app`, the GDS looks for the only file in that directory and stops with `Multiple app candidates` once there are more.
 
-    ```
-    build-artifacts/Linux/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
-    build-artifacts/Linux/FprimeRustReference_ReferenceDeployment/dict/FprimeRustReferenceTopologyDictionary.json
-    ```
-
-    For a deployment below the root of the project, the directory after `<platform>` is the deployment's path with `/` replaced by `_`.
-
-3. Start the GDS from the root of the project. It launches the flight software and serves its GUI at `http://127.0.0.1:5000`:
+4. Send commands to the Rust components from the GDS GUI, or with `fprime-cli` from the root of the project in a second terminal with the same virtual environment:
 
     ```bash
-    cd ../..
-    fprime-gds --deployment build-artifacts/Linux/FprimeRustReference_ReferenceDeployment
+    fprime-cli command-send ReferenceDeployment.rustCounter.RESET
+    fprime-cli command-send ReferenceDeployment.rustMonitor.SET_LIMIT --arguments 20
+    fprime-cli command-send ReferenceDeployment.rustCounter.BUMP --arguments 42
+    fprime-cli command-send ReferenceDeployment.rustCounter.THRESHOLD_PRM_SET --arguments 50
+    fprime-cli command-send ReferenceDeployment.rustCounter.BUMP --arguments 42
+    sleep 2
+    fprime-cli command-send ReferenceDeployment.rollingStats.REPORT
     ```
 
-4. Send commands to the Rust components from the GDS GUI, or with `fprime-cli` from a second terminal in the same virtual environment:
+    `rustMonitor` handles its queue once per second, hence the pause before the report. The *Events* tab shows these events among those of the command dispatcher; the events of `rustMonitor` may arrive later than listed:
+
+    ```
+    RustCounter reset to 0
+    RustMonitor limit set to 20
+    RustCounter bumped to 42
+    RustCounter saturated at 50 (threshold 50)
+    RustMonitor count 42 exceeds limit 20
+    RustMonitor count 50 exceeds limit 20
+    RollingStats: 3 samples, min 0, max 50, mean 30.667
+    ```
+
+    The *Channels* tab shows `rustCounter.Counter` at 50, `rustMonitor.Exceedances` at 2, and `rustMonitor.MeanCount` at 30.67. `THRESHOLD_PRM_SET` is the parameter-set command FPP generates for the `THRESHOLD` parameter; the Rust implementation reads the new value with `ctx.paramGet_THRESHOLD()`.
+
+    With `helloRust` added to the deployment as in [Set Up the Deployment](#set-up-the-deployment), this command reports the event `Hello: hello from Rust` and increments `HelloCount`:
 
     ```bash
-    DICT=$PWD/build-artifacts/Linux/FprimeRustReference_ReferenceDeployment/dict/FprimeRustReferenceTopologyDictionary.json
-    fprime-cli command-send FprimeRustReference.rustCounter.RESET --dictionary $DICT
-    fprime-cli command-send FprimeRustReference.rustCounter.BUMP --arguments 5 --dictionary $DICT
-    fprime-cli command-send FprimeRustReference.rustCounter.THRESHOLD_PRM_SET --arguments 42 --dictionary $DICT
-    fprime-cli command-send FprimeRustReference.rustMonitor.SET_LIMIT --arguments 3 --dictionary $DICT
+    fprime-cli command-send ReferenceDeployment.helloRust.HELLO --arguments "hello from Rust"
     ```
 
-    The Events tab shows `rustCounter.ResetIssued`, `rustCounter.Bumped` (`RustCounter bumped to 5`), `rustMonitor.LimitExceeded` (`count 5 exceeds limit 3`), and `rustMonitor.LimitSet`; the Channels tab shows `rustCounter.Counter` at 5, `rustCounter.ThresholdValid` as `VALID`, `rustMonitor.Limit` at 3, and `TickCount`/`RunCount` advancing once a second. `THRESHOLD_PRM_SET` is the parameter-set command FPP generates for the `THRESHOLD` parameter; the Rust implementation reads the new value with `ctx.paramGet_THRESHOLD()`.
+    To watch from the command line instead of the GUI, start `fprime-cli events` and `fprime-cli channels` before sending the commands: they report what arrives after they connect.
 
-    To watch the same from the command line, start `fprime-cli events --dictionary $DICT` and `fprime-cli channels --dictionary $DICT` before sending the commands: they report what arrives after they connect.
+5. Stop the GDS and the flight software with CTRL-C.
 
-    A component created from the template answers its `HELLO` command the same way. With `helloRust` added to the deployment as in [Set Up the Deployment](#set-up-the-deployment):
+## Command Rust Components from a Sequence
+
+A Rust component is commanded from a sequence like any other. The reference deployment includes both `Svc.CmdSequencer` (`cmdSeq`) and `Svc.WasmSequencer` (`wasmSeq`), which runs sequences compiled to WebAssembly. [Advanced Sequencing in F´ with Rust](../../user-manual/gds/wasm-rust.md) explains how to write them. The sequences of the reference are in `test/int/sequences`; `rust_components` commands all three Rust components, reads their telemetry back, and handles a refused command.
+
+1. Install the WebAssembly target and [`fprime-wasm`](https://github.com/fprime-community/fprime-wasm):
 
     ```bash
-    fprime-cli command-send FprimeRustReference.helloRust.HELLO --arguments "hello from Rust" --dictionary $DICT
+    rustup target add wasm32v1-none
+    cargo install --locked fprime-wasm@0.2.0-rc.8
     ```
 
-    reports the `Hello` event `Hello: hello from Rust` and bumps `HelloCount`.
+2. After building the deployment, whose dictionary the sequences are compiled against, build the sequences, test them against a simulated deployment, and check that they fit the limits of the sequencer:
 
-5. Stop the GDS with CTRL-C. Before starting it again, make sure the flight software it launched is gone (`pgrep -af FprimeRustReference_ReferenceDeployment`) and that port 5000 is free.
+    ```bash
+    cd test/int/sequences
+    fprime-wasm build
+    fprime-wasm test
+    fprime-wasm verify
+    cd ../../..
+    ```
+
+    `fprime-wasm verify` ends with `All 2 modules fit.`
+
+3. With the GDS running as [above](#build-and-run), uplink the sequence in the *Uplink* tab: enter `.` as the *Destination Folder*, add the file `test/int/sequences/target/wasm32v1-none/release/rust_components.wasm`, and select *Begin Uplink*. The destination is a folder, not a file name; `.` is the directory the flight software runs in. The event `FileReceived` reports `Received file ./rust_components.wasm`.
+
+4. Run it from the *Commanding* tab with this command string:
+
+    ```
+    ReferenceDeployment.wasmSeq.RUN, "rust_components.wasm", BLOCK
+    ```
+
+    or from the command line:
+
+    ```bash
+    fprime-cli command-send ReferenceDeployment.wasmSeq.RUN --arguments rust_components.wasm BLOCK
+    ```
+
+    The events of the three Rust components follow, and the run ends with `Rust components answered as expected` and `Sequence at index 0 finished successfully`. The warnings `RustMonitor count 42 exceeds limit 20` and `RustMonitor rejected limit 0` are part of the sequence.
+
+> [!TIP]
+> A sequence issues its commands back to back, so it can log more events at once than the default event queue of `CdhCore` holds, 10. Events that do not fit are dropped and counted in `CdhCore.events.EventsDropped`. Raise `CdhCoreConfig.QueueSizes.events` in a deployment that runs such sequences.
 
 ## Passing Data Between Rust and F Prime
 
@@ -477,40 +573,68 @@ this->component.doDispatch();
 ASSERT_EVENTS_Bumped(0, 5);
 ```
 
-Build and run the unit tests of the reference components from their directory:
+Build and run the unit tests of the reference, four executables, from the root of the project:
 
 ```bash
-cd FprimeRustReference/Components
 fprime-util generate --ut
-fprime-util check --all -j8
+fprime-util check --all
 ```
 
-Four test executables run; the two that test Rust components each link their own `libfprime_rust_<Module>_ut_exe.a`, while the C++ ones run no `cargo` at all.
-
 > [!CAUTION]
-> The unit-test build installs into the same `build-artifacts/` directory as the deployment build and replaces the deployment executable there with its own, unit-test-flavored one. After running `fprime-util check`, run `fprime-util build` from the deployment again before starting the GDS, or launch the copy left in `build-fprime-automatic-native/bin/<platform>/`.
+> `fprime-util check --all` also builds the deployment for the unit tests, and F Prime installs it over the one in `build-artifacts/`. The reference prevents this in its top-level `CMakeLists.txt`, between the inclusion of `FPrime.cmake` and `fprime_setup_included_code()`. Do the same in your project, or run `fprime-util build` again before starting the GDS:
+>
+> ```cmake
+> if (BUILD_TESTING)
+>     set(FPRIME_INSTALL_DEST "${CMAKE_BINARY_DIR}/build-artifacts")
+> endif()
+> ```
 
-**Integration tests.** From the ground, a Rust component is indistinguishable from a C++ one, so the [GDS integration test API](../../user-manual/gds/gds-test-api-guide.md) applies unchanged: with the flight software and the GDS running as [above](#build-and-run), run `pytest <test directory> --dictionary <path to dictionary>`. The reference keeps its system tests in `FprimeRustReference/ReferenceDeployment/test/int/`; they are written for a test harness that is not part of the reference, so they are not run with plain `pytest`.
+**Integration tests.** From the ground, a Rust component is indistinguishable from a C++ one, so the [GDS integration test API](../../user-manual/gds/gds-test-api-guide.md) applies unchanged. The tests of the reference, in `test/int`, command the Rust components directly and through sequences on `wasmSeq`. They build the sequences themselves, so `fprime-wasm` must be installed. After `fprime-util build`, start the GDS and the flight software in one terminal:
+
+```bash
+. fprime-venv/bin/activate
+fprime-gds --gui none --app build-artifacts/*/FprimeRustReference_ReferenceDeployment/bin/FprimeRustReference_ReferenceDeployment
+```
+
+and run the tests in a second one:
+
+```bash
+. fprime-venv/bin/activate
+pytest test/int --dictionary build-artifacts/*/FprimeRustReference_ReferenceDeployment/dict/ReferenceDeploymentTopologyDictionary.json
+```
+
+All eight tests pass in about one minute.
+
+## Known Limits
+
+- **Platforms.** Nothing has been built on macOS or Windows, and no cross-compiled deployment has been built or run. For a cross build, `fprime-rust` compiles for the `RUST_TARGET_TRIPLE` of the CMake toolchain file, as F Prime does for `Svc.WasmSequencer`; `FPRIME_RUST_TARGET` overrides it.
+- **Shared libraries.** A shared library or module that links `Svc.WasmSequencer` keeps F Prime's Rust archive, and with it a Rust standard library of its own. An executable with Rust components that links or loads such a library holds two in one process. The check after the link examines the executable only and does not report this. Link the sequencer into the executable instead.
+- **Interfaces.** The FPP elements listed in [Rust in F Prime](#rust-in-f-prime) are not supported.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| `[fprime_rust] cargo not found: set FPRIME_RUST_CARGO to the cargo executable` at `fprime-util generate` | No Rust toolchain on the `PATH`. Install one with `rustup`, run `source ~/.cargo/env`, or pass `-DFPRIME_RUST_CARGO=<path to cargo>`. |
-| `[fprime_rust] fprime-rust-ac failed for <module>` | The autocoder is not installed in the active virtual environment (`pip install -e lib/fprime-rust`), or the model uses an element `fprime-rust` rejects: the message that follows names it, `unsupported element <name>: <reason>`. |
-| `ModuleNotFoundError: No module named 'fprime'` while processing `settings.ini` | CMake found a `python3` without the F Prime tools. Activate the project's virtual environment and install `lib/fprime/requirements.txt` into it. |
-| `error: invalid telemetry packet set Packets` | A new channel is not listed in the deployment's telemetry packets or `omit` list. |
-| `` error[E0425]: cannot find type `<Component>` in module `crate::<component>` `` from `cargo build` | `<Component>.rs` is empty or does not define the struct the base module expects. Copy `<Component>.template.rs` over it. |
-| `<Component>.template.rs` lacks a new handler | The template is regenerated when the `.fpp` changes; make sure the model was saved and rebuild. |
-| The deployment executable in `build-artifacts/` is many times larger than expected, or behaves like a test build | A `fprime-util check` ran after the deployment build and replaced it; rebuild the deployment. |
+| `[fprime_rust] cargo not found, and <executable> has Rust components` at `fprime-util generate` | No Rust toolchain on the `PATH`. Install one with `rustup`, run `source ~/.cargo/env`, or pass `-DFPRIME_RUST_CARGO=<path to cargo>`. |
+| `cannot fetch the crates locked by .../fprime_spacewasm/Cargo.lock` at `fprime-util generate` | The first generate of a deployment with `Svc.WasmSequencer` has no network access and Cargo's cache lacks the crates. See *Network access* in [One Rust Archive per Executable](#one-rust-archive-per-executable). |
+| CMake cannot find `FprimeRust::add_Svc_WasmSequencer_to_DEPENDS_of_this_executable` | An executable with Rust components links the sequencer through `target_link_libraries`. Add `Svc_WasmSequencer` to its `DEPENDS`, so that the interpreter is compiled into its Rust archive. |
+| `expected Rust objects from ... only, the link took them from: ...` | The executable links another Rust static library. Turn that code into a dependency of a Rust component, or keep it out of the executable. |
+| `[fprime_rust] fprime-rust-ac failed for <module>` | The model uses an element `fprime-rust` rejects. The message that follows names it: `unsupported element <name>: <reason>`. |
+| `Could not find FPRIME_RUST_AC` | The autocoder is not installed in the active virtual environment: `pip install -e lib/fprime-rust`. |
+| `error: invalid telemetry packet set` | A new channel is not listed in the deployment's telemetry packets or `omit` list. |
+| `` error[E0425]: cannot find type `<Component>` `` or `` error[E0046]: not all trait items implemented `` from `cargo build` | `<Component>.rs` does not define the struct, or lacks a handler, that the model asks for. Copy it from `<Component>.template.rs`. |
+| `Multiple app candidates in binary location` from `fprime-gds` | An uplinked file or a parameter file is next to the executable. Pass `--app` as in [Build and Run](#build-and-run). |
+| `Address already in use` from `fprime-gds` | A GDS or flight software from an earlier run is still running. Stop it: `pgrep -af fprime` lists the processes. |
+| `FileOpenError` after an uplink from the GUI | The *Destination Folder* names a file or a folder that does not exist. Enter `.`. |
 | `fprime-cli events` shows no events for commands already sent | The command-line tools report only what arrives after they connect. Start them first, or use the GDS GUI. |
-| The flight software aborts with an assertion naming a Rust source location | A Rust handler panicked; the runtime turned the panic into an F Prime assertion. |
+| The flight software aborts with an assertion naming a Rust source location | A Rust handler or the sequencer's interpreter panicked. The message logged before the assertion gives the reason. |
 
 ## References
 
-- [F Prime Rust](https://github.com/lestarch-autobot/fprime-rust): autocoder, runtime, and the [software design document](https://github.com/lestarch-autobot/fprime-rust/blob/main/docs/sdd.md) with the type table and requirements
-- [F Prime Rust Reference](https://github.com/lestarch-autobot/fprime-rust-reference)
-- [`fprime-rust` runtime crate](https://github.com/lestarch-autobot/fprime-rust/blob/main/runtime/README.md)
+- [F Prime Rust](https://github.com/lestarch-autobot/fprime-rust): autocoder, runtime, and the [software design document](https://github.com/lestarch-autobot/fprime-rust/blob/devel/docs/sdd.md) with the type table and requirements
+- [F Prime Rust Reference](https://github.com/lestarch-autobot/fprime-rust-reference/tree/devel)
+- [`fprime-rust` runtime crate](https://github.com/lestarch-autobot/fprime-rust/blob/devel/runtime/README.md)
+- [Advanced Sequencing in F´ with Rust](../../user-manual/gds/wasm-rust.md) and the [`Svc.WasmSequencer` SDD](../../../Svc/WasmSequencer/docs/sdd.md)
 - [Develop Components in Python](./python-development.md): the same approach for Python
 - [Unit Testing](../../user-manual/overview/unit-testing.md)
 - [The Rust Programming Language](https://doc.rust-lang.org/book/) and [`rustup`](https://rustup.rs)
