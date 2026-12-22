@@ -28,7 +28,8 @@ This can be done by importing the `Svc.BufferAllocation` FPP interface in the co
 
 When using `Svc.BufferManager`, allocation failure returns an invalid `Fw::Buffer` with a size of zero. This must be
 checked using the `Fw::Buffer::isValid()` method. On success, `Svc.BufferManager` returns a buffer whose size is
-exactly the requested size.
+exactly the requested size. A request for a zero-sized buffer is rejected the same way (invalid buffer, a throttled
+`ZeroSizeRequest` warning, counted in `NoBuffs`) without consuming a buffer from the pool.
 
 **Example Component Definition**
 
@@ -146,6 +147,11 @@ Buffer manager will assert under the following conditions:
 3. A returned buffer is returned with a correct buffer ID but hasn't already been allocated.
 4. A returned buffer has an indicated size larger than originally allocated.
 5. A returned buffer has a pointer outside the region originally allocated.
+6. The non-empty bins passed to `setup()` are not ordered by non-decreasing `bufferSize`.
+7. The bins passed to `setup()` contain no buffers.
+8. `setup()` is called while the instance is already set up (call `cleanup()` first).
+9. A bin with a non-zero `numBuffers` has a `bufferSize` of zero.
+10. The allocator returns memory not aligned for the buffer tracking structures.
 
 **Connections**
 
@@ -181,14 +187,15 @@ The rules for specifying bins:
 
 1. For each bin (BufferBins.bins[n]), specify the size of the buffers (bufferSize) in the bin and how many buffers for
    that bin (numBuffers).
-2. The bins must be ordered based on an increasing bufferSize to allow BufferManager to search for available buffers.
-   When receiving a request for a buffer, the component will search for the first buffer from the bins that are equal to
-   or greater than the requested size, starting at the beginning of the table.
+2. Bins with a non-zero `numBuffers` must be ordered by non-decreasing `bufferSize` (equal sizes are allowed; unused
+   bins may appear anywhere); `setup()` asserts otherwise, so a misordered table fails at initialization rather than at
+   run time. When receiving a request for a buffer, the component will search for the first buffer from the bins that
+   are equal to or greater than the requested size, starting at the beginning of the table.
 3. Any unused bins should have numBuffers set to 0.
 4. A single bin can be specified if a single size is needed. 
    
 > [!NOTE]
-> a pointer to the Fw::MemAllocator used in setup() is stored for later memory cleanup. The instance of the allocator must persist beyond calling the cleanup() function or the destructor of BufferManager if cleanup() is not called. If a project-specific manual memory allocator is not needed, Fw::MallocAllocator can be used to supply heap allocated memory.
+> a pointer to the Fw::MemAllocator used in setup() is stored for later memory cleanup. The instance of the allocator must persist beyond calling the cleanup() function or the destructor of BufferManager if cleanup() is not called. If a project-specific manual memory allocator is not needed, Fw::MallocAllocator can be used to supply heap allocated memory. cleanup() does not require every buffer to have been returned, but buffers still out become invalid with the pool. After cleanup(), setup() may be called again; the new pool is released by the next cleanup(), and `CurrBuffs`/`HiBuffs` restart with it.
 
 **Example Setup of Svc.BufferManager in a Topology.cpp**
 ```c++

@@ -18,6 +18,11 @@ FPRIME-BM-004 | `BufferManager` shall accept empty returned buffers without an a
 FPRIME-BM-005 | `BufferManager` shall use a provided Fw::MemAllocator instance to request overall buffer memory|Let the user decide where the memory comes from|Test
 FPRIME-BM-006 | `BufferManager` shall allow buffers to be returned in any order|Do not restrict the lifetime or usage of buffers|Test
 FPRIME-BM-007 | `BufferManager` shall return a buffer whose size is set exactly to the requested size|Allow callers to use the requested size without checking the underlying allocation size|Test|
+FPRIME-BM-008 | `BufferManager` shall assert during setup if the bins with a non-zero `numBuffers` are not ordered by non-decreasing buffer size|The allocation search is a linear first fit over the bins in configuration order, so FPRIME-BM-002 holds only when smaller bins precede larger ones|Test|
+FPRIME-BM-009 | `BufferManager` shall return an empty buffer and issue a warning event for a request of size zero, without allocating a buffer|A zero-sized buffer is indistinguishable from the "no buffers available" result to the caller, so serving it would silently consume a buffer|Test|
+FPRIME-BM-010 | `BufferManager` shall assert during setup if the bins contain no buffers, or if a non-empty bin has a buffer size of zero|A pool with no buffers is a configuration error (and allocating zero bytes has allocator-dependent results); a bin of zero-sized buffers can never serve a request|Test|
+FPRIME-BM-011 | `BufferManager` shall assert if `setup()` is called while already set up|Setting up over a live pool would leak it|Test|
+FPRIME-BM-012 | `BufferManager` shall support `setup()` after `cleanup()`: the new pool shall be released by the next `cleanup()` and the current and high-water buffer counts shall restart at zero|Re-initialization must not leak the new pool or attribute the old pool's usage to it|Test|
 
 
 ### 2.1. External References
@@ -50,7 +55,12 @@ FPRIME-BM-007 | `BufferManager` shall return a buffer whose size is set exactly 
 
 `BufferManager` maintains the following state:
 
-* *m_buffers*: A set of buffers to allocate to users.
+* *m_memory*: The single allocation obtained in `setup()`: the buffer payloads followed by the tracking structures; released by `cleanup()`.
+* *m_buffers*: The tracking structures, one per buffer in the pool, inside *m_memory* after the payloads.
+* *m_currBuffs*, *m_highWater*: The number of buffers currently allocated and the most ever allocated from the current pool (`CurrBuffs`, `HiBuffs`).
+* *m_noBuffs*, *m_emptyBuffs*: The number of requests that could not return a buffer (including zero-size requests) and the number of empty buffers returned (`NoBuffs`, `EmptyBuffs`).
+
+`cleanup()` releases the pool whether or not every buffer has been returned; buffers still out become invalid with it. On `setup()` after `cleanup()`, *m_currBuffs* and *m_highWater* restart at zero with the new pool; *m_noBuffs* and *m_emptyBuffs* persist over the lifetime of the instance.
 
 * *AllocatedBuffer::allocated*: Indicates whether a particular buffer in the pool has been allocated to the user.
 
@@ -79,7 +89,7 @@ To configure an instance of `BufferManager`, the following needs to be supplied 
 - `allocator`: An `Fw::MemAllocator` instance
 - `bins`: A `BufferBins` structure defining the buffer pools (size and number). This is defined by the user, as demonstrated below.
 
-The `setup` method configures the buffer bins, allocates memory for all buffers, and initializes the buffer tracking structures.
+The `setup` method configures the buffer bins, allocates memory for all buffers, and initializes the buffer tracking structures. The single allocation holds the buffer payloads first, packed in bin order, followed by the tracking structures: the first payload starts at the allocation's address and each later payload is offset by the preceding buffer sizes only, so payload alignment depends on the allocator's alignment and the configured buffer sizes, never on the tracking structure size.
 
 #### Buffer Bins Configuration
 
@@ -87,6 +97,8 @@ Buffer bins are defined using the `BufferBins` structure, which contains an arra
 
 - `bufferSize`: The size of each buffer in the bin (in bytes)
 - `numBuffers`: number of buffers of `bufferSize` to allocate for this bin
+
+Bins with a non-zero `numBuffers` must be listed in non-decreasing `bufferSize` order (empty bins may appear anywhere); `setup()` asserts otherwise. Buffer requests are served by the first bin in this order that has a free buffer of sufficient size, so this ordering is what makes the smallest suitable buffer the one returned.
 
 Choosing appropriate buffer sizes and counts depends on the expected usage patterns of the system. Users should analyze their application's memory requirements to determine optimal configurations.
 
@@ -123,18 +135,19 @@ The setup behavior traces to the requirements as follows:
 When `BufferManager` receives a request for a buffer of size *s* on
 [*bufferGetCallee*](#buffergetcallee), it carries out the following steps:
 
-1. Search for an unallocated buffer that is big enough to hold the requested buffer size.
-2. Mark the buffer as allocated.
-3. Set the returned buffer's size to the requested size. The underlying allocation may be larger.
-4. Return the `Fw::Buffer` instance to the user.
-5. If a free buffer cannot be found, return an empty buffer to the user.
+1. If the requested size is zero, issue the `ZeroSizeRequest` WARNING_HI event (throttled), count it in `NoBuffs`, and return an empty buffer without allocating.
+2. Search for an unallocated buffer that is big enough to hold the requested buffer size.
+3. Mark the buffer as allocated.
+4. Set the returned buffer's size to the requested size. The underlying allocation may be larger.
+5. Return the `Fw::Buffer` instance to the user.
+6. If a free buffer cannot be found, issue the `NoBuffsAvailable` WARNING_HI event (throttled), count it in `NoBuffs`, and return an empty buffer to the user.
 
 #### bufferSendIn
 
 When `BufferManager` receives notification of a free buffer on
 [*bufferSendIn*](#buffersendin), it carries out the following steps:
 
-1. Check to see if it is an empty buffer. If so, issue a WARNING_HI event and return.
+1. Check to see if it is an empty buffer. If so, issue the `NullEmptyBuffer` WARNING_HI event (throttled), count it in `EmptyBuffs`, and return.
 2. Extract the manager ID and buffer ID from the context member of the `Fw::Buffer` instance.
 3. If they are valid, use the buffer ID to find the allocated buffer.
 4. Clear the "allocated" flag to make the buffer available again.
@@ -152,6 +165,11 @@ The `schedIn` port is optional. It doesn't need to be connected for `BufferManag
 * A returned buffer is returned with a correct buffer ID, but it isn't already allocated.
 * A returned buffer has an indicated size larger than originally allocated.
 * A returned buffer has a pointer outside the memory originally allocated (a pointer advanced within the buffer is accepted).
+* The non-empty bins passed to `setup()` are not ordered by non-decreasing buffer size.
+* The bins passed to `setup()` contain no buffers.
+* `setup()` is called while the instance is already set up.
+* A bin with a non-zero `numBuffers` has a `bufferSize` of zero.
+* The allocator returns memory not aligned for the buffer tracking structures.
 
 ## 4. Ground Interface
 
@@ -179,6 +197,7 @@ This component has no parameters.
 |---|---|---|---|
 | `NoBuffsAvailable` | warning high | The BufferManager was unable to allocate a requested buffer | - |
 | `NullEmptyBuffer` | warning high | The buffer manager received a null pointer and zero-sized buffer as a return. Probably undetected failed buffer allocation | FPRIME-BM-004 |
+| `ZeroSizeRequest` | warning high | The buffer manager received a request for a zero-sized buffer and returned an empty buffer | FPRIME-BM-009 |
 
 ## 5. Example Uses
 

@@ -1,5 +1,5 @@
 // ======================================================================
-// \title  BufferManager.hpp
+// \title  BufferManagerTester.cpp
 // \author tcanham
 // \brief  cpp file for BufferManager test harness implementation class
 //
@@ -11,65 +11,41 @@
 // ======================================================================
 
 #include "BufferManagerTester.hpp"
-#include <Fw/Test/UnitTest.hpp>
-#include <Fw/Types/MallocAllocator.hpp>
-#include <cstdlib>
-#include <limits>
+#include <algorithm>
+#include <cstring>
+#include <utility>
+#include "Fw/Test/UnitTest.hpp"
+#include "STest/Pick/Pick.hpp"
 
-#define INSTANCE 0
-#define MAX_HISTORY_SIZE 100
+namespace {
+//! Instance number given to the component under test
+const FwEnumStoreType INSTANCE = 0;
+//! Depth of the port, event and telemetry histories
+const U32 MAX_HISTORY_SIZE = 100;
 
-// Bin buffer sizes/numbers
-static const Fw::Buffer::SizeType BIN0_BUFFER_SIZE = 10;
-static const U16 BIN0_NUM_BUFFERS = 2;
-static const Fw::Buffer::SizeType BIN1_BUFFER_SIZE = 12;
-static const U16 BIN1_NUM_BUFFERS = 4;
-static const Fw::Buffer::SizeType BIN2_BUFFER_SIZE = 100;
-static const U16 BIN2_NUM_BUFFERS = 3;
-
-// Other constants
-static const FwEnumStoreType MEM_ID = 49;
-static const U16 MGR_ID = 32;
-
-// Define our own instrumented allocator for testing
-class TestAllocator : public Fw::MemAllocator {
-  public:
-    TestAllocator() {};
-    virtual ~TestAllocator() {};
-    //! Allocate memory
-    /*!
-     * \param identifier the memory segment identifier (not used)
-     * \param size the requested size (not changed)
-     * \param recoverable - flag to indicate the memory could be recoverable (always set to false)
-     * \return the pointer to memory. Zero if unable to allocate.
-     */
-    void* allocate(const FwEnumStoreType identifier, FwSizeType& size, bool& recoverable, FwSizeType alignment) {
-        this->m_reqId = identifier;
-        this->m_reqSize = size;
-        this->m_mem = this->m_alloc.allocate(identifier, size, recoverable);
-        return this->m_mem;
-    }
-    //! Deallocate memory
-    /*!
-     * \param identifier the memory segment identifier (not used)
-     * \ptr the pointer to memory returned by allocate()
-     */
-    void deallocate(const FwEnumStoreType identifier, void* ptr) { this->m_alloc.deallocate(identifier, ptr); }
-
-    FwEnumStoreType getId() { return this->m_reqId; }
-
-    FwSizeType getSize() { return this->m_reqSize; }
-
-    void* getMem() { return this->m_mem; }
-
-  private:
-    Fw::MallocAllocator m_alloc;
-    FwEnumStoreType m_reqId;
-    FwSizeType m_reqSize;
-    void* m_mem;
-};
+//! True if the memory ranges of two buffers do not overlap
+bool disjoint(const Fw::Buffer& a, const Fw::Buffer& b) {
+    return (a.getData() + a.getCapacity() <= b.getData()) || (b.getData() + b.getCapacity() <= a.getData());
+}
+}  // namespace
 
 namespace Svc {
+
+const FwEnumStoreType BufferManagerTester::MEM_ID;
+const U16 BufferManagerTester::MGR_ID;
+const FwSizeType BufferManagerTester::ANY_REQUEST_SIZE;
+const U32 BufferManagerTester::NUM_TLM_CHANNELS;
+constexpr const char* BufferManagerTester::UUT_ASSERT;
+const Fw::Buffer::SizeType BufferManagerTester::BIN0_BUFFER_SIZE;
+const U16 BufferManagerTester::BIN0_NUM_BUFFERS;
+const Fw::Buffer::SizeType BufferManagerTester::BIN1_BUFFER_SIZE;
+const U16 BufferManagerTester::BIN1_NUM_BUFFERS;
+const Fw::Buffer::SizeType BufferManagerTester::BIN2_BUFFER_SIZE;
+const U16 BufferManagerTester::BIN2_NUM_BUFFERS;
+const U16 BufferManagerTester::NUM_BINS;
+constexpr Fw::Buffer::SizeType BufferManagerTester::BIN_SIZES[];
+constexpr U16 BufferManagerTester::BIN_COUNTS[];
+const U16 BufferManagerTester::TOTAL_NUM_BUFFERS;
 
 // ----------------------------------------------------------------------
 // Construction and destruction
@@ -84,473 +60,565 @@ BufferManagerTester ::BufferManagerTester()
 BufferManagerTester ::~BufferManagerTester() {}
 
 // ----------------------------------------------------------------------
-// Tests
+// Directed tests
 // ----------------------------------------------------------------------
 
-void BufferManagerTester ::testSetup() {
+void BufferManagerTester ::setupBehavior() {
     REQUIREMENT("FPRIME-BM-001");
-
-    BufferManagerComponentImpl::BufferBins bins;
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = BIN0_BUFFER_SIZE;
-    bins.bins[0].numBuffers = BIN0_NUM_BUFFERS;
-    bins.bins[1].bufferSize = BIN1_BUFFER_SIZE;
-    bins.bins[1].numBuffers = BIN1_NUM_BUFFERS;
-    bins.bins[2].bufferSize = BIN2_BUFFER_SIZE;
-    bins.bins[2].numBuffers = BIN2_NUM_BUFFERS;
-
-    TestAllocator alloc;
-
-    this->component.setup(MGR_ID, MEM_ID, alloc, bins);
-    ASSERT_EQ(MEM_ID, this->component.m_memId);
-    ASSERT_EQ(MGR_ID, this->component.m_mgrId);
-    // check allocation state
-
-    // Check that enough buffers were created
-    ASSERT_EQ(BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS, this->component.m_numStructs);
-
     REQUIREMENT("FPRIME-BM-005");
 
-    // check that enough memory was requested
-    FwSizeType memSize = (BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS) *
-                             sizeof(Svc::BufferManagerComponentImpl::AllocatedBuffer) +
-                         (BIN0_NUM_BUFFERS * BIN0_BUFFER_SIZE + BIN1_NUM_BUFFERS * BIN1_BUFFER_SIZE +
-                          BIN2_NUM_BUFFERS * BIN2_BUFFER_SIZE);
-    ASSERT_EQ(memSize, alloc.getSize());
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, defaultBins());
 
-    // check that correct ID was requested
-    ASSERT_EQ(MEM_ID, alloc.getId());
+    // The pool was requested from the supplied allocator under the configured identifier
+    ASSERT_EQ(MEM_ID, this->m_allocator.getId());
+    ASSERT_NE(nullptr, this->m_allocator.getMem());
 
-    // first buffer should point at location just past buffer structs
-    U8* mem = reinterpret_cast<U8*>(alloc.getMem()) +
-              this->component.m_numStructs * sizeof(Svc::BufferManagerComponentImpl::AllocatedBuffer);
-    ;
+    // Telemetry before any request
+    this->checkTelemetry(NUM_TLM_CHANNELS);
+    ASSERT_TLM_TotalBuffs(0, TOTAL_NUM_BUFFERS);
+    ASSERT_TLM_CurrBuffs(0, 0);
+    ASSERT_TLM_HiBuffs(0, 0);
+    ASSERT_TLM_NoBuffs(0, 0);
+    ASSERT_TLM_EmptyBuffs(0, 0);
 
-    // check the buffer properties
-    for (U16 entry = 0; entry < this->component.m_numStructs; entry++) {
-        // check context ID
-        ASSERT_EQ(this->component.m_buffers[entry].buff.getContext(), ((MGR_ID << 16) | entry));
-        // check allocation state
-        ASSERT_FALSE(this->component.m_buffers[entry].allocated);
-        // check buffer sizes
-        if (entry < BIN0_NUM_BUFFERS) {
-            ASSERT_EQ(BIN0_BUFFER_SIZE, this->component.m_buffers[entry].size);
-            ASSERT_EQ(mem, this->component.m_buffers[entry].memory);
-            mem += BIN0_BUFFER_SIZE;
-        } else if (entry < BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS) {
-            ASSERT_EQ(BIN1_BUFFER_SIZE, this->component.m_buffers[entry].size);
-            ASSERT_EQ(mem, this->component.m_buffers[entry].memory);
-            mem += BIN1_BUFFER_SIZE;
-        } else if (entry < BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS) {
-            ASSERT_EQ(BIN2_BUFFER_SIZE, this->component.m_buffers[entry].size);
-            ASSERT_EQ(mem, this->component.m_buffers[entry].memory);
-            mem += BIN2_BUFFER_SIZE;
-        } else {
-            // just in case the logic is wrong
-            ASSERT_TRUE(false);
+    // Every configured buffer can be obtained with the capacity of its bin
+    Fw::Buffer buffers[TOTAL_NUM_BUFFERS];
+    this->getAllBuffers(buffers);
+
+    // Buffers are distinct in identity and in memory
+    for (U16 i = 0; i < TOTAL_NUM_BUFFERS; i++) {
+        for (U16 j = 0; j < i; j++) {
+            ASSERT_NE(buffers[i].getContext(), buffers[j].getContext());
+            ASSERT_TRUE(disjoint(buffers[i], buffers[j]));
         }
     }
 
-    // memory location should be at end of allocated memory
-    ASSERT_EQ(mem, reinterpret_cast<U8*>(alloc.getMem()) + alloc.getSize());
+    // The pool is exhausted
+    this->getNoBuffer(BIN0_BUFFER_SIZE);
 
-    this->component.cleanup();
-    ASSERT_TRUE(this->component.m_cleaned);
-    ASSERT_FALSE(this->component.m_setup);
-}
-
-void BufferManagerTester::oneBufferSize() {
-    BufferManagerComponentImpl::BufferBins bins;
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = BIN1_BUFFER_SIZE;
-    bins.bins[0].numBuffers = BIN1_NUM_BUFFERS;
-
-    TestAllocator alloc;
-
-    this->component.setup(MGR_ID, MEM_ID, alloc, bins);
-
-    Fw::Buffer buffs[BIN1_NUM_BUFFERS];
-
-    for (U16 b = 0; b < BIN1_NUM_BUFFERS; b++) {
-        // Get the buffers
-        buffs[b] = this->invoke_to_bufferGetCallee(0, BIN1_BUFFER_SIZE);
-        // check allocation state
-        ASSERT_TRUE(this->component.m_buffers[b].allocated);
-        // check stats
-        ASSERT_EQ(b + 1, this->component.m_currBuffs);
-        // check stats
-        ASSERT_EQ(b + 1, this->component.m_highWater);
+    for (U16 i = 0; i < TOTAL_NUM_BUFFERS; i++) {
+        this->returnBuffer(buffers[i]);
     }
 
-    // should send back empty buffer
-    Fw::Buffer noBuff = this->invoke_to_bufferGetCallee(0, BIN1_BUFFER_SIZE);
-    ASSERT_EQ(1, this->component.m_noBuffs);
+    // Cleanup releases what was allocated, through the same allocator
+    this->component.cleanup();
+    ASSERT_EQ(1u, this->m_allocator.getDeallocCount());
+    ASSERT_EQ(this->m_allocator.getMem(), this->m_allocator.getDeallocPtr());
+}
 
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(5);
-    ASSERT_TLM_TotalBuffs_SIZE(1);
-    ASSERT_TLM_TotalBuffs(0, BIN1_NUM_BUFFERS);
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, BIN1_NUM_BUFFERS);
-    ASSERT_TLM_HiBuffs_SIZE(1);
-    ASSERT_TLM_HiBuffs(0, BIN1_NUM_BUFFERS);
-    ASSERT_TLM_NoBuffs_SIZE(1);
-    ASSERT_TLM_NoBuffs(0, 1);
-    ASSERT_TLM_EmptyBuffs_SIZE(1);
-    ASSERT_TLM_EmptyBuffs(0, 0);
-
-    // clear histories
-    this->clearHistory();
-
+void BufferManagerTester ::singleBin() {
     REQUIREMENT("FPRIME-BM-006");
 
-    // randomly return buffers
-    bool returned[BIN1_NUM_BUFFERS] = {false};
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, oneBin(BIN1_BUFFER_SIZE, BIN1_NUM_BUFFERS));
 
+    // Every buffer of the bin can be obtained, then the bin is exhausted
+    Fw::Buffer buffers[BIN1_NUM_BUFFERS];
     for (U16 b = 0; b < BIN1_NUM_BUFFERS; b++) {
-        U16 entry;
-        while (true) {
-            entry = STest::Pick::lowerUpper(0, BIN1_NUM_BUFFERS - 1);
-            if (not returned[entry]) {
-                returned[entry] = true;
-                break;
-            }
-        }
-        // return the buffer
-        printf("Returning buffer %d\n", entry);
-        this->invoke_to_bufferSendIn(0, buffs[entry]);
-        // check allocation state
-        ASSERT_FALSE(this->component.m_buffers[entry].allocated);
-        ASSERT_EQ(BIN1_NUM_BUFFERS - b - 1, this->component.m_currBuffs);
-        ASSERT_EQ(BIN1_NUM_BUFFERS, this->component.m_highWater);
+        buffers[b] = this->getBuffer(BIN1_BUFFER_SIZE, BIN1_BUFFER_SIZE);
     }
-
-    // should reject empty buffer
-    this->invoke_to_bufferSendIn(0, noBuff);
-    ASSERT_EQ(1, this->component.m_emptyBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(2);
-    // No total buffs or no buffs since only on update
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, 0);
-    ASSERT_TLM_NoBuffs_SIZE(0);
-    ASSERT_TLM_EmptyBuffs_SIZE(1);
-    ASSERT_TLM_EmptyBuffs(0, 1);
-
-    // all buffers should be deallocated
-    for (U16 b = 0; b < this->component.m_numStructs; b++) {
-        ASSERT_FALSE(this->component.m_buffers[b].allocated);
-    }
-
-    // cleanup BufferManager memory
-    this->component.cleanup();
-}
-
-void BufferManagerTester::multBuffSize() {
-    BufferManagerComponentImpl::BufferBins bins;
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = BIN0_BUFFER_SIZE;
-    bins.bins[0].numBuffers = BIN0_NUM_BUFFERS;
-    bins.bins[1].bufferSize = BIN1_BUFFER_SIZE;
-    bins.bins[1].numBuffers = BIN1_NUM_BUFFERS;
-    bins.bins[2].bufferSize = BIN2_BUFFER_SIZE;
-    bins.bins[2].numBuffers = BIN2_NUM_BUFFERS;
-
-    TestAllocator alloc;
-
-    this->component.setup(MGR_ID, MEM_ID, alloc, bins);
-
-    Fw::Buffer buffs[BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS];
-
-    REQUIREMENT("FPRIME-BM-002");
-
-    // BufferManager should be able to provide the whole pool worth of buffers
-    // for a requested size smaller than the smallest bin.
-
-    for (U16 b = 0; b < BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS; b++) {
-        // Get the buffers
-        buffs[b] = this->invoke_to_bufferGetCallee(0, BIN0_BUFFER_SIZE);
-        // check allocation state
-        ASSERT_TRUE(this->component.m_buffers[b].allocated);
-        // check stats
-        ASSERT_EQ(b + 1, this->component.m_currBuffs);
-        // check stats
-        ASSERT_EQ(b + 1, this->component.m_highWater);
-    }
-
-    REQUIREMENT("FPRIME-BM-003");
-
-    // should send back empty buffer
-    Fw::Buffer noBuff = this->invoke_to_bufferGetCallee(0, BIN1_BUFFER_SIZE);
-    ASSERT_EQ(1, this->component.m_noBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(5);
-    ASSERT_TLM_TotalBuffs_SIZE(1);
-    ASSERT_TLM_TotalBuffs(0, BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS);
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS);
-    ASSERT_TLM_HiBuffs_SIZE(1);
-    ASSERT_TLM_HiBuffs(0, BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS);
-    ASSERT_TLM_NoBuffs_SIZE(1);
+    this->getNoBuffer(BIN1_BUFFER_SIZE);
+    this->checkTelemetry(NUM_TLM_CHANNELS);
+    ASSERT_TLM_TotalBuffs(0, BIN1_NUM_BUFFERS);
+    ASSERT_TLM_CurrBuffs(0, BIN1_NUM_BUFFERS);
+    ASSERT_TLM_HiBuffs(0, BIN1_NUM_BUFFERS);
     ASSERT_TLM_NoBuffs(0, 1);
-    ASSERT_TLM_EmptyBuffs_SIZE(1);
     ASSERT_TLM_EmptyBuffs(0, 0);
 
-    // clear histories
-    this->clearHistory();
-
-    for (U16 b = 0; b < BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS; b++) {
-        // return the buffer
-        this->invoke_to_bufferSendIn(0, buffs[b]);
-        // check allocation state
-        ASSERT_FALSE(this->component.m_buffers[b].allocated);
-        ASSERT_EQ(BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS - b - 1, this->component.m_currBuffs);
-        ASSERT_EQ(BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS, this->component.m_highWater);
+    // Buffers are accepted back in any order: Fisher-Yates shuffle of the return order
+    U16 order[BIN1_NUM_BUFFERS];
+    for (U16 b = 0; b < BIN1_NUM_BUFFERS; b++) {
+        order[b] = b;
     }
-
-    REQUIREMENT("FPRIME-BM-004");
-
-    // should reject empty buffer
-    this->invoke_to_bufferSendIn(0, noBuff);
-    ASSERT_EQ(1, this->component.m_emptyBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(2);
-    // No total buffs or no buffs since only on update
-    ASSERT_TLM_CurrBuffs_SIZE(1);
+    for (U16 remaining = BIN1_NUM_BUFFERS; remaining > 1; remaining--) {
+        const U16 pick = static_cast<U16>(STest::Pick::lowerUpper(0, remaining - 1));
+        std::swap(order[remaining - 1], order[pick]);
+    }
+    for (U16 b = 0; b < BIN1_NUM_BUFFERS; b++) {
+        this->returnBuffer(buffers[order[b]]);
+    }
+    // An empty buffer (what a failed request returns) is rejected with a warning
+    Fw::Buffer empty;
+    this->returnEmptyBuffer(empty);
+    // Update on change: only CurrBuffs and EmptyBuffs moved
+    this->checkTelemetry(2);
     ASSERT_TLM_CurrBuffs(0, 0);
-    ASSERT_TLM_NoBuffs_SIZE(0);
-    ASSERT_TLM_EmptyBuffs_SIZE(1);
     ASSERT_TLM_EmptyBuffs(0, 1);
 
-    // clear histories
-    this->clearHistory();
-
-    // all buffers should be deallocated
-    for (U16 b = 0; b < this->component.m_numStructs; b++) {
-        ASSERT_FALSE(this->component.m_buffers[b].allocated);
+    // Every buffer is available again
+    for (U16 b = 0; b < BIN1_NUM_BUFFERS; b++) {
+        buffers[b] = this->getBuffer(BIN1_BUFFER_SIZE, BIN1_BUFFER_SIZE);
     }
-
-    // clear histories
-    this->clearEvents();
-
-    // BufferManager should be able to provide the BIN1 and BIN2 worth of buffers
-    // for a requested size just smaller than the BIN1 size
-
-    for (U16 b = 0; b < BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS; b++) {
-        // Get the buffers
-        buffs[b] = this->invoke_to_bufferGetCallee(0, BIN1_BUFFER_SIZE);
-        // check allocation state - should be allocating from bin 1
-        ASSERT_TRUE(this->component.m_buffers[b + BIN0_NUM_BUFFERS].allocated);
-        // check stats
-        ASSERT_EQ(b + 1, this->component.m_currBuffs);
+    for (U16 b = 0; b < BIN1_NUM_BUFFERS; b++) {
+        this->returnBuffer(buffers[b]);
     }
-
-    // should send back empty buffer
-    noBuff = this->invoke_to_bufferGetCallee(0, BIN1_BUFFER_SIZE);
-    ASSERT_EQ(2, this->component.m_noBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(2);
-    ASSERT_TLM_TotalBuffs_SIZE(0);
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS);
-    ASSERT_TLM_NoBuffs_SIZE(1);
-    ASSERT_TLM_NoBuffs(0, 2);
-    ASSERT_TLM_EmptyBuffs_SIZE(0);
-
-    // clear histories
-    this->clearHistory();
-
-    for (U16 b = 0; b < BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS; b++) {
-        // return the buffer
-        this->invoke_to_bufferSendIn(0, buffs[b]);
-        // check allocation state - should be freeing from bin 1
-        ASSERT_FALSE(this->component.m_buffers[b + BIN0_NUM_BUFFERS].allocated);
-        ASSERT_EQ(BIN1_NUM_BUFFERS + BIN2_NUM_BUFFERS - b - 1, this->component.m_currBuffs);
-    }
-
-    // should reject empty buffer
-    this->invoke_to_bufferSendIn(0, noBuff);
-    ASSERT_EQ(2, this->component.m_emptyBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(2);
-    // No total buffs or no buffs since only on update
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, 0);
-    ASSERT_TLM_NoBuffs_SIZE(0);
-    ASSERT_TLM_EmptyBuffs_SIZE(1);
-    ASSERT_TLM_EmptyBuffs(0, 2);
-
-    // clear histories
-    this->clearHistory();
-
-    // all buffers should be deallocated
-    for (U16 b = 0; b < this->component.m_numStructs; b++) {
-        ASSERT_FALSE(this->component.m_buffers[b].allocated);
-    }
-
-    // BufferManager should be able to provide the BIN2 worth of buffers
-    // for a requested size just smaller than the BIN2 size
-
-    for (U16 b = 0; b < BIN2_NUM_BUFFERS; b++) {
-        // Get the buffers
-        buffs[b] = this->invoke_to_bufferGetCallee(0, BIN2_BUFFER_SIZE);
-        // check allocation state - should be allocating from bin 1
-        ASSERT_TRUE(this->component.m_buffers[b + BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS].allocated);
-        // check stats
-        ASSERT_EQ(b + 1, this->component.m_currBuffs);
-    }
-
-    // should send back empty buffer
-    noBuff = this->invoke_to_bufferGetCallee(0, BIN2_BUFFER_SIZE);
-    ASSERT_EQ(3, this->component.m_noBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(2);
-    ASSERT_TLM_TotalBuffs_SIZE(0);
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, BIN2_NUM_BUFFERS);
-    ASSERT_TLM_NoBuffs_SIZE(1);
-    ASSERT_TLM_NoBuffs(0, 3);
-    ASSERT_TLM_EmptyBuffs_SIZE(0);
-
-    // clear histories
-    this->clearHistory();
-
-    for (U16 b = 0; b < BIN2_NUM_BUFFERS; b++) {
-        // return the buffer
-        this->invoke_to_bufferSendIn(0, buffs[b]);
-        // check allocation state - should be freeing from bin 1
-        ASSERT_FALSE(this->component.m_buffers[b + BIN0_NUM_BUFFERS + BIN1_NUM_BUFFERS].allocated);
-        ASSERT_EQ(BIN2_NUM_BUFFERS - b - 1, this->component.m_currBuffs);
-    }
-
-    // should reject empty buffer
-    this->invoke_to_bufferSendIn(0, noBuff);
-    ASSERT_EQ(3, this->component.m_emptyBuffs);
-
-    // check telemetry
-    this->invoke_to_schedIn(0, 0);
-    ASSERT_TLM_SIZE(2);
-    // No total buffs or no buffs since only on update
-    ASSERT_TLM_CurrBuffs_SIZE(1);
-    ASSERT_TLM_CurrBuffs(0, 0);
-    ASSERT_TLM_NoBuffs_SIZE(0);
-    ASSERT_TLM_EmptyBuffs_SIZE(1);
-    ASSERT_TLM_EmptyBuffs(0, 3);
-
-    // all buffers should be deallocated
-    for (U16 b = 0; b < this->component.m_numStructs; b++) {
-        ASSERT_FALSE(this->component.m_buffers[b].allocated);
-    }
-
-    // cleanup BufferManager memory
     this->component.cleanup();
 }
 
-void BufferManagerTester::bufferSizeTrimmed() {
+void BufferManagerTester ::multipleBins() {
+    REQUIREMENT("FPRIME-BM-002");
+    REQUIREMENT("FPRIME-BM-003");
+    REQUIREMENT("FPRIME-BM-004");
+
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, defaultBins());
+
+    // Requests of one bin's size drain that bin and then every larger bin, smallest first; the bins
+    // below it cannot serve them
+    for (U16 first = 0; first < NUM_BINS; first++) {
+        Fw::Buffer buffers[TOTAL_NUM_BUFFERS];
+        U16 obtained = 0;
+        for (U16 bin = first; bin < NUM_BINS; bin++) {
+            for (U16 entry = 0; entry < BIN_COUNTS[bin]; entry++) {
+                buffers[obtained] = this->getBuffer(BIN_SIZES[first], BIN_SIZES[bin]);
+                obtained++;
+            }
+        }
+        this->getNoBuffer(BIN_SIZES[first]);
+        // First pass writes every channel; later passes only CurrBuffs and NoBuffs change
+        this->checkTelemetry((first == 0) ? NUM_TLM_CHANNELS : 2);
+        ASSERT_TLM_CurrBuffs(0, obtained);
+        ASSERT_TLM_NoBuffs(0, first + 1);
+        if (first == 0) {
+            ASSERT_TLM_TotalBuffs(0, TOTAL_NUM_BUFFERS);
+            ASSERT_TLM_HiBuffs(0, TOTAL_NUM_BUFFERS);
+        }
+
+        for (U16 i = 0; i < obtained; i++) {
+            this->returnBuffer(buffers[i]);
+        }
+        Fw::Buffer empty;
+        this->returnEmptyBuffer(empty);
+        this->checkTelemetry(2);
+        ASSERT_TLM_CurrBuffs(0, 0);
+        ASSERT_TLM_EmptyBuffs(0, first + 1);
+    }
+    this->component.cleanup();
+}
+
+void BufferManagerTester ::trimmedReturn() {
     REQUIREMENT("FPRIME-BM-007");
 
-    BufferManagerComponentImpl::BufferBins bins;
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = BIN1_BUFFER_SIZE;
-    bins.bins[0].numBuffers = 1;
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, oneBin(BIN1_BUFFER_SIZE, 1));
 
-    TestAllocator alloc;
-    this->component.setup(MGR_ID, MEM_ID, alloc, bins);
+    // The size is trimmed to the request while the capacity stays the bin's
+    Fw::Buffer buffer = this->getBuffer(BIN1_BUFFER_SIZE - 1, BIN1_BUFFER_SIZE);
+    this->returnBuffer(buffer);
+    // A trimmed buffer goes back to its slot: the only buffer is available again at full size
+    buffer = this->getBuffer(BIN1_BUFFER_SIZE, BIN1_BUFFER_SIZE);
+    this->returnBuffer(buffer);
+    this->component.cleanup();
+}
 
-    const Fw::Buffer::SizeType requestedSize = BIN1_BUFFER_SIZE - 1;
-    Fw::Buffer buffer = this->invoke_to_bufferGetCallee(0, requestedSize);
-    ASSERT_TRUE(buffer.isValid());
-    ASSERT_EQ(requestedSize, buffer.getSize());
+void BufferManagerTester ::bufferSizeSelection() {
+    REQUIREMENT("FPRIME-BM-002");
+    REQUIREMENT("FPRIME-BM-003");
 
-    this->invoke_to_bufferSendIn(0, buffer);
-    ASSERT_FALSE(this->component.m_buffers[0].allocated);
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, defaultBins());
+
+    // A request between two bin sizes is served by the next larger bin
+    Fw::Buffer between = this->getBuffer(BIN0_BUFFER_SIZE + 1, BIN1_BUFFER_SIZE);
+    this->returnBuffer(between);
+
+    // A request larger than every bin fails even though all buffers are free
+    this->getNoBuffer(BIN2_BUFFER_SIZE + 1);
+
+    // Exact bin sizes are served from their own bin
+    Fw::Buffer exact[NUM_BINS];
+    for (U16 bin = 0; bin < NUM_BINS; bin++) {
+        exact[bin] = this->getBuffer(BIN_SIZES[bin], BIN_SIZES[bin]);
+    }
+    for (U16 bin = 0; bin < NUM_BINS; bin++) {
+        this->returnBuffer(exact[bin]);
+    }
+
+    // Once the smallest bin is exhausted a small request spills into the next bin
+    Fw::Buffer small[BIN0_NUM_BUFFERS];
+    for (U16 b = 0; b < BIN0_NUM_BUFFERS; b++) {
+        small[b] = this->getBuffer(BIN0_BUFFER_SIZE, BIN0_BUFFER_SIZE);
+    }
+    Fw::Buffer spilled = this->getBuffer(BIN0_BUFFER_SIZE, BIN1_BUFFER_SIZE);
+
+    // A freed small buffer is preferred again over the larger bins that are still free
+    this->returnBuffer(small[0]);
+    Fw::Buffer reused = this->getBuffer(BIN0_BUFFER_SIZE, BIN0_BUFFER_SIZE);
+    this->returnBuffer(reused);
+    for (U16 b = 1; b < BIN0_NUM_BUFFERS; b++) {
+        this->returnBuffer(small[b]);
+    }
+    this->returnBuffer(spilled);
+
+    // The most buffers out at once: one per bin, or the small bin plus the one that spilled
+    const U32 peak = std::max<U32>(NUM_BINS, BIN0_NUM_BUFFERS + 1);
+    this->checkTelemetry(NUM_TLM_CHANNELS);
+    ASSERT_TLM_TotalBuffs(0, TOTAL_NUM_BUFFERS);
+    ASSERT_TLM_CurrBuffs(0, 0);
+    ASSERT_TLM_HiBuffs(0, peak);
+    ASSERT_TLM_NoBuffs(0, 1);
+    ASSERT_TLM_EmptyBuffs(0, 0);
+
+    // A size-0 request is rejected with a warning and consumes nothing
+    REQUIREMENT("FPRIME-BM-009");
+    this->clearHistory();
+    Fw::Buffer zero = this->invoke_to_bufferGetCallee(0, 0);
+    ASSERT_FALSE(zero.isValid());
+    ASSERT_EQ(nullptr, zero.getData());
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_ZeroSizeRequest_SIZE(1);
+    // Update on change: only NoBuffs moved (1 -> 2), nothing was allocated
+    this->checkTelemetry(1);
+    ASSERT_TLM_NoBuffs(0, 2);
+    // and handing the empty result back is the ordinary empty-buffer warning
+    this->returnEmptyBuffer(zero);
 
     this->component.cleanup();
 }
 
-void BufferManagerTester::setupSizeOverflowAsserts() {
-    // setup() adds up bufferSize + sizeof(AllocatedBuffer) per buffer, times numBuffers, across
-    // bins, and hands the total to the allocator. Each step is now checked before it can wrap;
-    // without the checks the total wrapped silently and the buffer structures were carved into
-    // an allocation far smaller than the manager believed it had.
-    const FwSizeType maxSize = std::numeric_limits<FwSizeType>::max();
-    BufferManagerComponentImpl::BufferBins bins;
-    TestAllocator alloc;
+void BufferManagerTester ::eventThrottling() {
+    REQUIREMENT("FPRIME-BM-003");
+    REQUIREMENT("FPRIME-BM-004");
+    REQUIREMENT("FPRIME-BM-009");
 
-    // bufferSize + sizeof(AllocatedBuffer) wraps
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = maxSize;
-    bins.bins[0].numBuffers = 1;
-    ASSERT_DEATH_IF_SUPPORTED(this->component.setup(MGR_ID, MEM_ID, alloc, bins), "Assert: ");
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, oneBin(BIN0_BUFFER_SIZE, 1));
 
-    // per-buffer size times numBuffers wraps
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = maxSize / 2;
-    bins.bins[0].numBuffers = 3;
-    ASSERT_DEATH_IF_SUPPORTED(this->component.setup(MGR_ID, MEM_ID, alloc, bins), "Assert: ");
+    const U32 requests = BufferManagerTestState::EVENT_THROTTLE + 2;
+    Fw::Buffer only = this->getBuffer(BIN0_BUFFER_SIZE, BIN0_BUFFER_SIZE);
 
-    // the running total across bins wraps
-    memset(&bins, 0, sizeof(bins));
-    bins.bins[0].bufferSize = maxSize / 2;
-    bins.bins[0].numBuffers = 1;
-    bins.bins[1].bufferSize = maxSize / 2;
-    bins.bins[1].numBuffers = 1;
-    ASSERT_DEATH_IF_SUPPORTED(this->component.setup(MGR_ID, MEM_ID, alloc, bins), "Assert: ");
+    // Failed requests are reported until the event throttles
+    for (U32 i = 0; i < requests; i++) {
+        Fw::Buffer none = this->invoke_to_bufferGetCallee(0, BIN0_BUFFER_SIZE);
+        ASSERT_FALSE(none.isValid());
+    }
+    ASSERT_EVENTS_NoBuffsAvailable_SIZE(BufferManagerTestState::EVENT_THROTTLE);
+    for (U32 i = 0; i < BufferManagerTestState::EVENT_THROTTLE; i++) {
+        ASSERT_EVENTS_NoBuffsAvailable(i, BIN0_BUFFER_SIZE);
+    }
+
+    // Empty returns are reported until the event throttles
+    for (U32 i = 0; i < requests; i++) {
+        Fw::Buffer empty;
+        this->invoke_to_bufferSendIn(0, empty);
+    }
+    ASSERT_EVENTS_NullEmptyBuffer_SIZE(BufferManagerTestState::EVENT_THROTTLE);
+
+    // Counters keep counting past the throttle
+    this->checkTelemetry(NUM_TLM_CHANNELS);
+    ASSERT_TLM_NoBuffs(0, requests);
+    ASSERT_TLM_EmptyBuffs(0, requests);
+
+    this->returnBuffer(only);
+
+    // ZeroSizeRequest throttles the same way, and each rejection still counts in NoBuffs
+    this->clearHistory();
+    for (U32 i = 0; i < requests; i++) {
+        Fw::Buffer zero = this->invoke_to_bufferGetCallee(0, 0);
+        ASSERT_FALSE(zero.isValid());
+    }
+    ASSERT_EVENTS_ZeroSizeRequest_SIZE(BufferManagerTestState::EVENT_THROTTLE);
+    this->checkTelemetry(2);  // CurrBuffs (the return) and NoBuffs moved
+    ASSERT_TLM_CurrBuffs(0, 0);
+    ASSERT_TLM_NoBuffs(0, 2 * requests);
+    this->component.cleanup();
+}
+
+void BufferManagerTester ::payloadIntegrity() {
+    COMMENT("Writes over one buffer's full size never disturb another buffer");
+
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, defaultBins());
+
+    Fw::Buffer buffers[TOTAL_NUM_BUFFERS];
+    this->getAllBuffers(buffers);
+
+    // Fill every buffer with its own pattern over its full size
+    for (U16 i = 0; i < TOTAL_NUM_BUFFERS; i++) {
+        (void)memset(buffers[i].getData(), static_cast<int>(i + 1), buffers[i].getSize());
+    }
+    // No buffer's contents were disturbed by the writes to the others
+    for (U16 i = 0; i < TOTAL_NUM_BUFFERS; i++) {
+        for (FwSizeType k = 0; k < buffers[i].getSize(); k++) {
+            ASSERT_EQ(static_cast<U8>(i + 1), buffers[i].getData()[k]);
+        }
+    }
+
+    for (U16 i = 0; i < TOTAL_NUM_BUFFERS; i++) {
+        this->returnBuffer(buffers[i]);
+    }
+    this->component.cleanup();
+}
+
+void BufferManagerTester ::lifecycle() {
+    const BufferManagerComponentImpl::BufferBins bins = oneBin(BIN0_BUFFER_SIZE, 1);
+
+    // A single-buffer pool works, and cleanup() releases the pool exactly once however often it is called
+    {
+        this->component.setup(MGR_ID, MEM_ID, this->m_allocator, bins);
+        Fw::Buffer only = this->getBuffer(BIN0_BUFFER_SIZE, BIN0_BUFFER_SIZE);
+        this->getNoBuffer(BIN0_BUFFER_SIZE);
+        this->returnBuffer(only);
+        this->component.cleanup();
+        this->component.cleanup();
+        ASSERT_EQ(1u, this->m_allocator.getDeallocCount());
+        ASSERT_EQ(this->m_allocator.getMem(), this->m_allocator.getDeallocPtr());
+        // The ports reject use after cleanup
+        ASSERT_DEATH_IF_SUPPORTED(this->invoke_to_bufferGetCallee(0, BIN0_BUFFER_SIZE), UUT_ASSERT);
+        ASSERT_DEATH_IF_SUPPORTED(this->invoke_to_bufferSendIn(0, only), UUT_ASSERT);
+
+        // setup() after cleanup() yields a pool that cleanup() releases
+        REQUIREMENT("FPRIME-BM-012");
+        TestAllocator other;
+        this->component.setup(MGR_ID, MEM_ID, other, bins);
+        this->checkTelemetry(NUM_TLM_CHANNELS);
+        ASSERT_TLM_HiBuffs(0, 0);  // the high-water mark restarted with the new pool
+        Fw::Buffer again = this->getBuffer(BIN0_BUFFER_SIZE, BIN0_BUFFER_SIZE);
+        // ... and setting up over a live pool asserts
+        REQUIREMENT("FPRIME-BM-011");
+        this->expectSetupDeath(bins);
+        this->returnBuffer(again);
+        this->component.cleanup();
+        // the second pool goes back to the allocator it came from
+        ASSERT_EQ(1u, this->m_allocator.getDeallocCount());
+        ASSERT_EQ(1u, other.getDeallocCount());
+        ASSERT_EQ(other.getMem(), other.getDeallocPtr());
+    }
+
+    // A configuration with no buffers, or with zero-sized buffers, asserts
+    REQUIREMENT("FPRIME-BM-010");
+    this->Lifecycle__EmptyBinsAsserts__action();
+
+    // Destruction without an explicit cleanup() still releases the pool
+    {
+        TestAllocator alloc;
+        {
+            BufferManagerComponentImpl scoped("BufferManagerScoped");
+            scoped.setup(MGR_ID, MEM_ID, alloc, bins);
+            ASSERT_EQ(0u, alloc.getDeallocCount());
+        }
+        ASSERT_EQ(1u, alloc.getDeallocCount());
+        ASSERT_EQ(alloc.getMem(), alloc.getDeallocPtr());
+    }
+}
+
+void BufferManagerTester ::setupSizeOverflowAsserts() {
+    COMMENT("setup() checks each step of its pool-size arithmetic before it can wrap");
+    this->Lifecycle__SizeOverflowAsserts__action();
+}
+
+void BufferManagerTester ::setupBinOrderAsserts() {
+    REQUIREMENT("FPRIME-BM-008");
+    this->Lifecycle__BinOrderAsserts__action();
+
+    // Equal sizes and empty bins between ascending bins are accepted
+    this->component.setup(MGR_ID, MEM_ID, this->m_allocator, equalAndGappedBins());
+    Fw::Buffer buffer = this->getBuffer(BIN1_BUFFER_SIZE, BIN1_BUFFER_SIZE);
+    this->returnBuffer(buffer);
+    this->component.cleanup();
+}
+
+void BufferManagerTester ::sendInAsserts() {
+    COMMENT("bufferSendIn asserts on a buffer that is not one it handed out (SDD 3.6.2)");
+    this->setupRulesDefault();
+    this->BufferGet__Ok__action();
+    this->BufferReturn__Asserts__action();
+    this->teardownRules();
+}
+
+void BufferManagerTester ::useBeforeSetupAsserts() {
+    COMMENT("The ports and cleanup() assert before setup()");
+    this->Lifecycle__NotSetupAsserts__action();
 }
 
 // ----------------------------------------------------------------------
-// Helper methods
+// Rule-based testing setup
+// ----------------------------------------------------------------------
+
+void BufferManagerTester ::setupRules(const BufferManagerComponentImpl::BufferBins& bins) {
+    this->shadow.stageBins(bins);
+    this->Lifecycle__Setup__action();
+}
+
+void BufferManagerTester ::setupRulesOneBuffer() {
+    this->setupRules(oneBin(BIN0_BUFFER_SIZE, 1));
+}
+
+void BufferManagerTester ::setupRulesOneBin() {
+    this->setupRules(oneBin(BIN1_BUFFER_SIZE, BIN1_NUM_BUFFERS));
+}
+
+void BufferManagerTester ::setupRulesDefault() {
+    this->setupRules(defaultBins());
+}
+
+void BufferManagerTester ::setupRulesEqualAndGapped() {
+    this->setupRules(equalAndGappedBins());
+}
+
+void BufferManagerTester ::setupRulesRandom() {
+    // Small tables (at most 4 bins of at most 5 buffers, sizes stepping by at most 32) so that exhaustion,
+    // spill-over and between-bin sizes all occur often within a scenario
+    BufferManagerComponentImpl::BufferBins bins = {};
+    const U16 numBins = static_cast<U16>(STest::Pick::lowerUpper(1, 4));
+    FwSizeType size = 0;
+    for (U16 bin = 0; bin < numBins; bin++) {
+        // Non-decreasing sizes, occasionally equal
+        size += STest::Pick::lowerUpper((bin == 0) ? 1 : 0, 32);
+        bins.bins[bin].bufferSize = size;
+        bins.bins[bin].numBuffers = static_cast<U16>(STest::Pick::lowerUpper(1, 5));
+    }
+    this->setupRules(bins);
+}
+
+void BufferManagerTester ::teardownRules() {
+    // A random scenario may end with the pool already cleaned up by a lifecycle rule
+    if (this->shadow.isSetup) {
+        this->Lifecycle__Cleanup__action();
+    }
+}
+
+// ----------------------------------------------------------------------
+// Bin table builders
+// ----------------------------------------------------------------------
+
+BufferManagerComponentImpl::BufferBins BufferManagerTester ::defaultBins() {
+    BufferManagerComponentImpl::BufferBins bins = {};
+    for (U16 bin = 0; bin < NUM_BINS; bin++) {
+        bins.bins[bin].bufferSize = BIN_SIZES[bin];
+        bins.bins[bin].numBuffers = BIN_COUNTS[bin];
+    }
+    return bins;
+}
+
+BufferManagerComponentImpl::BufferBins BufferManagerTester ::oneBin(Fw::Buffer::SizeType size, U16 count) {
+    BufferManagerComponentImpl::BufferBins bins = {};
+    bins.bins[0].bufferSize = size;
+    bins.bins[0].numBuffers = count;
+    return bins;
+}
+
+BufferManagerComponentImpl::BufferBins BufferManagerTester ::twoBins(Fw::Buffer::SizeType size0,
+                                                                     U16 count0,
+                                                                     U16 index1,
+                                                                     Fw::Buffer::SizeType size1,
+                                                                     U16 count1) {
+    BufferManagerComponentImpl::BufferBins bins = oneBin(size0, count0);
+    bins.bins[index1].bufferSize = size1;
+    bins.bins[index1].numBuffers = count1;
+    return bins;
+}
+
+BufferManagerComponentImpl::BufferBins BufferManagerTester ::equalAndGappedBins() {
+    BufferManagerComponentImpl::BufferBins bins = twoBins(BIN0_BUFFER_SIZE, 1, 1, BIN0_BUFFER_SIZE, 1);
+    bins.bins[3].bufferSize = BIN1_BUFFER_SIZE;
+    bins.bins[3].numBuffers = 1;
+    return bins;
+}
+
+// ----------------------------------------------------------------------
+// Port helpers
+// ----------------------------------------------------------------------
+
+Fw::Buffer BufferManagerTester ::getBuffer(FwSizeType size, FwSizeType expectedCapacity) {
+    this->clearHistory();
+    Fw::Buffer buffer = this->invoke_to_bufferGetCallee(0, size);
+    EXPECT_NE(nullptr, buffer.getData());
+    EXPECT_EQ(size, buffer.getSize());
+    EXPECT_EQ(expectedCapacity, buffer.getCapacity());
+    EXPECT_EQ(static_cast<U32>(MGR_ID), BufferManagerTestState::managerIdOf(buffer));
+    ASSERT_EVENTS_SIZE(0);
+    return buffer;
+}
+
+void BufferManagerTester ::getAllBuffers(Fw::Buffer (&buffers)[TOTAL_NUM_BUFFERS]) {
+    U16 index = 0;
+    for (U16 bin = 0; bin < NUM_BINS; bin++) {
+        for (U16 entry = 0; entry < BIN_COUNTS[bin]; entry++) {
+            buffers[index] = this->getBuffer(BIN_SIZES[bin], BIN_SIZES[bin]);
+            index++;
+        }
+    }
+}
+
+void BufferManagerTester ::getNoBuffer(FwSizeType size) {
+    this->clearHistory();
+    Fw::Buffer buffer = this->invoke_to_bufferGetCallee(0, size);
+    ASSERT_FALSE(buffer.isValid());
+    ASSERT_EQ(nullptr, buffer.getData());
+    ASSERT_EQ(0u, buffer.getSize());
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_NoBuffsAvailable_SIZE(1);
+    ASSERT_EVENTS_NoBuffsAvailable(0, size);
+}
+
+void BufferManagerTester ::returnBuffer(Fw::Buffer& buffer) {
+    this->clearHistory();
+    this->invoke_to_bufferSendIn(0, buffer);
+    ASSERT_EVENTS_SIZE(0);
+}
+
+void BufferManagerTester ::returnEmptyBuffer(Fw::Buffer& empty) {
+    this->clearHistory();
+    this->invoke_to_bufferSendIn(0, empty);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_NullEmptyBuffer_SIZE(1);
+}
+
+void BufferManagerTester ::checkTelemetry(U32 expectedChannels) {
+    this->clearHistory();
+    this->invoke_to_schedIn(0, 0);
+    ASSERT_TLM_SIZE(expectedChannels);
+}
+
+void BufferManagerTester ::expectSetupDeath(const BufferManagerComponentImpl::BufferBins& bins) {
+    ASSERT_DEATH_IF_SUPPORTED(this->component.setup(MGR_ID, MEM_ID, this->m_allocator, bins), UUT_ASSERT);
+}
+
+void BufferManagerTester ::ruleGet(FwSizeType size) {
+    this->clearHistory();
+    U16 bin = 0;
+    ASSERT_TRUE(this->shadow.expectedBin(size, bin));
+
+    Fw::Buffer buffer = this->invoke_to_bufferGetCallee(0, size);
+
+    ASSERT_NE(nullptr, buffer.getData());
+    ASSERT_EQ(size, buffer.getSize());
+    ASSERT_EQ(this->shadow.binSize[bin], buffer.getCapacity());
+    ASSERT_EQ(static_cast<U32>(MGR_ID), BufferManagerTestState::managerIdOf(buffer));
+    ASSERT_FALSE(this->shadow.overlapsHeld(buffer));
+    ASSERT_EVENTS_SIZE(0);
+
+    // Stamp the payload so a later return can detect cross-talk between buffers
+    const U8 pattern = static_cast<U8>(STest::Pick::lowerUpper(1, 255));
+    (void)memset(buffer.getData(), pattern, buffer.getSize());
+    this->shadow.recordGet(buffer, bin, size, pattern);
+}
+
+void BufferManagerTester ::ruleReturn(FwSizeType index, Fw::Buffer& buffer) {
+    this->clearHistory();
+    const BufferManagerTestState::HeldBuffer& held = this->shadow.held[index];
+    for (FwSizeType k = 0; k < held.requested; k++) {
+        ASSERT_EQ(held.pattern, held.buffer.getData()[k]);
+    }
+
+    this->invoke_to_bufferSendIn(0, buffer);
+
+    ASSERT_EVENTS_SIZE(0);
+    this->shadow.recordReturn(index);
+}
+
+// ----------------------------------------------------------------------
+// Harness wiring
 // ----------------------------------------------------------------------
 
 void BufferManagerTester ::connectPorts() {
-    // bufferSendIn
     this->connect_to_bufferSendIn(0, this->component.get_bufferSendIn_InputPort(0));
-
-    // bufferGetCallee
     this->connect_to_bufferGetCallee(0, this->component.get_bufferGetCallee_InputPort(0));
-
-    // timeCaller
-    this->component.set_timeCaller_OutputPort(0, this->get_from_timeCaller(0));
-
-    // eventOut
-    this->component.set_eventOut_OutputPort(0, this->get_from_eventOut(0));
-
-    // textEventOut
-    this->component.set_textEventOut_OutputPort(0, this->get_from_textEventOut(0));
-
-    // tlmOut
-    this->component.set_tlmOut_OutputPort(0, this->get_from_tlmOut(0));
-
-    // schedIn
     this->connect_to_schedIn(0, this->component.get_schedIn_InputPort(0));
+    this->component.set_timeCaller_OutputPort(0, this->get_from_timeCaller(0));
+    this->component.set_eventOut_OutputPort(0, this->get_from_eventOut(0));
+    this->component.set_textEventOut_OutputPort(0, this->get_from_textEventOut(0));
+    this->component.set_tlmOut_OutputPort(0, this->get_from_tlmOut(0));
 }
 
 void BufferManagerTester ::initComponents() {
     this->init();
     this->component.init(INSTANCE);
-}
-
-void BufferManagerTester::textLogIn(const FwEventIdType id,          //!< The event ID
-                                    const Fw::Time& timeTag,         //!< The time
-                                    const Fw::LogSeverity severity,  //!< The severity
-                                    const Fw::TextLogString& text    //!< The event string
-) {
-    TextLogEntry e = {id, timeTag, severity, text};
-
-    printTextLogHistoryEntry(e, stdout);
 }
 
 }  // end namespace Svc
