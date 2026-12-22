@@ -30,7 +30,7 @@ Before starting, you should have:
 - The tools `fth` and `fpp-diagram-render`, at the versions pinned in §8 of the [test process contract](https://github.com/nasa/fprime/blob/devel/.github/agents/_shared/test-process-contract.md), and `ssdd-package` and `rdd` from `LeStarch/rdd-creator`. The agents stop when a tool is missing.
 
 > [!CAUTION]
-> This guide assumes that the agents are allowed to iterate and to develop every component without asking: after you approve the system design, no component is brought to you for a separate approval. Say so in the request, and check that the loop plan is in the SSDD package message; without that approval each component gets a single development pass.
+> This guide assumes that the agents are allowed to iterate and to develop every component without asking: after you approve the system design, no component is brought to you for a separate approval. Say so in the request, and ask for the loop plan to be attached to the SSDD package; without that approval each component gets a single development pass.
 
 ---
 
@@ -48,7 +48,7 @@ Two documents carry the work:
 
 | Document | Contents | Written by |
 |---|---|---|
-| System Software Design Document (SSDD), `docs/ssdd.md` | The system requirements and their allocation, the architecture with one table of elements, the red flags, and the system tests | The agents |
+| System Software Design Document (SSDD), `docs/ssdd.md` | The system requirements and their allocation, the architecture with one table of elements, the red flags (inherited components that must be modified), and the system tests | The agents |
 | Release Description Document (RDD) | Every component of the release with its evidence, the system verification and validation (V&V) matrix, and open items | The `rdd` tool, from the SSDD and the test records. No agent writes or edits it. |
 
 The process has two human review gates and one human input:
@@ -79,7 +79,7 @@ flowchart TB
 | Approve SSDD | After system design and a prototype that ran; before development | The SSDD package: the SSDD and the SDD of every new component | Whether the system design, each red flag, and each new component's design are correct |
 | Read RDD | After the run for record | The RDD | Whether the release is accepted |
 
-The agents run everything else. Between gates they return to you only for the master seed, a change to an approved requirement or test, a red flag, a test result that needs your judgment, a tool that is missing or refuses, a bench fact, or a prototype they cannot make work.
+The agents run everything else. Outside the gates they return to you only for the master seed, system behavior you did not state, a change to an approved requirement or test, a red flag, a test result that needs your judgment, a tool that is missing or refuses, a bench fact, or a prototype they cannot make work.
 
 ---
 
@@ -93,7 +93,7 @@ Open a fresh agent session and tell the agent to read and follow the [`fprime-pr
 - **The bench facts**: the platform, devices, links, and ground data system.
 
 > [!TIP]
-> Do not send a seed with the request. The agents ask for it once, in Step 5.
+> Do not send a seed with the request. The agents ask you to seed the runs once, in Step 5.
 
 ---
 
@@ -107,7 +107,7 @@ The agents design in this order. Each part is followed by an adversarial review 
 4. **System test plan**: at least one system test for every requirement that is not verified inside a new component's own development.
 5. **Component SDDs**: the design phase of the component guide, once per new component. The agent running this process (the project agent), not you, passes each component's Approve SDD gate at this point.
 
-The agents then build a prototype, the *base deployment*, from the inherited components alone, unmodified, and run it on the bench. If it fails to boot or differs from the SSDD, they correct the design and try again, at most three times, before returning to you. If a review finds system behavior that you did not state, the agents ask you, at most once per round.
+The agents then build a prototype, the *base deployment*, from the inherited components alone, unmodified, and run it on the bench. If it fails to boot or differs from the SSDD, they correct the design and try again, at most three times, before returning to you. If a review finds system behavior that you did not state, the agents ask you, at most once per review round.
 
 ---
 
@@ -129,7 +129,7 @@ The message also gives the result of the prototype run and the items that the re
 
 The agents now work without a human gate:
 
-1. Make, requalify, and file upstream each approved modification to an inherited component, and rebuild the base deployment.
+1. Make and requalify each approved modification to an inherited component, file an upstream issue for it, and rebuild the base deployment.
 2. Develop each new component against the base deployment as in the component guide: tests first, then code, in a test-and-review loop. The project agent checks each result and records its ruling in the project ledger, its decision log.
 3. Wire the new components into the deployment, build the system test harness from the approved plan, run the system tests on the bench, and rehearse the run-for-record procedure without a seed.
 
@@ -139,7 +139,7 @@ A system test failure is traced to its cause. A harness defect is fixed in place
 
 ## Step 5: Use the Master Seed
 
-When every component and the system have passed their rehearsals, the agents freeze the deployment and ask you for the master seed. This is an input, not a review.
+When every component and the system have passed their rehearsals, the agents freeze the deployment and ask you to seed the runs from your master seed. This is an input, not a review.
 
 Keep the master seed to yourself. For each run the agents name, derive its seed in your own shell and write it to the protected seed file, as §9.3 of the [test process contract](https://github.com/nasa/fprime/blob/devel/.github/agents/_shared/test-process-contract.md) prescribes; the tool reads and deletes the file. Never put the master or a derived seed in a chat, a prompt, or a command line. No agent holds a seed, so no agent can predict which faults a run will draw.
 
@@ -151,7 +151,7 @@ The agents then run each new component for record once, and then the system. Run
 
 This is the second gate. The agents deliver the RDD as the tool built it, with its checksum, the project ledger, and the run logs. Before you accept the release, confirm that:
 
-1. Every system requirement in the V&V matrix passes. A failure is acceptable only where the unseal table shows that it was planted and detected.
+1. Every system requirement in the V&V matrix passes. A failure is acceptable only where the unseal table, which compares each result with the planted faults, shows that it was planted and detected.
 2. Every new component is listed with its SDD, checklist, coverage, and run-for-record result. An inherited component may show *unavailable* records.
 3. No row is marked *stale*, unless you waived it by name, and the RDD is not marked incomplete.
 4. The open items, and the differences between the SSDD's elements and the built topology, are acceptable.
