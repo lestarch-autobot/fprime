@@ -66,10 +66,12 @@ my-project/
                 └── my_deployment_integration_test.py   <- added in Step 3
 ```
 
+Other generated files, such as `README.md` and `CMakePresets.json`, are left out.
+
 The generated `settings.ini` turns the framework's own unit tests off, so CI builds and runs only the project's tests:
 
 ```ini
-[project]
+[fprime]
 project_root: .
 framework_path: ./lib/fprime
 
@@ -265,15 +267,69 @@ fprime-util check --all -j4 --pass-through --output-on-failure
 
 ## Which Actions a Project Can Use
 
-[nasa/fprime-actions](https://github.com/nasa/fprime-actions) holds more actions than this workflow uses. Its top-level README does not describe them for project use; each action's inputs are in its own `action.yml`. They fall into three groups:
+[nasa/fprime-actions](https://github.com/nasa/fprime-actions) holds more actions than this workflow uses. Its top-level README does not describe them for project use; each action's inputs are in its own `action.yml`.
 
-| Group | Actions | Use in a project |
-| --- | --- | --- |
-| General | `setup`, `build`, `run-unit-tests`, `run-integration-tests`, `ccache`, `output-cleaner` | Yes. They take a working directory and make no assumption about the repository. |
-| Built around the framework's process | `coverage-common`, `coverage-check`, `coverage-update`, `component-checks`, `clang-tidy-scan`, `checklist-*`, `soak-*`, `timing-check` | Not as a starting point. They read or write baseline branches, pull request comments and checklist records that a new project does not have. |
-| Framework CI only | `external-repository-setup`, `get-pr-branch`, `ccb-resolver`, `workflows-done`, `codeql-publish`, `upgrade-package` | No. They exist so the F´ repository can test itself against other repositories. |
+These actions take their paths as inputs and make no assumption about the repository. The first four and `setup-aarch64-toolchain` ran for this guide; the rest are placed here from reading their `action.yml`:
 
-The reusable workflows in the F´ repository's `.github/workflows/` (`reusable-project-builder.yml`, `reusable-project-ci.yml`) belong to the last group. They check out another repository and overlay the F´ revision under test onto it. Do not call them from a project.
+| Action | What it does |
+| --- | --- |
+| `setup` | Installs the F´ tools from the requirements file of the F´ checkout at `location` |
+| `build` | `fprime-util generate` and `fprime-util build` |
+| `run-unit-tests` | `fprime-util generate --ut`, `build --all --ut` and `check --all` |
+| `run-integration-tests` | Starts the GDS and the deployment, then runs `pytest` |
+| `ccache`, `output-cleaner` | Called by `setup` and `build`; a workflow does not need to call them itself |
+| `setup-aarch64-toolchain` | Downloads an AArch64 Linux cross-compiler from `toolchain-url` and adds it to the `PATH`; see [Cross-Compile in CI](#cross-compile-in-ci) |
+| `build-with-aarch64-toolchain` | Does the same, then runs `fprime-util generate aarch64-linux` and `fprime-util build aarch64-linux` in the current directory. It has no inputs for the working directory or job count. |
+| `run-tsan-tests` | Builds and runs the unit tests with ThreadSanitizer |
+| `make-space` | Deletes preinstalled software from an Ubuntu runner to free disk space |
+
+The remaining actions are built around the F´ repository's own process. They are not a starting point for a new project:
+
+| Actions | What they assume |
+| --- | --- |
+| `coverage-common`, `coverage-check`, `coverage-update`, `coverage-comment`, `component-checks`, `codeql-publish` | A `coverage/<branch>` baseline branch that CI writes to and pull requests are compared against |
+| `checklist-setup`, `checklist-run`, `checklist-evidence`, `checklist-collect`, `checklist-summary`, `clang-tidy-scan` | The F´ Component Development Checklist and its tooling |
+| `soak-setup`, `soak-test`, `soak-summary` | A target machine that keeps a deployment and a GDS running between workflow runs |
+| `timing-check` | A history of successful runs to compare job durations against |
+| `workflows-done` | Several workflows whose combined completion starts a follow-up `workflow_run` job |
+| `external-repository-setup`, `get-pr-branch`, `upgrade-package` | A second repository, or a matching branch in one, used together with the repository under test |
+| `ccb-resolver` | A GitHub Projects board that records Change Control Board decisions |
+
+The reusable workflows in the F´ repository's `.github/workflows/` (`reusable-project-builder.yml`, `reusable-project-ci.yml`) are of the same kind. They check out another repository and overlay the F´ revision under test onto it. Do not call them from a project.
+
+---
+
+## Cross-Compile in CI
+
+The starter workflow builds for the runner itself. To also compile for AArch64 Linux, add a job that installs a cross-compiler before the build and passes the toolchain name to `build`:
+
+```yaml
+  cross-compile:
+    name: "Cross-Compile (aarch64-linux)"
+    runs-on: ubuntu-22.04
+    steps:
+      - name: "Checkout project"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: "Setup F´ toolchain"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: lib/fprime
+      - name: "Setup aarch64-linux toolchain"
+        uses: nasa/fprime-actions/setup-aarch64-toolchain@devel
+        with:
+          toolchain-url: https://developer.arm.com/-/media/Files/downloads/gnu-a/10.2-2020.11/binrel/gcc-arm-10.2-2020.11-x86_64-aarch64-none-linux-gnu.tar.xz
+      - name: "Build"
+        uses: nasa/fprime-actions/build@devel
+        with:
+          target-platform: aarch64-linux
+          jobs: "4"
+```
+
+`toolchain-url` is required. The URL above is the one `build-with-aarch64-toolchain` uses by default. The binary is written to `build-artifacts/aarch64-linux/MyProject_MyDeployment/bin/`. It cannot run on the runner, so this job has no integration-test step.
+
+For any other target, install its compiler in a step of your own and pass the toolchain name as `target-platform`. See [CMake Toolchains](../../user-manual/build-system/cmake-toolchains.md).
 
 ---
 
@@ -287,7 +343,7 @@ A repository that holds an [F´ library](../develop/develop-fprime-libraries.md)
 
 * **The actions have no releases.** `nasa/fprime-actions` has one branch, `devel`, and no tags. `@devel` follows every change to the actions. To freeze them, replace `@devel` with a commit SHA.
 * **One configuration per CMake run.** Every deployment registered in the root `CMakeLists.txt` builds in the same CMake run, so they must share one configuration and one toolchain. A deployment that needs a different configuration cannot be built by the same `build` step.
-* **Linux only as written.** The paths under `build-artifacts/Linux/` and the `ubuntu-22.04` runner are specific to a native Linux build. Cross-compiled builds can be compiled in CI through the `target-platform` input of `build`, but their binaries cannot run on the runner, so the integration-test step does not apply to them.
-* **No coverage in the starter workflow.** The coverage actions compare against a baseline branch that the F´ repository maintains for itself. This guide does not cover setting that up in a project.
+* **Integration tests run on native Linux only.** The paths under `build-artifacts/Linux/` and the `ubuntu-22.04` runner are specific to a native Linux build. A cross-compiled binary cannot run on the runner, and the only toolchain action is for AArch64 Linux (see [Cross-Compile in CI](#cross-compile-in-ci)).
+* **No coverage in the starter workflow.** The coverage actions compare against a `coverage/<branch>` baseline branch. This guide does not cover setting that up in a project.
 * **Fixed startup delay.** `run-integration-tests` waits a fixed `startup-delay` (default ten seconds) before running `pytest`. Raise it if the deployment is slow to start on the runner.
 * **Pull requests only read the compiler cache.** A pull request run restores `ccache` data but does not save it; only `push` runs save. Until the workflow has run once on the default branch, every pull request compiles from scratch.
