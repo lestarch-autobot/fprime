@@ -6,7 +6,7 @@
 **Review Date:** 2026-12-18  
 **Checklist Version:** 1.2.0
 
-_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/EventManager` at `f01e4e138608`. 🟢 YES 4, 🟠 NO 3, ⚪ N/A 4, 🔵 REVIEW 0, ⚫ UNCHECKED 62._
+_Pre-filled by fprime-auto-checklist 0.2.16 for `Svc/EventManager` at `f01e4e138608`. 🟢 YES 7, 🟠 NO 0, ⚪ N/A 4, 🔵 REVIEW 0, ⚫ UNCHECKED 62._
 
 _This file records reviewer decisions only. Rows a tool decides are filled in by CI every night: see the [published checklist](https://nasa.github.io/fprime/Svc/EventManager/checks/index.html)._
 _Section fingerprints (inputs each section judges): 1=aabd15220d9f 2=fe6c1362afff 3=47534a42c4da 4=bc091ba77f7b 5=30253851360a_
