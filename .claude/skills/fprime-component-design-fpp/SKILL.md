@@ -118,7 +118,7 @@ for naming conventions:
 - Parameters: `PascalCase`
 
 For each construct, derive names, types, and semantics from the
-the requirements. Define an event for each command that
+requirements. Define an event for each command that
 describes what the command did, including the command arguments, so
 the implementation can emit it (CPP-37). Every event emission must be
 traceable to a single call site (CPP-36): give each site its own
