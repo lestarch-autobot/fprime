@@ -38,7 +38,7 @@ U16 ApidSequenceValidator ::validateApidSeqCountIn_handler(FwIndexType portNum,
         if (received == expected) {
             this->log_WARNING_LO_SequenceCountMismatch_ThrottleClear();
         } else {
-            if (this->m_mismatchCount < std::numeric_limits<U32>::max()) {
+            if (this->m_mismatchCount < std::numeric_limits<FwSizeType>::max()) {
                 this->m_mismatchCount++;
             }
             if (this->m_reporting == Fw::Enabled::ENABLED) {

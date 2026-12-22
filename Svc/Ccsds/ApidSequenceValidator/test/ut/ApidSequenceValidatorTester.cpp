@@ -63,7 +63,7 @@ void ApidSequenceValidatorTester ::assertExpected(ComCfg::Apid::T apid, U16 expe
     ASSERT_EQ(held, expected) << "APID " << apid;
 }
 
-void ApidSequenceValidatorTester ::assertLastTelemetry(U32 mismatchCount, Fw::Enabled::T reporting) {
+void ApidSequenceValidatorTester ::assertLastTelemetry(FwSizeType mismatchCount, Fw::Enabled::T reporting) {
     ASSERT_GT(this->tlmHistory_MismatchCount->size(), 0U);
     ASSERT_TLM_MismatchCount(this->tlmHistory_MismatchCount->size() - 1, mismatchCount);
     ASSERT_GT(this->tlmHistory_ReportingEnabled->size(), 0U);
@@ -339,7 +339,7 @@ void ApidSequenceValidatorTester ::testInvalidApidDiscarded() {
     }
     this->assertMismatchEvents(0);
     ASSERT_TLM_SIZE(0);
-    ASSERT_EQ(this->component.m_mismatchCount, static_cast<U32>(THROTTLE));
+    ASSERT_EQ(this->component.m_mismatchCount, static_cast<FwSizeType>(THROTTLE));
     ASSERT_EQ(this->component.m_expectedCounts.getSize(), 2U);
     this->assertExpected(ComCfg::Apid::FW_PACKET_COMMAND, 5);
     this->assertExpected(ComCfg::Apid::FW_PACKET_FILE, 701);
@@ -439,7 +439,7 @@ void ApidSequenceValidatorTester ::testMismatchCountTelemetry() {
 }
 
 void ApidSequenceValidatorTester ::testMismatchCountSaturates() {
-    const U32 max = std::numeric_limits<U32>::max();
+    const FwSizeType max = std::numeric_limits<FwSizeType>::max();
     this->component.m_mismatchCount = max - 1;
     this->validate(ComCfg::Apid::FW_PACKET_COMMAND, 0);
     this->validate(ComCfg::Apid::FW_PACKET_COMMAND, 10);

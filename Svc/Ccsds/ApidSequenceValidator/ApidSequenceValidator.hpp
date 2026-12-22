@@ -66,7 +66,7 @@ class ApidSequenceValidator final : public ApidSequenceValidatorComponentBase {
     Fw::ArrayMap<ComCfg::Apid::T, U16, ComCfg::Apid::NUM_CONSTANTS> m_expectedCounts;
 
     //! Mismatches since startup; holds at its maximum
-    U32 m_mismatchCount = 0;
+    FwSizeType m_mismatchCount = 0;
 
     //! Whether a mismatch emits SequenceCountMismatch
     Fw::Enabled m_reporting = Fw::Enabled::ENABLED;
