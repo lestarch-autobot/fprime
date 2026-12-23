@@ -16,7 +16,8 @@ its own project folder.
 | --- | --- | --- |
 | Topology only | Add both to the project | [Deployments That Share a Configuration](#deployments-that-share-a-configuration) |
 | Platform or toolchain only | Guard each deployment with `restrict_platforms()` | [Deployments for Different Platforms](#deployments-for-different-platforms) |
-| Configuration, `settings.ini` values or libraries | Make each deployment directory its own project folder | [Deployments With Different Configuration, Settings or Libraries](#deployments-with-different-configuration-settings-or-libraries) |
+| Libraries used, when every deployment's build can include all of them | List every library in the project's `settings.ini` | [Deployments That Use Different Libraries](#deployments-that-use-different-libraries) |
+| Configuration, `settings.ini` values, or a library another deployment's build cannot include | Make each deployment directory its own project folder | [Deployments With Different Configuration, Settings or Libraries](#deployments-with-different-configuration-settings-or-libraries) |
 
 ## Current Limits
 
