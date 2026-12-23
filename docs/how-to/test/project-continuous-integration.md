@@ -282,7 +282,7 @@ fprime-util check --all -j4 --pass-through --output-on-failure
 
 [nasa/fprime-actions](https://github.com/nasa/fprime-actions) holds more actions than this workflow uses. Its top-level README does not describe them for project use; each action's inputs are in its own `action.yml`.
 
-These actions take their paths as inputs and make no assumption about the repository.:
+These actions take their paths as inputs and make no assumption about the repository:
 
 | Action | What it does |
 | --- | --- |
@@ -384,7 +384,7 @@ default_cmake_options:  FPRIME_ENABLE_FRAMEWORK_UTS=OFF
                         FPRIME_ENABLE_AUTOCODER_UTS=OFF
 ```
 
-With these files, `fprime-util generate` and `fprime-util build` compile the modules listed in `library.cmake`, and the unit-test commands build and run their unit tests. Use the workflow from [Step 4](#step-4--add-the-workflow) without the "Integration Tests" and "Archive logs" steps.
+With these files, `fprime-util generate` and `fprime-util build` compile the modules listed in `library.cmake`, and the unit-test commands build and run their unit tests. Use the workflow from Step 4 without the "Integration Tests" and "Archive logs" steps.
 
 This layout has no deployment, so it does not check that the components link into a topology and it runs no integration tests. This guide does not cover adding a test deployment to a library repository.
 
