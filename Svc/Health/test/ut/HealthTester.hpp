@@ -47,6 +47,8 @@ class HealthTester : public HealthGTestBase {
     void updatePingTimeout();
     void updateTimeoutDuringPendingPing();
     void watchdogCheck();
+    void watchdogStopsOnLatePing();
+    void watchdogStopsOnWrongKey();
     void nominalCmd();
     void nominal2CmdsDuringTlm();
     void miscellaneous();

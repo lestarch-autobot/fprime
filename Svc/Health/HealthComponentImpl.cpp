@@ -25,6 +25,7 @@ HealthImpl::HealthImpl(const char* const compName)
       m_numPingEntries(0),
       m_key(0),
       m_watchDogCode(0),
+      m_strokeWatchdog(true),
       m_warnings(0),
       m_enabled(Fw::Enabled::ENABLED),
       queue_depth(0) {
@@ -74,6 +75,7 @@ void HealthImpl::PingReturn_handler(const FwIndexType portNum, U32 key) {
     // verify the key value
     if (key != this->m_pingTrackerEntries[portNum].key) {
         Fw::LogStringArg _arg = this->m_pingTrackerEntries[portNum].entry.entryName;
+        this->m_strokeWatchdog = false;
         this->log_FATAL_HLTH_PING_WRONG_KEY(_arg, key);
     } else {
         // reset the counter and FATAL reporting state, and clear the key
@@ -122,6 +124,7 @@ void HealthImpl::Run_handler(const FwIndexType portNum, U32 context) {
                         if (!this->m_pingTrackerEntries[entry].fatalReported) {
                             Fw::LogStringArg _arg = this->m_pingTrackerEntries[entry].entry.entryName;
                             this->m_pingTrackerEntries[entry].fatalReported = true;
+                            this->m_strokeWatchdog = false;
                             this->log_FATAL_HLTH_PING_LATE(_arg);
                         }
                     } else if (!this->m_pingTrackerEntries[entry].fatalReported &&
@@ -138,8 +141,8 @@ void HealthImpl::Run_handler(const FwIndexType portNum, U32 context) {
         }  // for each entry
     }  // If health checking is enabled
 
-    // stroke watchdog.
-    if (this->isConnected_WdogStroke_OutputPort(0)) {
+    // stroke watchdog until this component raises a FATAL
+    if (this->m_strokeWatchdog && this->isConnected_WdogStroke_OutputPort(0)) {
         this->WdogStroke_out(0, this->m_watchDogCode);
     }
 }

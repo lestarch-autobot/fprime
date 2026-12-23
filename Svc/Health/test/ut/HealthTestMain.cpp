@@ -60,6 +60,18 @@ TEST(Test, WatchdogCheck) {
     tester.watchdogCheck();
 }
 
+TEST(Test, WatchdogStopsOnLatePing) {
+    REQUIREMENT("HTH-007");
+    Svc::HealthTester tester;
+    tester.watchdogStopsOnLatePing();
+}
+
+TEST(Test, WatchdogStopsOnWrongKey) {
+    REQUIREMENT("HTH-007");
+    Svc::HealthTester tester;
+    tester.watchdogStopsOnWrongKey();
+}
+
 TEST(Test, NominalCmd) {
     REQUIREMENT("HTH-004");
     REQUIREMENT("HTH-005");

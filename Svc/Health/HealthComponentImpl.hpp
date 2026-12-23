@@ -149,6 +149,7 @@ class HealthImpl final : public HealthComponentBase {
     FwIndexType m_numPingEntries;  //!< stores number of entries passed to constructor
     U32 m_key;                     //!< current key value. Just increments for each ping entry.
     U32 m_watchDogCode;            //!< stores code used for watchdog stroking
+    bool m_strokeWatchdog;         //!< cleared for good when this component raises a FATAL
     U32 m_warnings;                //!< number of slip warnings issued
     Fw::Enabled m_enabled;         //!< if the pinger is enabled
     FwSizeType queue_depth;        //!< queue depth passed by user

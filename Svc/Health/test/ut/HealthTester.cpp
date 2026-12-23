@@ -569,8 +569,8 @@ void HealthTester ::watchdogCheck() {
     TEST_CASE(900.1.7, "Watchdog check");
     REQUIREMENT("HTH-007");
     COMMENT(
-        "The Svc::Health component shall stroke a watchdog port while all ping replies are within their limit and "
-        "health checks pass");
+        "The Svc::Health component shall stroke a watchdog port on each Run call until it raises a FATAL event, and "
+        "shall not stroke it again until the software restarts");
 
     // Check initial state is as expected
     ASSERT_EVENTS_SIZE(0);
@@ -585,6 +585,67 @@ void HealthTester ::watchdogCheck() {
         // increment watchdog code
         this->component.m_watchDogCode += 1;
     }
+}
+
+void HealthTester ::watchdogStopsOnLatePing() {
+    TEST_CASE(900.1.13, "Watchdog stroke stops when a ping is late");
+
+    // Only entry 0 can time out
+    const U32 warnCycles = 2;
+    const U32 fatalCycles = 3;
+    for (FwIndexType entry = 1; entry < Svc::HealthComponentBase::NUM_PINGSEND_OUTPUT_PORTS; entry++) {
+        this->component.m_pingTrackerEntries[entry].enabled = Fw::Enabled::DISABLED;
+    }
+    Fw::CmdStringArg task("task0");
+    this->sendCmd_HLTH_CHNG_PING(0, 10, task, warnCycles, fatalCycles);
+    this->dispatchAll();
+    this->clearHistory();
+
+    // The stroke continues up to and including the warning
+    for (U32 i = 0; i < fatalCycles; i++) {
+        this->invoke_to_Run(0, 0);
+        ASSERT_from_WdogStroke_SIZE(i + 1);
+    }
+    ASSERT_EVENTS_HLTH_PING_WARN_SIZE(1);
+    ASSERT_EVENTS_HLTH_PING_LATE_SIZE(0);
+
+    // The Run call that raises the FATAL does not stroke
+    this->invoke_to_Run(0, 0);
+    ASSERT_EVENTS_HLTH_PING_LATE_SIZE(1);
+    ASSERT_from_WdogStroke_SIZE(fatalCycles);
+
+    // A late reply clears the entry but does not resume the stroke
+    this->invoke_to_PingReturn(0, this->component.m_pingTrackerEntries[0].key);
+    this->dispatchAll();
+    ASSERT_FALSE(this->component.m_pingTrackerEntries[0].fatalReported);
+    this->invoke_to_Run(0, 0);
+    ASSERT_from_WdogStroke_SIZE(fatalCycles);
+
+    // Turning monitoring off does not resume the stroke
+    this->sendCmd_HLTH_ENABLE(0, 11, Fw::Enabled::DISABLED);
+    this->dispatchAll();
+    this->invoke_to_Run(0, 0);
+    ASSERT_from_WdogStroke_SIZE(fatalCycles);
+}
+
+void HealthTester ::watchdogStopsOnWrongKey() {
+    TEST_CASE(900.1.14, "Watchdog stroke stops when a ping reply has the wrong key");
+
+    this->invoke_to_Run(0, 0);
+    ASSERT_from_WdogStroke_SIZE(1);
+
+    // The Run call that dispatches the bad reply does not stroke
+    const U32 key = this->component.m_pingTrackerEntries[0].key;
+    this->invoke_to_PingReturn(0, key + 1);
+    this->invoke_to_Run(0, 0);
+    ASSERT_EVENTS_HLTH_PING_WRONG_KEY_SIZE(1);
+    ASSERT_EVENTS_HLTH_PING_WRONG_KEY(0, "task0", key + 1);
+    ASSERT_from_WdogStroke_SIZE(1);
+
+    // A correct reply does not resume the stroke
+    this->invoke_to_PingReturn(0, key);
+    this->invoke_to_Run(0, 0);
+    ASSERT_from_WdogStroke_SIZE(1);
 }
 
 void HealthTester ::nominalCmd() {
