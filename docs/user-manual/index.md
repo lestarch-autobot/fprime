@@ -90,6 +90,7 @@ The User Manual provides comprehensive documentation for understanding and using
 - [CMake Toolchain Files](build-system/cmake-toolchains.md)
 - [CMake Build System Unit Tests](build-system/cmake-uts.md)
 - [Configuration Modules](build-system/configuration.md)
+- [Rust Code in F´ Executables](build-system/rust.md)
 - [`settings.ini`: Build Settings Configuration](build-system/settings.md)
 
 </details>
