@@ -3,7 +3,7 @@
 ## 1. Introduction
 
 `Svc::Health` is a queued component.
-The `Svc::Health` component monitors the execution health of the software. It does so by pinging active components and checking for a response. It also does optional platform-specific checks.
+The `Svc::Health` component monitors the execution health of the software. It does so by pinging active components and checking for a response.
 
 ## 2. Requirements
 
@@ -17,7 +17,7 @@ HTH-003 | The `Svc::Health` component shall issue a FATAL event if a component f
 HTH-004 | The `Svc::Health` component shall have a command to enable or disable all monitoring | Unit Test
 HTH-005 | The `Svc::Health` component shall have a command to enable or disable monitoring for a particular port. | Unit Test
 HTH-006 | The `Svc::Health` component shall have a command to update ping timeout values for a port | Unit Test
-HTH-007 | The `Svc::Health` component shall stroke a watchdog port while all ping replies are within their limit and health checks pass | Unit Test
+HTH-007 | The `Svc::Health` component shall stroke a watchdog port on each `Run` call until it raises a FATAL event, and shall not stroke it again until the software restarts | Unit Test
 
 ### 2.1. External References
 
@@ -44,7 +44,7 @@ The Svc::Health component uses the following port types:
 | `PingSend` | `output [HealthPingPorts]` | [`Svc.Ping`](../../../Svc/Ping/docs/sdd.md) | Send ping requests from components | HTH-001 |
 | `PingReturn` | `async input [HealthPingPorts]` | [`Svc.Ping`](../../../Svc/Ping/docs/sdd.md) | Receive ping responses from components | HTH-002, HTH-003, HTH-007 |
 | `Run` | `sync input` | [`Svc.Sched`](../../../Svc/Sched/docs/sdd.md) | Execute periodic behavior | HTH-001, HTH-002, HTH-003, HTH-007 |
-| `WdogStroke` | `output` | [`Svc.WatchDog`](../../../Svc/WatchDog/docs/sdd.md) | Send ping requests from components | HTH-007 |
+| `WdogStroke` | `output` | [`Svc.WatchDog`](../../../Svc/WatchDog/docs/sdd.md) | Stroke the watchdog | HTH-007 |
 | `CmdDisp` | `command recv` | `Fw.Cmd` | Receive commands | HTH-004, HTH-005, HTH-006 |
 | `CmdReg` | `command reg` | `Fw.CmdReg` | Register commands | - |
 | `CmdStatus` | `command resp` | `Fw.CmdResponse` | Send command responses | HTH-004, HTH-005, HTH-006 |
@@ -75,6 +75,10 @@ void setPingEntries(PingEntry* pingEntries, FwIndexType numPingEntries, U32 watc
 
 The `Svc::Health` component monitors health by iterating through a table of port numbers and their maximum allowed timeout. The timeout is specified as the number of calls to the `SchedIn` port. The actual timeout value in wall time will be dependent on the rate at which the port is called. During each `SchedIn` port call, the enabled ping entries are checked. A `PingSend` port is called with a key only when its entry has no outstanding ping. The key is simply a counter value maintained as a private data member. A pinged component with a `Svc::Ping` port is required to execute the port handler on its own thread. When the handler is invoked, it returns the value of the `Svc::Ping` port key argument as the argument to the output `Svc::Ping` port. When the health component receives the return port invocation on the `PingReturn` port, it sets a status in the tracking table indicating the response was received. In addition to dispatching pings to components, the `SchedIn` port call checks the status of all the dispatched pings to verify that they have not exceeded the specified timeout. If there is an outstanding ping, its cycle counter is incremented. The port is not pinged again until a valid response resets the entry. A WARNING is emitted when the counter equals the warning threshold and no FATAL has been reported for that ping, provided the FATAL threshold has not been reached. When the warning and FATAL thresholds are equal, only the FATAL event is emitted. For a nonzero FATAL threshold, a `HLTH_PING_LATE` event is emitted when the counter reaches or exceeds that threshold. This FATAL event is emitted only once per outstanding ping, and no subsequent WARNING is emitted after that FATAL. A valid ping response resets the reporting state. Changes made through `HLTH_CHNG_PING` take effect on the next health check for an outstanding ping: a lowered nonzero FATAL threshold can immediately trigger a FATAL event, while WARNING remains based on exact equality. A zero FATAL threshold requires a zero WARNING threshold and disables timeout detection for that entry, preserving the previous behavior. The entry remains enabled: an initial ping is sent, but no additional ping is sent while its response is outstanding. Use `HLTH_PING_ENABLE` to explicitly disable monitoring for an entry. Operators should exercise caution when lowering FATAL thresholds because a FATAL event can trigger software termination through the configured fatal handler. The component has commands to completely turn off monitoring, turn off monitoring for a specific port, or update the timeout values. The updated timeout values or monitoring updates are not stored through a software reset.
 
+##### Watchdog
+
+Each `Run` call strokes the watchdog through `WdogStroke`, if the port is connected, until `Svc::Health` raises `HLTH_PING_LATE` or `HLTH_PING_WRONG_KEY`. From the `Run` call that raises the FATAL event onward, the watchdog is not stroked again until the software restarts: a later valid ping reply or disabling monitoring does not resume it. A hardware watchdog can therefore reset the system when the configured fatal handler does not. FATAL events raised by other components do not affect the stroke. While monitoring is disabled, the watchdog is stroked unless one of these FATAL events was raised.
+
 ### 3.6. Algorithms
 
 `Svc::Health` has no significant algorithms.
@@ -104,8 +108,8 @@ This component has no parameters.
 | Event | Severity | Description | Requirements |
 |---|---|---|---|
 | `HLTH_PING_WARN` | warning high | Warn that a ping target is longer than the warning value | - |
-| `HLTH_PING_LATE` | fatal | Declare FATAL since task is no longer responding | HTH-003 |
-| `HLTH_PING_WRONG_KEY` | fatal | Declare FATAL since task is no longer responding | - |
+| `HLTH_PING_LATE` | fatal | Declare FATAL since task is no longer responding | HTH-003, HTH-007 |
+| `HLTH_PING_WRONG_KEY` | fatal | Declare FATAL since task is no longer responding | HTH-007 |
 | `HLTH_CHECK_ENABLE` | activity high | Report checking turned on or off | - |
 | `HLTH_CHECK_PING` | activity high | Report a particular entry on or off | - |
 | `HLTH_CHECK_LOOKUP_ERROR` | warning low | Entry was not found | - |
@@ -147,7 +151,9 @@ sequenceDiagram
     else no reply and cycle count reached nonzero FATAL threshold, first time
         H->>E: Log (HLTH_PING_LATE)
     end
-    H->>W: WdogStroke
+    opt Svc.Health has not raised a FATAL event
+        H->>W: WdogStroke
+    end
 ```
 
 ## 6. Idiosyncrasies
@@ -214,7 +220,7 @@ This test verifies the requirement that the component shall have a command to up
 Requirement verified: `HTH-006`
 ##### 7.1.7 Watchdog Test
 
-This test verifies the requirement that the component shall stroke a watchdog port while all ping are within their limit. This is done by checking the output of the watchdog port and verifying its content. 
+This test verifies the requirement that the component shall stroke a watchdog port until it raises a FATAL event. This is done by checking the output of the watchdog port and verifying its content. Two further tests raise `HLTH_PING_LATE` and `HLTH_PING_WRONG_KEY` and verify that the stroke stops on the `Run` call that raises the event and does not resume after a valid ping reply. The late ping test also verifies that disabling monitoring does not resume it.
 
 Requirement verified: `HTH-007`
 
