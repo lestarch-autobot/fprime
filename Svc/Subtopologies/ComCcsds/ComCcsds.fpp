@@ -123,12 +123,14 @@ module ComCcsds {
 
     instance spacePacketFramer: Svc.Ccsds.SpacePacketFramer base id ComCcsdsConfig.BASE_ID + 0x08000
 
-    instance apidManager: Svc.Ccsds.ApidManager base id ComCcsdsConfig.BASE_ID + 0x09000
+    instance apidSequenceGenerator: Svc.Ccsds.ApidSequenceGenerator base id ComCcsdsConfig.BASE_ID + 0x09000
 
     instance comStub: Svc.ComStub base id ComCcsdsConfig.BASE_ID + 0x0A000
 
+    instance apidSequenceValidator: Svc.Ccsds.ApidSequenceValidator base id ComCcsdsConfig.BASE_ID + 0x0B000
+
     # This subtopology boxes the Space Packet packet layer: router, ComQueue, space packet
-    # framer/deframer, APID manager, aggregator, and comms buffer manager.
+    # framer/deframer, APID sequence generator and validator, aggregator, and comms buffer manager.
     topology SpacePacketFraming {
         # Usage Note:
         #
@@ -151,17 +153,18 @@ module ComCcsds {
         instance fprimeRouter
         instance spacePacketDeframer
         instance spacePacketFramer
-        instance apidManager
+        instance apidSequenceGenerator
+        instance apidSequenceValidator
         instance aggregator
 
         connections Downlink {
             # ComQueue <-> SpacePacketFramer
             comQueue.dataOut                -> spacePacketFramer.dataIn
             spacePacketFramer.dataReturnOut -> comQueue.dataReturnIn
-            # SpacePacketFramer buffer and APID management
+            # SpacePacketFramer buffer and APID sequence count generation
             spacePacketFramer.bufferAllocate   -> commsBufferManager.bufferGetCallee
             spacePacketFramer.bufferDeallocate -> commsBufferManager.bufferSendIn
-            spacePacketFramer.getApidSeqCount  -> apidManager.getApidSeqCountIn
+            spacePacketFramer.getApidSeqCount  -> apidSequenceGenerator.getApidSeqCountIn
             # SpacePacketFramer <-> ComAggregator
             spacePacketFramer.dataOut -> aggregator.dataIn
             aggregator.dataReturnOut  -> spacePacketFramer.dataReturnIn
@@ -175,7 +178,7 @@ module ComCcsds {
         connections Uplink {
             # (Incoming) downstream <-> SpacePacketDeframer connections shall be established by the user
             # SpacePacketDeframer APID validation
-            spacePacketDeframer.validateApidSeqCount -> apidManager.validateApidSeqCountIn
+            spacePacketDeframer.validateApidSeqCount -> apidSequenceValidator.validateApidSeqCountIn
             # SpacePacketDeframer <-> Router
             spacePacketDeframer.dataOut -> fprimeRouter.dataIn
             fprimeRouter.dataReturnOut  -> spacePacketDeframer.dataReturnIn

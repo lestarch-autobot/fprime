@@ -71,8 +71,9 @@ Notes:
 
 - APIDs are 11 bits in the CCSDS Space Packet protocol; values must be below `0x7FF`.
 - The APID **must** be a member of the enumeration: on uplink, `Svc.Ccsds.SpacePacketDeframer` maps any value that is not a valid `ComCfg::Apid` member to `FW_PACKET_UNKNOWN`.
-- The reserved `FW_*` entries must keep values matching `Fw::ComPacketType` (this is enforced with `static_assert` in `Svc.Ccsds.ApidManager`).
-- The `Svc.Ccsds.ApidManager` sequence-count table sizes itself to the number of entries in the `Apid` enumeration, so new APIDs are tracked automatically.
+- The reserved `FW_*` entries must keep values matching `Fw::ComPacketType` (this is enforced with `static_assert` in `Svc/Ccsds/Utils/ApidChecks.hpp`, compiled with `Svc.Ccsds.ApidSequenceGenerator` and `Svc.Ccsds.ApidSequenceValidator`).
+- The sequence-count tables of `Svc.Ccsds.ApidSequenceGenerator` and `Svc.Ccsds.ApidSequenceValidator` size themselves to the number of entries in the `Apid` enumeration, so new APIDs are tracked automatically.
+- On downlink, a packet whose descriptor is not a member of the enumeration halts the software by assertion in `Svc.ComQueue`.
 
 ## 2. Downlink: Sending Custom Data
 
@@ -188,6 +189,7 @@ If you are integrating with a non-F´ ground system, refer to that GDS's documen
 - [Communication Stack Functionality](../../reference/system-functional/communication.md)
 - [Svc.FprimeRouter SDD](../../../Svc/FprimeRouter/docs/sdd.md)
 - [Svc.ComQueue SDD](../../../Svc/ComQueue/docs/sdd.md)
-- [Svc.Ccsds.ApidManager SDD](../../../Svc/Ccsds/ApidManager/docs/sdd.md)
+- [Svc.Ccsds.ApidSequenceGenerator SDD](../../../Svc/Ccsds/ApidSequenceGenerator/docs/sdd.md)
+- [Svc.Ccsds.ApidSequenceValidator SDD](../../../Svc/Ccsds/ApidSequenceValidator/docs/sdd.md)
 - [Subtopologies Guide](../../user-manual/design-patterns/subtopologies.md)
 - [GDS Plugin Development](../operate/develop-gds-plugins.md)

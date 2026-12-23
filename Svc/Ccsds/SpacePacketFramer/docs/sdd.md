@@ -34,7 +34,7 @@ For each Space Packet generated, the `Svc::Ccsds::SpacePacketFramer` will popula
 | Secondary Header Flag | Uses value passed in the `context` argument | Presence of secondary header are defined in `config/ComCfg.fpp` |
 | Application Process Identifier (APID) | Uses value passed in the `context` argument | Project APIDs are defined in `config/ComCfg.fpp` |
 | Sequence Flags | Uses value passed in the `context` argument (defaults to `0b11` Unsegmented) | Indicates segmentation state: 0b00=Continuation, 0b01=First, 0b10=Last, 0b11=Unsegmented |
-| Packet Sequence Count | Incremented for each packet, unique count per APID | Managed externally by a [`Svc::Ccsds::ApidManager`](../../ApidManager/docs/sdd.md) |
+| Packet Sequence Count | Incremented for each packet, unique count per APID | Managed externally by a [`Svc::Ccsds::ApidSequenceGenerator`](../../ApidSequenceGenerator/docs/sdd.md) |
 | Packet Data Length | Set to the length of the passed in data | Calculated based on the length of the data received on `dataIn` |
 
 ## Port Descriptions
