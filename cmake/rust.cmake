@@ -128,7 +128,7 @@ endfunction(fprime__internal_find_linked_binaries)
 # Function `fprime__internal_link_closure`:
 #
 # Lists everything a target links, directly and through its dependencies, including what the C++ dependencies of Rust crates
-# link. Dependencies inside of generator expressions are not followed, except for $<LINK_ONLY:...>.
+# link. Every target that a generator expression names is followed, whether or not the expression selects it.
 #
 # - **ROOT:** target to start from
 # - **TARGETS_VAR:** set to the targets, starting with ROOT
@@ -151,8 +151,8 @@ function(fprime__internal_link_closure ROOT TARGETS_VAR CRATES_VAR)
         if (CRATE)
             list(APPEND CRATES "${CURRENT}")
         endif()
+        string(REGEX MATCHALL "([A-Za-z0-9_.+/-]|::)+" LINKS "${LINKS}")
         foreach (LINK IN LISTS LINKS)
-            string(REGEX REPLACE "^\\$<LINK_ONLY:([^<>]*)>$" "\\1" LINK "${LINK}")
             if (TARGET "${LINK}" AND NOT "${LINK}" IN_LIST FOUND)
                 list(APPEND FOUND "${LINK}")
                 list(APPEND PENDING "${LINK}")
@@ -244,6 +244,8 @@ function(fprime__internal_add_rust_archive BINARY CRATES)
     list(REMOVE_ITEM DEPENDS "${BINARY}")
     list(TRANSFORM CRATE_ARGUMENTS PREPEND "--crate=")
     list(TRANSFORM ENVIRONMENT PREPEND "--environment=")
+    get_target_property(ROOTS "${FPRIME_GLOBAL_INTERFACE_TARGET}" FPRIME_LOCATIONS)
+    list(TRANSFORM ROOTS PREPEND "--root=")
 
     # Cargo names the output directory of its dev profile "debug"
     set(PROFILE release)
@@ -264,8 +266,8 @@ function(fprime__internal_add_rust_archive BINARY CRATES)
         COMMAND "${PYTHON}" "${SCRIPT}"
             "--cargo=${CARGO}" "--name=${PACKAGE}" "--directory=${DIRECTORY}" "--archive=${ARCHIVE}"
             "--depfile=${DIRECTORY}/archive.d" "--profile=${PROFILE}" "--target=${RUST_TARGET}" "--host=${RUST_HOST}"
-            "--panic-crate=${FPRIME__INTERNAL_RUST_PANIC_CRATE}" ${STD_ARGUMENT} ${CRATE_ARGUMENTS} ${ENVIRONMENT}
-        DEPENDS "${SCRIPT}"
+            "--panic-crate=${FPRIME__INTERNAL_RUST_PANIC_CRATE}" ${STD_ARGUMENT} ${CRATE_ARGUMENTS} ${ENVIRONMENT} ${ROOTS}
+        DEPENDS "${SCRIPT}" "${FPRIME_FRAMEWORK_PATH}/cmake/rust/rustc_wrapper.py"
         DEPFILE "${DIRECTORY}/archive.d"
         WORKING_DIRECTORY "${DIRECTORY}"
         COMMENT "Building the Rust archive of ${BINARY}"

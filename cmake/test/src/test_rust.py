@@ -22,11 +22,18 @@ SPACEWASM_LOCK = (
 )
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 
-_SPEC = importlib.util.spec_from_file_location(
-    "rust_archive", settings.FRAMEWORK_PATH / "cmake/rust/rust_archive.py"
-)
-rust_archive = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(rust_archive)
+
+def load_script(name):
+    """Import a script of the build system"""
+    path = settings.FRAMEWORK_PATH / "cmake/rust" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+rust_archive = load_script("rust_archive")
+rustc_wrapper = load_script("rustc_wrapper")
 
 
 def rust_build(name, targets, **options):
@@ -56,9 +63,16 @@ DEBUG_BUILD = rust_build("RUST_DEBUG", ["TestRustNoStd"], CMAKE_BUILD_TYPE="Debu
 NO_STD_CLAIM_BUILD = rust_build(
     "RUST_NO_STD_CLAIM", ["TestRustPlain"], TEST_NO_STD_CLAIM="ON"
 )
-SECOND_LIBRARY_BUILD = rust_build(
-    "RUST_SECOND_LIBRARY", ["TestRustNoStd"], TEST_SECOND_LIBRARY="ON"
+INCREMENTAL = cmake.stable_directory("rust-incremental")
+SECOND_PANICS_BUILD, SECOND_BUILD, SECOND_INCREMENTAL_BUILD = (
+    rust_build(name, ["TestRustNoStd"], TEST_SECOND_LIBRARY=arguments)
+    for name, arguments in [
+        ("RUST_SECOND_PANICS", "--cfg can_panic"),
+        ("RUST_SECOND", "-C codegen-units=1"),
+        ("RUST_SECOND_INCREMENTAL", f"-C incremental={INCREMENTAL}"),
+    ]
 )
+TARGET_NAME_BUILD = rust_build("RUST_TARGET_NAME", [], TEST_CRATE_TARGET="test_no_std")
 ENVIRONMENT_CONFLICT_BUILD = rust_build(
     "RUST_ENVIRONMENT_CONFLICT", [], TEST_ENVIRONMENT_CONFLICT="ON"
 )
@@ -100,20 +114,36 @@ def test_one_archive_for_all_crates(RUST):
     """Crates of several modules, with and without the standard library, share one core library"""
     cmake.assert_process_success(RUST)
     path = executable(RUST, "TestRustUnified")
-    assert run(path) == "std 25 no_std 7\n"
+    assert run(path) == "std 25\nno_std 7\n"
     core, std = rust_libraries(path)
     assert core == 1
     assert std > 0
 
 
-def test_spacewasm_keeps_its_pinned_versions(RUST):
-    """The archive of an executable with Svc_WasmSequencer uses the versions F Prime pins"""
-    pinned = {
-        item["name"]: item["version"] for item in rust_archive.read_lock(SPACEWASM_LOCK)
-    }
+def test_spacewasm_keeps_its_pins(RUST):
+    """Cargo builds the packages of Svc_WasmSequencer from the source, and checks the checksum, that F Prime pins"""
+    fields = ("name", "version", "source", "checksum")
     lock = RUST["build"] / "rust" / "TestRustUnified" / "Cargo.lock"
-    used = {item["name"]: item["version"] for item in rust_archive.read_lock(lock)}
-    assert {name: used.get(name) for name in pinned} == pinned
+    pinned, used = (
+        [[item.get(field) for field in fields] for item in rust_archive.read_lock(path)]
+        for path in (SPACEWASM_LOCK, lock)
+    )
+    assert sum(item[3] is not None for item in pinned) == 3
+    assert [item for item in pinned if item not in used] == []
+
+
+def test_source_paths(RUST):
+    """The archive names sources from the root of their project or package, and is rebuilt when they change"""
+    archive = RUST["build"] / "rust" / "TestRustUnified"
+    text = executable(RUST, "TestRustUnified").read_bytes()
+    assert b"TestRust/test_no_std/src/lib.rs" in text
+    assert str(SOURCE).encode() not in text
+    assert b"/registry/src/" not in text
+    inputs = (archive / "archive.d").read_text().split(": ")[1].split()
+    assert {
+        str(SOURCE / name)
+        for name in ("test_std/src/value.rs", "test_no_std/src/lib.rs")
+    } <= set(inputs)
 
 
 def test_archive_without_standard_library(RUST):
@@ -130,7 +160,7 @@ def test_no_archive_without_crates(RUST):
 
 
 def test_plain_cmake_executable(RUST):
-    """An executable not registered with F Prime gets its archive, also for a dependency declared after it"""
+    """An executable not registered with F Prime gets its archive, also for a conditional dependency declared after it"""
     path = executable(RUST, "TestRustPlain")
     assert run(path) == "std 25\n"
     assert rust_libraries(path)[0] == 1
@@ -150,7 +180,7 @@ def test_shared_libraries_use_the_archive_of_the_executable(request):
     build = request.getfixturevalue("RUST_SHARED")
     cmake.assert_process_success(build)
     path = executable(build, "TestRustUnified")
-    assert run(path) == "std 25 no_std 7\n"
+    assert run(path) == "std 25\nno_std 7\n"
     assert rust_libraries(path)[0] == 1
     libraries = [
         library
@@ -181,12 +211,46 @@ def test_false_no_std_claim_fails(RUST_NO_STD_CLAIM):
     assert "`panic_impl`" in "".join(stdout + stderr)
 
 
-def test_second_static_library_fails(RUST_SECOND_LIBRARY):
-    """An executable that links Rust code outside of its archive fails the build and is deleted"""
-    return_code, stdout, stderr = RUST_SECOND_LIBRARY["targets"]["TestRustNoStd"]
+@pytest.mark.parametrize(
+    "fixture,core_copies",
+    [("RUST_SECOND_PANICS", 2), ("RUST_SECOND", 1), ("RUST_SECOND_INCREMENTAL", 1)],
+)
+def test_second_static_library_fails(request, fixture, core_copies):
+    """An executable that links Rust code outside of its archive fails the build and is deleted, even if the code brings no
+    second core library"""
+    if platform.system() == "Darwin" and core_copies == 1:
+        pytest.skip("Mach-O executables do not name the object files they are made of")
+    build = request.getfixturevalue(fixture)
+    return_code, stdout, stderr = build["targets"]["TestRustNoStd"]
+    output = " ".join(" ".join(stdout + stderr).split())
     assert return_code != 0
-    assert "2 copies of the Rust core library" in " ".join(stdout + stderr)
-    assert not executable(RUST_SECOND_LIBRARY, "TestRustNoStd").exists()
+    assert "Rust code that is not from its Rust archive" in output
+    assert f"copies of the Rust core library: {core_copies};" in output
+    assert not executable(build, "TestRustNoStd").exists()
+
+
+def test_target_named_like_a_directory_fails(RUST_TARGET_NAME):
+    """DEPENDS takes the name of a directory for a path, so a crate target cannot have it"""
+    assert RUST_TARGET_NAME["cmake"][0] != 0
+    assert "test_no_std is the name of a file or directory" in errors(RUST_TARGET_NAME)
+
+
+@pytest.mark.parametrize(
+    "environment,expected",
+    [
+        ({}, "--crate-type rlib --crate-type staticlib"),
+        ({"CARGO_PKG_NAME": "a"}, "--crate-type=rlib"),
+        (
+            {"CARGO_PKG_NAME": "a", "CARGO_PRIMARY_PACKAGE": "1"},
+            "--crate-type=rlib --crate-type=staticlib",
+        ),
+    ],
+)
+def test_wrapper_builds_dependencies_as_rlib(environment, expected):
+    """Only the archive is built as a static library, and questions to the compiler are not changed"""
+    arguments = "rustc --crate-type rlib --crate-type staticlib".split()
+    command = rustc_wrapper.rustc_command(arguments, environment)
+    assert command == ["rustc", *expected.split()]
 
 
 def test_environment_conflict_fails(RUST_ENVIRONMENT_CONFLICT):
@@ -208,7 +272,9 @@ def test_unusable_cargo(request, fixture, reason):
     return_code, stdout, _ = build["cmake"]
     assert "Svc_WasmSequencer disabled: cargo" in "".join(stdout)
     assert return_code != 0
-    assert re.search(f"depends on the Rust crate test_.*std: {reason}", errors(build))
+    assert re.search(
+        f"depends on the Rust crate TestRust_.*Crate: {reason}", errors(build)
+    )
 
 
 def test_target_triple(RUST_TRIPLE):

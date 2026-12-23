@@ -10,7 +10,7 @@
 #include <Fw/Rust/Panic.hpp>
 #include <Fw/Rust/test/ut/PanicTester.hpp>
 #include <Fw/Types/String.hpp>
-#include <mutex>
+#include <limits>
 
 extern "C" {
 extern const U32 FPRIME_RUST_TEST_PANIC_LINE;
@@ -30,12 +30,20 @@ class RecordingLogger : public Fw::Logger {
     std::string m_text;
 };
 
-//! Time given to a thread to do what it must not do
-void settle() {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-}
+#ifdef __ELF__
+//! A panic in a static initializer. Its file is linked before Fw/Rust, whose initializer must run first nevertheless
+const std::shared_ptr<PanicTester> earlyPanic = PanicTester::run([] { fprime_rust_test_panic(0); });
+#endif
 
 }  // namespace
+
+// Let an allocation fail as it does without a sanitizer
+extern "C" const char* __asan_default_options() {
+    return "allocator_may_return_null=1";
+}
+extern "C" const char* __tsan_default_options() {
+    return "allocator_may_return_null=1";
+}
 
 // Requirement: FW-RUST-001, FW-RUST-002
 TEST(RustPanic, RaisesAssertionAtRustLocation) {
@@ -51,17 +59,41 @@ TEST(RustPanic, RaisesAssertionAtRustLocation) {
 TEST(RustPanic, ParksThreadAndLeavesOthersRunning) {
     const std::shared_ptr<PanicTester> first = PanicTester::run([] { fprime_rust_test_panic(1); });
     const std::shared_ptr<PanicTester> second = PanicTester::run([] { fprime_rust_test_panic(2); });
-    settle();
     EXPECT_TRUE(first->m_raised);
+    EXPECT_TRUE(first->m_parked);
     EXPECT_FALSE(first->m_returned);
     EXPECT_TRUE(second->m_raised);
+    EXPECT_TRUE(second->m_parked);
     EXPECT_FALSE(second->m_returned);
 }
 
+#ifdef __ELF__
+// Requirement: FW-RUST-001, FW-RUST-003
+TEST(RustPanic, IsRaisedDuringStaticInitialization) {
+    EXPECT_TRUE(earlyPanic->m_parked);
+    EXPECT_EQ(earlyPanic->m_line, FPRIME_RUST_TEST_PANIC_LINE);
+}
+#endif
+
+#ifdef FW_RUST_TEST_STD
+extern "C" void fprime_rust_test_allocate(std::size_t size);
+
+// Requirement: FW-RUST-002, FW-RUST-003
+TEST(RustPanic, FailedAllocationIsRaised) {
+    RecordingLogger logger;
+    fprime_rust_test_allocate(16);
+    const std::shared_ptr<PanicTester> panic =
+        PanicTester::run([] { fprime_rust_test_allocate(std::numeric_limits<std::size_t>::max() / 4); });
+    EXPECT_TRUE(panic->m_raised);
+    EXPECT_TRUE(panic->m_parked);
+    EXPECT_NE(logger.m_text.find("bytes failed"), std::string::npos) << logger.m_text;
+}
+#endif
+
 #ifndef NDEBUG
-// Requirement: FW-RUST-001
+// Requirement: FW-RUST-001, FW-RUST-002
 TEST(RustPanicDeathTest, TerminatesWithoutAssertHook) {
-    EXPECT_DEATH(fprime_rust_test_panic(42), "_std/src/lib.rs");
+    EXPECT_DEATH(fprime_rust_test_panic(42), "Rust panic: (no_)?std value 42(.|\n)*_std/src/lib.rs");
 }
 #endif
 

@@ -4,10 +4,10 @@ F´ modules can use Rust code through a C interface. The Rust code lives in ordi
 
 ## Registering a Crate
 
-A module registers the crate with [`register_fprime_rust_crate`](../../reference/api/cmake/API.md) and lists its target under `DEPENDS`, like any other dependency:
+A module registers the crate with [`register_fprime_rust_crate`](../../reference/api/cmake/API.md) and lists its target under `DEPENDS`, like any other dependency. The target needs a name that no file or directory next to the `CMakeLists.txt` has:
 
 ```cmake
-register_fprime_rust_crate(my_filter
+register_fprime_rust_crate(MyFilter_rust
     CRATE "${CMAKE_CURRENT_LIST_DIR}/my_filter"
     NO_STD
 )
@@ -17,7 +17,7 @@ register_fprime_module(
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/MyFilter.cpp"
     DEPENDS
-        my_filter
+        MyFilter_rust
 )
 ```
 
@@ -32,7 +32,7 @@ The crate:
 
 - is a package of its own, with a `Cargo.toml`, tests that run with `cargo test`, and a `Cargo.lock` that is committed
 - builds an `rlib`, which is cargo's default for a library. It must not set `crate-type` to `staticlib` only
-- does not define a panic handler
+- does not define a panic handler, and no global allocator if the executable uses the Rust standard library
 - declares its functions `extern "C"` with unmangled names. No two crates of an executable may define the same name
 
 | Argument | Use it when |
@@ -54,17 +54,18 @@ flowchart LR
   M[modules A and B] --> E
 ```
 
-This needs no setting. Once the project is configured, the build system follows the dependencies of each executable, unit tests included, and generates a cargo package in `<build cache>/rust/<executable>` that depends on the crates it found. An executable without crates is left alone, and cargo does not run for it. Dependencies written inside of generator expressions are not followed.
+This needs no setting. Once the project is configured, the build system follows the dependencies of each executable, unit tests included, and generates a cargo package in `<build cache>/rust/<executable>` that depends on the crates it found. An executable without crates is left alone, and cargo does not run for it. Every target that a generator expression names counts as a dependency, whether or not the expression selects it.
 
 - **Versions:** the archive uses the third-party versions that the crates' `Cargo.lock` files pin, and cargo runs with `--locked`. If two crates pin different versions of a package where cargo can only use one, the build fails and names both lock files. The rule covers a crate's test dependencies too.
 - **Standard library:** if every crate is registered with `NO_STD`, the archive has no standard library and works on targets without an operating system. If one crate is not, the archive holds the standard library once and all crates still work. An incorrect `NO_STD` fails the build with ``found duplicate lang item `panic_impl` ``.
 - **Profile:** cargo's `dev` profile when `CMAKE_BUILD_TYPE` is `Debug`, which unit-test builds use, and `release` otherwise. An integer overflow panics in `dev` and wraps in `release`. Profile settings in the `Cargo.toml` of a crate are not used.
 - **Target:** `RUST_TARGET_TRIPLE`, which a cross-compiling toolchain file sets, or else the host.
-- **Check:** after each link the build fails, and deletes the executable, when it holds more than one copy of `core`. Rust code then came from a static library that F´ did not build. Executables that are not registered with F´ are not checked.
+- **Source paths:** in `release`, the archive names source files from the root of their project, library or package, as F´ does for C++. The location of a panic does not depend on where the project was built.
+- **Check:** after each link the build fails, and deletes the executable, when it holds Rust code that is not from the archive, for example from a static library that F´ did not build. The check compares the object files named in the symbol table. macOS executables do not name them, so a second library is found there only if it brings a second copy of `core`. Executables that are stripped by the linker or not registered with F´ are not checked.
 
 A shared library that an executable links takes the Rust code from the executable. A library that no executable links, such as one loaded at run time (CMake's `MODULE`), has an archive of its own. A process that loads such a library next to an executable with Rust code holds two Rust runtimes.
 
-Packages from crates.io that build a static library beside their `rlib` are compiled from a copy in the build cache whose manifest asks for the `rlib` only. Cargo would otherwise build the static library as well, which is not possible for a `no_std` crate without a panic handler.
+Third-party packages are built from the sources that cargo downloaded and checked against the checksum in `Cargo.lock`. A package that declares a static library beside its `rlib`, such as `spacewasm_c_api`, is built as `rlib` only.
 
 ## Panics
 

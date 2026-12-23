@@ -50,7 +50,7 @@ builds everything. Projects restore that behavior with `FPRIME_EXCLUDE_LIBRARIES
 
 ### `rust`
 
-The Rust check ([cmake/target/rust.cmake](https://github.com/nasa/fprime/tree/devel/cmake/target/rust.cmake)) runs after an executable that depends on Rust crates is linked. It fails the build when the executable holds more than one copy of the Rust core library. See [Rust Code in F´ Executables](./rust.md).
+The Rust check ([cmake/target/rust.cmake](https://github.com/nasa/fprime/tree/devel/cmake/target/rust.cmake)) runs after an executable that depends on Rust crates is linked. It fails the build when the executable holds Rust code that is not from its Rust archive. See [Rust Code in F´ Executables](./rust.md).
 
 ### `dictionary_check`
 

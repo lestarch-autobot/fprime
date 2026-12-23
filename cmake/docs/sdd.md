@@ -56,7 +56,7 @@ BUILD_25 | The build system shall build, by default, only a project's modules an
 BUILD_26 | The build system shall link at most one Rust static library into an executable, holding every Rust crate its modules depend on. | Each Rust static library brings a Rust runtime and a panic handler. | Unit-Test |
 BUILD_27 | The build system shall build Rust crates with the third-party versions that their lock files pin. | Flight builds must be reproducible. | Unit-Test |
 BUILD_28 | The build system shall link the Rust standard library only into executables with a crate that uses it. | Embedded targets have no Rust standard library. | Unit-Test |
-BUILD_29 | The build system shall fail the build of an executable that holds more than one Rust core library. | Rust code can reach an executable through a library built elsewhere, often without a link error. | Unit-Test |
+BUILD_29 | The build system shall fail the build of an executable with Rust crates that also holds Rust code from elsewhere. | Rust code can reach an executable through a library built elsewhere, often without a link error. | Unit-Test |
 
 ## 3 Operations Concepts
 
@@ -315,9 +315,9 @@ Each crate target links `$<TARGET_PROPERTY:FPRIME_RUST_ARCHIVE>`, which CMake ev
 
 `rust_archive.py` generates a cargo package that depends on the crates, merges their `Cargo.lock` files, and runs cargo. It writes a dependency file from the one cargo writes, so the archive is rebuilt when a source file, build script input, manifest, or lock file of a crate changes.
 
-**Third-party static libraries.** Cargo builds every crate type a dependency declares. The static library of a `no_std` package cannot be built unless that package defines a panic handler, and the archive already has one. `rust_archive.py` replaces packages from crates.io that declare `rlib` and `staticlib`, such as `spacewasm_c_api`, with a copy that declares `rlib`, using `[patch.crates-io]`. The copy is made from the package that cargo verified against the lock file.
+**Third-party static libraries.** Cargo builds every crate type a dependency declares. The static library of a `no_std` package cannot be built unless that package defines a panic handler, and the archive already has one. Cargo has no setting for the crate types of a dependency, so it runs rustc through `rustc_wrapper.py` (`RUSTC_WRAPPER`), which leaves out the static library of a dependency that also declares an `rlib`, such as `spacewasm_c_api`. The package itself, and its checksum in the lock file, stay as published. A `RUSTC_WRAPPER` that the environment already sets, for example `sccache`, still runs.
 
-**Check after the link.** `target/rust` verifies that an executable holds one copy of `core`. The check is part of the build system and not of a library such as `fprime-rust` because the build system produces the archive, and because the check applies to an executable whichever modules use Rust. It runs before the installation, so an executable that fails is not installed.
+**Check after the link.** `target/rust` verifies that all Rust code of an executable is from its archive: rustc names the object files it produces, ELF executables keep the names in their symbol table, and each must be in the archive. It also counts the copies of `core`, which is all there is to go by on macOS. The check is part of the build system and not of a library such as `fprime-rust` because the build system produces the archive, and because the check applies to an executable whichever modules use Rust. It runs before the installation, so an executable that fails is not installed.
 
 **Alternatives not used:**
 

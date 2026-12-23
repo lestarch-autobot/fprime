@@ -1,7 +1,7 @@
 ####
 # target/rust.cmake:
 #
-# Checks after each link that a binary with a Rust archive (see rust.cmake) holds one copy of the Rust core library. Must be
+# Checks after each link that all Rust code of a binary with a Rust archive (see rust.cmake) is from that archive. Must be
 # registered before target/install, so that a binary that fails is not installed.
 ####
 include_guard()
@@ -27,6 +27,7 @@ function(rust_add_module_target MODULE TARGET SOURCES DEPENDENCIES)
     endif()
     set_target_properties("${MODULE}" PROPERTIES FPRIME_RUST_LINK_CHECKED TRUE)
     set(CHECK "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DBINARY=$<TARGET_FILE:${MODULE}>"
+        "-DARCHIVE=$<TARGET_FILE:$<TARGET_PROPERTY:${MODULE},FPRIME_RUST_ARCHIVE>>"
         -P "${FPRIME_FRAMEWORK_PATH}/cmake/rust/verify_link.cmake")
     add_custom_command(TARGET "${MODULE}" POST_BUILD
         COMMAND "$<$<BOOL:$<TARGET_PROPERTY:${MODULE},FPRIME_RUST_ARCHIVE>>:${CHECK}>"

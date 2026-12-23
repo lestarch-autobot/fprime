@@ -12,7 +12,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,9 +28,6 @@ crate-type = ["staticlib"]
 
 [dependencies]
 {dependencies}
-
-[patch.crates-io]
-{patches}
 
 [profile.release]
 opt-level = 3
@@ -157,56 +153,18 @@ class Crate:
             if Path(item["manifest_path"]).resolve() == manifest
         )
         self.name = package["name"]
-        library = self.library(package)
+        kinds = {"lib", "rlib", "dylib", "cdylib", "staticlib"}
+        library = next(
+            (item for item in package["targets"] if kinds & set(item["kind"])), None
+        )
         if library is None or not {"lib", "rlib"} & set(library["crate_types"]):
             raise ArchiveError(f'{manifest} does not build a crate of type "rlib"')
         self.library_name = library["name"].replace("-", "_")
 
-    @staticmethod
-    def library(package):
-        """Library target of a package, None for a package without one"""
-        kinds = {"lib", "rlib", "dylib", "cdylib", "staticlib"}
-        targets = package["targets"]
-        return next((item for item in targets if kinds & set(item["kind"])), None)
-
-    def static_dependencies(self):
-        """Packages from crates.io that build a static library beside their `rlib`"""
-        for package in self.packages:
-            library = self.library(package)
-            if (
-                (package["source"] or "").endswith("/crates.io-index")
-                and library is not None
-                and {"rlib", "staticlib"} <= set(library["crate_types"])
-            ):
-                yield package
-
-
-def copy_without_staticlib(package, directory):
-    """Copy a package whose manifest asks for a static library, and ask for the `rlib` only
-
-    Cargo builds each crate type that a dependency declares. The static library is not used, and that of a `no_std` crate
-    cannot be built unless the crate defines a panic handler, which an archive has once.
-    """
-    source = Path(package["manifest_path"]).parent
-    copy = directory / f"{package['name']}-{package['version']}"
-    if not copy.is_dir():
-        partial = copy.with_suffix(".partial")
-        shutil.rmtree(partial, ignore_errors=True)
-        shutil.copytree(source, partial)
-        # Cargo writes the manifests of published packages, in one format
-        manifest = (source / "Cargo.toml").read_text(encoding="utf-8")
-        manifest = re.sub(
-            r"^crate-type = \[[^\]]*\]", 'crate-type = ["rlib"]', manifest, flags=re.M
-        )
-        (partial / "Cargo.toml").unlink()
-        (partial / "Cargo.toml").write_text(manifest, encoding="utf-8")
-        partial.rename(copy)
-    return copy
-
 
 def generate(arguments, crates):
-    """Generate the Cargo package of the archive. Returns the packages it takes from a copy"""
-    dependencies, copies = {}, {}
+    """Generate the Cargo package of the archive"""
+    dependencies = {}
     for crate in crates:
         if crate.name in dependencies:
             raise ArchiveError(f"Two crates are named {crate.name}")
@@ -215,34 +173,37 @@ def generate(arguments, crates):
             f"{crate.name} = {{ path = {json.dumps(crate.directory.as_posix())}, "
             f"features = {json.dumps(['std'] if std else [])} }}"
         )
-        for package in crate.static_dependencies():
-            copy = copy_without_staticlib(package, arguments.directory / "copies")
-            copies[package["name"], package["version"]] = copy
-    patches = [
-        f"{name}-{index} = {{ package = {json.dumps(name)}, path = {json.dumps(copy.as_posix())} }}"
-        for index, ((name, _), copy) in enumerate(sorted(copies.items()))
-    ]
     manifest = MANIFEST.format(
         name=arguments.name,
         dependencies="\n".join(dependencies.values()),
-        patches="\n".join(patches),
     )
     library = LIBRARY.format(
         crates="\n".join(f"pub extern crate {crate.library_name};" for crate in crates)
     )
     write_if_changed(arguments.directory / "Cargo.toml", manifest)
     write_if_changed(arguments.directory / "src" / "lib.rs", library)
-    return copies
+
+
+def path_arguments(arguments, crates):
+    """Options for rustc that shorten source paths as F Prime does for C++: they start below the project, a library or the
+    framework, or at the name of a package from a registry. They are part of the archive, and name the source of a panic
+    """
+    registries = {
+        Path(package["manifest_path"]).parents[1]
+        for crate in crates
+        for package in crate.packages
+        if package["source"]
+    }
+    # The last prefix that matches applies
+    roots = sorted({*registries, *arguments.root}, key=lambda root: len(str(root)))
+    return [f"--remap-path-prefix={root}/=" for root in roots]
 
 
 def build(arguments, crates, cargo):
     """Build the archive with exactly the third-party packages the crates pin"""
-    copies = generate(arguments, crates)
+    generate(arguments, crates)
     lock_file = arguments.directory / "Cargo.lock"
     pinned = merge_locks([crate.directory / "Cargo.lock" for crate in crates])
-    for package in pinned:
-        if (package["name"], package["version"]) in copies:
-            del package["source"], package["checksum"]
     write_lock(lock_file, pinned)
 
     # Completes the merged lock file: adds the generated package, removes what only tests of the crates use
@@ -257,12 +218,19 @@ def build(arguments, crates, cargo):
                 f"{package['name']} {package['version']} is needed but no Cargo.lock of the registered crates holds it: "
                 + ", ".join(str(crate.directory) for crate in crates)
             )
+    environment = {"RUSTC_WRAPPER": str(Path(__file__).with_name("rustc_wrapper.py"))}
+    if os.environ.get("RUSTC_WRAPPER"):
+        environment["FPRIME_RUSTC_WRAPPER"] = os.environ["RUSTC_WRAPPER"]
+    if arguments.profile == "release":  # Debuggers look for sources at their full path
+        paths = path_arguments(arguments, crates)
+        environment["FPRIME_RUSTC_ARGUMENTS"] = json.dumps(paths)
     cargo(
         "build",
         "--locked",
         f"--profile={arguments.profile}",
         f"--target={arguments.target}",
         f"--target-dir={arguments.directory / 'target'}",
+        environment=environment,
     )
 
 
@@ -296,16 +264,19 @@ def main():
     parser.add_argument("--panic-crate", required=True, type=Path, help="fprime_panic")
     parser.add_argument("--std", action="store_true", help="a crate uses Rust's std")
     parser.add_argument("--crate", action="append", type=Path, help="crate directory")
+    parser.add_argument(
+        "--root", action="append", default=[], type=Path, help="of sources"
+    )
     parser.add_argument("--environment", action="append", default=[], help="NAME=VALUE")
     arguments = parser.parse_args()
-    environment = dict(item.split("=", 1) for item in arguments.environment)
+    crate_environment = dict(item.split("=", 1) for item in arguments.environment)
 
-    def cargo(*options, **settings):
+    def cargo(*options, environment=None, **settings):
         """Run cargo where a `.cargo/config.toml` or `rust-toolchain.toml` of the project applies"""
         return subprocess.run(
             [arguments.cargo, *options],
             cwd=arguments.directory,
-            env={**os.environ, **environment},
+            env={**os.environ, **crate_environment, **(environment or {})},
             check=True,
             **settings,
         )

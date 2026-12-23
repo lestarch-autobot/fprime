@@ -14,6 +14,7 @@
 #include <Fw/Time/TimeInterval.hpp>
 #include <Fw/Types/Assert.hpp>
 #include <Fw/Types/String.hpp>
+#include <Fw/Types/assert_hook.hpp>
 #include <Os/Task.hpp>
 
 //! Rust side of this module: makes panics reach fprime_rust_panic when the Rust standard library owns the panic handler
@@ -25,11 +26,17 @@ namespace {
 struct PanicInitializer {
     PanicInitializer() { fprime_rust_panic_init(); }
 };
+
+// Runs before the static initializers of the project, which may call Rust code
+#ifdef __ELF__
+__attribute__((init_priority(101)))
+#endif
 const PanicInitializer panicInitializer;
 
 //! Wait forever without using the processor
 [[noreturn]] void park() {
-    const Fw::TimeInterval period(1, 0);
+    // Long, so that the thread does not wake up and use Os::Task while a process that exits destroys it
+    const Fw::TimeInterval period(3600, 0);
     while (Os::Task::delay(period) == Os::Task::OP_OK) {
     }
     // The platform has no delay. The volatile read keeps the compiler from removing the loop
@@ -54,7 +61,14 @@ extern "C" void fprime_rust_panic(const char* file,
     }
     const int filePrecision = static_cast<int>(fileLength);
     const int messagePrecision = static_cast<int>(FW_MIN(messageLength, capacity));
-    Fw::Logger::log("Rust panic: %.*s\n", messagePrecision, message);
+    Fw::String text;
+    (void)text.format("Rust panic: %.*s\n", messagePrecision, message);
+    // Without a hook the assertion is printed, and the message with it: a logger may not be registered yet
+    if (Fw::AssertHook::getRegisteredHook() == nullptr) {
+        Fw::printAssertMessage(text.toChar());
+    } else {
+        Fw::Logger::log(text);
+    }
 
 #if FW_ASSERT_LEVEL == FW_FILEID_ASSERT
     // Rust sources have no file ID, so the log is the only record of the file

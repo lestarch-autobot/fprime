@@ -9,3 +9,9 @@ pub extern "C" fn fprime_rust_test_panic(value: u32) {
     let text = String::from("std value");
     panic!("{text} {value}");
 }
+
+/// Allocates and frees memory
+#[no_mangle]
+pub extern "C" fn fprime_rust_test_allocate(size: usize) {
+    std::hint::black_box(Vec::<u8>::with_capacity(size));
+}

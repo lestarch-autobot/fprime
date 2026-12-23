@@ -39,3 +39,4 @@ foreach (VARIANT IN ITEMS no_std std)
             "fprime_rust_test_${VARIANT}"
     )
 endforeach()
+target_compile_definitions(Fw_Rust_std_ut_exe PRIVATE FW_RUST_TEST_STD)

@@ -1,4 +1,4 @@
-#include "TestRust/NoStdModule/NoStdModule.hpp"
+#include "TestRust/TestRust.hpp"
 
 extern "C" U32 test_no_std_value(U32 index);
 

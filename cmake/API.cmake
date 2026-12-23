@@ -812,14 +812,15 @@ endfunction(fprime_check_rust)
 #
 # - it builds an `rlib` (the default), not a `staticlib`: the F Prime build system makes the static library
 # - its `Cargo.lock` is next to its `Cargo.toml`: executables are built with the versions it pins
-# - it does not define a panic handler: F Prime raises panics as assertions, see [Fw/Rust](../../../../Fw/Rust/docs/sdd.md)
+# - it does not define a panic handler, and if the executable uses the Rust standard library, no global allocator. F Prime
+#   raises panics as assertions, see [Fw/Rust](../../../../Fw/Rust/docs/sdd.md)
 #
 # Cargo profile settings of the crate are not used. The profile is `dev` when CMAKE_BUILD_TYPE is `Debug` and `release`
 # otherwise, and the target is RUST_TARGET_TRIPLE, which a cross-compiling toolchain file sets, or else the host.
 #
 # Example:
 # ```
-# register_fprime_rust_crate(my_crate
+# register_fprime_rust_crate(MyComponent_my_crate
 #     CRATE "${CMAKE_CURRENT_LIST_DIR}/my_crate"
 #     NO_STD
 # )
@@ -827,11 +828,12 @@ endfunction(fprime_check_rust)
 #     SOURCES
 #         "${CMAKE_CURRENT_LIST_DIR}/MyComponent.cpp"
 #     DEPENDS
-#         my_crate
+#         MyComponent_my_crate
 # )
 # ```
 #
-# **CRATE_TARGET**: name of the target to create for the crate
+# **CRATE_TARGET**: name of the target to create for the crate. It must differ from the names of files and directories next to
+#                   the `CMakeLists.txt`, because DEPENDS takes those for a path
 # **CRATE**: directory of the crate's `Cargo.toml`
 # **NO_STD**: (optional) the crate and its dependencies do not use the Rust standard library. An executable whose crates all
 #             set this gets a static library without it. The build fails if the crate uses the standard library after all.
@@ -842,6 +844,10 @@ function(register_fprime_rust_crate CRATE_TARGET)
     cmake_parse_arguments(RUST "NO_STD" "CRATE" "DEPENDS;ENVIRONMENT" ${ARGN})
     if (RUST_UNPARSED_ARGUMENTS)
         fprime_cmake_fatal_error("register_fprime_rust_crate: unknown arguments: ${RUST_UNPARSED_ARGUMENTS}")
+    endif()
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${CRATE_TARGET}")
+        fprime_cmake_fatal_error("register_fprime_rust_crate: ${CRATE_TARGET} is the name of a file or directory next to the "
+                                 "CMakeLists.txt. DEPENDS would take it for a path: choose another name for the target")
     endif()
     get_filename_component(CRATE "${RUST_CRATE}" ABSOLUTE)
     foreach (CRATE_FILE IN ITEMS Cargo.toml Cargo.lock)

@@ -34,7 +34,7 @@ if(NOT WASM_SEQ_CONFIG_DIR)
     fprime_cmake_fatal_error("Could not find WasmSequencerSpacewasmConfig.h config directory")
 endif()
 
-register_fprime_rust_crate(fprime_spacewasm
+register_fprime_rust_crate(Svc_WasmSequencer_spacewasm
     CRATE "${FPRIME_SPACEWASM_DIR}"
     NO_STD
     ENVIRONMENT "WASM_SEQ_CONFIG_DIR=${WASM_SEQ_CONFIG_DIR}"
@@ -50,7 +50,7 @@ register_fprime_library(
         "${CMAKE_CURRENT_LIST_DIR}/WasmSequencerHelpers.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/WasmSequencerHost.cpp"
     DEPENDS
-        fprime_spacewasm
+        Svc_WasmSequencer_spacewasm
         Utils_Types # Types::CircularBuffer
 )
 

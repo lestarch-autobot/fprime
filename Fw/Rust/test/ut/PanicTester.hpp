@@ -7,11 +7,13 @@
 #define FW_RUST_TEST_UT_PANIC_TESTER_HPP
 
 #include <Fw/Types/Assert.hpp>
+#include <Os/test/ut/interceptors/TaskTestInterceptor.hpp>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <functional>
-#include <future>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -20,17 +22,21 @@ namespace FwRust {
 //! What became of code that was expected to panic
 class PanicTester : public Fw::AssertHook {
   public:
-    //! Run code that panics on a thread of its own, since a panic does not return, and wait for its assertion. The
-    //! thread keeps the returned object alive.
+    //! Run code that panics on a thread of its own, since a panic does not return, until that thread waits forever.
+    //! The thread keeps the returned object alive.
     static std::shared_ptr<PanicTester> run(std::function<void()> code) {
         const std::shared_ptr<PanicTester> tester = std::make_shared<PanicTester>();
-        std::future<void> asserted = tester->m_asserted.get_future();
+        ParkInterceptor interceptor(tester);
         tester->registerHook();
         std::thread([tester, code] {
+            tester->m_thread = std::this_thread::get_id();
             code();
             tester->m_returned = true;
         }).detach();
-        tester->m_raised = asserted.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+        {
+            std::unique_lock<std::mutex> lock(tester->m_mutex);
+            (void)tester->m_changed.wait_for(lock, std::chrono::seconds(10), [&] { return tester->m_parked; });
+        }
         tester->deregisterHook();
         return tester;
     }
@@ -50,7 +56,7 @@ class PanicTester : public Fw::AssertHook {
         this->m_line = lineNo;
     }
 
-    void doAssert() override { this->m_asserted.set_value(); }
+    void doAssert() override { this->m_raised = true; }
 
     //! Whether the source file of the assertion has this path or ends with it
     bool fileEndsWith(const std::string& end) const {
@@ -58,13 +64,38 @@ class PanicTester : public Fw::AssertHook {
                (this->m_file.compare(this->m_file.size() - end.size(), end.size(), end) == 0);
     }
 
-    bool m_raised = false;                //!< An assertion was raised
+    std::atomic<bool> m_raised{false};    //!< An assertion was raised
     std::atomic<bool> m_returned{false};  //!< The code went on after the assertion
+    bool m_parked = false;                //!< The thread waits, and will not run again
     std::string m_file;                   //!< Source file of the assertion
     FwSizeType m_line = 0;                //!< Source line of the assertion
 
   private:
-    std::promise<void> m_asserted;
+    //! Holds the panicked thread in its first delay, where it uses no object that the end of the process destroys
+    class ParkInterceptor : public Os::Test::TaskTestInterceptor {
+      public:
+        explicit ParkInterceptor(const std::shared_ptr<PanicTester>& tester) : m_tester(tester) {}
+
+        Status _delay(Os::TaskInterface& real, const Fw::TimeInterval& interval) override {
+            const std::shared_ptr<PanicTester> tester = this->m_tester;
+            if (std::this_thread::get_id() != tester->m_thread) {
+                return TaskTestInterceptor::_delay(real, interval);
+            }
+            std::unique_lock<std::mutex> lock(tester->m_mutex);
+            tester->m_parked = true;
+            tester->m_changed.notify_all();
+            while (true) {
+                tester->m_changed.wait(lock);
+            }
+        }
+
+      private:
+        const std::shared_ptr<PanicTester> m_tester;
+    };
+
+    std::atomic<std::thread::id> m_thread{std::thread::id()};
+    std::mutex m_mutex;
+    std::condition_variable m_changed;
 };
 
 }  // namespace FwRust

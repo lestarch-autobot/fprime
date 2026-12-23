@@ -5025,7 +5025,7 @@ TEST_F(WasmSequencerTester, EnginePanicAssertsFsw) {
         spacewasm_host_t host;
         (void)spacewasm_host_new(1, &host);
     });
-    ASSERT_TRUE(panic->m_raised);
+    ASSERT_TRUE(panic->m_parked);
     ASSERT_TRUE(panic->fileEndsWith("fprime_spacewasm/src/lib.rs"));
 }
 

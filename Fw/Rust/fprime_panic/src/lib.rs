@@ -2,7 +2,7 @@
 //!
 //! F Prime's build system adds this crate to each Rust archive it builds. Without the standard library this crate is the
 //! archive's panic handler. With it (feature `std`), the standard library owns the panic handler and this crate installs a
-//! panic hook. Both report to `fprime_rust_panic` in `Fw/Rust/Panic.cpp`, which does not return.
+//! panic hook, and an allocator that reports when memory runs out. All report to `fprime_rust_panic` in `Fw/Rust/Panic.cpp`, which does not return.
 #![no_std]
 
 #[cfg(feature = "std")]
@@ -32,12 +32,19 @@ struct Message {
 
 impl Write for Message {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        for byte in text.bytes() {
-            let slot = self.bytes.get_mut(self.len).ok_or(fmt::Error)?;
+        // Nothing here can panic: the standard library aborts on a panic inside of the panic hook
+        let free = self.bytes.iter_mut().skip(self.len);
+        let mut written = 0usize;
+        for (slot, byte) in free.zip(text.bytes()) {
             *slot = byte;
-            self.len += 1;
+            written = written.saturating_add(1);
         }
-        Ok(())
+        self.len = self.len.saturating_add(written);
+        if written == text.len() {
+            Ok(())
+        } else {
+            Err(fmt::Error)
+        }
     }
 }
 
@@ -78,6 +85,45 @@ pub extern "C" fn fprime_rust_panic_init() {
             .unwrap_or("panic");
         report(info.location(), text)
     }));
+}
+
+/// Allocator of the standard library, except that running out of memory raises an assertion. The standard library would end
+/// the process.
+#[cfg(feature = "std")]
+mod allocation {
+    use core::panic::Location;
+    use std::alloc::{GlobalAlloc, Layout, System};
+
+    struct Allocator;
+
+    fn check(pointer: *mut u8, size: usize) -> *mut u8 {
+        if pointer.is_null() {
+            super::report(
+                Some(Location::caller()),
+                format_args!("allocation of {size} bytes failed"),
+            )
+        }
+        pointer
+    }
+
+    // SAFETY: every call goes to the system allocator unchanged, and its failures do not return
+    unsafe impl GlobalAlloc for Allocator {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            check(System.alloc(layout), layout.size())
+        }
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            check(System.alloc_zeroed(layout), layout.size())
+        }
+        unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            check(System.realloc(pointer, layout, size), size)
+        }
+        unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+            System.dealloc(pointer, layout)
+        }
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: Allocator = Allocator;
 }
 
 #[cfg(not(feature = "std"))]
