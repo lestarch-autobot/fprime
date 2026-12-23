@@ -7,35 +7,31 @@ a deployment and now need a second deployment next to the first.
 
 ## Applicability
 
-The answer depends on what differs between the deployments. The rule behind every case is the same: **one build
-cache holds one platform, one set of libraries and one configuration.** Deployments that agree on all three can be
-built together; deployments that differ need one build cache each.
+The answer depends on what differs between the deployments. The rule behind every case is the same: **one project
+has one configuration, one `settings.ini` and one set of libraries.** A project is a directory whose `CMakeLists.txt`
+calls `project()`. Deployments that agree on all three share a project; a deployment that needs a different one gets
+its own project folder.
 
 | The deployments differ in | What to do | Section |
 | --- | --- | --- |
-| Topology only | Add both to the project; one build cache builds both | [Deployments That Share a Configuration](#deployments-that-share-a-configuration) |
-| Platform or toolchain | Guard each deployment with `restrict_platforms()`; one build cache per toolchain | [Deployments for Different Platforms](#deployments-for-different-platforms) |
-| Configuration, on the same toolchain | Select the deployment with a CMake cache variable; one build cache per deployment | [Deployments With Different Configuration on One Platform](#deployments-with-different-configuration-on-one-platform) |
-| `settings.ini` values, such as `library_locations` | Give the deployment its own project root | [Deployments With Different Settings](#deployments-with-different-settings) |
+| Topology only | Add both to the project | [Deployments That Share a Configuration](#deployments-that-share-a-configuration) |
+| Platform or toolchain only | Guard each deployment with `restrict_platforms()` | [Deployments for Different Platforms](#deployments-for-different-platforms) |
+| Configuration, `settings.ini` values or libraries | Make each deployment directory its own project folder | [Deployments With Different Configuration, Settings or Libraries](#deployments-with-different-configuration-settings-or-libraries) |
 
 ## Current Limits
 
 These are limits of F´ today, not of the layouts below.
 
-- **Configuration is per build, not per deployment.** Configuration files are matched by file name across the whole
+- **Configuration is per project, not per deployment.** Configuration files are matched by file name across the whole
   build and the last registered override wins (see
   [How Configuration Is Assembled](../../user-manual/build-system/configuration.md#how-configuration-is-assembled)).
-  If two deployments in the same build each override `CdhCoreConfig.fpp`, both deployments are built with the copy
+  If two deployments in the same project each override `CdhCoreConfig.fpp`, both deployments are built with the copy
   registered last. The build does not warn about this.
-- **`settings.ini` is per project root, not per deployment.** `fprime-util` and CMake read the `settings.ini` beside
-  the `CMakeLists.txt` that calls `project()`. Every deployment built from that root gets the same
-  `library_locations`, default toolchain and CMake options. Passing `-DFPRIME_LIBRARY_LOCATIONS=...` to
-  `fprime-util generate` does not change the libraries of one build cache; the `settings.ini` value is used.
-- **`build-artifacts/hashes.txt` is per project root, not per build cache.** Every build cache of a project root
-  writes it, so it holds only the entries of the build cache built last. Projects that decode file-ID assertions must
-  keep a copy per deployment.
-- **There is no command that builds every deployment across several build caches.** Each build cache is generated and
-  built by its own `fprime-util` commands.
+- **`settings.ini` is per project, not per deployment.** `fprime-util` and CMake read the `settings.ini` beside the
+  `CMakeLists.txt` that calls `project()`. Every deployment in that project gets the same `library_locations`,
+  default toolchain and CMake options.
+- **There is no command that builds several projects or several toolchains.** Each project folder and each toolchain
+  is generated and built by its own `fprime-util` commands.
 - **The GDS finds a deployment automatically only when it was built for the host platform**, see
   [Run the GDS](#run-the-gds).
 
@@ -48,7 +44,7 @@ and one component, `Blinker`, created with `fprime-util new --component` in `MyP
 ```
 my-project/
 ├── CMakeLists.txt          # calls project(); adds MyProject and the deployments
-├── settings.ini            # one per project root
+├── settings.ini            # one per project
 ├── lib/fprime/
 ├── MyProject/
 │   └── Components/
@@ -119,21 +115,15 @@ and apply to every deployment.
 
 ## Deployments for Different Platforms
 
-Each toolchain has its own build cache (`build-fprime-automatic-<toolchain>`), so deployments for different platforms
-can live in one project when each deployment is skipped in the build caches it does not belong to. Call
+Each toolchain has its own build cache (`build-fprime-automatic-<toolchain>`), so deployments that differ only in
+platform can share a project when each deployment is skipped in the build caches it does not belong to. Call
 `restrict_platforms()` as the first statement of the deployment's `CMakeLists.txt`. It takes toolchain names, platform
 names or `Posix`, and returns from the file when none match, so nothing below it is added to the build.
-
-Because a restricted deployment is absent from the other build cache, it may carry its own configuration. A generated
-deployment has no directory for this: create `config/` inside the deployment, copy each configuration file to
-override into it (here `lib/fprime/Svc/Subtopologies/CdhCore/CdhCoreConfig/CdhCoreConfig.fpp`), edit the copy, and
-add the directory below `restrict_platforms()`.
 
 ```cmake
 # FlightDeployment/CMakeLists.txt
 restrict_platforms(aarch64-linux)
 
-add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/config/")
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Top/")
 
 register_fprime_deployment(
@@ -152,18 +142,6 @@ restrict_platforms(native)
 
 `native` is the toolchain name of a build that does not cross-compile. Both deployments here run on the `Linux`
 platform, so they are told apart by toolchain name, not by platform name.
-
-`config/` registers the copied files as overrides:
-
-```cmake
-# FlightDeployment/config/CMakeLists.txt
-register_fprime_config(
-        FlightDeploymentConfig
-    CONFIGURATION_OVERRIDES
-        "${CMAKE_CURRENT_LIST_DIR}/CdhCoreConfig.fpp"
-    INTERFACE
-)
-```
 
 Generate and build one cache per toolchain from the project root. The toolchain is repeated on every command that is
 not for the default toolchain. Toolchain setup is covered in the
@@ -190,35 +168,91 @@ build-artifacts/Linux/SimDeployment/{bin,dict,lib}
 build-artifacts/aarch64-linux/FlightDeployment/{bin,dict,lib}
 ```
 
+The deployments still share the project's configuration, `settings.ini` and libraries. Deployments that also need
+different configuration become
+[their own project folders](#deployments-with-different-configuration-settings-or-libraries).
+
 > [!NOTE]
 > Running `fprime-util build` in the directory of a deployment that is restricted out of the selected build cache
 > prints `ninja: no work to do.` and succeeds without building anything. Pass the toolchain:
 > `fprime-util build aarch64-linux`.
 
-## Deployments With Different Configuration on One Platform
+> [!NOTE]
+> `build-artifacts/hashes.txt` is written by every toolchain's build cache, so it holds only the entries of the
+> toolchain built last. Projects that decode file-ID assertions must keep a copy per toolchain.
 
-Two deployments that use the same toolchain share a build cache by default, and `restrict_platforms()` cannot tell
-them apart. To give each its own configuration, give each its own build cache and add only one deployment to each.
+## Deployments With Different Configuration, Settings or Libraries
 
-Select the deployment with a CMake cache variable in the project `CMakeLists.txt`. The variable name is the
-project's choice.
+A deployment that needs its own configuration, `settings.ini` values or `library_locations` must be its own project.
+Make each deployment directory a project folder: its `CMakeLists.txt` calls `project()` and a `settings.ini` sits
+beside it. Shared code stays in `MyProject/` and every project folder adds it. The repository root is no longer a
+project.
 
-```cmake
-# my-project/CMakeLists.txt
-add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/MyProject")
-
-set(MY_PROJECT_DEPLOYMENT "FlightDeployment" CACHE STRING "Deployment built by this build cache")
-add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/${MY_PROJECT_DEPLOYMENT}/")
+```
+my-project/
+├── lib/
+│   ├── fprime/
+│   ├── lib-a/
+│   └── lib-b/
+├── MyProject/                  # shared code, added by every project folder
+├── FlightDeployment/
+│   ├── CMakeLists.txt          # calls project(FlightDeployment)
+│   ├── settings.ini
+│   ├── config/                 # configuration of this deployment
+│   ├── Main.cpp
+│   └── Top/
+└── SimDeployment/
+    ├── CMakeLists.txt          # calls project(SimDeployment)
+    ├── settings.ini
+    ├── config/
+    ├── Main.cpp
+    └── Top/
 ```
 
-Each deployment adds its own configuration overrides from its own `CMakeLists.txt`:
+### Convert Each Deployment
+
+Replace the generated `CMakeLists.txt` of each deployment. The project name must be the name of the deployment
+directory, and the topology dependency is written `${PROJECT_NAME}_Top` because `FPRIME_CURRENT_MODULE` is not set
+in the file that calls `project()`.
 
 ```cmake
 # SimDeployment/CMakeLists.txt
+cmake_minimum_required(VERSION 3.24.2)
+project(SimDeployment C CXX)
+
+include("${CMAKE_CURRENT_LIST_DIR}/../lib/fprime/cmake/FPrime.cmake")
+fprime_setup_included_code()
+
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../MyProject")
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/config/")
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Top/")
-# ... register_fprime_deployment() as generated
+
+register_fprime_deployment(
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/Main.cpp"
+    DEPENDS
+        ${PROJECT_NAME}_Top
+        LibB_Util
+)
 ```
+
+Add a `settings.ini` with paths relative to the deployment directory. `project_root` still names the repository
+root, so module names and include paths are the same in every project folder. `LibB_Util` above is a module of
+`lib-b`; `FlightDeployment` lists `../lib/lib-a` and depends on `LibA_Util` instead.
+
+```ini
+; SimDeployment/settings.ini
+[fprime]
+project_root: ..
+framework_path: ../lib/fprime
+library_locations: ../lib/lib-b
+
+default_cmake_options:  FPRIME_ENABLE_FRAMEWORK_UTS=OFF
+                        FPRIME_ENABLE_AUTOCODER_UTS=OFF
+```
+
+Create `config/` in the deployment, copy each configuration file to override into it (here
+`lib/fprime/Svc/Subtopologies/CdhCore/CdhCoreConfig/CdhCoreConfig.fpp`), edit the copy, and register it:
 
 ```cmake
 # SimDeployment/config/CMakeLists.txt
@@ -230,94 +264,49 @@ register_fprime_config(
 )
 ```
 
-The default build cache builds the default deployment. Every other deployment is generated into a named build cache
-with `--build-cache`, and every later command for it repeats `--build-cache`. Every `fprime-util generate` for that
-build cache, including `generate -f`, must also repeat `-DMY_PROJECT_DEPLOYMENT=SimDeployment`; without it the build
-cache is regenerated for the default deployment and no error is printed.
+### Remove the Root Project
+
+Delete the files that `fprime-bootstrap` generated for the root project, and its build output:
 
 ```bash
-fprime-util generate
-fprime-util build                                           # FlightDeployment
-
-fprime-util generate --build-cache "$PWD/build-fprime-sim" -DMY_PROJECT_DEPLOYMENT=SimDeployment
-fprime-util build --build-cache "$PWD/build-fprime-sim"            # SimDeployment
+git rm CMakeLists.txt settings.ini CMakePresets.json
+rm -rf build-fprime-automatic-* build-artifacts
 ```
-
-Both deployments are installed under `build-artifacts/Linux/`, as in the shared case.
 
 > [!WARNING]
-> Without `--build-cache`, `fprime-util` uses the default build cache. In `SimDeployment/` a plain `fprime-util build`
-> fails with `ninja: error: unknown target 'SimDeployment'`; use `fprime-util build --build-cache ../build-fprime-sim`.
+> Do not keep a root project beside the project folders. `fprime-util` uses the nearest project above the current
+> directory, so with a root project a plain `fprime-util build` in `MyProject/Components/Blinker` succeeds and builds
+> the component with the root's configuration, which no deployment uses. Without one, the same command stops with
+> `Could not detect project directory`.
 
-Each build cache compiles the framework, the libraries and the shared project code again. Two deployments built this
-way take about twice the time and disk space of two deployments in one build cache.
+### Build
 
-## Deployments With Different Settings
-
-`library_locations` and the other [`settings.ini`](../../user-manual/build-system/settings.md) values belong to a
-project root. A deployment that needs different values needs its own project root: a directory with its own
-`CMakeLists.txt` that calls `project()` and its own `settings.ini`. The deployment and the shared code stay where
-they are.
-
-```
-my-project/
-├── CMakeLists.txt
-├── settings.ini
-├── builds/
-│   └── sim/
-│       ├── CMakeLists.txt      # second project root
-│       └── settings.ini
-├── MyProject/
-├── FlightDeployment/
-└── SimDeployment/
-```
-
-```cmake
-# builds/sim/CMakeLists.txt
-cmake_minimum_required(VERSION 3.24.2)
-project(MyProjectSim C CXX)
-
-include("${CMAKE_CURRENT_LIST_DIR}/../../lib/fprime/cmake/FPrime.cmake")
-fprime_setup_included_code()
-
-add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../MyProject")
-add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../SimDeployment/")
-```
-
-```ini
-; builds/sim/settings.ini
-[fprime]
-project_root: ../..
-framework_path: ../../lib/fprime
-library_locations: ../../lib/lib-b
-
-default_cmake_options:  FPRIME_ENABLE_FRAMEWORK_UTS=OFF
-                        FPRIME_ENABLE_AUTOCODER_UTS=OFF
-```
-
-`project_root` still names the repository root, so module names and include paths are the same in both project roots.
-
-Run `fprime-util` in `builds/sim`, or name the root with `-r` from elsewhere. Outside `builds/sim`, every
-`fprime-util` command without `-r` uses the repository root project and its build cache, not `builds/sim`:
+Run `fprime-util` in the deployment directory, or name the project folder with `-r` from a shared directory:
 
 ```bash
-cd builds/sim
+cd SimDeployment
 fprime-util generate
-fprime-util build --all                     # everything in this project root
+fprime-util build                           # SimDeployment, with its own configuration and libraries
 
-cd ../../SimDeployment
-fprime-util build -r ../builds/sim          # SimDeployment, using the builds/sim project root
+cd ../MyProject/Components/Blinker
+fprime-util build -r ../../../SimDeployment # Blinker, as built for SimDeployment
 ```
 
-In `builds/sim`, use `fprime-util build --all`; a plain `fprime-util build` there fails with
-`ninja: error: unknown target 'builds_sim'` because the directory is not a module. The build cache and the installed
-files are kept inside the project root: `builds/sim/build-fprime-automatic-native` and
-`builds/sim/build-artifacts/Linux/SimDeployment`.
+The build cache and the installed files are kept inside each project folder:
+`SimDeployment/build-fprime-automatic-native` and `SimDeployment/build-artifacts/Linux/SimDeployment`. A project
+folder is cross-compiled like any project: `fprime-util generate aarch64-linux` in `FlightDeployment`.
+
+`fprime-util new --component` needs a project as well: in `MyProject/Components`, run
+`fprime-util new --component -r "$PWD/../../SimDeployment"`.
+
+Each project folder compiles the framework, the libraries and the shared project code again. Two deployments built
+this way take about twice the time and disk space of two deployments in one project.
 
 ## Deployments That Use Different Libraries
 
-A second project root is only needed when a library cannot be part of a deployment's build at all. In the common
-case, list every library in the one `settings.ini` and let each deployment depend on the modules it uses:
+Separate project folders are only needed when a library cannot be part of a deployment's build at all. In the common
+case, keep one project, list every library in its `settings.ini` and let each deployment depend on the modules it
+uses:
 
 ```ini
 ; my-project/settings.ini
@@ -342,15 +331,15 @@ not break `FlightDeployment` as long as `FlightDeployment` does not depend on it
 
 What cannot be avoided this way is a library that fails while the build cache is being generated, for example one
 that requires a package missing from the cross-compilation toolchain. Either the library guards the affected modules
-with `restrict_platforms()`, or the deployment that cannot use it is built from a
-[project root](#deployments-with-different-settings) whose `settings.ini` leaves the library out. Per-deployment
-`library_locations` within one project root is not supported; this is tracked in
+with `restrict_platforms()`, or the deployment that cannot use it becomes
+[its own project folder](#deployments-with-different-configuration-settings-or-libraries) whose `settings.ini` leaves
+the library out. Per-deployment `library_locations` within one project is not supported; this is tracked in
 [nasa/fprime#3869](https://github.com/nasa/fprime/issues/3869).
 
 ## Run the GDS
 
-`fprime-gds` looks for `build-artifacts/<host platform>/<name of the current directory>`, and otherwise uses the only
-deployment installed for the host platform.
+`fprime-gds` looks for `build-artifacts/<host platform>/<name of the current directory>` in the project that
+contains the current directory, and otherwise uses the only deployment installed there for the host platform.
 
 ```bash
 cd FlightDeployment
@@ -369,39 +358,42 @@ In the project root with more than one deployment installed, `fprime-gds` stops 
 > that deployment's dictionary without an error. Always name a cross-compiled deployment:
 > `fprime-gds -n -d build-artifacts/aarch64-linux/FlightDeployment`.
 
-For a deployment built from its own project root, run `fprime-gds` in that root (`builds/sim` above), or name the
-deployment from elsewhere: `fprime-gds -d <path to builds/sim>/build-artifacts/Linux/SimDeployment`. `fprime-gds` has
-no `-r` option; run elsewhere without `-d`, it looks in the repository root's `build-artifacts`.
+When each deployment is its own project folder, `fprime-gds` run in the deployment directory finds that deployment.
+Elsewhere in the repository it stops with `Not in fprime project and no deployment path provided`; name the
+deployment: `fprime-gds -d SimDeployment/build-artifacts/Linux/SimDeployment`.
 
 ## Run Unit Tests
 
 Unit tests are built in their own build cache, generated with `--ut`, and that build cache follows the same rules as
-the others: one per toolchain and project root, holding one configuration. Run in the project root,
-`fprime-util check` runs the unit tests of the project's own modules; run in a module directory, it runs that
-module's tests.
+the others: one per toolchain and project, holding one configuration. Run in the project root, `fprime-util check`
+runs the unit tests of the project's own modules; run in a module directory, it runs that module's tests.
 
 ```bash
 fprime-util generate --ut
 fprime-util check
 ```
 
-The tests are built with the configuration of the deployments added to that build cache. To test shared code
-against the configuration of a deployment that is selected by a
-[cache variable](#deployments-with-different-configuration-on-one-platform), generate a second unit-test build cache:
+When each deployment is its own project folder, shared code is tested once per project folder, against that
+deployment's configuration and libraries:
 
 ```bash
-fprime-util generate --ut --build-cache "$PWD/build-fprime-sim-ut" -DMY_PROJECT_DEPLOYMENT=SimDeployment
-fprime-util check --build-cache "$PWD/build-fprime-sim-ut"
+cd SimDeployment
+fprime-util generate --ut
+fprime-util check --all                     # every unit test in this project folder
+
+cd ../MyProject/Components/Blinker
+fprime-util check -r ../../../SimDeployment # Blinker's tests, as built for SimDeployment
 ```
 
-In a [second project root](#deployments-with-different-settings), use `fprime-util check --all`, or run
-`fprime-util check -r <path to builds/sim>` in a module directory. A plain `fprime-util check` in `builds/sim` fails
-like a plain `fprime-util build` there.
+A plain `fprime-util check` in the deployment directory runs only the deployment's own tests and fails with
+`No tests were found!!!` when it has none.
 
 ## Not Supported
 
-- Two deployments in one build cache with different contents for the same configuration file.
-- A `settings.ini` per deployment within one project root, including per-deployment `library_locations`.
-- One `fprime-util` command that generates or builds several build caches.
+- Two deployments in one project with different contents for the same configuration file.
+- A `settings.ini` per deployment within one project, including per-deployment `library_locations`.
+- One `fprime-util` command that generates or builds several project folders or toolchains.
+- `fprime-util new --deployment` in a repository without a root project. Create the deployments before removing the
+  root project.
 - The `config_directory` setting, which older answers recommend for per-deployment configuration, is
   [obsolete](../../user-manual/build-system/settings.md).
