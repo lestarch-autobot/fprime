@@ -52,6 +52,7 @@ TEST(ApidSequenceValidator, ReportingCommand) {
     REQUIREMENT("REQ-ApidSequenceValidator-015");
     REQUIREMENT("REQ-ApidSequenceValidator-017");
     REQUIREMENT("REQ-ApidSequenceValidator-018");
+    REQUIREMENT("REQ-ApidSequenceValidator-019");
     ApidSequenceValidatorTester tester;
     tester.testReportingCommand();
 }
