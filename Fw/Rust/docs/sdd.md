@@ -39,7 +39,7 @@ An executable can hold one panic handler, and the standard library brings its ow
 The thread does not return from `fprime_rust_panic`. Consequences:
 
 - It keeps every lock it holds. If a guarded port handler panics, the component's mutex stays locked, and threads that then call a guarded port of the component wait forever.
-- An active component whose thread panicked handles no more messages. Its queue fills up, and `Svc::Health` reports the missing ping responses when it monitors the component.
+- An active component whose thread panicked handles no more messages. Its queue fills up, so its callers fail an assertion of their own if the port asserts on a full queue. `Svc::Health` reports the missing ping responses when it monitors the component.
 - A passive component panics on the thread of its caller, which may belong to the path that downlinks the event.
 
 The system is expected to respond to the FATAL event: F´'s `Svc::FatalHandler` runs on the panicking thread, called through `Svc::EventManager`. On Linux and macOS it waits one second and terminates the process.

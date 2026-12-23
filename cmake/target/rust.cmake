@@ -22,11 +22,12 @@ endfunction(rust_add_global_target)
 function(rust_add_module_target MODULE TARGET SOURCES DEPENDENCIES)
     get_target_property(MODULE_TYPE "${MODULE}" TYPE)
     get_target_property(CHECKED "${MODULE}" FPRIME_RUST_LINK_CHECKED)
-    if (NOT MODULE_TYPE STREQUAL "EXECUTABLE" OR CHECKED OR NOT CMAKE_NM)
+    if (NOT MODULE_TYPE STREQUAL "EXECUTABLE" OR CHECKED OR NOT CMAKE_NM OR NOT CMAKE_AR)
         return()
     endif()
     set_target_properties("${MODULE}" PROPERTIES FPRIME_RUST_LINK_CHECKED TRUE)
-    set(CHECK "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DBINARY=$<TARGET_FILE:${MODULE}>"
+    set(CHECK "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DAR=${CMAKE_AR}"
+        "-DBINARY=$<TARGET_FILE:${MODULE}>"
         "-DARCHIVE=$<TARGET_FILE:$<TARGET_PROPERTY:${MODULE},FPRIME_RUST_ARCHIVE>>"
         -P "${FPRIME_FRAMEWORK_PATH}/cmake/rust/verify_link.cmake")
     add_custom_command(TARGET "${MODULE}" POST_BUILD
