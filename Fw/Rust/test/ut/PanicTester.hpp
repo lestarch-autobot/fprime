@@ -35,7 +35,9 @@ class PanicTester : public Fw::AssertHook {
         }).detach();
         {
             std::unique_lock<std::mutex> lock(tester->m_mutex);
-            (void)tester->m_changed.wait_for(lock, std::chrono::seconds(10), [&] { return tester->m_parked; });
+            // Not wait_for: the thread sanitizer of GCC 11 does not see that it releases the mutex
+            const auto deadline = std::chrono::system_clock::now() + std::chrono::seconds(10);
+            (void)tester->m_changed.wait_until(lock, deadline, [&] { return tester->m_parked; });
         }
         tester->deregisterHook();
         return tester;

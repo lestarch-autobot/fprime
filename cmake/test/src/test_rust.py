@@ -253,6 +253,7 @@ def test_stripped_executable(RUST_STRIPPED):
     "trace",
     [
         "/lib/crt1.o\nliba.a\n(liba.a)x.o\nlibb.a\n",  # GNU ld
+        "/lib/crt1.o\n(liba.a)x.o\n-lc (libc.so)\n",  # GNU ld 2.30
         "/lib/crt1.o\nliba.a(x.o)\n",  # gold, lld
         "/lib/crt1.o\nliba.a[3](x.o)\n",  # ld64
         "/lib/crt1.o\nliba.a\n",  # A linker that does not list members
@@ -261,10 +262,10 @@ def test_stripped_executable(RUST_STRIPPED):
 def test_link_trace(tmp_path, monkeypatch, trace):
     """The files a link used are found in the output of each linker, apart from messages"""
     monkeypatch.chdir(tmp_path)
-    for name in ("crt1.o", "liba.a", "libb.a"):
+    for name in ("crt1.o", "liba.a", "libb.a", "libc.so"):
         (tmp_path / name).write_bytes(b"!<arch>\n" if name.endswith("a") else b"object")
     files, other = link.linked_files(trace.replace("/lib/", "") + "a message\n")
-    assert set(files) == {"crt1.o", "liba.a"}
+    assert set(files) - {"libc.so"} == {"crt1.o", "liba.a"}
     assert other == ["a message"]
 
 

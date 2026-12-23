@@ -22,6 +22,8 @@ from pathlib import Path
 MEMBER = re.compile(
     r"\((?P<gnu>.+?)\)(?P<gnu_member>.+)|(?P<file>.+?)(\[[^]]*\])*\((?P<member>[^()]+)\)"
 )
+# GNU ld before 2.31, for a library given by name: -lx (/lib/libx.so)
+NAMED_LIBRARY = re.compile(r"-l.* \((.+)\)")
 SHARED_LIBRARY = re.compile(r"\.(so|dylib|tbd)(\.|$)")
 RUST_OBJECT = ".rcgu.o"
 RUST_VERSION = b"rustc version "
@@ -31,6 +33,7 @@ def linked_files(trace):
     """The files a linker used, each with the names of the members it took from it, and the lines that are something else"""
     archives, objects, other = {}, {}, []
     for line in trace.splitlines():
+        line = NAMED_LIBRARY.sub(r"\1", line)
         match = MEMBER.fullmatch(line)
         if match:
             archive = match["gnu"] or match["file"]
