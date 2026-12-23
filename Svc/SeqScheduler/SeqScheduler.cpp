@@ -23,7 +23,7 @@ constexpr I64 MAX_SIGNED_USEC = 0x1FFFFFFFFFFFFFFFLL;
 constexpr FwSizeType MAX_SKIP_EVENTS = 4;
 
 //! Microseconds in a millisecond
-constexpr U64 USEC_PER_MSEC = 1000;
+constexpr U64 USECONDS_PER_MILLISECOND = 1000;
 // Most sequence-file events of one VALIDATE_TABLE command
 constexpr FwSizeType MAX_VALIDATE_SEQ_EVENTS = 4;
 // Of those, the most that rows skipped as disabled or late, and those and rows skipped by a cancel, may take on one
@@ -1247,7 +1247,7 @@ void SeqScheduler::runRow(FwSizeType row, U64 lateUsec) {
     this->setRowState(row, SeqScheduler_RowState::EXECUTING);
     this->m_seq.state = SeqState::RUNNING;
     this->m_seq.row = row;
-    this->log_ACTIVITY_HI_SeqRun(row, this->m_table[row].get_row().get_fileName(), lateUsec / USEC_PER_MSEC);
+    this->log_ACTIVITY_HI_SeqRun(row, this->m_table[row].get_row().get_fileName(), lateUsec / USECONDS_PER_MILLISECOND);
 }
 
 }  // namespace Svc
