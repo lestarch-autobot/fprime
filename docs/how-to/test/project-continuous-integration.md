@@ -28,7 +28,7 @@ A new project should run three checks. Each one is a command you already run loc
 | Unit tests | `fprime-util generate --ut` then `fprime-util check --all` | Component behavior regressions |
 | Integration tests | `fprime-gds`, the deployment binary, then `pytest` | Topology wiring and end-to-end command, event and telemetry errors |
 
-All three run from the project root, so one CMake run covers every module and deployment that the root `CMakeLists.txt` registers.
+All three run from the project root. The build and the unit tests each configure CMake once, in separate build caches, and each covers every module and deployment that the root `CMakeLists.txt` registers. A compile error therefore fails both the build check and the unit-test check.
 
 ---
 
@@ -191,7 +191,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gds-logs
-          path: gds-logs
+          path: |
+            gds-logs
+            MyProject/MyDeployment/test/int/logs
+            !MyProject/MyDeployment/test/int/logs/**/*.xlsx
           if-no-files-found: ignore
           retention-days: 5
 
@@ -218,7 +221,7 @@ Change these values for your project:
 | Value | Change it to |
 | --- | --- |
 | `branches: [ main ]` | The project's default branch |
-| `MyProject/MyDeployment/test/int` | The directory holding the deployment's integration tests |
+| `MyProject/MyDeployment/test/int` | The directory holding the deployment's integration tests. It appears in the "Integration Tests" step and twice in the `path` of the "Archive logs" step |
 | `MyProject_MyDeployment` | `<Namespace>_<Deployment>`, the name of the directory the build creates under `build-artifacts/Linux/` |
 | `MyDeploymentTopologyDictionary.json` | `<Deployment>TopologyDictionary.json` |
 
@@ -228,12 +231,19 @@ What each step does:
 * **Setup F´ toolchain** creates a Python virtual environment, installs `lib/fprime/requirements.txt` into it, and puts `fprime-util`, `fprime-gds` and the FPP tools on the `PATH`. CI therefore uses the tool versions pinned by the F´ revision the project has checked out. It also enables `ccache`.
 * **Build** runs `fprime-util generate` and `fprime-util build` from the project root.
 * **Integration Tests** starts `fprime-gds` without a GUI, starts the deployment binary, waits ten seconds, and runs `pytest` in `test-working-directory`. `binary` and `gds-args` are relative to `gds-working-directory`; `pytest-args` are relative to `test-working-directory`, which is why the dictionary path there is absolute.
-* **Archive logs** uploads the GDS and flight software logs so a failed run can be diagnosed.
+* **Archive logs** uploads the logs so a failed run can be diagnosed. The GDS and flight software logs are in `gds-logs`. `pytest` writes `event.log`, `command.log`, `channel.log` and `pytest.log` to a `logs/` directory under the deployment's `test/int`. The line starting with `!` leaves out the `.xlsx` test report in that directory: its file name contains colons, and `actions/upload-artifact` rejects such a name and fails the step.
 * **Unit Tests** runs `fprime-util generate --ut`, `fprime-util build --all --ut` and `fprime-util check --all` from the project root.
 
 The two jobs run in parallel because the unit-test build uses a separate build cache from the deployment build.
 
 If the project has no integration tests yet, delete the "Integration Tests" and "Archive logs" steps. Add them back when the first test exists.
+
+The checks write files that do not belong in the repository, and the generated `.gitignore` covers neither. Add these lines to the project's `.gitignore`:
+
+```text
+gds-logs/
+__pycache__/
+```
 
 Commit the files and open a pull request. Both jobs appear as checks on the pull request.
 
@@ -251,11 +261,14 @@ fprime-util build -j4
 # Integration tests, after the build
 fprime-gds -n -g none -l gds-logs \
     --dictionary build-artifacts/Linux/MyProject_MyDeployment/dict/MyDeploymentTopologyDictionary.json &
+GDS_PID=$!
 build-artifacts/Linux/MyProject_MyDeployment/bin/MyProject_MyDeployment -a 127.0.0.1 -p 50000 &
+FSW_PID=$!
 sleep 10
 (cd MyProject/MyDeployment/test/int && pytest \
     --dictionary "$PWD/../../../../build-artifacts/Linux/MyProject_MyDeployment/dict/MyDeploymentTopologyDictionary.json")
-kill %1 %2
+pkill -P "$GDS_PID"            # the processes fprime-gds started
+kill "$GDS_PID" "$FSW_PID"
 
 # Unit-test job
 fprime-util generate --ut
@@ -269,7 +282,7 @@ fprime-util check --all -j4 --pass-through --output-on-failure
 
 [nasa/fprime-actions](https://github.com/nasa/fprime-actions) holds more actions than this workflow uses. Its top-level README does not describe them for project use; each action's inputs are in its own `action.yml`.
 
-These actions take their paths as inputs and make no assumption about the repository. The first four and `setup-aarch64-toolchain` ran for this guide; the rest are placed here from reading their `action.yml`:
+These actions take their paths as inputs and make no assumption about the repository.:
 
 | Action | What it does |
 | --- | --- |
@@ -335,7 +348,45 @@ For any other target, install its compiler in a step of your own and pass the to
 
 ## A Component Library
 
-A repository that holds an [F´ library](../develop/develop-fprime-libraries.md) uses the same workflow, with one requirement: the repository must contain something to build. A library alone has no root `CMakeLists.txt`, no `settings.ini` and no F´ checkout. Give the library repository a project root (F´ as a submodule, a root `CMakeLists.txt`, `settings.ini`) and a small test deployment that instantiates the library's components. The three checks then apply unchanged.
+A repository that holds an [F´ library](../develop/develop-fprime-libraries.md) can run the build and unit-test checks on itself. A library alone has no root `CMakeLists.txt`, no `settings.ini` and no F´ checkout, so add all three to the library repository:
+
+```text
+my-library/
+├── CMakeLists.txt
+├── library.cmake
+├── settings.ini
+├── lib/
+│   └── fprime/                 # F´ as a git submodule
+└── MyLibrary/
+    └── Components/
+        └── Blinker/
+```
+
+The root `CMakeLists.txt` loads F´ and registers no module of its own:
+
+```cmake
+cmake_minimum_required(VERSION 3.24.2)
+project(MyLibrary C CXX)
+
+include("${CMAKE_CURRENT_LIST_DIR}/lib/fprime/cmake/FPrime.cmake")
+fprime_setup_included_code()
+```
+
+`settings.ini` names the repository itself as a library, which makes the build read `library.cmake`:
+
+```ini
+[fprime]
+project_root: .
+framework_path: ./lib/fprime
+library_locations: .
+
+default_cmake_options:  FPRIME_ENABLE_FRAMEWORK_UTS=OFF
+                        FPRIME_ENABLE_AUTOCODER_UTS=OFF
+```
+
+With these files, `fprime-util generate` and `fprime-util build` compile the modules listed in `library.cmake`, and the unit-test commands build and run their unit tests. Use the workflow from [Step 4](#step-4--add-the-workflow) without the "Integration Tests" and "Archive logs" steps.
+
+This layout has no deployment, so it does not check that the components link into a topology and it runs no integration tests. This guide does not cover adding a test deployment to a library repository.
 
 ---
 
@@ -346,4 +397,5 @@ A repository that holds an [F´ library](../develop/develop-fprime-libraries.md)
 * **Integration tests run on native Linux only.** The paths under `build-artifacts/Linux/` and the `ubuntu-22.04` runner are specific to a native Linux build. A cross-compiled binary cannot run on the runner, and the only toolchain action is for AArch64 Linux (see [Cross-Compile in CI](#cross-compile-in-ci)).
 * **No coverage in the starter workflow.** The coverage actions compare against a `coverage/<branch>` baseline branch. This guide does not cover setting that up in a project.
 * **Fixed startup delay.** `run-integration-tests` waits a fixed `startup-delay` (default ten seconds) before running `pytest`. Raise it if the deployment is slow to start on the runner.
-* **Pull requests only read the compiler cache.** A pull request run restores `ccache` data but does not save it; only `push` runs save. Until the workflow has run once on the default branch, every pull request compiles from scratch.
+* **Pull requests only read the compiler cache.** A pull request run restores `ccache` data but does not save it; only `push` runs save. Until the workflow has run once on the default branch, every pull request compiles from scratch. A job that fails saves no cache.
+* **Old compiler caches are not deleted.** Each `push` run saves a new copy of the cache and then tries to delete the copies saved by earlier runs. Deleting a cache needs the `actions: write` permission. With `permissions: contents: read`, as in the starter workflow, the run logs the warning `Could not prune superseded ccache copies: HTTP Error 403` and still passes. The old copies stay until GitHub evicts them. Adding `actions: write` to `permissions` is what the action expects for deletion; this guide has not run the workflow with it.
