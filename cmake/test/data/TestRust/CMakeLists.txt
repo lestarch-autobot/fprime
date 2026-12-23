@@ -8,6 +8,7 @@
 # - TEST_SECOND_LIBRARY: TestRustNoStd also links a Rust static library built outside of F Prime, with these rustc arguments
 # - TEST_SECOND_STRIP: options to strip this library with
 # - TEST_CRATE_TARGET: name for the target of one crate
+# - TEST_GENERATOR: name of a CMake generator to pretend to use when the Rust archives are set up
 ####
 cmake_minimum_required(VERSION 3.18)
 project(TestRust VERSION 1.0.0 LANGUAGES C CXX)
@@ -129,4 +130,8 @@ if (TEST_SECOND_LIBRARY)
     target_sources(TestRustNoStd PRIVATE "${SECOND_LIBRARY}")
     target_compile_definitions(TestRustNoStd PRIVATE TEST_SECOND_LIBRARY)
     target_link_libraries(TestRustNoStd PRIVATE "${SECOND_LIBRARY}")
+endif()
+
+if (TEST_GENERATOR)
+    set(CMAKE_GENERATOR "${TEST_GENERATOR}")
 endif()

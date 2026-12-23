@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """rustc_wrapper.py:
 
-Cargo runs this in place of rustc (RUSTC_WRAPPER) when it builds a Rust archive, see rust_archive.py. The compiler and its
-arguments are passed on, except that:
+Cargo runs this in place of rustc (RUSTC_WRAPPER) for every package of a Rust archive, see rust_archive.py. It passes the
+compiler and its arguments on, and adds the arguments in FPRIME_RUSTC_ARGUMENTS, a JSON list. A wrapper that the user set in
+the environment, FPRIME_RUSTC_WRAPPER, runs the resulting command.
 
-- A dependency that declares a static library beside its `rlib` is only built as `rlib`. Cargo builds every crate type a
-  dependency declares, but nothing uses this static library, and that of a `no_std` crate needs a panic handler of its own.
-  An empty library takes its place, because cargo builds a package again when a file it expects is missing.
-- The arguments in FPRIME_RUSTC_ARGUMENTS, a JSON list, are added.
-
-A wrapper that the user set for cargo, FPRIME_RUSTC_WRAPPER, runs the resulting command.
+It also leaves out the static library of spacewasm_c_api, and of no other package. That package declares a `staticlib` beside
+its `rlib`. Cargo builds both, nothing uses the first, and it cannot be built without a panic handler of its own. An empty
+library stands in for it, because cargo builds a package again when a file it expects is missing.
+Delete NO_STATIC_LIBRARY and all that uses it once a spacewasm release has a C API package that is only an `rlib`.
 """
 
 import json
@@ -18,47 +17,43 @@ import subprocess
 import sys
 from pathlib import Path
 
-STATIC_LIBRARY = "--crate-type=staticlib"
+NO_STATIC_LIBRARY = "spacewasm_c_api"
 EMPTY_LIBRARY = b"!<arch>\n"
 
 
-def join_crate_types(arguments):
-    """The arguments with each crate type in one argument with its option"""
-    options = []
-    for option in arguments:
-        if options and options[-1] == "--crate-type":
-            option = f"--crate-type={option}"
-            options.pop()
-        options.append(option)
-    return options
+def without_static_library(arguments):
+    """The arguments without the crate type `staticlib`"""
+    index = arguments.index("staticlib")
+    return arguments[: index - 1] + arguments[index + 1 :]
 
 
-def rustc_command(arguments, environment):
-    """The command to run for the command line and environment that cargo supplies"""
-    if "CARGO_PKG_NAME" not in environment:  # Cargo asks for properties of the compiler
-        return arguments
-    options = join_crate_types(arguments)
-    if "CARGO_PRIMARY_PACKAGE" not in environment and "--crate-type=rlib" in options:
-        options = [item for item in options if item != STATIC_LIBRARY]
-    return options + json.loads(environment.get("FPRIME_RUSTC_ARGUMENTS", "[]"))
-
-
-def write_unused_library(command):
-    """Write an empty library where the command would write its static library"""
-    names = [item for item in command if not item.startswith("--crate-type=")]
-    names += [STATIC_LIBRARY, "--print=file-names"]
-    name = subprocess.run(names, stdout=subprocess.PIPE, text=True, check=True).stdout
-    directory = command[command.index("--out-dir") + 1]
-    (Path(directory) / name.strip()).write_bytes(EMPTY_LIBRARY)
+def write_stand_in(arguments):
+    """Write an empty library where rustc would write the static library"""
+    # Open files are passed on because rustc looks for those of cargo's job server
+    names = subprocess.run(
+        [*arguments, "--print=file-names"],
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+        close_fds=False,
+    ).stdout.split()
+    directory = Path(arguments[arguments.index("--out-dir") + 1])
+    for name in names:
+        if not name.endswith(".rlib"):
+            (directory / name).write_bytes(EMPTY_LIBRARY)
 
 
 def main():
-    command = rustc_command(sys.argv[1:], os.environ)
-    before, after = (join_crate_types(item) for item in (sys.argv[1:], command))
-    if STATIC_LIBRARY in before and STATIC_LIBRARY not in after:
-        write_unused_library(command)
-    inner = os.environ.get("FPRIME_RUSTC_WRAPPER")
-    command = [inner, *command] if inner else command
+    command = sys.argv[1:]
+    package = os.environ.get("CARGO_PKG_NAME")
+    if package == NO_STATIC_LIBRARY and "staticlib" in command:
+        write_stand_in(command)
+        command = without_static_library(command)
+    if package:  # Otherwise cargo asks for properties of the compiler
+        command += json.loads(os.environ.get("FPRIME_RUSTC_ARGUMENTS", "[]"))
+    user_wrapper = os.environ.get("FPRIME_RUSTC_WRAPPER")
+    if user_wrapper:
+        command.insert(0, user_wrapper)
     os.execvp(command[0], command)
 
 

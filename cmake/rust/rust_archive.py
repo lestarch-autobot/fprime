@@ -184,42 +184,6 @@ def generate(arguments, crates):
     write_if_changed(arguments.directory / "src" / "lib.rs", library)
 
 
-def user_wrapper(directory):
-    """The program that the user told cargo to run rustc with, e.g. sccache. Cargo runs only one, and F Prime needs its own
-
-    Cargo has no command to ask for a setting, so this reads its configuration files in cargo's order.
-    """
-    for variable in ("RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"):
-        if variable in os.environ:
-            return os.environ[variable]
-    directory = directory.resolve()
-    folders = [parent / ".cargo" for parent in (directory, *directory.parents)]
-    folders.append(Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")))
-    files = [folder / name for folder in folders for name in ("config", "config.toml")]
-    while files:
-        file = files.pop(0)
-        if not file.is_file():
-            continue
-        text = re.sub(r"^\s*#.*$", "", file.read_text(encoding="utf-8"), flags=re.M)
-        if "rustc-wrapper" in text:
-            value = re.search(r"rustc-wrapper[\"']?\s*=\s*([\"'])(?!\1\1)(.*?)\1", text)
-            if value is None:
-                raise ArchiveError(
-                    f"cannot read rustc-wrapper in {file}. Set it with the environment variable RUSTC_WRAPPER instead"
-                )
-            wrapper = value.group(2)
-            return str(file.parents[1] / wrapper) if "/" in wrapper else wrapper
-        include = re.search(
-            r"^\s*include\s*=(.*?)(?=^\s*[\w.\"'-]+\s*=|^\s*\[\w|\Z)",
-            text,
-            flags=re.M | re.S,
-        )
-        if include:
-            names = re.findall(r"[\"']([^\"']+\.toml)[\"']", include.group(1))
-            files[:0] = [file.parent / name for name in names]
-    return ""
-
-
 def path_arguments(arguments, crates):
     """Options for rustc that shorten source paths as F Prime does for C++: they start below the project, a library or the
     framework, or at the name of a package from a registry. They are part of the archive, and name the source of a panic
@@ -255,7 +219,10 @@ def build(arguments, crates, cargo):
                 + ", ".join(str(crate.directory) for crate in crates)
             )
     environment = {"RUSTC_WRAPPER": str(Path(__file__).with_name("rustc_wrapper.py"))}
-    environment["FPRIME_RUSTC_WRAPPER"] = user_wrapper(arguments.directory)
+    # Cargo runs one wrapper only. One that is set in cargo's configuration files does not run
+    environment["FPRIME_RUSTC_WRAPPER"] = os.environ.get(
+        "RUSTC_WRAPPER", os.environ.get("CARGO_BUILD_RUSTC_WRAPPER", "")
+    )
     if arguments.profile == "release":  # Debuggers look for sources at their full path
         paths = path_arguments(arguments, crates)
         environment["FPRIME_RUSTC_ARGUMENTS"] = json.dumps(paths)
@@ -305,6 +272,9 @@ def main():
     parser.add_argument("--environment", action="append", default=[], help="NAME=VALUE")
     arguments = parser.parse_args()
     crate_environment = dict(item.split("=", 1) for item in arguments.environment)
+    # Make does not share its job server with this script, and cargo warns when it cannot use it
+    for variable in ("MAKEFLAGS", "MFLAGS"):
+        os.environ.pop(variable, None)
 
     def cargo(*options, environment=None, **settings):
         """Run cargo where a `.cargo/config.toml` or `rust-toolchain.toml` of the project applies"""

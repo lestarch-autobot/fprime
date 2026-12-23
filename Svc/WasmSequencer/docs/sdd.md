@@ -324,6 +324,8 @@ The [spacewasm](https://github.com/nasa/spacewasm) engine is written in Rust and
 
 The component's Rust code is the crate `fprime_spacewasm`, registered with `register_fprime_rust_crate`. Each executable that includes the component links it from its [Rust archive](../../../docs/user-manual/build-system/rust.md), together with any other Rust code of the executable. The crate does not use the Rust standard library.
 
+The crate depends on `spacewasm_c_api`, which declares a `staticlib` beside its `rlib`. F´ needs only the `rlib`, and the `staticlib` cannot be built as part of an archive. The compiler wrapper `cmake/rust/rustc_wrapper.py` leaves it out and puts an empty library in its place. This code exists only for that declaration, and is to be deleted once a spacewasm release has a C API package that is only an `rlib`. The [build system design](../../../cmake/docs/sdd.md) has the details.
+
 SpaceWasm uses Rust `1.87` therefore `Svc::WasmSequencer` depends on Rust `>= 1.87` using the 2024 Edition of Rust.
 
 ### 3.5. Port Handlers

@@ -35,7 +35,7 @@ def load_script(name):
 
 
 rust_archive = load_script("rust_archive")
-rustc_wrapper = load_script("rustc_wrapper")
+WRAPPER = settings.FRAMEWORK_PATH / "cmake/rust/rustc_wrapper.py"
 link = load_script("link")
 
 
@@ -87,6 +87,7 @@ ENVIRONMENT_CONFLICT_BUILD = rust_build(
 )
 NO_CARGO_BUILD = rust_build("RUST_NO_CARGO", [], CARGO="CARGO-NOTFOUND")
 OLD_CARGO_BUILD = rust_build("RUST_OLD_CARGO", [], CARGO=fake_cargo("1.80.0"))
+GENERATOR_BUILD = rust_build("RUST_GENERATOR", [], TEST_GENERATOR="Xcode")
 TRIPLE_BUILD = rust_build("RUST_TRIPLE", [], RUST_TARGET_TRIPLE="no-such-target")
 if platform.system() != "Darwin":  # Shared modules are not supported on macOS
     SHARED_BUILD = rust_build(
@@ -127,6 +128,13 @@ def test_one_archive_for_all_crates(RUST):
     core, std = rust_libraries(path)
     assert core == 1
     assert std > 0
+
+
+def test_no_job_server_warning(RUST):
+    """Neither cargo nor rustc warns that it cannot use the job server of make or cargo"""
+    _, output, messages = RUST["targets"]["TestRustUnified"]
+    assert "Compiling spacewasm_c_api" in "".join(messages)
+    assert "jobserver" not in "".join(output + messages)
 
 
 def test_spacewasm_keeps_its_pins(RUST):
@@ -269,6 +277,11 @@ def test_link_trace(tmp_path, monkeypatch, trace):
     assert other == ["a message"]
 
 
+def test_generator_without_link_check_warns(RUST_GENERATOR):
+    """A generator that does not run the check of the link is reported when the project is configured"""
+    assert "Xcode does not run the check" in errors(RUST_GENERATOR)
+
+
 def test_link_without_archive_in_trace(tmp_path):
     """A linker that does not list the archive fails the link: nothing is known about the other files either"""
     reason, _ = link.check(tmp_path / "liba.a", "")
@@ -282,21 +295,28 @@ def test_target_named_like_a_directory_fails(RUST_TARGET_NAME):
 
 
 @pytest.mark.parametrize(
-    "environment,expected",
+    "package,expected",
     [
-        ({}, "--crate-type rlib --crate-type staticlib"),
-        ({"CARGO_PKG_NAME": "a"}, "--crate-type=rlib"),
-        (
-            {"CARGO_PKG_NAME": "a", "CARGO_PRIMARY_PACKAGE": "1"},
-            "--crate-type=rlib --crate-type=staticlib",
-        ),
+        ("spacewasm_c_api", "--crate-type rlib --added"),
+        ("another", "--crate-type staticlib --crate-type rlib --added"),
+        (None, "--crate-type staticlib --crate-type rlib"),
     ],
 )
-def test_wrapper_builds_dependencies_as_rlib(environment, expected):
-    """Only the archive is built as a static library, and questions to the compiler are not changed"""
-    arguments = "rustc --crate-type rlib --crate-type staticlib".split()
-    command = rustc_wrapper.rustc_command(arguments, environment)
-    assert command == ["rustc", *expected.split()]
+def test_wrapper_changes_crate_type_of_one_package(tmp_path, package, expected):
+    """Only spacewasm_c_api loses its static library. Questions to the compiler, without a package, are not changed"""
+    rustc = tmp_path / "rustc"
+    rustc.write_text(
+        '#!/bin/sh\nfor last; do :; done\n[ "$last" = --print=file-names ] && echo a.a a.rlib || echo "$@"\n'
+    )
+    rustc.chmod(0o755)
+    environment = {**os.environ, "FPRIME_RUSTC_ARGUMENTS": '["--added"]'}
+    if package:
+        environment["CARGO_PKG_NAME"] = package
+    command = [sys.executable, WRAPPER, rustc, "--out-dir", tmp_path]
+    command += "--crate-type staticlib --crate-type rlib".split()
+    output = subprocess.check_output(command, env=environment, text=True)
+    assert output == f"--out-dir {tmp_path} {expected}\n"
+    assert (tmp_path / "a.a").exists() == (package == "spacewasm_c_api")
 
 
 def build_with_ninja(build, target):
@@ -316,58 +336,34 @@ def test_rebuild_only_what_changed(RUST_NINJA):
 
 
 @pytest.mark.parametrize(
-    "files,expected",
-    [
-        ({}, ""),
-        ({"p/.cargo/config.toml": "[build]\nrustc-wrapper = 'sccache'"}, "sccache"),
-        ({"p/.cargo/config": 'build.rustc-wrapper = "./w" # x'}, "{root}/p/w"),
-        ({"home/config.toml": 'build = { rustc-wrapper = "sccache" }'}, "sccache"),
-        ({"p/.cargo/config.toml": "[build]\n# rustc-wrapper = 'x'"}, ""),
-        (
-            {
-                "p/.cargo/config.toml": "include = [\n  'more.toml',\n]\n[build]\njobs = 1",
-                "p/.cargo/more.toml": '[build]\nrustc-wrapper = "sccache"',
-                "home/config.toml": '[build]\nrustc-wrapper = "other"',
-            },
-            "sccache",
-        ),
-    ],
+    "variable", ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", None]
 )
-def test_wrapper_in_cargo_configuration(tmp_path, monkeypatch, files, expected):
-    """The program that the user configured cargo to run rustc with is found where cargo finds it"""
-    for name, text in files.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text)
-    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "home"))
+def test_wrapper_of_the_user(RUST_NINJA, tmp_path, monkeypatch, variable):
+    """A program set in the environment runs the compiler. One set in cargo's configuration files does not"""
+
+    def wrapper(name):
+        program = tmp_path / name
+        program.write_text(f'#!/bin/sh\necho "$@" >> "{program}.log"\nexec "$@"\n')
+        program.chmod(0o755)
+        return program
+
+    def compiled(name):
+        log = tmp_path / f"{name}.log"
+        return log.exists() and "--crate-name test_no_std" in log.read_text()
+
+    configuration = RUST_NINJA["build"] / ".cargo" / "config.toml"
+    configuration.parent.mkdir(exist_ok=True)
+    configuration.write_text(f'[build]\nrustc-wrapper = "{wrapper("configured")}"\n')
     monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
     monkeypatch.delenv("CARGO_BUILD_RUSTC_WRAPPER", raising=False)
-    directory = tmp_path / "p" / "build"
-    wrapper = rust_archive.user_wrapper(directory)
-    assert Path(wrapper) == Path(expected.format(root=tmp_path.resolve()))
-    monkeypatch.setenv("CARGO_BUILD_RUSTC_WRAPPER", "from-environment")
-    assert rust_archive.user_wrapper(directory) == "from-environment"
-
-
-def test_wrapper_that_cannot_be_read_fails(tmp_path):
-    """A setting that is not understood is an error and is not ignored"""
-    (tmp_path / ".cargo").mkdir()
-    (tmp_path / ".cargo/config.toml").write_text('build.rustc-wrapper = """x"""')
-    with pytest.raises(rust_archive.ArchiveError, match="RUSTC_WRAPPER"):
-        rust_archive.user_wrapper(tmp_path)
-
-
-def test_wrapper_of_the_user_runs(RUST_NINJA):
-    """A program set in cargo's configuration runs the compiler beside F Prime's wrapper"""
-    settings_directory = RUST_NINJA["build"] / ".cargo"
-    settings_directory.mkdir()
-    program = settings_directory / "wrapper"
-    program.write_text(f'#!/bin/sh\necho "$@" >> "{program}.log"\nexec "$@"\n')
-    program.chmod(0o755)
-    configuration = '[build]\nrustc-wrapper = "./.cargo/wrapper"\n'
-    (settings_directory / "config.toml").write_text(configuration)
-    build_with_ninja(RUST_NINJA, "TestRustNoStd")
-    log = Path(f"{program}.log").read_text()
-    assert re.search("--crate-name test_no_std .*--remap-path-prefix", log)
+    if variable:
+        monkeypatch.setenv(variable, str(wrapper("environment")))
+    os.utime(SOURCE / "test_no_std" / "src" / "lib.rs")
+    output = build_with_ninja(RUST_NINJA, "TestRustNoStd")
+    configuration.unlink()
+    assert "Compiling test_no_std" in output
+    assert compiled("environment") == bool(variable)
+    assert not compiled("configured")
 
 
 def test_environment_conflict_fails(RUST_ENVIRONMENT_CONFLICT):

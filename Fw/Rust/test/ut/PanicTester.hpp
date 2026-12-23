@@ -10,10 +10,8 @@
 #include <Os/test/ut/interceptors/TaskTestInterceptor.hpp>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <thread>
 
@@ -33,11 +31,9 @@ class PanicTester : public Fw::AssertHook {
             code();
             tester->m_returned = true;
         }).detach();
-        {
-            std::unique_lock<std::mutex> lock(tester->m_mutex);
-            // Not wait_for: the thread sanitizer of GCC 11 does not see that it releases the mutex
-            const auto deadline = std::chrono::system_clock::now() + std::chrono::seconds(10);
-            (void)tester->m_changed.wait_until(lock, deadline, [&] { return tester->m_parked; });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while ((!tester->m_parked) && (std::chrono::steady_clock::now() < deadline)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         tester->deregisterHook();
         return tester;
@@ -68,7 +64,7 @@ class PanicTester : public Fw::AssertHook {
 
     std::atomic<bool> m_raised{false};    //!< An assertion was raised
     std::atomic<bool> m_returned{false};  //!< The code went on after the assertion
-    bool m_parked = false;                //!< The thread waits, and will not run again
+    std::atomic<bool> m_parked{false};    //!< The thread waits, and will not run again
     std::string m_file;                   //!< Source file of the assertion
     FwSizeType m_line = 0;                //!< Source line of the assertion
 
@@ -83,11 +79,9 @@ class PanicTester : public Fw::AssertHook {
             if (std::this_thread::get_id() != tester->m_thread) {
                 return TaskTestInterceptor::_delay(real, interval);
             }
-            std::unique_lock<std::mutex> lock(tester->m_mutex);
             tester->m_parked = true;
-            tester->m_changed.notify_all();
             while (true) {
-                tester->m_changed.wait(lock);
+                std::this_thread::sleep_for(std::chrono::hours(1));
             }
         }
 
@@ -96,8 +90,6 @@ class PanicTester : public Fw::AssertHook {
     };
 
     std::atomic<std::thread::id> m_thread{std::thread::id()};
-    std::mutex m_mutex;
-    std::condition_variable m_changed;
 };
 
 }  // namespace FwRust
