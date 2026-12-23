@@ -5,11 +5,13 @@ Tests of Rust archives: the one Rust static library F Prime builds for each bina
 """
 
 import importlib.util
+import os
 import platform
 import re
 import stat
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -34,6 +36,7 @@ def load_script(name):
 
 rust_archive = load_script("rust_archive")
 rustc_wrapper = load_script("rustc_wrapper")
+link = load_script("link")
 
 
 def rust_build(name, targets, **options):
@@ -63,15 +66,21 @@ DEBUG_BUILD = rust_build("RUST_DEBUG", ["TestRustNoStd"], CMAKE_BUILD_TYPE="Debu
 NO_STD_CLAIM_BUILD = rust_build(
     "RUST_NO_STD_CLAIM", ["TestRustPlain"], TEST_NO_STD_CLAIM="ON"
 )
-INCREMENTAL = cmake.stable_directory("rust-incremental")
-SECOND_PANICS_BUILD, SECOND_BUILD, SECOND_INCREMENTAL_BUILD = (
-    rust_build(name, ["TestRustNoStd"], TEST_SECOND_LIBRARY=arguments)
-    for name, arguments in [
-        ("RUST_SECOND_PANICS", "--cfg can_panic"),
-        ("RUST_SECOND", "-C codegen-units=1"),
-        ("RUST_SECOND_INCREMENTAL", f"-C incremental={INCREMENTAL}"),
+SECOND = "-C codegen-units=1"
+SECOND_LIBRARY_BUILDS = [
+    rust_build(name, ["TestRustNoStd"], TEST_SECOND_LIBRARY=arguments, **options)
+    for name, arguments, options in [
+        ("RUST_SECOND_PANICS", "--cfg can_panic", {}),
+        ("RUST_SECOND", SECOND, {}),
+        ("RUST_SECOND_STRIPPED", SECOND, {"TEST_SECOND_STRIP": "-S;-x"}),
+        ("RUST_SECOND_BINARY_STRIPPED", SECOND, {"CMAKE_EXE_LINKER_FLAGS": "-s"}),
     ]
+]
+SECOND_PANICS, SECOND_PLAIN, SECOND_STRIPPED, SECOND_BINARY = SECOND_LIBRARY_BUILDS
+STRIPPED_BUILD = rust_build(
+    "RUST_STRIPPED", ["TestRustNoStd"], CMAKE_EXE_LINKER_FLAGS="-s"
 )
+NINJA_BUILD = rust_build("RUST_NINJA", [], **{"CMAKE_GENERATOR:INTERNAL": "Ninja"})
 TARGET_NAME_BUILD = rust_build("RUST_TARGET_NAME", [], TEST_CRATE_TARGET="test_no_std")
 ENVIRONMENT_CONFLICT_BUILD = rust_build(
     "RUST_ENVIRONMENT_CONFLICT", [], TEST_ENVIRONMENT_CONFLICT="ON"
@@ -160,10 +169,13 @@ def test_no_archive_without_crates(RUST):
 
 
 def test_plain_cmake_executable(RUST):
-    """An executable not registered with F Prime gets its archive, also for a conditional dependency declared after it"""
+    """An executable not registered with F Prime gets its archive, also for a conditional dependency declared after it.
+    The archive holds the crate of a dependency whose condition is false too: conditions are not known in time"""
     path = executable(RUST, "TestRustPlain")
     assert run(path) == "std 25\n"
     assert rust_libraries(path)[0] == 1
+    lock = RUST["build"] / "rust" / "TestRustPlain" / "Cargo.lock"
+    assert "test_no_std" in {item["name"] for item in rust_archive.read_lock(lock)}
 
 
 def test_debug_uses_dev_profile(RUST_DEBUG):
@@ -212,21 +224,54 @@ def test_false_no_std_claim_fails(RUST_NO_STD_CLAIM):
 
 
 @pytest.mark.parametrize(
-    "fixture,core_copies",
-    [("RUST_SECOND_PANICS", 2), ("RUST_SECOND", 1), ("RUST_SECOND_INCREMENTAL", 1)],
+    "fixture",
+    [
+        "RUST_SECOND_PANICS",
+        "RUST_SECOND",
+        "RUST_SECOND_STRIPPED",
+        "RUST_SECOND_BINARY_STRIPPED",
+    ],
 )
-def test_second_static_library_fails(request, fixture, core_copies):
-    """An executable that links Rust code outside of its archive fails the build and is deleted, even if the code brings no
-    second core library"""
-    if platform.system() == "Darwin" and core_copies == 1:
-        pytest.skip("Mach-O executables do not name the object files they are made of")
+def test_second_static_library_fails(request, fixture):
+    """An executable that links Rust code outside of its archive fails the build and is deleted, also if the code brings no
+    second core library, or if the library or the executable is stripped"""
     build = request.getfixturevalue(fixture)
     return_code, stdout, stderr = build["targets"]["TestRustNoStd"]
-    output = " ".join(" ".join(stdout + stderr).split())
+    output = "".join(stdout + stderr)
     assert return_code != 0
-    assert "Rust code that is not from its Rust archive" in output
-    assert f"copies of the Rust core library: {core_copies};" in output
+    assert re.search("not from its Rust archive: .*libsecond.a", output)
     assert not executable(build, "TestRustNoStd").exists()
+
+
+def test_stripped_executable(RUST_STRIPPED):
+    """An executable that the linker strips passes the check of the link"""
+    cmake.assert_process_success(RUST_STRIPPED, warnings_ok=True)
+    assert run(executable(RUST_STRIPPED, "TestRustNoStd")) == "no_std 7\n"
+
+
+@pytest.mark.parametrize(
+    "trace",
+    [
+        "/lib/crt1.o\nliba.a\n(liba.a)x.o\nlibb.a\n",  # GNU ld
+        "/lib/crt1.o\nliba.a(x.o)\n",  # gold, lld
+        "/lib/crt1.o\nliba.a[3](x.o)\n",  # ld64
+        "/lib/crt1.o\nliba.a\n",  # A linker that does not list members
+    ],
+)
+def test_link_trace(tmp_path, monkeypatch, trace):
+    """The files a link used are found in the output of each linker, apart from messages"""
+    monkeypatch.chdir(tmp_path)
+    for name in ("crt1.o", "liba.a", "libb.a"):
+        (tmp_path / name).write_bytes(b"!<arch>\n" if name.endswith("a") else b"object")
+    files, other = link.linked_files(trace.replace("/lib/", "") + "a message\n")
+    assert set(files) == {"crt1.o", "liba.a"}
+    assert other == ["a message"]
+
+
+def test_link_without_archive_in_trace(tmp_path):
+    """A linker that does not list the archive fails the link: nothing is known about the other files either"""
+    reason, _ = link.check(tmp_path / "liba.a", "")
+    assert "cannot be checked" in reason
 
 
 def test_target_named_like_a_directory_fails(RUST_TARGET_NAME):
@@ -251,6 +296,77 @@ def test_wrapper_builds_dependencies_as_rlib(environment, expected):
     arguments = "rustc --crate-type rlib --crate-type staticlib".split()
     command = rustc_wrapper.rustc_command(arguments, environment)
     assert command == ["rustc", *expected.split()]
+
+
+def build_with_ninja(build, target):
+    """Build a target and return the output"""
+    return run("cmake", "--build", str(build["build"]), "--target", target)
+
+
+def test_rebuild_only_what_changed(RUST_NINJA):
+    """A second build does nothing, and a change to one crate does not compile the crates it does not affect"""
+    cmake.assert_process_success(RUST_NINJA)
+    name = "TestRustUnified"
+    assert "Compiling spacewasm_c_api" in build_with_ninja(RUST_NINJA, name)
+    assert "no work to do" in build_with_ninja(RUST_NINJA, name)
+    os.utime(SOURCE / "test_std" / "src" / "lib.rs")
+    compiled = re.findall(r"Compiling (\S+)", build_with_ninja(RUST_NINJA, name))
+    assert compiled == ["test-std", f"fprime_rust_{name}"]
+
+
+@pytest.mark.parametrize(
+    "files,expected",
+    [
+        ({}, ""),
+        ({"p/.cargo/config.toml": "[build]\nrustc-wrapper = 'sccache'"}, "sccache"),
+        ({"p/.cargo/config": 'build.rustc-wrapper = "./w" # x'}, "{root}/p/w"),
+        ({"home/config.toml": 'build = { rustc-wrapper = "sccache" }'}, "sccache"),
+        ({"p/.cargo/config.toml": "[build]\n# rustc-wrapper = 'x'"}, ""),
+        (
+            {
+                "p/.cargo/config.toml": "include = [\n  'more.toml',\n]\n[build]\njobs = 1",
+                "p/.cargo/more.toml": '[build]\nrustc-wrapper = "sccache"',
+                "home/config.toml": '[build]\nrustc-wrapper = "other"',
+            },
+            "sccache",
+        ),
+    ],
+)
+def test_wrapper_in_cargo_configuration(tmp_path, monkeypatch, files, expected):
+    """The program that the user configured cargo to run rustc with is found where cargo finds it"""
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
+    monkeypatch.delenv("CARGO_BUILD_RUSTC_WRAPPER", raising=False)
+    directory = tmp_path / "p" / "build"
+    wrapper = rust_archive.user_wrapper(directory)
+    assert Path(wrapper) == Path(expected.format(root=tmp_path.resolve()))
+    monkeypatch.setenv("CARGO_BUILD_RUSTC_WRAPPER", "from-environment")
+    assert rust_archive.user_wrapper(directory) == "from-environment"
+
+
+def test_wrapper_that_cannot_be_read_fails(tmp_path):
+    """A setting that is not understood is an error and is not ignored"""
+    (tmp_path / ".cargo").mkdir()
+    (tmp_path / ".cargo/config.toml").write_text('build.rustc-wrapper = """x"""')
+    with pytest.raises(rust_archive.ArchiveError, match="RUSTC_WRAPPER"):
+        rust_archive.user_wrapper(tmp_path)
+
+
+def test_wrapper_of_the_user_runs(RUST_NINJA):
+    """A program set in cargo's configuration runs the compiler beside F Prime's wrapper"""
+    settings_directory = RUST_NINJA["build"] / ".cargo"
+    settings_directory.mkdir()
+    program = settings_directory / "wrapper"
+    program.write_text(f'#!/bin/sh\necho "$@" >> "{program}.log"\nexec "$@"\n')
+    program.chmod(0o755)
+    configuration = '[build]\nrustc-wrapper = "./.cargo/wrapper"\n'
+    (settings_directory / "config.toml").write_text(configuration)
+    build_with_ninja(RUST_NINJA, "TestRustNoStd")
+    log = Path(f"{program}.log").read_text()
+    assert re.search("--crate-name test_no_std .*--remap-path-prefix", log)
 
 
 def test_environment_conflict_fails(RUST_ENVIRONMENT_CONFLICT):

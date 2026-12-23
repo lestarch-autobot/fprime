@@ -6,6 +6,7 @@
 # - TEST_NO_STD_CLAIM: register the crate that uses the Rust standard library as NO_STD
 # - TEST_ENVIRONMENT_CONFLICT: the two crates of TestRustUnified need different values of one environment variable
 # - TEST_SECOND_LIBRARY: TestRustNoStd also links a Rust static library built outside of F Prime, with these rustc arguments
+# - TEST_SECOND_STRIP: options to strip this library with
 # - TEST_CRATE_TARGET: name for the target of one crate
 ####
 cmake_minimum_required(VERSION 3.18)
@@ -94,11 +95,14 @@ register_fprime_executable(
         Fw_Types
 )
 
-# An executable CMake knows but F Prime does not. Its dependency is conditional and declared after it
+# An executable CMake knows but F Prime does not. Its dependencies are conditional, and declared after it. The second does not apply
 add_executable(TestRustPlain "${CMAKE_CURRENT_LIST_DIR}/Main.cpp")
 target_compile_definitions(TestRustPlain PRIVATE TEST_STD)
 fprime_target_implementations(TestRustPlain)
-target_link_libraries(TestRustPlain PRIVATE "$<$<NOT:$<CONFIG:None>>:TestRust_Late>")
+target_link_libraries(TestRustPlain PRIVATE
+    "$<$<NOT:$<CONFIG:None>>:TestRust_Late>"
+    "$<$<CONFIG:None>:TestRust_NoStdModule>"
+)
 add_library(TestRust_Late INTERFACE)
 target_link_libraries(TestRust_Late INTERFACE TestRust_StdModule)
 
@@ -118,6 +122,8 @@ if (TEST_SECOND_LIBRARY)
         OUTPUT "${SECOND_LIBRARY}"
         COMMAND rustc --crate-type staticlib -C panic=abort -C opt-level=3 ${SECOND_ARGUMENTS}
             -o "${SECOND_LIBRARY}" "${CMAKE_CURRENT_LIST_DIR}/second.rs"
+        COMMAND "$<$<BOOL:${TEST_SECOND_STRIP}>:${CMAKE_STRIP};${TEST_SECOND_STRIP};${SECOND_LIBRARY}>"
+        COMMAND_EXPAND_LISTS
         DEPENDS "${CMAKE_CURRENT_LIST_DIR}/second.rs"
     )
     target_sources(TestRustNoStd PRIVATE "${SECOND_LIBRARY}")

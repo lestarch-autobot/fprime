@@ -48,10 +48,6 @@ builds everything. Projects restore that behavior with `FPRIME_EXCLUDE_LIBRARIES
 (`default_cmake_options` in `settings.ini`, a `set()` before `find_package(FPrime)`/`add_subdirectory`, or `-D`).
 
 
-### `rust`
-
-The Rust check ([cmake/target/rust.cmake](https://github.com/nasa/fprime/tree/devel/cmake/target/rust.cmake)) runs after an executable that depends on Rust crates is linked. It fails the build when the executable holds Rust code that is not from its Rust archive. See [Rust Code in F´ Executables](./rust.md).
-
 ### `dictionary_check`
 
 The dictionary check stage ([cmake/target/dictionary_check.cmake](https://github.com/nasa/fprime/tree/devel/cmake/target/dictionary_check.cmake))

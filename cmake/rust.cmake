@@ -12,6 +12,8 @@
 ####
 include_guard()
 include(utilities)
+# Absolute paths in the dependency file of an archive, also for projects that ask for an older version of CMake
+cmake_policy(SET CMP0116 NEW)
 
 set(FPRIME__INTERNAL_RUST_PANIC_CRATE "${CMAKE_CURRENT_LIST_DIR}/../Fw/Rust/fprime_panic")
 cmake_path(NORMAL_PATH FPRIME__INTERNAL_RUST_PANIC_CRATE)
@@ -128,7 +130,8 @@ endfunction(fprime__internal_find_linked_binaries)
 # Function `fprime__internal_link_closure`:
 #
 # Lists everything a target links, directly and through its dependencies, including what the C++ dependencies of Rust crates
-# link. Every target that a generator expression names is followed, whether or not the expression selects it.
+# link. CMake evaluates generator expressions after the configuration, so every target that one names is followed, whether or
+# not the expression selects it.
 #
 # - **ROOT:** target to start from
 # - **TARGETS_VAR:** set to the targets, starting with ROOT
@@ -287,9 +290,22 @@ function(fprime__internal_add_rust_archive BINARY CRATES)
     set_target_properties("${BINARY}_rust_archive" PROPERTIES
         IMPORTED_LOCATION "${ARCHIVE}"
         INTERFACE_LINK_LIBRARIES "${DEPENDS};${SYSTEM_LIBRARIES}"
-        INTERFACE_LINK_OPTIONS "LINKER:-u,${PANIC_SYMBOL}"
+        # The linker lists the files it uses, for link.py. GNU ld lists members of archives if the option is there twice
+        INTERFACE_LINK_OPTIONS "LINKER:-u,${PANIC_SYMBOL};LINKER:-t,-t"
     )
-    set_target_properties("${BINARY}" PROPERTIES FPRIME_RUST_ARCHIVE "${BINARY}_rust_archive")
+    # The check is part of the link. A program that the project already puts in front of links still runs
+    get_target_property(SOURCE_DIRECTORY "${BINARY}" SOURCE_DIR)
+    get_property(LAUNCHER TARGET "${BINARY}" PROPERTY RULE_LAUNCH_LINK)
+    if (NOT LAUNCHER)
+        get_property(LAUNCHER DIRECTORY "${SOURCE_DIRECTORY}" PROPERTY RULE_LAUNCH_LINK)
+    endif()
+    if (NOT LAUNCHER)
+        get_property(LAUNCHER GLOBAL PROPERTY RULE_LAUNCH_LINK)
+    endif()
+    set_target_properties("${BINARY}" PROPERTIES
+        FPRIME_RUST_ARCHIVE "${BINARY}_rust_archive"
+        RULE_LAUNCH_LINK "\"${PYTHON}\" \"${FPRIME_FRAMEWORK_PATH}/cmake/rust/link.py\" \"${ARCHIVE}\" <TARGET> ${LAUNCHER}"
+    )
     list(JOIN CRATES ", " CRATE_NAMES)
     fprime_cmake_status("[rust] ${BINARY} links the Rust crates: ${CRATE_NAMES}")
 endfunction(fprime__internal_add_rust_archive)
