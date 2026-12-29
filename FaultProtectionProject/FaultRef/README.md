@@ -21,7 +21,7 @@ configuration (`FaultConfig.fpp`, the CdhCore FATAL handler, and the CdhCore que
 1. `monitoredCounter` counts once per second. With monitoring enabled and the count above `COUNT_THRESHOLD` (10) for
    `SYSTEM_ERROR_THRESHOLD` (4) cycles, it reports `COUNTER_HIGH`.
 2. After `RESPONSE_COUNTDOWN_TICKS` (2) ticks the `FaultManager` starts `RESET_COUNTER_RESPONSE`.
-3. Step `RESET_COUNT_SEQUENCE`: the `SequenceResponder` runs `/tmp/fp-seq/RESET_COUNT_SEQUENCE.seq` on `fpSeq`, which
+3. Step `RESET_COUNT_SEQUENCE`: the `SequenceResponder` runs `fault-seq/RESET_COUNT_SEQUENCE.seq` on `fpSeq`, which
    commands `FaultRef.monitoredCounter.RESET_COUNT`. The monitor returns to GREEN.
 4. Step `ACKNOWLEDGE_SEQUENCE`: a second sequence announces completion; the response completes.
 
@@ -34,16 +34,20 @@ and ends the process. If no response ends the software within 20 s, `FatalToFaul
 ```bash
 cd FaultProtectionProject
 fprime-util generate && fprime-util build
-mkdir -p /tmp/fp-seq
-DICT=build-artifacts/*/FaultRef/dict/FaultRefTopologyDictionary.json
-fprime-seqgen --dictionary $DICT FaultRef/sequences/RESET_COUNT_SEQUENCE.seq /tmp/fp-seq/RESET_COUNT_SEQUENCE.seq
-fprime-seqgen --dictionary $DICT FaultRef/sequences/ACKNOWLEDGE_SEQUENCE.seq /tmp/fp-seq/ACKNOWLEDGE_SEQUENCE.seq
 cd FaultRef && fprime-gds
 ```
 
+The build compiles `sequences/` with `fprime-seqgen` against the deployment dictionary into
+`build-artifacts/<platform>/FaultRef/bin/fault-seq/`. The deployment reads `fault-seq/<step name>.seq` relative to its
+working directory, so it is run from its `bin` directory, as `fprime-gds` does. The path is kept short because
+`Svc.CmdSequencer` bounds a sequence file name to 40 characters.
+
 Send `FaultRef.monitoredCounter.SET_MONITORING ENABLED` and watch the events of `FaultRef.monitoredCounter`,
 `Svc.FaultProtection.faultManager`, `Svc.FaultProtection.sequenceResponder` and `FaultRef.fpSeq`. Monitoring starts
-disabled so that a deployment without the sequences installed does not fault on its own.
+disabled so that a deployment started without its sequences does not fault on its own.
+
+`fpSeq` is reserved for fault responses but, like any component with commands, it is commandable from the ground.
+Running or cancelling a sequence on it by hand during a response fails that response's step.
 
 ## Tests
 

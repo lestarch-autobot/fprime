@@ -9,7 +9,7 @@ Responds to a fault response step by running a command sequence.
 | SVC_SEQUENCERESPONDER_001   | SequenceResponder shall request the sequence `<directory>/<step name>.seq` from the sequencer when a step is dispatched.  | Unit-Test    |
 | SVC_SEQUENCERESPONDER_002   | SequenceResponder shall complete the step with success when the sequence completes with `OK` and failure otherwise.       | Unit-Test    |
 | SVC_SEQUENCERESPONDER_003   | SequenceResponder shall run at most one sequence at a time, completing a dispatch received while busy with failure.       | Unit-Test    |
-| SVC_SEQUENCERESPONDER_004   | SequenceResponder shall cancel the running sequence on a cancel request and shall not complete the cancelled step.        | Unit-Test    |
+| SVC_SEQUENCERESPONDER_004   | SequenceResponder shall cancel the running sequence on a cancel request and shall not complete the cancelled step, nor attribute its completion to a later step. | Unit-Test    |
 | SVC_SEQUENCERESPONDER_005   | SequenceResponder shall complete the step with failure when the sequencer port is unconnected.                            | Unit-Test    |
 | SVC_SEQUENCERESPONDER_006   | SequenceResponder shall log and ignore sequence completions received with no step in progress.                             | Unit-Test    |
 | SVC_SEQUENCERESPONDER_007   | SequenceResponder shall complete the step with failure when the sequence file name does not fit a `Fw::FileNameString`.  | Unit-Test    |
@@ -19,8 +19,13 @@ Responds to a fault response step by running a command sequence.
 `SequenceResponder` is a `passive` component implementing the `SyncResponder` interface. A dispatched step is
 translated into a sequence run request on `seqRunOut` (`Svc.CmdSeqIn`) for the file `<directory>/<step name>.seq`.
 The sequencer's completion arrives on `seqDoneIn` (`Fw.CmdResponse`) and is forwarded to the `FaultManager` as the
-step completion. A cancel request forwards to `seqCancelOut` (`Svc.CmdSeqCancel`) and clears the active step first
-so the sequencer's subsequent completion is reported as `UnexpectedSequenceDone` rather than as a step result.
+step completion. A cancel request forwards to `seqCancelOut` (`Svc.CmdSeqCancel`), clears the active step, and
+counts one pending cancellation. The sequencer reports exactly one completion for a canceled sequence, ahead of
+the completion of any sequence requested afterwards, so `seqDoneIn` discards one completion per pending
+cancellation (`UnexpectedSequenceDone`) before it attributes a completion to the active step. A step dispatched
+right after a cancel (the `FaultManager` does this on preemption and step timeout) therefore never receives the
+canceled sequence's status. Should the sequencer not report the canceled sequence (e.g. it was reset by hand), the
+next step's completion is discarded instead and that step ends by its `timeoutTicks`; give sequence steps a timeout.
 
 Dispatch, cancel, and completion arrive on different threads, so all three input ports are `guarded`: the
 component's mutex serializes the handlers. The file name is built with `Fw::FileNameString::format`; when
@@ -45,7 +50,7 @@ not fit is reported with `SequenceFileNameTooLong` and the step fails.
 | `SequenceFailed`           | warning high  | The sequencer completed the sequence with any other status              |
 | `SequenceCanceled`         | activity high | A cancel request was forwarded to the sequencer                         |
 | `ResponderBusy`            | warning high  | A dispatch arrived while a step was active (the new step fails)         |
-| `UnexpectedSequenceDone`   | warning low   | A sequence completion arrived with no step active                       |
+| `UnexpectedSequenceDone`   | warning low   | The completion of a canceled sequence, or one with no step active, was discarded |
 | `SequencerUnconnected`     | warning high  | `seqRunOut` is unconnected (the step fails)                             |
 | `SequenceFileNameTooLong`  | warning high  | The file name does not fit a `Fw::FileNameString` (the step fails)      |
 

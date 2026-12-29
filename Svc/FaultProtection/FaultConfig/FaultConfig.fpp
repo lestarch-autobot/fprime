@@ -5,7 +5,7 @@
 @*
 @* REQUIRED(Component): This value is required to use the named component or an error will occur. 
 @* REQUIRED LAST ELEMENT: This value is required to be the last item in the enumeration or an error will occur.
-@* REQUIRED SEQUENCE RESPONDER: This value is required to use the sequence responder subtopology.
+@* REQUIRED PENULTIMATE ELEMENT: This value is required to be the second-to-last item in the enumeration or an error will occur.
 @* EXAMPLE: This value is an example.
 @*
 module FaultConfig {
@@ -30,6 +30,7 @@ module FaultConfig {
     enum Fault : U8 {
         FATAL_OCCURRED @< REQUIRED (FatalToFault): a FATAL occurred and was translated into a fault
         FAULT_RESPONSE_FAILURE @< REQUIRED (FaultManager): fault for fault response failure reported by FaultManager
+        EXAMPLE_FAULT @< EXAMPLE: an example project fault reported by a project component
         NUM_FAULTS @< REQUIRED LAST ELEMENT: fault count
     }
 
@@ -81,10 +82,12 @@ module FaultConfig {
     @* This table defines the Fault properties: precedence of the fault, and the response taken to the fault.
     @* There shall be one entry for each enumerated value in the Fault enumeration.
     @*
-    @* Entries in the table are the initial configuration.  Entries can be updated via a command to FaultManager.
+    @* Entries in the table are the initial configuration.  The `enabled` field can be updated with FaultManager's
+    @* SET_FAULT_ENABLED command; whole entries are updated by setting the FAULT_RESPONSE_TABLE parameter.
     constant FaultResponseTable = [
         { fault = Fault.FATAL_OCCURRED,         precedence = 10, response = Response.REBOOT_RESPONSE, enabled = Fw.Enabled.ENABLED },
-        { fault = Fault.FAULT_RESPONSE_FAILURE, precedence = 20, response = Response.REBOOT_RESPONSE, enabled = Fw.Enabled.ENABLED }
+        { fault = Fault.FAULT_RESPONSE_FAILURE, precedence = 20, response = Response.REBOOT_RESPONSE, enabled = Fw.Enabled.ENABLED },
+        { fault = Fault.EXAMPLE_FAULT,          precedence = 5,  response = Response.SEQUENCE_RESPONSE, enabled = Fw.Enabled.ENABLED }
     ]
     
     @* Response definition table

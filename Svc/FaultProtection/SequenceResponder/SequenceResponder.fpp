@@ -40,9 +40,9 @@ module FaultProtection {
         event ResponderBusy(step: FaultConfig.Step, response: FaultConfig.Response) \
             severity warning high format "{} of {} rejected: a fault response sequence is already running"
 
-        @ Sequencer reported completion when no fault response sequence was in progress
+        @ Sequencer reported the completion of a canceled sequence, or a completion with no sequence in progress
         event UnexpectedSequenceDone(status: Fw.CmdResponse) \
-            severity warning low format "Sequence completion {} received with no fault response sequence running"
+            severity warning low format "Sequence completion {} discarded: canceled or no fault response sequence running"
 
         @ The sequence run port is not connected: configuration error
         event SequencerUnconnected severity warning high format \

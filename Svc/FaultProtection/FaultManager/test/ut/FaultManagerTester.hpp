@@ -132,6 +132,9 @@ class FaultManagerTester final : public FaultManagerGTestBase {
     //! A state machine signal sent while the queue is full asserts (documents SVC_FAULTMANAGER_018 gap)
     void testQueueFullSignalAsserts();
 
+    //! A step signal lost to a full queue is sent again on a later tick
+    void testQueueFullStepSignalResent();
+
     // ----------------------------------------------------------------------
     // Variant tests: enable/disable
     // ----------------------------------------------------------------------

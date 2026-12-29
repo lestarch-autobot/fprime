@@ -67,12 +67,17 @@ of a disabled fault is discarded and a latched fault that outranks the fault und
 message costs at most one diagnostic and one tick of preemption latency; the report is never lost.
 **Queue sizing.** Every asynchronous input (`run`, `stepCompletionIn`, the three commands, the internal
 `handleReport`/`handleInvalidReport`) is declared `drop`, so producers can fill the queue but never assert. The state
-machine signals (`Tick`, `Preempt`, `Step*`) are sent by the component's own thread and FPP offers no drop option for
-them: the generated `sendSignalFinish` asserts if the queue is full at that moment. The thread has just freed one
-slot when it sends a signal, so this requires producers to refill the queue faster than the component drains it
-(sustained overload). Size the queue for the worst-case burst of external messages plus one slot per signal
-(`FaultProtection.QueueSizes.faultManager`, 10 in the subtopology configuration) and keep reporters bounded; a
-droppable signal (or a reserved slot) is an FPP/framework enhancement, tracked under Future Work.
+machine signals (`Tick`, `Preempt`, `Step*`) are sent by the component's own thread; the state machine instance is
+declared `hook`, so a signal sent to a full queue calls the overflow hook instead of asserting. A lost `Tick` is
+replaced by the next tick. A lost `Preempt` clears the pending preemption, which the next tick's latch audit raises
+again. A lost `Step*` signal is remembered and sent again ahead of the next `Tick`, so a response is delayed by a
+tick rather than wedged. Size the queue for the worst-case burst of external messages plus one slot per signal
+(`FaultProtection.QueueSizes.faultManager`, 10 in the subtopology configuration) and keep reporters bounded.
+
+**Parameter updates.** `*_PRM_SET` commands and parameter loading call the external parameter delegate on the
+caller's thread. The delegate validates the table and stages it under a mutex; the component's thread applies a
+staged table on a `run` tick while no response is selected, so a table never changes under a running response.
+`*_PRM_SAVE` serializes the staged table when one is pending.
 
 4. A failed step is handled per its `FailureMode`: `IGNORE` continues; `DEFER` continues and fails the response at
    its end; `FAULT` fails the response immediately. A failed response reports `FAULT_RESPONSE_FAILURE` internally,
@@ -108,7 +113,7 @@ silenced for the remainder of the mission.
 
 | Name                       | Description                                                                 |
 | -------------------------- | --------------------------------------------------------------------------- |
-| `SET_FAULT_ENABLED`        | Enable/disable response to a fault (updates `FAULT_RESPONSE_TABLE`)          |
+| `SET_FAULT_ENABLED`        | Enable/disable response to a fault (updates `FAULT_RESPONSE_TABLE`); clears the fault's latched report unless the fault was and stays enabled |
 | `SET_RESPONSE_ENABLED`     | Enable/disable a response (updates `RESPONSE_TABLE`)                      |
 | `UPDATE_STEP_FAILURE_MODE` | Set the failure mode of a step (updates `STEP_TABLE`)                        |
 
@@ -122,6 +127,7 @@ Out-of-range enumeration values (e.g. `NUM_FAULTS`) respond `VALIDATION_ERROR` w
 | `FaultReported`            | activity high | A report is accepted and latched                                              |
 | `FaultIgnored`             | warning low   | A report of an already latched fault (throttled, cleared each tick)           |
 | `FaultDisabled`            | warning low   | A report of a disabled fault (throttled, cleared each tick)                   |
+| `FaultDisabledOnAudit`     | warning low   | The tick audit discarded the latched report of a disabled fault (throttled)   |
 | `FaultInvalid`             | warning high  | A report with an unconfigured fault id (throttled, cleared each tick)         |
 | `ResponseStarted`          | activity high | A response is selected for a fault                                            |
 | `ResponseCompleted`        | activity high | All steps of a response completed                                             |
@@ -148,7 +154,7 @@ Out-of-range enumeration values (e.g. `NUM_FAULTS`) respond `VALIDATION_ERROR` w
 | Name                 | Description                       |
 | -------------------- | --------------------------------- |
 | `FaultsReported`     | Reports accepted and latched      |
-| `FaultsIgnored`      | Reports ignored (latched/disabled/invalid) |
+| `FaultsIgnored`      | Reports ignored (latched/disabled); invalid reports emit `FaultInvalid` only |
 | `ResponsesCompleted` | Responses completed successfully  |
 | `ResponsesFailed`    | Responses completed with failure  |
 

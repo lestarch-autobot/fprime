@@ -5,14 +5,10 @@ cycles, its monitor reports the COUNTER_HIGH fault when the count stays above it
 responds by running the RESET_COUNT_SEQUENCE and ACKNOWLEDGE_SEQUENCE sequences on the dedicated fpSeq sequencer.
 The first resets the counter, correcting the fault.
 
-The response sequences must be compiled and placed where the deployment expects them (see FaultRefTopology.cpp):
-
-    fprime-seqgen --dictionary <dictionary> FaultRef/sequences/RESET_COUNT_SEQUENCE.seq /tmp/fp-seq/RESET_COUNT_SEQUENCE.seq
-    fprime-seqgen --dictionary <dictionary> FaultRef/sequences/ACKNOWLEDGE_SEQUENCE.seq /tmp/fp-seq/ACKNOWLEDGE_SEQUENCE.seq
-
-Monitoring of the counter starts disabled (so a FaultRef without the sequences installed does not fault on its own); the
-tests enable it for the session with SET_MONITORING and disable it again before the compiled sequences are removed.
-The directory is kept short: CmdSequencer bounds the path to 40 characters.
+The build compiles the response sequences (FaultRef/sequences) into bin/fault-seq beside the deployment binary, the
+directory the deployment reads them from (see FaultRefTopology.cpp). Monitoring of the counter starts disabled; the
+tests enable it for the session with SET_MONITORING and disable it again afterwards. Tests that replace a response
+sequence restore the built one.
 """
 
 import json
@@ -22,8 +18,14 @@ from pathlib import Path
 import pytest
 from fprime_gds.common.testing_fw import predicates
 
-SEQUENCE_DIRECTORY = Path("/tmp/fp-seq")
-SEQUENCE_SOURCES = Path(__file__).parent.parent.parent / "sequences"
+DEPLOYMENT_SOURCE = Path(__file__).parent.parent.parent
+# Installed deployment: build-artifacts/<platform>/FaultRef, where the build places bin/FaultRef and bin/fault-seq
+INSTALLED = sorted((DEPLOYMENT_SOURCE.parent / "build-artifacts").glob("*/FaultRef"))
+BINARY_DIRECTORY = (
+    INSTALLED[0] if INSTALLED else DEPLOYMENT_SOURCE.parent / "build-artifacts"
+) / "bin"
+SEQUENCE_DIRECTORY = BINARY_DIRECTORY / "fault-seq"
+SEQUENCE_SOURCES = DEPLOYMENT_SOURCE / "sequences"
 STEPS = ["RESET_COUNT_SEQUENCE", "ACKNOWLEDGE_SEQUENCE"]
 
 # One excursion takes COUNT_THRESHOLD + SYSTEM_ERROR_THRESHOLD cycles (14 s at 1 Hz) plus the response countdown and
@@ -36,31 +38,18 @@ COUNTDOWN_MARGIN_CYCLES = 5
 
 @pytest.fixture(scope="session", autouse=True)
 def response_sequences(fprime_test_api_session):
-    """Compile the response sequences into the directory the deployment reads them from, removing them afterwards"""
-    if SEQUENCE_DIRECTORY.is_symlink():
-        pytest.fail(f"{SEQUENCE_DIRECTORY} is a symlink; refusing to write through it")
-    SEQUENCE_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    """Check that the build installed the response sequences where the deployment reads them from"""
     compiled = [SEQUENCE_DIRECTORY / f"{step}.seq" for step in STEPS]
-    for step, target in zip(STEPS, compiled):
-        subprocess.run(
-            [
-                "fprime-seqgen",
-                "--dictionary",
-                str(fprime_test_api_session.dictionaries.dictionary_path),
-                str(SEQUENCE_SOURCES / f"{step}.seq"),
-                str(target),
-            ],
-            check=True,
-        )
-    yield compiled
-    for target in compiled:
-        if target.exists():
-            target.unlink()
+    missing = [str(target) for target in compiled if not target.is_file()]
+    assert (
+        not missing
+    ), f"Response sequences not built (run fprime-util build): {missing}"
+    return compiled
 
 
 @pytest.fixture(scope="session", autouse=True)
 def monitoring_enabled(fprime_test_api_session, response_sequences):
-    """Enable the counter monitor once the response sequences are in place; disable it before they are removed"""
+    """Enable the counter monitor once the response sequences are known to be in place; disable it afterwards"""
     counter = fprime_test_api_session.get_mnemonic("FaultRef.MonitoredCounter")
     fprime_test_api_session.send_and_assert_command(
         f"{counter}.SET_MONITORING", ["ENABLED"], max_delay=5
@@ -122,8 +111,10 @@ def test_counter_fault_corrected_by_sequence(fprime_test_api):
     assert first_step.get_args()[0].val == "RESET_COUNT_SEQUENCE"
     assert second_step.get_args()[0].val == "ACKNOWLEDGE_SEQUENCE"
     first_sequence = results[5]
-    assert first_sequence.get_args()[2].val == str(
-        SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq"
+    # The deployment names the sequence relative to its working directory
+    assert (
+        first_sequence.get_args()[2].val
+        == f"{SEQUENCE_DIRECTORY.name}/RESET_COUNT_SEQUENCE.seq"
     )
     # The correction is visible in telemetry: the monitor recovers and the count restarts from the reset
     fprime_test_api.assert_telemetry(f"{COUNTER}.Monitor", value="GREEN", timeout=5)
@@ -283,14 +274,16 @@ def compile_sequence(fprime_test_api, source, destination):
 
 @pytest.fixture(scope="session")
 def test_sequences(fprime_test_api_session):
-    """Compile the off-nominal test sequences next to the response sequences"""
+    """Compile the off-nominal test sequences next to the response sequences, removing them afterwards"""
     compiled = {}
     for name in ["wait_sequence", "failing_sequence"]:
         compiled[name] = SEQUENCE_DIRECTORY / f"{name}.seq"
         compile_sequence(
             fprime_test_api_session, TEST_SEQUENCES / f"{name}.seq", compiled[name]
         )
-    return compiled
+    yield compiled
+    for target in compiled.values():
+        target.unlink(missing_ok=True)
 
 
 @pytest.fixture
@@ -626,7 +619,11 @@ def test_sequencer_busy_with_ground_sequence(
     fprime_test_api.clear_histories()
     fprime_test_api.send_and_assert_command(
         f"{FAULT_SEQUENCER}.CS_RUN",
-        args=[str(test_sequences["wait_sequence"]), "NO_BLOCK"],
+        # Relative to the deployment's working directory (bin): CmdSequencer bounds the path to 40 characters
+        args=[
+            f"{SEQUENCE_DIRECTORY.name}/{test_sequences['wait_sequence'].name}",
+            "NO_BLOCK",
+        ],
         max_delay=5,
     )
     fprime_test_api.assert_event(f"{FAULT_SEQUENCER}.CS_SequenceLoaded", timeout=5)

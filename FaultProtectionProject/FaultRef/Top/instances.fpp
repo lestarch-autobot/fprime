@@ -41,7 +41,9 @@ module FaultRef {
     stack size Default.STACK_SIZE \
     priority 41
 
-  @ Command sequencer dedicated to fault response sequences: ground sequences cannot block a fault response
+  @ Command sequencer reserved for fault response sequences, so that a ground sequence on another sequencer cannot
+  @ block a fault response. It remains commandable from the ground: running or cancelling a sequence on it by hand
+  @ during a response fails that response's step.
   instance fpSeq: Svc.CmdSequencer base id 0x10007000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \

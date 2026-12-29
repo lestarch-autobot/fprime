@@ -11,6 +11,7 @@
 #include <limits>
 
 #include "Fw/Prm/PrmExternalTypes.hpp"
+#include "Os/Mutex.hpp"
 #include "Svc/FaultProtection/FaultConfig/FppConstantsAc.hpp"
 #include "Svc/FaultProtection/FaultManager/FaultManagerComponentAc.hpp"
 #include "Svc/FaultProtection/FaultManager/ResponseDefinitionTableArrayAc.hpp"
@@ -21,6 +22,8 @@ namespace Svc {
 namespace FaultProtection {
 
 class FaultManager : public FaultManagerComponentBase, public Fw::ParamExternalDelegate {
+    friend class FaultManagerTester;
+
   public:
     //! Sentinel index meaning "no active response"
     static constexpr FwSizeType NO_ACTIVE_INDEX = std::numeric_limits<FwSizeType>::max();
@@ -48,7 +51,7 @@ class FaultManager : public FaultManagerComponentBase, public Fw::ParamExternalD
     // ----------------------------------------------------------------------
 
     //! Construct FaultManager object
-    FaultManager(const char* const compName  //!< The component name
+    explicit FaultManager(const char* const compName  //!< The component name
     );
 
     //! Destroy FaultManager object
@@ -174,12 +177,13 @@ class FaultManager : public FaultManagerComponentBase, public Fw::ParamExternalD
         Svc_FaultProtection_FaultManagerStateMachine::Signal signal  //!< The signal
         ) override;
 
-    //! Implementation for action tickStep of state machine Svc_FaultProtection_FaultManagerStateMachine
+    //! Implementation for action auditLatches of state machine Svc_FaultProtection_FaultManagerStateMachine
     void Svc_FaultProtection_FaultManagerStateMachine_action_auditLatches(
         SmId smId,                                                   //!< The state machine id
         Svc_FaultProtection_FaultManagerStateMachine::Signal signal  //!< The signal
         ) override;
 
+    //! Implementation for action tickStep of state machine Svc_FaultProtection_FaultManagerStateMachine
     void Svc_FaultProtection_FaultManagerStateMachine_action_tickStep(
         SmId smId,                                                   //!< The state machine id
         Svc_FaultProtection_FaultManagerStateMachine::Signal signal  //!< The signal
@@ -216,8 +220,28 @@ class FaultManager : public FaultManagerComponentBase, public Fw::ParamExternalD
     ) const override;
 
     // ----------------------------------------------------------------------
+    // Overflow hook implementations for internal state machines
+    // ----------------------------------------------------------------------
+
+    //! Overflow hook implementation for faultManagerStateMachine
+    //!
+    //! Called on the component's thread when a signal is sent to a full queue. A Step* signal is remembered and sent
+    //! again on the next tick; a Preempt is raised again by the next tick's latch audit; a Tick is replaced by the
+    //! next.
+    void faultManagerStateMachine_stateMachineOverflowHook(SmId smId,                    //!< The state machine ID
+                                                           FwEnumStoreType signal,       //!< The signal
+                                                           Fw::SerialBufferBase& buffer  //!< The message buffer
+                                                           ) override;
+
+    // ----------------------------------------------------------------------
     // Helpers
     // ----------------------------------------------------------------------
+
+    //! Send again the Step* signal lost to a full queue (if any)
+    void resendLostStepSignal();
+
+    //! Apply parameter tables staged by the parameter delegate. Called on the component's thread while IDLE.
+    void applyStagedTables();
 
     //! Signal Preempt by `fault` unless a Preempt is already pending
     void preempt(const FaultConfig::Fault& fault);
@@ -277,8 +301,21 @@ class FaultManager : public FaultManagerComponentBase, public Fw::ParamExternalD
     //! Step definitions (immutable configuration)
     const StepDefinitionTable m_step_definition_table;
 
+    //! Guards the parameter tables against the parameter delegate, which runs on its caller's thread. The component's
+    //! thread is the only writer of the active tables and reads them without the lock.
+    mutable Os::Mutex m_table_lock;
+    FaultResponseTable m_staged_fault_parameter;   //!< FAULT_RESPONSE_TABLE awaiting application
+    ResponsesEnabled m_staged_response_parameter;  //!< RESPONSE_TABLE awaiting application
+    StepFailureModes m_staged_step_parameter;      //!< STEP_TABLE awaiting application
+    bool m_fault_parameter_staged;                 //!< m_staged_fault_parameter holds a table to apply
+    bool m_response_parameter_staged;              //!< m_staged_response_parameter holds a table to apply
+    bool m_step_parameter_staged;                  //!< m_staged_step_parameter holds a table to apply
+
     //! State governed by the state machine
     GovernedState m_sm_state;
+
+    bool m_step_signal_lost;             //!< A Step* signal was lost to a full queue and awaits resending
+    FwEnumStoreType m_lost_step_signal;  //!< The Step* signal to send again
 
     FwSizeType m_faults_reported;      //!< Count of faults reported and latched
     FwSizeType m_faults_ignored;       //!< Count of faults reported but ignored

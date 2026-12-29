@@ -31,6 +31,12 @@ TEST(OffNominal, Busy) {
     tester.testBusy();
 }
 
+TEST(OffNominal, CancelThenDispatch) {
+    COMMENT("A step dispatched after a cancel is not given the canceled sequence's status");
+    Svc::FaultProtection::SequenceResponderTester tester;
+    tester.testCancelThenDispatch();
+}
+
 TEST(OffNominal, Cancel) {
     COMMENT("Cancel stops the running sequence and suppresses its completion");
     Svc::FaultProtection::SequenceResponderTester tester;

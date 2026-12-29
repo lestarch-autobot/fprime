@@ -24,7 +24,7 @@ class FatalToFault : public FatalToFaultComponentBase {
     // ----------------------------------------------------------------------
 
     //! Construct FatalToFault object
-    FatalToFault(const char* const compName  //!< The component name
+    explicit FatalToFault(const char* const compName  //!< The component name
     );
 
     //! Destroy FatalToFault object

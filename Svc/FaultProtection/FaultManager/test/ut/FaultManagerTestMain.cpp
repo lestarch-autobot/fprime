@@ -185,6 +185,11 @@ TEST(FaultManagerVariants, FlappingReporter) {
     tester.testFlappingReporter();
 }
 
+TEST(FaultManagerVariants, QueueFullStepSignalResent) {
+    Svc::FaultProtection::FaultManagerTester tester;
+    tester.testQueueFullStepSignalResent();
+}
+
 TEST(FaultManagerVariants, QueueFullSignalAsserts) {
     Svc::FaultProtection::FaultManagerTester tester;
     tester.testQueueFullSignalAsserts();

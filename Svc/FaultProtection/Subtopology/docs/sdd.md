@@ -33,8 +33,10 @@ counted in calls of the respective run port: choose the rate groups accordingly.
 The rate groups driving `faultManagerRun` and `rebootResponderRun` must stay alive while a fault response runs. In
 particular, `FatalToFault` parks the asserting thread; a FATAL raised by a synchronous member of the rate group that
 drives either port stalls the ordered reboot, which then ends through `FatalToFault`'s fallback instead (see the
-[FatalToFault SDD](../../FatalToFault/docs/sdd.md)). Prefer a rate group whose other members are active (queued)
-components, or a dedicated one.
+[FatalToFault SDD](../../FatalToFault/docs/sdd.md)). An asynchronous member does not avoid this: an input port
+whose queue-full behavior is `assert` (the default) raises its FATAL on the invoking rate group's thread. Use a
+dedicated rate group, or one whose other members cannot assert on the rate group's thread (inputs declared `drop`
+or `hook`).
 
 ## 3. Deployment wiring
 

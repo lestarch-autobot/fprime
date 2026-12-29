@@ -21,7 +21,7 @@ class SequenceResponder final : public SequenceResponderComponentBase {
     // ----------------------------------------------------------------------
 
     //! Construct SequenceResponder object
-    SequenceResponder(const char* const compName  //!< The component name
+    explicit SequenceResponder(const char* const compName  //!< The component name
     );
 
     //! Destroy SequenceResponder object
@@ -69,6 +69,7 @@ class SequenceResponder final : public SequenceResponderComponentBase {
 
     Fw::FileNameString m_directory;           //!< Directory containing step sequences
     bool m_active;                            //!< A step's sequence is running
+    U8 m_cancels_pending;                     //!< Canceled sequences whose completion is still to arrive
     FaultConfig::Response m_active_response;  //!< Response of the running step
     FaultConfig::Step m_active_step;          //!< Running step
 };

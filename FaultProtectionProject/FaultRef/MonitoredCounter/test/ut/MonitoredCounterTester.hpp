@@ -4,8 +4,8 @@
 // \brief  hpp file for MonitoredCounter component test harness implementation class
 // ======================================================================
 
-#ifndef Ref_MonitoredCounterTester_HPP
-#define Ref_MonitoredCounterTester_HPP
+#ifndef FaultRef_MonitoredCounterTester_HPP
+#define FaultRef_MonitoredCounterTester_HPP
 
 #include "FaultRef/MonitoredCounter/MonitoredCounter.hpp"
 #include "FaultRef/MonitoredCounter/MonitoredCounterGTestBase.hpp"

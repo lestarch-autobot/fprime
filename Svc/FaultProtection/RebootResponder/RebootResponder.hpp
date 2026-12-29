@@ -23,7 +23,7 @@ class RebootResponder : public RebootResponderComponentBase {
     // ----------------------------------------------------------------------
 
     //! Construct RebootResponder object
-    RebootResponder(const char* const compName  //!< The component name
+    explicit RebootResponder(const char* const compName  //!< The component name
     );
 
     //! Destroy RebootResponder object

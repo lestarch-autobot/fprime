@@ -54,8 +54,8 @@ namespace FaultRef {
  * deployment specifies hostname and port fields, which are derived by command line inputs.
  */
 struct TopologyState {
-    const char* hostname;                                    //!< Hostname for TCP communication
-    U16 port;                                                //!< Port for TCP communication
+    const char* hostname = nullptr;                          //!< Hostname for TCP communication
+    U16 port = 0;                                            //!< Port for TCP communication
     CdhCore::SubtopologyState cdhCore;                       //!< Subtopology state for CdhCore
     ComCcsds::SubtopologyState comCcsds;                     //!< Subtopology state for ComCcsds
     FileHandling::SubtopologyState fileHandling;             //!< Subtopology state for FileHandling

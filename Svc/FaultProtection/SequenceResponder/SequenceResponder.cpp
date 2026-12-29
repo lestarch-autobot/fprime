@@ -6,6 +6,8 @@
 
 #include "Svc/FaultProtection/SequenceResponder/SequenceResponder.hpp"
 
+#include <limits>
+
 #include "Fw/Types/String.hpp"
 #include "Fw/Types/StringUtils.hpp"
 #include "Svc/Seq/SeqArgsSerializableAc.hpp"
@@ -22,13 +24,14 @@ SequenceResponder ::SequenceResponder(const char* const compName)
     : SequenceResponderComponentBase(compName),
       m_directory("."),
       m_active(false),
+      m_cancels_pending(0),
       m_active_response(),
       m_active_step(FaultConfig::Step::SKIP) {}
 
 SequenceResponder ::~SequenceResponder() {}
 
 void SequenceResponder ::configure(const Fw::StringBase& directory) {
-    // The directory must leave room for the longest step name; a configuration that cannot is a deployment error
+    // The directory itself must fit; whether "<directory>/<step>.seq" fits is checked when a step is dispatched
     FW_ASSERT(directory.length() < this->m_directory.getCapacity(), static_cast<FwAssertArgType>(directory.length()));
     this->m_directory = directory;
 }
@@ -61,10 +64,15 @@ void SequenceResponder ::faultResponseCancel_handler(FwIndexType portNum) {
     const bool was_active = this->m_active;
     const FaultConfig::Response response = this->m_active_response;
     const FaultConfig::Step step = this->m_active_step;
-    // Clear the active step first: the sequencer's cancellation status is then ignored rather than forwarded
     this->m_active = false;
     if (was_active) {
         this->log_ACTIVITY_HI_SequenceCanceled(step, response);
+        // The sequencer reports exactly one completion for the sequence being canceled (the cancellation, or the
+        // sequence's own end when it wins the race), and reports it before that of any sequence requested later.
+        // Counting it lets seqDoneIn discard it rather than attribute it to a step dispatched in the meantime.
+        if (this->m_cancels_pending < std::numeric_limits<U8>::max()) {
+            this->m_cancels_pending++;
+        }
         if (this->isConnected_seqCancelOut_OutputPort(0)) {
             this->seqCancelOut_out(0);
         }
@@ -102,6 +110,12 @@ void SequenceResponder ::seqDoneIn_handler(FwIndexType portNum,
                                            FwOpcodeType opCode,
                                            U32 cmdSeq,
                                            const Fw::CmdResponse& response) {
+    // Completions arrive in the order the sequences were requested: those of canceled sequences come first
+    if (this->m_cancels_pending > 0) {
+        this->m_cancels_pending--;
+        this->log_WARNING_LO_UnexpectedSequenceDone(response);
+        return;
+    }
     const bool was_active = this->m_active;
     const FaultConfig::Response active_response = this->m_active_response;
     const FaultConfig::Step active_step = this->m_active_step;

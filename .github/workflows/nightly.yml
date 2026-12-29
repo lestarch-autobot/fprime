@@ -50,6 +50,7 @@ env:
     markdown-link-check.yml                     # Check Markdown links
     python-format.yml                           # Format Python
     external-ci.yml                             # External CI (the fprime-community repositories that block a PR)
+    fault-ref.yml                               # FaultRef
     framework.yml                               # Framework
     ref.yml                                     # Ref
 
@@ -58,7 +59,7 @@ jobs:
     name: "Start the nightly workflows"
     if: github.repository == 'nasa/fprime' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 75  # 25 workflows, each up to 150 s of retries
+    timeout-minutes: 75  # 26 workflows, each up to 150 s of retries
     outputs:
       since: ${{ steps.since.outputs.since }}
     steps:

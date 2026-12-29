@@ -46,14 +46,9 @@ continuous demonstration of fault → response → correction visible in events 
 
 ## 3. Running the demonstration
 
-Compile the response sequences against the deployment dictionary into the directory configured in
-`FaultRefTopology.cpp` (`/tmp/fp-seq`, separate from the file-uplink directory; world-shared like other `/tmp`
-paths, whereas a flight deployment would use a directory only it can write):
-
-```
-fprime-seqgen --dictionary <dict> FaultRef/sequences/RESET_COUNT_SEQUENCE.seq /tmp/fp-seq/RESET_COUNT_SEQUENCE.seq
-fprime-seqgen --dictionary <dict> FaultRef/sequences/ACKNOWLEDGE_SEQUENCE.seq /tmp/fp-seq/ACKNOWLEDGE_SEQUENCE.seq
-```
+Build the deployment: the build compiles the response sequences in `FaultRef/sequences/` into `bin/fault-seq/`
+beside the deployment binary, the directory configured in `FaultRefTopology.cpp` (see the
+[FaultRef README](../../README.md)).
 
 Then run `fprime-gds`, send `FaultRef.monitoredCounter.SET_MONITORING ENABLED`, and watch the `FaultRef.monitoredCounter`, `Svc.FaultProtection.faultManager`,
 `Svc.FaultProtection.sequenceResponder`, and `FaultRef.fpSeq` events. The integration tests in `FaultRef/test/int/test_fault_protection.py`

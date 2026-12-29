@@ -20,11 +20,12 @@ using namespace FaultRef;
 
 // Size of the buffer the fault response sequencer loads sequences into
 static constexpr FwSizeType SEQUENCER_BUFFER_SIZE = 5 * 1024;
-// Directory holding fault response sequences (<directory>/<step name>.seq); separate from the uplink sandbox so that
-// uplinked files cannot replace a fault response. A flight deployment uses a directory only it can write; this demo
-// path is world-shared.
+// Directory holding fault response sequences (<directory>/<step name>.seq), relative to the working directory. The
+// build compiles FaultRef/sequences/ into bin/fault-seq, so the deployment is run from its bin directory (as
+// fprime-gds does). The directory is deployment-owned and is not the file-uplink destination; a flight deployment
+// uses a directory only it can write.
 // Kept short: CmdSequencer bounds "<directory>/<step>.seq" to FW_CMD_STRING_MAX_SIZE (40) characters
-static const char* const FAULT_SEQUENCE_DIRECTORY = "/tmp/fp-seq";
+static const char* const FAULT_SEQUENCE_DIRECTORY = "fault-seq";
 // Interval the asserting thread is parked after a FATAL before the abort fallback; covers the response countdown
 // (2 s), the reboot delay (one 0.5 Hz tick), and downlink of the announcement
 static const Fw::TimeInterval FATAL_FALLBACK_DELAY(20, 0);

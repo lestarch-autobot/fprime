@@ -23,7 +23,15 @@ FaultManager ::FaultManager(const char* const compName)
       m_step_parameter(),
       m_response_definition_table(),
       m_step_definition_table(),
+      m_staged_fault_parameter(),
+      m_staged_response_parameter(),
+      m_staged_step_parameter(),
+      m_fault_parameter_staged(false),
+      m_response_parameter_staged(false),
+      m_step_parameter_staged(false),
       m_sm_state(),
+      m_step_signal_lost(false),
+      m_lost_step_signal(0),
       m_faults_reported(0),
       m_faults_ignored(0),
       m_responses_completed(0),
@@ -66,7 +74,10 @@ void FaultManager ::run_handler(FwIndexType portNum, U32 context) {
     // Ignored-report events are throttled per tick: a flapping reporter is bounded without being silenced forever
     this->log_WARNING_LO_FaultIgnored_ThrottleClear();
     this->log_WARNING_LO_FaultDisabled_ThrottleClear();
+    this->log_WARNING_LO_FaultDisabledOnAudit_ThrottleClear();
     this->log_WARNING_HI_FaultInvalid_ThrottleClear();
+    this->applyStagedTables();
+    this->resendLostStepSignal();
     this->faultManagerStateMachine_sendSignal_Tick();
 }
 
@@ -81,7 +92,9 @@ void FaultManager ::stepCompletionIn_handler(FwIndexType portNum,
         (this->m_response_definition_table[this->m_sm_state.active_response_index].get_response() == response);
     const bool matches_step =
         (this->m_sm_state.active_step != FaultConfig::Step::SKIP) && (this->m_sm_state.active_step == step);
-    if (in_step && matches_response && matches_step) {
+    // A completion arriving behind a queued Preempt belongs to the response being left: its step signal would be
+    // applied to the response selected next
+    if (in_step && matches_response && matches_step && (not this->m_sm_state.preempt_pending)) {
         this->handleStepResult(status);
     } else {
         this->log_WARNING_HI_UnexpectedStepCompleted(step, response);
@@ -145,9 +158,22 @@ void FaultManager ::SET_FAULT_ENABLED_cmdHandler(FwOpcodeType opCode,
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
-    this->m_fault_parameter[index].set_enabled(enabled);
-    // A report made while disabled (or whose announcement was dropped) must not trigger a response on re-enabling
-    this->m_sm_state.latched_fault_reports[fault.e] = false;
+    const bool was_enabled = (this->m_fault_parameter[index].get_enabled() == Fw::Enabled::ENABLED);
+    {
+        Os::ScopeLock lock(this->m_table_lock);
+        this->m_fault_parameter[index].set_enabled(enabled);
+        // A table awaiting application must not undo this command
+        for (FwSizeType i = 0; this->m_fault_parameter_staged && (i < FaultResponseTable::SIZE); i++) {
+            if (this->m_staged_fault_parameter[i].get_fault() == fault) {
+                this->m_staged_fault_parameter[i].set_enabled(enabled);
+            }
+        }
+    }
+    // A report made while disabled (or whose announcement was dropped) must not trigger a response on re-enabling.
+    // Re-sending ENABLED for an enabled fault keeps a pending report.
+    if ((not was_enabled) || (enabled != Fw::Enabled::ENABLED)) {
+        this->m_sm_state.latched_fault_reports[fault.e] = false;
+    }
     this->log_ACTIVITY_HI_FaultEnabledSet(fault, enabled);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
@@ -161,7 +187,13 @@ void FaultManager ::SET_RESPONSE_ENABLED_cmdHandler(FwOpcodeType opCode,
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
-    this->m_response_parameter[response.e] = enabled;
+    {
+        Os::ScopeLock lock(this->m_table_lock);
+        this->m_response_parameter[response.e] = enabled;
+        if (this->m_response_parameter_staged) {
+            this->m_staged_response_parameter[response.e] = enabled;
+        }
+    }
     this->log_ACTIVITY_HI_ResponseEnabledSet(response, enabled);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
@@ -175,7 +207,13 @@ void FaultManager ::UPDATE_STEP_FAILURE_MODE_cmdHandler(FwOpcodeType opCode,
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
-    this->m_step_parameter[step.e] = failureMode;
+    {
+        Os::ScopeLock lock(this->m_table_lock);
+        this->m_step_parameter[step.e] = failureMode;
+        if (this->m_step_parameter_staged) {
+            this->m_staged_step_parameter[step.e] = failureMode;
+        }
+    }
     this->log_ACTIVITY_HI_StepFailureModeSet(step, failureMode);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
@@ -188,7 +226,8 @@ Fw::SerializeStatus FaultManager ::deserializeParam(const FwPrmIdType base_id,
                                                     const FwPrmIdType local_id,
                                                     const Fw::ParamValid prmStat,
                                                     Fw::SerialBufferBase& buff) {
-    // Deserialize into a scratch copy such that a malformed parameter leaves the active table untouched
+    // This runs on the caller's thread (command dispatcher, parameter loading). Deserialize into a scratch copy such
+    // that a malformed parameter is discarded, then stage the table for the component's thread to apply.
     Fw::SerializeStatus status = Fw::SerializeStatus::FW_DESERIALIZE_FORMAT_ERROR;
     switch (local_id) {
         case PARAMID_FAULT_RESPONSE_TABLE: {
@@ -200,7 +239,9 @@ Fw::SerializeStatus FaultManager ::deserializeParam(const FwPrmIdType base_id,
             // Applied for stored (VALID) and model-default (DEFAULT) values; an INVALID store is ignored
             if ((status == Fw::FW_SERIALIZE_OK) &&
                 ((prmStat == Fw::ParamValid::VALID) || (prmStat == Fw::ParamValid::DEFAULT))) {
-                this->m_fault_parameter = table;
+                Os::ScopeLock lock(this->m_table_lock);
+                this->m_staged_fault_parameter = table;
+                this->m_fault_parameter_staged = true;
             }
             break;
         }
@@ -210,7 +251,9 @@ Fw::SerializeStatus FaultManager ::deserializeParam(const FwPrmIdType base_id,
             // The model default (all enabled) equals the construction-time table and only serves to make the
             // parameter valid for PRM_SAVE: only a stored (VALID) table is applied
             if ((status == Fw::FW_SERIALIZE_OK) && (prmStat == Fw::ParamValid::VALID)) {
-                this->m_response_parameter = table;
+                Os::ScopeLock lock(this->m_table_lock);
+                this->m_staged_response_parameter = table;
+                this->m_response_parameter_staged = true;
             }
             break;
         }
@@ -220,7 +263,9 @@ Fw::SerializeStatus FaultManager ::deserializeParam(const FwPrmIdType base_id,
             // The model default only makes the parameter valid for PRM_SAVE: when nothing is stored, the step
             // definition table (loaded at construction) remains in force
             if ((status == Fw::FW_SERIALIZE_OK) && (prmStat == Fw::ParamValid::VALID)) {
-                this->m_step_parameter = table;
+                Os::ScopeLock lock(this->m_table_lock);
+                this->m_staged_step_parameter = table;
+                this->m_step_parameter_staged = true;
             }
             break;
         }
@@ -235,15 +280,21 @@ Fw::SerializeStatus FaultManager ::serializeParam(const FwPrmIdType base_id,
                                                   const FwPrmIdType local_id,
                                                   Fw::SerialBufferBase& buff) const {
     Fw::SerializeStatus status = Fw::SerializeStatus::FW_SERIALIZE_FORMAT_ERROR;
+    // A table awaiting application is the value most recently set
+    Os::ScopeLock lock(this->m_table_lock);
     switch (local_id) {
         case PARAMID_FAULT_RESPONSE_TABLE:
-            status = this->m_fault_parameter.serializeTo(buff);
+            status = (this->m_fault_parameter_staged ? this->m_staged_fault_parameter : this->m_fault_parameter)
+                         .serializeTo(buff);
             break;
         case PARAMID_RESPONSE_TABLE:
-            status = this->m_response_parameter.serializeTo(buff);
+            status =
+                (this->m_response_parameter_staged ? this->m_staged_response_parameter : this->m_response_parameter)
+                    .serializeTo(buff);
             break;
         case PARAMID_STEP_TABLE:
-            status = this->m_step_parameter.serializeTo(buff);
+            status = (this->m_step_parameter_staged ? this->m_staged_step_parameter : this->m_step_parameter)
+                         .serializeTo(buff);
             break;
         default:
             FW_ASSERT(0, static_cast<FwAssertArgType>(local_id));
@@ -299,8 +350,9 @@ void FaultManager ::Svc_FaultProtection_FaultManagerStateMachine_action_selectRe
         this->m_sm_state.active_response_index = this->responseToResponseEntryIndex(entry.get_response());
         if (this->m_sm_state.active_response_index == NO_ACTIVE_INDEX) {
             // Configuration error: a fault maps to an undefined response. Drop the report rather than loop forever.
-            Fw::Logger::log("[CRITICAL] FaultManager: fault %d maps to undefined response %d; report discarded\n",
-                            static_cast<int>(entry.get_fault()), static_cast<int>(entry.get_response()));
+            Fw::Logger::log("[CRITICAL] FaultManager: fault %" PRI_U8 " maps to undefined response %" PRI_U8
+                            "; report discarded\n",
+                            static_cast<U8>(entry.get_fault()), static_cast<U8>(entry.get_response()));
             this->m_sm_state.latched_fault_reports[entry.get_fault()] = false;
             this->m_sm_state.active_fault_index = NO_ACTIVE_INDEX;
         } else {
@@ -391,7 +443,8 @@ void FaultManager ::Svc_FaultProtection_FaultManagerStateMachine_action_dispatch
             this->log_WARNING_HI_StepPortUnconnected(step, port);
         }
     } else {
-        Fw::Logger::log("[CRITICAL] FaultManager: step %d has no step definition entry\n", static_cast<int>(step.e));
+        Fw::Logger::log("[CRITICAL] FaultManager: step %" PRI_U8 " has no step definition entry\n",
+                        static_cast<U8>(step.e));
     }
     if (not dispatched) {
         this->handleStepResult(Fw::Success::FAILURE);
@@ -418,7 +471,7 @@ void FaultManager ::Svc_FaultProtection_FaultManagerStateMachine_action_auditLat
         if (entry.get_enabled() != Fw::Enabled::ENABLED) {
             // Its handleReport message was dropped: discard the report as the handler would have
             this->m_sm_state.latched_fault_reports[fault.e] = false;
-            this->log_WARNING_LO_FaultDisabled(fault);
+            this->log_WARNING_LO_FaultDisabledOnAudit(fault);
             this->m_faults_ignored++;
             this->writeTelemetry();
         } else if (responding && (entry.get_precedence() > active_precedence) &&
@@ -495,8 +548,75 @@ bool FaultManager ::Svc_FaultProtection_FaultManagerStateMachine_guard_responseD
 }
 
 // ----------------------------------------------------------------------
+// Overflow hook implementations for internal state machines
+// ----------------------------------------------------------------------
+
+void FaultManager ::faultManagerStateMachine_stateMachineOverflowHook(SmId smId,
+                                                                      FwEnumStoreType signal,
+                                                                      Fw::SerialBufferBase& buffer) {
+    using Signal = Svc_FaultProtection_FaultManagerStateMachine::Signal;
+    switch (signal) {
+        case static_cast<FwEnumStoreType>(Signal::StepSuccessful):
+        case static_cast<FwEnumStoreType>(Signal::StepFailed):
+        case static_cast<FwEnumStoreType>(Signal::StepDeferredFailure):
+            // The step result is already recorded: only the transition is outstanding
+            this->m_step_signal_lost = true;
+            this->m_lost_step_signal = signal;
+            break;
+        case static_cast<FwEnumStoreType>(Signal::Preempt):
+            // The latch stays set: the next tick's audit preempts again
+            this->m_sm_state.preempt_pending = false;
+            break;
+        default:
+            // Tick: the next tick replaces it
+            break;
+    }
+}
+
+// ----------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------
+
+void FaultManager ::resendLostStepSignal() {
+    using Signal = Svc_FaultProtection_FaultManagerStateMachine::Signal;
+    if (not this->m_step_signal_lost) {
+        return;
+    }
+    // Cleared first: the hook sets it again when this send is lost as well
+    this->m_step_signal_lost = false;
+    switch (this->m_lost_step_signal) {
+        case static_cast<FwEnumStoreType>(Signal::StepSuccessful):
+            this->faultManagerStateMachine_sendSignal_StepSuccessful();
+            break;
+        case static_cast<FwEnumStoreType>(Signal::StepDeferredFailure):
+            this->faultManagerStateMachine_sendSignal_StepDeferredFailure();
+            break;
+        case static_cast<FwEnumStoreType>(Signal::StepFailed):
+        default:
+            this->faultManagerStateMachine_sendSignal_StepFailed();
+            break;
+    }
+}
+
+void FaultManager ::applyStagedTables() {
+    // A table is never changed under a selected response: its indices refer to the active tables
+    if (this->faultManagerStateMachine_getState() != Svc_FaultProtection_FaultManagerStateMachine::State::IDLE) {
+        return;
+    }
+    Os::ScopeLock lock(this->m_table_lock);
+    if (this->m_fault_parameter_staged) {
+        this->m_fault_parameter = this->m_staged_fault_parameter;
+        this->m_fault_parameter_staged = false;
+    }
+    if (this->m_response_parameter_staged) {
+        this->m_response_parameter = this->m_staged_response_parameter;
+        this->m_response_parameter_staged = false;
+    }
+    if (this->m_step_parameter_staged) {
+        this->m_step_parameter = this->m_staged_step_parameter;
+        this->m_step_parameter_staged = false;
+    }
+}
 
 void FaultManager ::preempt(const FaultConfig::Fault& fault) {
     if (not this->m_sm_state.preempt_pending) {
@@ -623,11 +743,15 @@ bool FaultManager ::isConfiguredStep(const FaultConfig::Step& step) {
 }
 
 bool FaultManager ::isValidFaultTable(const FaultResponseTable& table) {
+    // Each fault must appear in exactly one entry: a fault without an entry would be discarded as disabled
+    bool seen[FaultConfig::Fault::NUM_FAULTS] = {};
     for (FwSizeType i = 0; i < FaultResponseTable::SIZE; i++) {
-        if ((not FaultManager::isConfiguredFault(table[i].get_fault())) ||
-            (not FaultManager::isConfiguredResponse(table[i].get_response()))) {
+        const FaultConfig::Fault fault = table[i].get_fault();
+        if ((not FaultManager::isConfiguredFault(fault)) ||
+            (not FaultManager::isConfiguredResponse(table[i].get_response())) || seen[fault.e]) {
             return false;
         }
+        seen[fault.e] = true;
     }
     return true;
 }

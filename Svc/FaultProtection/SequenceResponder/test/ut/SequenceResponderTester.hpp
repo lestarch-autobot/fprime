@@ -57,6 +57,9 @@ class SequenceResponderTester final : public SequenceResponderGTestBase {
     //! Cancel stops the running sequence and suppresses its completion
     void testCancel();
 
+    //! A step dispatched after a cancel is not given the canceled sequence's status
+    void testCancelThenDispatch();
+
     //! Cancel and sequence completion with nothing running are harmless
     void testIdleInputs();
 

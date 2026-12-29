@@ -4,8 +4,8 @@
 // \brief  hpp file for MonitoredCounter component implementation class
 // ======================================================================
 
-#ifndef Ref_MonitoredCounter_HPP
-#define Ref_MonitoredCounter_HPP
+#ifndef FaultRef_MonitoredCounter_HPP
+#define FaultRef_MonitoredCounter_HPP
 
 #include "FaultRef/MonitoredCounter/MonitoredCounterComponentAc.hpp"
 

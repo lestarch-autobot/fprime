@@ -45,8 +45,8 @@ void RebootResponder ::faultResponseDispatch_handler(FwIndexType portNum,
                                                      const FaultConfig::Step& step,
                                                      const FaultConfig::Context& context) {
     this->log_WARNING_HI_RebootRequested(response, step);
-    Fw::Logger::log("RebootResponder: hard reboot requested by response %d step %d\n", static_cast<int>(response.e),
-                    static_cast<int>(step.e));
+    Fw::Logger::log("RebootResponder: hard reboot requested by response %" PRI_U8 " step %" PRI_U8 "\n",
+                    static_cast<U8>(response.e), static_cast<U8>(step.e));
     // A reboot already pending is not restarted: the earliest request sets the deadline
     if (not this->m_pending) {
         this->m_pending = true;

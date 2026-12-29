@@ -137,6 +137,17 @@ void FaultManagerTester ::testFaultDisabled() {
     this->assertNotDispatched();
     this->clearHistory();
 
+    // The event is throttled within a tick and the throttle is cleared by the next tick
+    for (FwSizeType i = 0; i < 2 * FaultManager::EVENTID_FAULTDISABLED_THROTTLE; i++) {
+        this->report(FATAL);
+    }
+    ASSERT_EVENTS_FaultDisabled_SIZE(FaultManager::EVENTID_FAULTDISABLED_THROTTLE);
+    this->clearHistory();
+    this->tick(1);
+    this->report(FATAL);
+    ASSERT_EVENTS_FaultDisabled_SIZE(1);
+    this->clearHistory();
+
     // Disabled faults do not stay latched: re-enabling then reporting responds normally
     this->sendCommandSetFaultEnabled(FATAL, Fw::Enabled::ENABLED, Fw::CmdResponse::OK);
     this->clearHistory();
@@ -329,6 +340,9 @@ void FaultManagerTester ::testResponseFailureNoRecursion() {
     ASSERT_EVENTS_ResponseFailed(0, REBOOT_RESPONSE, FAILURE);
     ASSERT_EVENTS_FaultReported_SIZE(0);
     ASSERT_EVENTS_FaultIgnored_SIZE(0);
+    // Nothing is left to escalate to: the terminal event is emitted
+    ASSERT_EVENTS_EscalationExhausted_SIZE(1);
+    ASSERT_EVENTS_EscalationExhausted(0, REBOOT_RESPONSE);
     this->clearHistory();
     this->tick(TICKS_TO_RESPONSE);
     this->assertNotDispatched();
@@ -785,8 +799,9 @@ void FaultManagerTester ::testDisabledReportDroppedFromQueue() {
     this->invoke_to_reportIn(0, FATAL);
     this->drainQueue();
     // The tick audit discards the report of the disabled fault as the dropped handler would have
-    ASSERT_EVENTS_FaultDisabled_SIZE(1);
-    ASSERT_EVENTS_FaultDisabled(0, FATAL);
+    ASSERT_EVENTS_FaultDisabled_SIZE(0);
+    ASSERT_EVENTS_FaultDisabledOnAudit_SIZE(1);
+    ASSERT_EVENTS_FaultDisabledOnAudit(0, FATAL);
     this->assertNotDispatched();
     this->clearHistory();
 
@@ -810,6 +825,13 @@ void FaultManagerTester ::assertDispatched(const FaultConfig::Port& port,
     ASSERT_EQ(this->fromPortHistory_stepDispatchOut->size(), 1) << "expected exactly one step dispatch";
     ASSERT_EQ(this->fromPortHistory_stepDispatchOut->at(0).response, response);
     ASSERT_EQ(this->fromPortHistory_stepDispatchOut->at(0).step, step);
+    // The step's project context is forwarded from the step definition table
+    for (FwSizeType i = 0; i < StepDefinitionTable::SIZE; i++) {
+        if (this->component.m_step_definition_table[i].get_step() == step) {
+            ASSERT_EQ(this->fromPortHistory_stepDispatchOut->at(0).context,
+                      this->component.m_step_definition_table[i].get_context());
+        }
+    }
     ASSERT_EQ(this->m_last_dispatch_port, static_cast<FwIndexType>(port.e));
     this->clearFromPortHistory();
 }
@@ -1236,16 +1258,34 @@ void FaultManagerTester ::testQueueFullSignalAsserts() {
     ASSERT_EQ(this->component.doDispatch(), Fw::QueuedComponentBase::MSG_DISPATCH_OK);
     hook.deregisterHook();
     this->m_fill_queue_on_report = false;
-    ASSERT_EQ(hook.count(), 1u);
-    // The preemption was lost: the active step was never cancelled
+    // The overflow hook takes the lost signal: nothing asserts and the active step is not yet cancelled
+    ASSERT_EQ(hook.count(), 0u);
+    ASSERT_FALSE(this->component.m_sm_state.preempt_pending);
     ASSERT_EVENTS_ResponsePreempted_SIZE(0);
     ASSERT_from_stepCancelOut_SIZE(0);
+    // The latch audit of a following tick raises the preemption again
     this->drainQueue();
-    ASSERT_EVENTS_ResponsePreempted_SIZE(0);
+    this->tick(1);
+    ASSERT_EVENTS_ResponsePreempted_SIZE(1);
+    ASSERT_EVENTS_ResponsePreempted(0, SEQUENCE_RESPONSE, FATAL, FAILURE);
+    ASSERT_from_stepCancelOut_SIZE(1);
     this->clearHistory();
-    this->complete(Fw::Success::SUCCESS, SEQUENCE_RESPONSE, RUN_SEQUENCE);
-    ASSERT_EVENTS_ResponseCompleted(0, SEQUENCE_RESPONSE, FATAL);
     this->awaitPendingResponse(REBOOT_RESPONSE, FAILURE, REBOOT_PORT, REBOOT);
+}
+
+void FaultManagerTester ::testQueueFullStepSignalResent() {
+    this->reportAndDispatch(FATAL, REBOOT_PORT, REBOOT_RESPONSE, REBOOT);
+    // The completion is handled while the queue is full: the StepSuccessful signal goes to the overflow hook
+    this->fillQueue();
+    this->component.stepCompletionIn_handler(0, Fw::Success::SUCCESS, REBOOT_RESPONSE, REBOOT);
+    ASSERT_TRUE(this->component.m_step_signal_lost);
+    ASSERT_EVENTS_ResponseCompleted_SIZE(0);
+    // A later tick sends the signal again and the response completes instead of waiting forever
+    this->drainQueue();
+    this->tick(2);
+    ASSERT_FALSE(this->component.m_step_signal_lost);
+    ASSERT_EVENTS_ResponseCompleted_SIZE(1);
+    ASSERT_EVENTS_ResponseCompleted(0, REBOOT_RESPONSE, FATAL);
 }
 
 // ----------------------------------------------------------------------
@@ -1320,6 +1360,9 @@ void FaultManagerTester ::testParameterPersistence() {
     this->paramSend_FAULT_RESPONSE_TABLE(0, 15);
     this->dispatchAll(this->component);
     ASSERT_CMD_RESPONSE(0, FaultManager::OPCODE_FAULT_RESPONSE_TABLE_SET, 15, Fw::CmdResponse::OK);
+    this->clearHistory();
+    // Staged tables are applied by the component's thread on a tick
+    this->tick(1);
     this->clearHistory();
     // Effect: FATAL re-enabled and mapped to the (re-enabled) sequence response, whose step failure now defers
     this->reportAndDispatch(FATAL, SEQUENCE_PORT, SEQUENCE_RESPONSE, RUN_SEQUENCE);

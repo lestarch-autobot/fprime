@@ -1,6 +1,13 @@
+# Svc::FaultProtection::Interfaces
+
+Shared FPP interfaces for fault protection: `Reporter` (`faultOut`, reports a fault to `FaultManager`),
+`AsyncResponder` and `SyncResponder` (`faultResponseDispatch`, `faultResponseCancel`, `faultResponseComplete`),
+and the `MonitorMachine` state machine a reporter instantiates to track a monitored condition. One `cycle` of
+`MonitorMachine`:
+
 ```mermaid
 flowchart TD
-    TICK([tick]) --> DECIDE_PRE{precondition}
+    TICK([cycle]) --> DECIDE_PRE{precondition}
     DECIDE_PRE -- false --> SET_BLACK[set BLACK] --> END1([end])
     DECIDE_PRE -- true --> PERFORM_TEST{test}
     PERFORM_TEST -- false --> REDUCE_ERR[decrease error] --> SET_GREEN[GREEN] --> END2([end])

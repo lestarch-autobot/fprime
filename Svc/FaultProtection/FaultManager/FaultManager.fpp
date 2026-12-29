@@ -136,13 +136,13 @@ module FaultProtection {
                 @ When a step succeeds, check if the response is done
                 on StepSuccessful enter CHECK_RESPONSE
 
-                @ When a step fails, set response failure and return to CHECK_REPORT for new reports
+                @ When a step fails (the handler recorded the response failure before signalling), return to CHECK_REPORT
                 on StepFailed enter CHECK_REPORT
 
-                @ When a step defers failure, set the response failure, but continue with checking for more steps
+                @ When a step defers failure (recorded by the handler before signalling), continue with checking for more steps
                 on StepDeferredFailure enter CHECK_RESPONSE
 
-                @ When preempted, cancel the running step and return to CHECK_REPORT to select the new response
+                @ When preempted, return to CHECK_REPORT to select the new response; the RESPONSE exit action cancels the step
                 on Preempt enter CHECK_REPORT
             }
         }
@@ -154,8 +154,9 @@ module FaultProtection {
     @* FaultManagerStateMachine, which selects the response to the highest-precedence latched fault and dispatches the
     @* response's steps sequentially to the configured responder ports. Step completions arrive on `stepCompletionIn`.
     active component FaultManager {
-        @ Instantiate the FaultManagerStateMachine as the primary implementation mechanism for the FaultManager
-        state machine instance faultManagerStateMachine: FaultManagerStateMachine
+        @ Instantiate the FaultManagerStateMachine as the primary implementation mechanism for the FaultManager. A signal
+        @ sent to a full queue calls the overflow hook, which recovers it on a later tick, rather than asserting.
+        state machine instance faultManagerStateMachine: FaultManagerStateMachine hook
 
         @* Set a fault enabled state
         @*
@@ -212,6 +213,11 @@ module FaultProtection {
         @* Throttled per `run` tick: the throttle is cleared on each tick.
         event FaultDisabled(fault: FaultConfig.Fault) severity warning low format \
             "Fault {} reported and ignored: fault is disabled" throttle 5
+
+        @* Event indicating the tick audit discarded the latched report of a disabled fault: its handleReport message
+        @* was dropped on a full queue or had not yet been handled. Throttled per `run` tick.
+        event FaultDisabledOnAudit(fault: FaultConfig.Fault) severity warning low format \
+            "Fault {} report discarded by the tick audit: fault is disabled" throttle 5
 
         @* Event indicating a fault was reported with an ID outside the configured fault table.
         @* Throttled per `run` tick: the throttle is cleared on each tick.
@@ -298,7 +304,7 @@ module FaultProtection {
         @ Count of faults reported
         telemetry FaultsReported: FwSizeType
 
-        @ Count of faults ignored (duplicate, disabled, or invalid)
+        @ Count of fault reports ignored (already latched or disabled); invalid reports emit FaultInvalid only
         telemetry FaultsIgnored: FwSizeType
 
         @ Count of responses completed successfully

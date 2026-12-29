@@ -34,7 +34,8 @@ driving `faultManagerRun` or `rebootResponderRun`; a FATAL raised on one of thos
 member of rate group 1 or 2) ends the software through `fallback()` after the configured delay. The fallback is the
 designed terminal action for that case, not a defect, and the FATAL event itself is still downlinked since the
 event path is not tick driven. Deployments wanting the ordered reboot for such FATALs drive the two run ports from a
-rate group without synchronous members (see the [subtopology SDD](../../Subtopology/docs/sdd.md)).
+dedicated rate group, or one whose members cannot assert on its thread: no synchronous members, and no asynchronous
+inputs with the default `assert` queue-full behavior (see the [subtopology SDD](../../Subtopology/docs/sdd.md)).
 
 | Port          | Kind         | Type                         | Description                                             |
 | ------------- | ------------ | ---------------------------- | ------------------------------------------------------- |

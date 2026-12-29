@@ -53,6 +53,7 @@ on:
       - "Check Markdown links"
       - "Format Python"
       - "External CI"
+      - "FaultRef"
       - "Framework"
       - "Ref"
     types: [completed]

@@ -27,6 +27,7 @@ import pytest
 from fprime_gds.common.testing_fw import predicates
 
 from test_fault_protection import (
+    BINARY_DIRECTORY,
     SEQUENCE_DIRECTORY,
     SEQUENCE_SOURCES,
     STEPS,
@@ -47,7 +48,7 @@ REBOOT_EXIT_TIMEOUT = 20
 def process_running():
     return (
         subprocess.run(
-            ["pgrep", "-f", "build-artifacts/Linux/FaultRef/bin/FaultRef"],
+            ["pgrep", "-f", str(BINARY_DIRECTORY / "FaultRef")],
             capture_output=True,
         ).returncode
         == 0

@@ -5,16 +5,6 @@
 module Svc {
 module FaultProtection {
 
-    @* Failure handling mode
-    @*
-    @* Defines the different options for handling failure statuses returned by a Step dispatch. Each Step shall be
-    @* configured selecting how failures will be handled.
-    enum FailureMode {
-        IGNORE  @< IGNORE will ignore the error and continue with subsequent steps
-        DEFER   @< DEFER will trigger FAULT_RESPONSE_FAILURE after all steps have run
-        FAULT   @< FAULT will trigger FAULT_RESPONSE_FAILURE immediately
-    }
-
     @* Fault response table entry
     @*
     @* The Fault response table maps an incoming Fault to the appropriate Response. It configures precedence allowing

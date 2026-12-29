@@ -113,6 +113,28 @@ void SequenceResponderTester ::testCancel() {
     this->dispatch(REBOOT_RESPONSE, REBOOT, REBOOT_FILE);
 }
 
+void SequenceResponderTester ::testCancelThenDispatch() {
+    const FaultConfig::Response response(FaultConfig::Response::SEQUENCE_RESPONSE);
+    const FaultConfig::Step step(FaultConfig::Step::RUN_SEQUENCE);
+    this->invoke_to_faultResponseDispatch(0, response, step, FaultConfig::Context());
+    this->invoke_to_faultResponseCancel(0);
+    // The next step is dispatched before the sequencer reports the canceled sequence
+    this->invoke_to_faultResponseDispatch(0, response, step, FaultConfig::Context());
+    ASSERT_EVENTS_ResponderBusy_SIZE(0);
+    ASSERT_from_seqRunOut_SIZE(2);
+    this->clearHistory();
+    // The canceled sequence's status is discarded, not attributed to the new step
+    this->invoke_to_seqDoneIn(0, 0, 0, Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_from_faultResponseComplete_SIZE(0);
+    ASSERT_EVENTS_SequenceFailed_SIZE(0);
+    ASSERT_EVENTS_UnexpectedSequenceDone_SIZE(1);
+    ASSERT_EVENTS_UnexpectedSequenceDone(0, Fw::CmdResponse::EXECUTION_ERROR);
+    // The new step's own completion is forwarded
+    this->invoke_to_seqDoneIn(0, 0, 0, Fw::CmdResponse::OK);
+    ASSERT_from_faultResponseComplete_SIZE(1);
+    ASSERT_from_faultResponseComplete(0, Fw::Success::SUCCESS, response, step);
+}
+
 void SequenceResponderTester ::testIdleInputs() {
     this->invoke_to_faultResponseCancel(0);
     ASSERT_EVENTS_SIZE(0);

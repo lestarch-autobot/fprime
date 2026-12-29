@@ -59,7 +59,7 @@ class FatalToFaultTester final : public FatalToFaultGTestBase {
     class TestFatalToFault : public FatalToFault {
       public:
         explicit TestFatalToFault(const char* const compName)
-            : FatalToFault(compName), fallbackCount(0), faultsReportedAtFallback(0) {}
+            : FatalToFault(compName), fallbackCount(0), faultsReportedAtFallback(0), faultsReported(0) {}
         U32 fallbackCount;             //!< Number of fallback invocations
         U32 faultsReportedAtFallback;  //!< Value of the recorder at the time of the last fallback
         U32 faultsReported;            //!< Fault reports observed so far (set by the tester)
