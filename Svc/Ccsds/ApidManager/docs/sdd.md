@@ -2,6 +2,8 @@
 
 ## 1. Introduction
 
+**Deprecated** — see [Idiosyncrasies](#6-idiosyncrasies).
+
 `Svc::Ccsds::ApidManager` is a passive component. The `Svc::Ccsds::ApidManager` component manages CCSDS Application Process Identifier (APID) sequence counts for the F Prime communications stack. It provides per-APID sequence count tracking and validation, supporting the construction and checking of CCSDS Space Packet headers by other components (such as `SpacePacketFramer` and `SpacePacketDeframer`).
 
 The `ApidManager` is typically used in conjunction with the [`SpacePacketFramer`](../../SpacePacketFramer/docs/sdd.md) (to provide incrementing sequence counts for each APID) and the [`SpacePacketDeframer`](../../SpacePacketDeframer/docs/sdd.md) (to validate received sequence counts and detect dropped or out-of-order packets).
@@ -116,6 +118,29 @@ The table lists the violations, simplifications and assumptions of this componen
 | 4.1.3.4.3.3 | Assumption | One count is kept per APID for both ports; an APID that is both generated (`getApidSeqCountIn`) and validated (`validateApidSeqCountIn`) through one instance shares its count. | `ApidManager.cpp:24-39`, `ApidManager.hpp:87` |
 | 4.1.3.4.3.3 | Assumption | Counts are keyed by `ComCfg.Apid` values; APIDs that callers map to `INVALID_UNINITIALIZED` share one count. | `ApidManager.cpp:45-55` |
 | 4.1.3.4.3.2 | Simplification | The Packet Name option is not supported; the 14-bit field is always a count. | `ApidManager.cpp:58-60` |
+
+`ApidManager` is deprecated and kept unchanged for existing deployments. New designs should use
+[`Svc::Ccsds::ApidSequenceGenerator`](../../ApidSequenceGenerator/docs/sdd.md) for outgoing packets and
+[`Svc::Ccsds::ApidSequenceValidator`](../../ApidSequenceValidator/docs/sdd.md) for received packets. The shared
+count and the handling of received counts have these consequences:
+
+- **False mismatch events.** Each packet sent on an APID advances the count the next received packet of that APID
+  is checked against, so `UnexpectedSequenceCount` is emitted with no packet lost.
+- **Masked losses.** A lost uplink packet goes unreported when one downlink packet of the same APID advanced the
+  count in its place.
+- **Downlink counts are not continuous.** Every validated packet advances the count used for downlink, and every
+  mismatch sets it to the received count plus one, so downlink counts on a shared APID skip, rewind or repeat.
+- **The event does not name the APID.** `UnexpectedSequenceCount` carries only the received and expected counts.
+- **The event is not throttled.** A lossy link emits one event per mismatch.
+- **The first received packet is expected to carry count 0.** A sender that is already counting, for example a
+  ground system that kept running across a flight software restart, causes an event on its first packet.
+- **Received counts are not range checked.** A value above 16383 always mismatches; the count is then set to that
+  value plus one, modulo 16384.
+- **A Packet Name is validated as a count.** The component cannot tell a Packet Name from a count and reports such
+  names as mismatches.
+- **`SPP_IDLE_PACKET` is validated like any other APID.**
+- **The table holds `ComCfg::Apid::NUM_CONSTANTS` entries.** A caller that passes more distinct values than that,
+  which requires values that are not `ComCfg.Apid` members, trips an assertion.
 
 ## 7. Tests
 
