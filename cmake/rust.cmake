@@ -206,8 +206,9 @@ endfunction(fprime__internal_rust_system_libraries)
 #
 # - **BINARY:** target that links the archive
 # - **CRATES:** crate targets the binary depends on
+# - **WHOLE:** whether to link all of the archive, or only what is used
 ####
-function(fprime__internal_add_rust_archive BINARY CRATES)
+function(fprime__internal_add_rust_archive BINARY CRATES WHOLE)
     set(CRATE_ARGUMENTS)
     set(ENVIRONMENT)
     set(DEPENDS)
@@ -293,6 +294,10 @@ function(fprime__internal_add_rust_archive BINARY CRATES)
         # The linker lists the files it uses, for link.py. GNU ld lists members of archives if the option is there twice
         INTERFACE_LINK_OPTIONS "LINKER:-u,${PANIC_SYMBOL};LINKER:-t,-t"
     )
+    if (WHOLE AND NOT APPLE)
+        set_property(TARGET "${BINARY}_rust_archive" APPEND PROPERTY
+            INTERFACE_LINK_OPTIONS "LINKER:--whole-archive,${ARCHIVE},--no-whole-archive")
+    endif()
     # The check is part of the link. A program that the project already puts in front of links still runs
     get_target_property(SOURCE_DIRECTORY "${BINARY}" SOURCE_DIR)
     get_property(LAUNCHER TARGET "${BINARY}" PROPERTY RULE_LAUNCH_LINK)
@@ -328,14 +333,22 @@ function(fprime__internal_setup_rust_archives)
     fprime__internal_find_linked_binaries("${CMAKE_SOURCE_DIR}" EXECUTABLES SHARED)
     set(LINKED)
     foreach (BINARY IN LISTS EXECUTABLES SHARED)
-        fprime__internal_link_closure("${BINARY}" "CLOSURE" "CRATES_${BINARY}")
-        list(REMOVE_ITEM CLOSURE "${BINARY}")
-        list(APPEND LINKED ${CLOSURE})
+        fprime__internal_link_closure("${BINARY}" "CLOSURE_${BINARY}" "CRATES_${BINARY}")
+        list(REMOVE_ITEM "CLOSURE_${BINARY}" "${BINARY}")
+        list(APPEND LINKED ${CLOSURE_${BINARY}})
     endforeach()
     list(REMOVE_ITEM SHARED "" ${LINKED})
     foreach (BINARY IN LISTS EXECUTABLES SHARED)
         if (CRATES_${BINARY})
-            fprime__internal_add_rust_archive("${BINARY}" "${CRATES_${BINARY}}")
+            # GNU ld may read a shared library that only other shared libraries need after the archive, too late to take crates
+            # for it
+            set(WHOLE FALSE)
+            foreach (LIBRARY IN LISTS CLOSURE_${BINARY})
+                if (CRATES_${LIBRARY})
+                    set(WHOLE TRUE)
+                endif()
+            endforeach()
+            fprime__internal_add_rust_archive("${BINARY}" "${CRATES_${BINARY}}" "${WHOLE}")
         endif()
     endforeach()
 endfunction(fprime__internal_setup_rust_archives)
