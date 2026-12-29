@@ -26,7 +26,13 @@ import pytest
 
 from fprime_gds.common.testing_fw import predicates
 
-from test_fault_protection import SEQUENCE_DIRECTORY, SEQUENCE_SOURCES, STEPS, EXCURSION_TIMEOUT, compile_sequence
+from test_fault_protection import (
+    SEQUENCE_DIRECTORY,
+    SEQUENCE_SOURCES,
+    STEPS,
+    EXCURSION_TIMEOUT,
+    compile_sequence,
+)
 
 SCENARIO = os.environ.get("FP_FATAL_SCENARIO", "reboot")
 FATAL_TIMEOUT = 15
@@ -39,7 +45,13 @@ REBOOT_EXIT_TIMEOUT = 20
 
 
 def process_running():
-    return subprocess.run(["pgrep", "-f", "build-artifacts/Linux/FaultRef/bin/FaultRef"], capture_output=True).returncode == 0
+    return (
+        subprocess.run(
+            ["pgrep", "-f", "build-artifacts/Linux/FaultRef/bin/FaultRef"],
+            capture_output=True,
+        ).returncode
+        == 0
+    )
 
 
 def await_process_exit(timeout):
@@ -53,14 +65,25 @@ def await_process_exit(timeout):
 
 def assert_reboot_response_exits(fprime_test_api, after):
     """The process ends within REBOOT_EXIT_TIMEOUT; FaultManager events downlinked after `after` are REBOOT_RESPONSE's"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(fprime_test_api)
-    assert await_process_exit(REBOOT_EXIT_TIMEOUT), "RebootResponder did not end the FaultRef process"
+    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
+        fprime_test_api
+    )
+    assert await_process_exit(
+        REBOOT_EXIT_TIMEOUT
+    ), "RebootResponder did not end the FaultRef process"
     later = predicates.greater_than(after.get_time())
-    started = fprime_test_api.get_event_pred(f"{FAULT_MANAGER}.ResponseStarted", time_pred=later)
-    step_started = fprime_test_api.get_event_pred(f"{FAULT_MANAGER}.StepStarted", time_pred=later)
+    started = fprime_test_api.get_event_pred(
+        f"{FAULT_MANAGER}.ResponseStarted", time_pred=later
+    )
+    step_started = fprime_test_api.get_event_pred(
+        f"{FAULT_MANAGER}.StepStarted", time_pred=later
+    )
     for event in fprime_test_api.get_event_test_history().retrieve():
         if started(event):
-            assert [arg.val for arg in event.get_args()] == ["REBOOT_RESPONSE", "FATAL_OCCURRED"]
+            assert [arg.val for arg in event.get_args()] == [
+                "REBOOT_RESPONSE",
+                "FATAL_OCCURRED",
+            ]
         if step_started(event):
             assert event.get_args()[0].val == "REBOOT"
 
@@ -78,7 +101,11 @@ def names(fprime_test_api):
 def response_sequences(fprime_test_api_session):
     SEQUENCE_DIRECTORY.mkdir(parents=True, exist_ok=True)
     for step in STEPS:
-        compile_sequence(fprime_test_api_session, SEQUENCE_SOURCES / f"{step}.seq", SEQUENCE_DIRECTORY / f"{step}.seq")
+        compile_sequence(
+            fprime_test_api_session,
+            SEQUENCE_SOURCES / f"{step}.seq",
+            SEQUENCE_DIRECTORY / f"{step}.seq",
+        )
     yield
     # Restore the response sequence that the preempt scenario replaces with a waiting sequence
     backup = SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq.bak"
@@ -88,15 +115,21 @@ def response_sequences(fprime_test_api_session):
 
 def trigger_fatal(fprime_test_api):
     """Command the monitored counter to raise a FATAL event"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
+        fprime_test_api
+    )
     fprime_test_api.clear_histories()
     fprime_test_api.send_command(f"{COUNTER}.INJECT_FATAL")
 
 
-@pytest.mark.skipif(SCENARIO != "reboot", reason="FP_FATAL_SCENARIO selects another scenario")
+@pytest.mark.skipif(
+    SCENARIO != "reboot", reason="FP_FATAL_SCENARIO selects another scenario"
+)
 def test_fatal_reboots(fprime_test_api):
     """A FATAL event is reported as FATAL_OCCURRED; the REBOOT_RESPONSE ends the process"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
+        fprime_test_api
+    )
     assert process_running()
     trigger_fatal(fprime_test_api)
     results = fprime_test_api.assert_event_sequence(
@@ -110,21 +143,33 @@ def test_fatal_reboots(fprime_test_api):
     assert_reboot_response_exits(fprime_test_api, after=results[1])
 
 
-@pytest.mark.skipif(SCENARIO != "preempt", reason="FP_FATAL_SCENARIO selects another scenario")
+@pytest.mark.skipif(
+    SCENARIO != "preempt", reason="FP_FATAL_SCENARIO selects another scenario"
+)
 def test_fatal_preempts_active_response(fprime_test_api):
     """A FATAL during the lower-precedence counter response preempts it, cancels its sequence, and reboots"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
+        fprime_test_api
+    )
     FAULT_SEQUENCER = fprime_test_api.get_mnemonic("FaultRef.FaultSequencer")
     assert process_running()
     # Hold the counter response in its first step with a waiting sequence
     target = SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq"
     target.rename(SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq.bak")
-    compile_sequence(fprime_test_api, Path(__file__).parent / "wait_sequence.seq", target)
+    compile_sequence(
+        fprime_test_api, Path(__file__).parent / "wait_sequence.seq", target
+    )
     # The counter monitor starts disabled: enable it so that COUNTER_HIGH is reported
-    fprime_test_api.send_and_assert_command(f"{COUNTER}.SET_MONITORING", ["ENABLED"], max_delay=5)
+    fprime_test_api.send_and_assert_command(
+        f"{COUNTER}.SET_MONITORING", ["ENABLED"], max_delay=5
+    )
     fprime_test_api.clear_histories()
     fprime_test_api.assert_event_sequence(
-        [f"{COUNTER}.CountHighFault", f"{FAULT_MANAGER}.ResponseStarted", f"{SEQUENCE_RESPONDER}.SequenceStarted"],
+        [
+            f"{COUNTER}.CountHighFault",
+            f"{FAULT_MANAGER}.ResponseStarted",
+            f"{SEQUENCE_RESPONDER}.SequenceStarted",
+        ],
         timeout=EXCURSION_TIMEOUT,
     )
     trigger_fatal(fprime_test_api)
@@ -142,29 +187,44 @@ def test_fatal_preempts_active_response(fprime_test_api):
     )
     assert results[1].get_args()[0].val == "FATAL_OCCURRED"
     assert results[2].get_args()[0].val == "RESET_COUNT_SEQUENCE"
-    assert [arg.val for arg in results[4].get_args()] == ["RESET_COUNTER_RESPONSE", "COUNTER_HIGH", "FATAL_OCCURRED"]
+    assert [arg.val for arg in results[4].get_args()] == [
+        "RESET_COUNTER_RESPONSE",
+        "COUNTER_HIGH",
+        "FATAL_OCCURRED",
+    ]
     assert_reboot_response_exits(fprime_test_api, after=results[4])
     # The cancelled sequence's completion is not a step completion
     fprime_test_api.assert_event_count(0, events=f"{FAULT_MANAGER}.StepCompleted")
 
 
-@pytest.mark.skipif(SCENARIO != "fallback", reason="FP_FATAL_SCENARIO selects another scenario")
+@pytest.mark.skipif(
+    SCENARIO != "fallback", reason="FP_FATAL_SCENARIO selects another scenario"
+)
 def test_fatal_fallback_when_fault_disabled(fprime_test_api):
     """With FATAL_OCCURRED disabled no response runs; the FatalToFault fallback ends the process after its countdown"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
+        fprime_test_api
+    )
     assert process_running()
     fprime_test_api.send_and_assert_command(
-        f"{FAULT_MANAGER}.SET_FAULT_ENABLED", args=["FATAL_OCCURRED", "DISABLED"], max_delay=5
+        f"{FAULT_MANAGER}.SET_FAULT_ENABLED",
+        args=["FATAL_OCCURRED", "DISABLED"],
+        max_delay=5,
     )
     trigger_fatal(fprime_test_api)
     results = fprime_test_api.assert_event_sequence(
-        [f"{COUNTER}.InjectedFatal", f"{FAULT_MANAGER}.FaultDisabled"], timeout=FATAL_TIMEOUT
+        [f"{COUNTER}.InjectedFatal", f"{FAULT_MANAGER}.FaultDisabled"],
+        timeout=FATAL_TIMEOUT,
     )
     assert results[1].get_args()[0].val == "FATAL_OCCURRED"
     fatal_time = time.time()
-    reboot_started = fprime_test_api.get_event_pred(f"{FAULT_MANAGER}.ResponseStarted", args=["REBOOT_RESPONSE", None])
+    reboot_started = fprime_test_api.get_event_pred(
+        f"{FAULT_MANAGER}.ResponseStarted", args=["REBOOT_RESPONSE", None]
+    )
     fprime_test_api.assert_event_count(0, events=reboot_started)
-    assert await_process_exit(FALLBACK_TIMEOUT), "FatalToFault fallback did not end the FaultRef process"
+    assert await_process_exit(
+        FALLBACK_TIMEOUT
+    ), "FatalToFault fallback did not end the FaultRef process"
     # The fallback waited for its countdown rather than aborting immediately
     assert time.time() - fatal_time > 5
     fprime_test_api.assert_event_count(0, events=f"{REBOOT_RESPONDER}.RebootRequested")
