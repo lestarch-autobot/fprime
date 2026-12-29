@@ -777,6 +777,90 @@ function(register_fprime_dictionary_check SCRIPT)
 endfunction(register_fprime_dictionary_check)
 
 ####
+# Function `fprime_check_rust`:
+#
+# Checks that the Rust toolchain can build a crate: `cargo` is installed and is not older than the `rust-version` in the
+# crate's `Cargo.toml`. A module that is optional uses this to leave itself out of the build. Without such a check, a binary
+# that depends on a crate that cannot be built fails the configuration with the same reason.
+#
+# Example:
+# ```
+# fprime_check_rust(REASON "${CMAKE_CURRENT_LIST_DIR}/my_crate")
+# if (REASON)
+#     fprime_cmake_status("[rust] MyModule disabled: ${REASON}")
+#     return()
+# endif()
+# ```
+#
+# **REASON_VAR**: variable set to the reason why the crate cannot be built, empty when it can
+# **CRATE_DIRECTORY**: directory of the crate's `Cargo.toml`
+####
+function(fprime_check_rust REASON_VAR CRATE_DIRECTORY)
+    fprime__internal_check_rust(REASON "${CRATE_DIRECTORY}")
+    set("${REASON_VAR}" "${REASON}" PARENT_SCOPE)
+endfunction(fprime_check_rust)
+
+####
+# Function `register_fprime_rust_crate`:
+#
+# Registers a Rust library crate, so that F Prime modules can call it through a C interface. A module uses the crate by
+# listing its target under DEPENDS. Each executable that depends on Rust crates, directly or through its modules, links one
+# static library that holds all of them and one Rust standard library. See the
+# [Rust user manual page](../../../user-manual/build-system/rust.md).
+#
+# The crate is an ordinary cargo package with these properties:
+#
+# - it builds an `rlib` (the default), not a `staticlib`: the F Prime build system makes the static library
+# - its `Cargo.lock` is next to its `Cargo.toml`: executables are built with the versions it pins
+# - it does not define a panic handler, and if the executable uses the Rust standard library, no global allocator. F Prime
+#   raises panics as assertions, see [Fw/Rust](../../../../Fw/Rust/docs/sdd.md)
+#
+# Cargo profile settings of the crate are not used. The profile is `dev` when CMAKE_BUILD_TYPE is `Debug` and `release`
+# otherwise, and the target is RUST_TARGET_TRIPLE, which a cross-compiling toolchain file sets, or else the host.
+#
+# Example:
+# ```
+# register_fprime_rust_crate(MyComponent_my_crate
+#     CRATE "${CMAKE_CURRENT_LIST_DIR}/my_crate"
+#     NO_STD
+# )
+# register_fprime_module(
+#     SOURCES
+#         "${CMAKE_CURRENT_LIST_DIR}/MyComponent.cpp"
+#     DEPENDS
+#         MyComponent_my_crate
+# )
+# ```
+#
+# **CRATE_TARGET**: name of the target to create for the crate. It must differ from the names of files and directories next to
+#                   the `CMakeLists.txt`, because DEPENDS takes those for a path
+# **CRATE**: directory of the crate's `Cargo.toml`
+# **NO_STD**: (optional) the crate and its dependencies do not use the Rust standard library. An executable whose crates all
+#             set this gets a static library without it. The build fails if the crate uses the standard library after all.
+# **DEPENDS**: (optional) modules defining the C functions that the crate calls
+# **ENVIRONMENT**: (optional) `NAME=VALUE` settings for cargo, read by the crate's build script
+####
+function(register_fprime_rust_crate CRATE_TARGET)
+    cmake_parse_arguments(RUST "NO_STD" "CRATE" "DEPENDS;ENVIRONMENT" ${ARGN})
+    if (RUST_UNPARSED_ARGUMENTS)
+        fprime_cmake_fatal_error("register_fprime_rust_crate: unknown arguments: ${RUST_UNPARSED_ARGUMENTS}")
+    endif()
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${CRATE_TARGET}")
+        fprime_cmake_fatal_error("register_fprime_rust_crate: ${CRATE_TARGET} is the name of a file or directory next to the "
+                                 "CMakeLists.txt. DEPENDS would take it for a path: choose another name for the target")
+    endif()
+    get_filename_component(CRATE "${RUST_CRATE}" ABSOLUTE)
+    foreach (CRATE_FILE IN ITEMS Cargo.toml Cargo.lock)
+        if (NOT RUST_CRATE OR NOT EXISTS "${CRATE}/${CRATE_FILE}")
+            fprime_cmake_fatal_error("register_fprime_rust_crate: CRATE of ${CRATE_TARGET} must be a directory with a ${CRATE_FILE}")
+        endif()
+    endforeach()
+    fprime__internal_register_rust_crate(
+        "${CRATE_TARGET}" "${CRATE}" "${RUST_NO_STD}" "${RUST_DEPENDS}" "${RUST_ENVIRONMENT}"
+    )
+endfunction(register_fprime_rust_crate)
+
+####
 # Function `create_implementation_interface`:
 #
 # Helper function to create implementation interface library once and only once to ensure it exists.

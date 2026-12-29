@@ -1,0 +1,15 @@
+[package]
+name = "fprime_panic"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.81"
+description = "Raises Rust panics as F Prime assertions"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+# The archive holds the Rust standard library, which owns the panic handler
+std = []

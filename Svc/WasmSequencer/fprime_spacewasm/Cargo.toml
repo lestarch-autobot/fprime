@@ -7,23 +7,10 @@ publish = false
 
 [lib]
 name = "fprime_spacewasm"
-crate-type = ["staticlib"]
+crate-type = ["rlib"]
 
 [dependencies]
 
-# We will provide the panic handler and allocator
-spacewasm_c_api = { version = "=0.8.0-rc.6", default-features = false, features = [
-    "provide-panic-handler",
-] }
+# F Prime provides the panic handler (Fw/Rust), and lib.rs the allocator
+spacewasm_c_api = { version = "=0.8.0-rc.6", default-features = false }
 spacewasm = "=0.8.0-rc.6"
-
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = false
-
-[profile.dev]
-panic = "abort"
-strip = false

@@ -145,6 +145,12 @@ them. The registry itself is independent of the implementation chosen, but the d
 `Fw_AssertHook_Stub` that log line is empty (the `AF_ASSERT_n` FATAL events still carry
 file, line and arguments).
 
+## Rust Panics
+
+A panic in Rust code is raised as an assertion with its Rust file and line, whatever
+FW\_ASSERT\_LEVEL is, and takes the path above. The panicking thread never continues. See the
+[Fw/Rust design](../../../Fw/Rust/docs/sdd.md).
+
 ## AssertHook
 
 By default, when FW\_ASSERT is called the framework formats and prints a message

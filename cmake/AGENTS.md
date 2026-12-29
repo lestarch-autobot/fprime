@@ -24,6 +24,7 @@ function:
 | `add_fprime_subdirectory` | Add a directory to the build (use instead of `add_subdirectory`). |
 | `register_fprime_implementation`, `register_os_implementation` | Provide an implementation for an abstract interface (used heavily by `Os/`). |
 | `register_fprime_target`, `register_fprime_ut_target`, `register_fprime_build_autocoder` | Add a custom build stage or autocoder. |
+| `register_fprime_rust_crate`, `fprime_check_rust` | Register a Rust crate that modules depend on; check that the Rust toolchain can build it. |
 | `register_fprime_dictionary_check` | Register a script that checks each dependent deployment's topology dictionary at build time. |
 
 When changing the API, update its inline documentation and
@@ -43,6 +44,7 @@ When changing the API, update its inline documentation and
 | `platform/` | Platform definitions (`Linux.cmake`, `Darwin.cmake`, `unix/`) plus `platform.cmake.template` for a new platform. |
 | `toolchain/` | Cross-compilation toolchains (`arm-*-linux`, `aarch64-*`, `raspberrypi`) plus `toolchain.cmake.template`. |
 | `config_assembler.cmake` | Assembles the configuration headers a build uses. |
+| `rust.cmake`, `rust/` | Rust archives: one static library with all Rust crates of an executable. See [`rust.md`](../docs/user-manual/build-system/rust.md). |
 | `sanitizers.cmake` | Address/leak/UB/thread sanitizer wiring for unit tests. |
 | `sub-build/` | The nested CMake invocations used for setup and utility work. |
 | `test/` | Tests for the build system itself. |

@@ -7,7 +7,6 @@
 #include <cstddef>
 #include "Fw/Types/Assert.hpp"
 #include "Fw/Types/StringBase.hpp"
-#include "Os/Console.hpp"
 #include "Svc/WasmSequencer/WasmSequencer.hpp"
 #include "Svc/WasmSequencer/WasmSequencer_MemoryGrowFailReasonEnumAc.hpp"
 #include "Svc/WasmSequencer/fprime_spacewasm/include/fprime_spacewasm.h"
@@ -494,23 +493,6 @@ void WasmSequencer ::releaseAllocatorLock() {
     FW_ASSERT(status == SPACEWASM_OK, status);
 
     getGlobalAllocatorLock()->unlock();
-}
-
-//! Panic hook the spacewasm interpreter calls on a fatal internal error.
-// Must not return.
-extern "C" void spacewasm_panic(const U8* filename,
-                                std::size_t filename_len,
-                                U32 line,
-                                const U8* msg,
-                                std::size_t len) {
-    Fw::String fmtMsg;
-    (void)fmtMsg.format("Rust panic %.*s:%d: %.*s\n", static_cast<int>(filename_len),
-                        reinterpret_cast<const char*>(filename), static_cast<int>(line), static_cast<int>(len),
-                        reinterpret_cast<const char*>(msg));
-    Os::Console::write(fmtMsg);
-
-    // Rust panics map to FSW assertions
-    FW_ASSERT(false);
 }
 
 }  // namespace Svc
