@@ -76,7 +76,7 @@ mutex shared by all guarded ports in the component. For an *asynchronous port*, 
 dispatched on a thread that empties the queue.
 
 Should the user wish to understand what types of ports are available per component type, please review the section on
-[Port Kinds Available to Each Component Type](#port-kinds-available-to-each-component-type)
+[Port Kinds Available to Each Component Type](#port-kinds-available-to-each-component-kind)
 
 ### Port Call Serialization
 
@@ -141,15 +141,21 @@ then produces the telemetry. It does not directly interact with other components
 ### Component Kinds
 
 There are three kinds of components: passive, queued, and active. These components allow for different functionality in
-the system and may use different port input types [see below](#port-kinds-available-to-each-component-type). Each kind
+the system and may use different port input types [see below](#port-kinds-available-to-each-component-kind). Each kind
 of component is defined below:
 
 **Passive component:** has no thread and cannot support asynchronous port invocations nor asynchronous commands. Port
 invocations call into the developer class but execution context is supplied from the invoking component.
 
+> [!IMPORTANT]
+> **Design Rule:** Handlers in passive components should be fast and should not block. They run on the caller's thread, so waiting on I/O or sleeping stalls the caller and can cause a rate group to slip.
+
 **Active component:** has a thread of execution as well as a queue. The thread dispatches port calls from the queue
 as on the execution context of the thread. Active components may define use port kinds. **Caution:** Synchronous and
 guarded port invocations still execute in the execution context of the invoker.
+
+> [!IMPORTANT]
+> **Design Rule:** Use the `async` ports and commands of an active component for work that may block or take a variable amount of time. Each active component's thread runs independently, so this work does not hold up the caller.
 
 **Queued component:** has no thread but does have a queue. Thus it handles asynchronous commands and port invocations;
 however, the user must implement at least one synchronous port invocation that unloads and handles the messages on the
@@ -227,6 +233,9 @@ topology. Alternate implementations can therefore easily be swapped, for example
 ![Example Topology](../../img/core13.png)
 
 **Figure 13. Example of a topology.**
+
+> [!TIP]
+> To see how these constructs work together at runtime, read the [Execution Model](execution-model.md). To find out which thread runs your code, use the [Thread-Context Matrix](thread-context.md).
 
 ## Conclusion
 

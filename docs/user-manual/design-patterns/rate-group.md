@@ -59,6 +59,9 @@ group will be unable to run the next cycle. This is known as a rate group slip a
 Frequent slips indicate that the system is failing to keep up with the repetitive work and the cycle time may need to
 be increased or child components need to be moved to slower rate groups.
 
+> [!IMPORTANT]
+> **Design Rule:** Use rate groups to schedule repeated work. Attach each component to a rate group that runs as often as the component needs, and make sure that the synchronous work of all attached components together finishes well within the cycle time.
+
 ### Active Rate Groups, Ordering, and Priority
 
 Active rate groups are dependent on thread priority. Typically, rate groups are the highest priority components in the
