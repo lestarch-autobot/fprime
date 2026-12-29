@@ -62,5 +62,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: fault-ref-logs
-          path: FaultProtectionProject/FaultRef/logs/
+          # The GDS names its test report with colons, which an artifact path cannot hold
+          path: |
+            FaultProtectionProject/FaultRef/logs/**/*.log
           retention-days: 5
