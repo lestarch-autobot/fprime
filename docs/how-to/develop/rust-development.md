@@ -436,7 +436,7 @@ A Rust component is instantiated and connected like any other. The deployment ne
       priority 17
     ```
 
-    Then add it to the topology in `Top/topology.fpp`. Without this line the component is not part of the deployment, and the link fails with ``undefined reference to `...HelloRustComponentBase::...` ``:
+    Then add it to the topology in `Top/topology.fpp`. Without this line the build succeeds, but the component is not part of the deployment:
 
     ```fpp
     instance helloRust
@@ -695,7 +695,6 @@ A tenth test shows that the panic itself stops only the thread that panicked. It
 | `it links Rust code that is not from its Rust archive: ...` | The executable links another Rust static library. Register that code with `register_fprime_rust_crate`, or keep it out of the executable. |
 | `[fprime_rust] fprime-rust-ac failed for <module>` | The model uses an element `fprime-rust` rejects. The message that follows names it: `unsupported element <name>: <reason>`. |
 | `Could not find FPRIME_RUST_AC` | The autocoder is not installed in the active virtual environment: `pip install -e lib/fprime-rust`. |
-| ``undefined reference to `<Component>ComponentBase::isConnected_...` `` at the link | The component has an instance in `instances.fpp` that the topology does not use. Add it to `topology.fpp`, or remove the instance. |
 | `error: invalid telemetry packet set` | A new channel is not listed in the deployment's telemetry packets or `omit` list. |
 | `` error[E0425]: cannot find type `<Component>` `` or `` error[E0046]: not all trait items implemented `` from `cargo build` | `<Component>.rs` does not define the struct, or lacks a handler, that the model asks for. Copy it from `<Component>.template.rs`. |
 | `Multiple app candidates in binary location` from `fprime-gds` | An uplinked file or a parameter file is next to the executable. Pass `--app` as in [Build and Run](#build-and-run). |
