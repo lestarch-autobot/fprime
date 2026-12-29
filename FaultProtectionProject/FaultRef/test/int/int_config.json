@@ -1,0 +1,12 @@
+{
+    "Svc.CommandDispatcher": "CdhCore.cmdDisp",
+    "Svc.EventManager": "CdhCore.events",
+    "Svc.Health": "CdhCore.health",
+    "Svc.PrmDb": "FileHandling.prmDb",
+    "Svc.FaultProtection.FaultManager": "Svc.FaultProtection.faultManager",
+    "Svc.FaultProtection.SequenceResponder": "Svc.FaultProtection.sequenceResponder",
+    "Svc.FaultProtection.RebootResponder": "Svc.FaultProtection.rebootResponder",
+    "Svc.FaultProtection.FatalToFault": "CdhCore.fatalHandler",
+    "FaultRef.MonitoredCounter": "FaultRef.monitoredCounter",
+    "FaultRef.FaultSequencer": "FaultRef.fpSeq"
+}

@@ -1,0 +1,58 @@
+# FaultRef: fault protection reference deployment
+
+`FaultRef` is a minimal deployment showing basic use of [`Svc/FaultProtection`](../../Svc/FaultProtection): a monitored
+component detects a fault, the `FaultManager` dispatches command sequences that correct it, and FATAL events are
+handled as a fault whose response reboots the software. It lives in its own project because it overrides framework
+configuration (`FaultConfig.fpp`, the CdhCore FATAL handler, and the CdhCore queue sizes).
+
+## What it contains
+
+| Item | Role |
+| --- | --- |
+| `Config/FaultConfig.fpp` | Faults, responses, steps and tables: `COUNTER_HIGH` → `RESET_COUNTER_RESPONSE`; `FATAL_OCCURRED` and `FAULT_RESPONSE_FAILURE` → `REBOOT_RESPONSE` |
+| `Config/CdhCoreFatalHandlerConfig.fpp` | Replaces `Svc.FatalHandler` with `Svc.FaultProtection.FatalToFault` |
+| `Config/CdhCoreConfig.fpp` | Raises the event queue to 50: a completing response bursts about two dozen events in one tick |
+| `MonitoredCounter/` | Demonstration reporter: counts 1 Hz cycles, turns YELLOW then RED above its threshold and reports `COUNTER_HIGH`; `INJECT_FATAL` raises a FATAL |
+| `sequences/` | `RESET_COUNT_SEQUENCE.seq` (commands `RESET_COUNT`) and `ACKNOWLEDGE_SEQUENCE.seq`, one per response step |
+| `Top/` | Topology: CdhCore, ComCcsds, FileHandling and FaultProtection subtopologies, `monitoredCounter`, and `fpSeq`, a `Svc.CmdSequencer` dedicated to fault responses |
+
+## Fault to recovery
+
+1. `monitoredCounter` counts once per second. With monitoring enabled and the count above `COUNT_THRESHOLD` (10) for
+   `SYSTEM_ERROR_THRESHOLD` (4) cycles, it reports `COUNTER_HIGH`.
+2. After `RESPONSE_COUNTDOWN_TICKS` (2) ticks the `FaultManager` starts `RESET_COUNTER_RESPONSE`.
+3. Step `RESET_COUNT_SEQUENCE`: the `SequenceResponder` runs `/tmp/fp-seq/RESET_COUNT_SEQUENCE.seq` on `fpSeq`, which
+   commands `FaultRef.monitoredCounter.RESET_COUNT`. The monitor returns to GREEN.
+4. Step `ACKNOWLEDGE_SEQUENCE`: a second sequence announces completion; the response completes.
+
+A FATAL event (`FaultRef.monitoredCounter.INJECT_FATAL`) is reported as `FATAL_OCCURRED`. It outranks and preempts a
+running counter response, cancels its sequence, and runs `REBOOT_RESPONSE`: the `RebootResponder` announces the reboot
+and ends the process. If no response ends the software within 20 s, `FatalToFault` aborts it.
+
+## Running
+
+```bash
+cd FaultProtectionProject
+fprime-util generate && fprime-util build
+mkdir -p /tmp/fp-seq
+DICT=build-artifacts/*/FaultRef/dict/FaultRefTopologyDictionary.json
+fprime-seqgen --dictionary $DICT FaultRef/sequences/RESET_COUNT_SEQUENCE.seq /tmp/fp-seq/RESET_COUNT_SEQUENCE.seq
+fprime-seqgen --dictionary $DICT FaultRef/sequences/ACKNOWLEDGE_SEQUENCE.seq /tmp/fp-seq/ACKNOWLEDGE_SEQUENCE.seq
+cd FaultRef && fprime-gds
+```
+
+Send `FaultRef.monitoredCounter.SET_MONITORING ENABLED` and watch the events of `FaultRef.monitoredCounter`,
+`Svc.FaultProtection.faultManager`, `Svc.FaultProtection.sequenceResponder` and `FaultRef.fpSeq`. Monitoring starts
+disabled so that a deployment without the sequences installed does not fault on its own.
+
+## Tests
+
+With the GDS running (`fprime-gds --gui none` from `FaultRef/`):
+
+```bash
+pytest test/int/test_fault_protection.py --deployment-config $PWD/test/int/int_config.json
+```
+
+`test/int/test_fault_protection_fatal.py` holds the scenarios that end the process (`reboot`, `preempt`,
+`fallback`); each needs a fresh GDS launch and is selected with `FP_FATAL_SCENARIO`. `test/int/stress.sh` runs the
+whole set repeatedly.
