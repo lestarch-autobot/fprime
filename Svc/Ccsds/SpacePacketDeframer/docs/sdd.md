@@ -108,7 +108,7 @@ This component has no telemetry.
 sequenceDiagram
     participant Up as Upstream component (e.g. TcDeframer)
     participant SPD as SpacePacketDeframer
-    participant Apid as Sequence count validator (e.g. ApidManager)
+    participant Apid as Sequence count validator (e.g. ApidSequenceValidator)
     participant Down as Downstream component
     participant Err as Error handler
     participant Events as Event log (logOut)
