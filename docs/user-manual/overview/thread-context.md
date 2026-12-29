@@ -1,97 +1,94 @@
 # Thread-Context Matrix: "Where Does My Code Run?"
 
-One of the most common sources of confusion for new F' developers is understanding **which thread** executes a given handler. This page provides a quick-reference matrix that makes execution context explicit.
+This page is a lookup table for which thread runs each kind of handler. For how work moves through a whole system, see
+the [Execution Model](execution-model.md).
 
-## Thread-Context Matrix
+## How to Read the Table
 
-The thread that runs your handler depends on three factors: the **handler type**, the **component kind**, and the **port kind**.
+Find what your code handles and the kind declared for it in FPP. Then use the column for your component's kind.
+"Not allowed" means that FPP rejects the combination.
 
-| Handler Type | Component Kind | Port Kind | Execution Thread |
-|---|---|---|---|
-| Command handler | Passive | `sync` | Command Dispatcher's thread |
-| Command handler | Passive | `guarded` | Command Dispatcher's thread (mutex-protected) |
-| Command handler | Active | `async` | Component's own thread (via queue) |
-| Command handler | Active | `sync` | Command Dispatcher's thread |
-| Command handler | Active | `guarded` | Command Dispatcher's thread (mutex-protected) |
-| Input port handler | Passive | `sync` | Caller's thread |
-| Input port handler | Passive | `guarded` | Caller's thread (mutex-protected) |
-| Input port handler | Active | `async` | Component's own thread (via queue) |
-| Input port handler | Active | `sync` | Caller's thread |
-| Input port handler | Active | `guarded` | Caller's thread (mutex-protected) |
-| Input port handler | Queued | `async` | Thread that triggers dispatch |
-| Input port handler | Queued | `sync` | Caller's thread |
-| Input port handler | Queued | `guarded` | Caller's thread (mutex-protected) |
-| Rate group `schedIn` handler | Passive | `sync` | Rate group's thread |
-| Rate group `schedIn` handler | Active | `async` | Component's own thread (via queue) |
+"The dispatching thread" of a queued component is whichever thread calls the `sync` or `guarded` handler that
+dispatches its queue. That is often a rate group's thread.
+
+| What you handle | Kind | Passive component | Queued component | Active component |
+|---|---|---|---|---|
+| Input port | `sync` | Caller's thread | Caller's thread | Caller's thread |
+| Input port | `guarded` | Caller's thread, holding the component's mutex | Same as passive | Same as passive |
+| Input port | `async` | Not allowed | The dispatching thread | Component's own thread |
+| Command | `sync` | Command dispatcher's thread | Command dispatcher's thread | Command dispatcher's thread |
+| Command | `guarded` | Command dispatcher's thread, holding the component's mutex | Same as passive | Same as passive |
+| Command | `async` | Not allowed | The dispatching thread | Component's own thread |
+| Internal port | always queued | Not allowed | The dispatching thread | Component's own thread |
+| State machine actions and guards | always queued | Not allowed | The dispatching thread | Component's own thread |
+| `parameterUpdated` | none | Command dispatcher's thread | Command dispatcher's thread | Command dispatcher's thread |
+
+The table shows three things that are easy to miss:
+
+- **An active component does not run all of its code on its own thread.** Its `sync` and `guarded` handlers run on the
+  caller's thread.
+- **A schedule handler is an ordinary input port.** Its "caller's thread" is the rate group's thread. With a
+  `Svc.PassiveRateGroup`, it is the thread that drives the rate group.
+- **Setting a parameter by command is always synchronous.** The framework stores the new value and calls
+  `parameterUpdated` on the command dispatcher's thread, even in an active component. Use the generated
+  `paramGet_<name>` functions to read parameters, because they lock access to the value.
 
 > [!NOTE]
-> Even on an **active component**, `sync` and `guarded` port handlers execute on the **caller's thread**, not the component's own thread. Only `async` handlers use the component's queue and thread.
+> State machine rows apply to signals sent to a component's state machine instances. The *initial* transition runs
+> on the thread that initializes the component. See [State Machines](../framework/state-machines.md).
 
-## How to Read This Table
+## What This Means for Your Code
 
-1. **Find your handler type** -- Is it a command handler, a port handler, or a rate group schedule handler?
-2. **Identify your component kind** -- Is your component `passive`, `active`, or `queued`?
-3. **Check the port kind** -- Is the port declared as `sync`, `async`, or `guarded`?
-4. **Read the execution thread** -- This tells you which thread will run your code.
+### Handlers on the caller's thread
 
-## Key Implications
+- **Do not block or run for long.** The caller waits for you. In a rate group, every later member waits too, and the
+  rate group may slip. In a `sync` command, no other command is dispatched until you return.
+- **Expect concurrent calls.** Two callers on different threads can run the same `sync` handler at the same time.
 
-### Thread Safety
+### Handlers dispatched from the queue
 
-If your handler runs on the **caller's thread** (any `sync` or `guarded` handler), you share that thread with the caller. This means:
+- **They never overlap each other.** One message is dispatched at a time.
+- **They can overlap `sync` and `guarded` handlers.** Those run on other threads, and the framework does not take the
+  component's mutex for `async` handlers. If they share data, protect it yourself. For example, call `this->lock()` and
+  `this->unLock()`, which use the same mutex as the `guarded` handlers.
+- **They run later.** Arguments passed by value are copied into the message, but a buffer's memory is not. See
+  [Memory Management](../framework/memory-management/index.md).
+- **They need enough queue depth.** By default, a call to a full queue fails an assertion. See
+  [Queues](execution-model.md#queues).
 
-- Your handler **must not block** or perform long-running operations -- doing so delays the caller.
-- If multiple callers can invoke the same `sync` handler concurrently, you must protect shared state manually.
-- `guarded` handlers automatically serialize access using a component-wide mutex, providing thread safety at the cost of potential contention.
+### Guarded handlers
 
-### Async Handlers and Queues
+- **One mutex covers the whole component.** While one `guarded` handler runs, callers of every other `guarded` handler
+  on that component wait.
+- **Avoid call loops.** If a `guarded` handler calls out, and that call comes back to a `guarded` input on the same
+  component, the thread tries to take a mutex it already holds. It deadlocks or fails an assertion, depending on the
+  platform. Two components that call each other's `guarded` ports from different threads can also deadlock.
 
-If your handler runs on the **component's own thread** (`async` handlers on active components):
+## Examples
 
-- The invocation is decoupled from the caller -- the caller returns immediately after enqueuing.
-- Messages are dispatched in FIFO order, so handlers on the same component do not run concurrently with each other.
-- Queue depth must be sized appropriately. An undersized queue can lead to assertion failures.
-
-### Rate Group Context
-
-Components attached to a rate group via `schedIn`:
-
-- **Passive components** with a `sync` `schedIn` port execute directly on the rate group's thread. This is synchronous -- the rate group waits for the handler to return before calling the next component.
-- **Active components** with an `async` `schedIn` port receive a message on their queue. The rate group does not wait -- it proceeds to the next component immediately.
-
-> [!WARNING]
-> A passive component performing slow work in its `schedIn` handler will delay all subsequent components in the same rate group cycle, potentially causing a rate group slip.
-
-## Common Patterns
-
-### Pattern 1: Passive Sensor Reader in a Rate Group
+**A passive sensor reader in a rate group**, with a `sync` schedule port. The read delays the rest of the rate group:
 
 ```
-Rate Group Thread --> sensor.schedIn (sync) --> reads hardware --> returns
+Rate group thread: calls sensor.schedIn -> reads hardware -> returns -> calls the next member
 ```
 
-The sensor read happens on the rate group's thread. Keep it fast.
-
-### Pattern 2: Active Controller Receiving Commands
+**An active controller with an `async` command.** The dispatcher is free as soon as the message is queued:
 
 ```
-Dispatcher Thread --> controller.cmdHandler (async) --> enqueues message --> returns
-Controller Thread --> dequeues --> executes command --> sends response
+Dispatcher thread: calls the controller -> queues a message -> returns
+Controller thread: takes the message -> runs the command handler -> sends the response
 ```
 
-The command handler runs on the controller's own thread, decoupled from the dispatcher.
-
-### Pattern 3: Guarded Data Access
+**A `guarded` data store called from two threads:**
 
 ```
-Thread A --> dataStore.getData (guarded) --> mutex lock --> read data --> mutex unlock --> returns
-Thread B --> dataStore.getData (guarded) --> waits for mutex --> read data --> mutex unlock --> returns
+Thread A: calls getData -> takes the mutex -> reads -> releases the mutex -> returns
+Thread B: calls getData -> waits for the mutex ->     takes the mutex -> reads -> releases -> returns
 ```
-
-Both callers execute the handler on their own threads, but the mutex ensures only one runs at a time.
 
 ## Further Reading
 
-- [Execution Model Primer](execution-model.md) -- high-level overview of how F' executes
-- [Core Constructs: Ports, Components, and Topologies](03-port-comp-top.md) -- port kinds and component types in detail
-- [Rate Groups and Timeliness](../design-patterns/rate-group.md) -- rate group scheduling
+- [Execution Model](execution-model.md): how work moves between threads across a system
+- [Core Constructs: Ports, Components, and Topologies](03-port-comp-top.md): port and component kinds in detail
+- [Selecting Component, Port, and Command Kinds](../framework/component-and-port-selection.md): choosing the kinds for
+  your own component

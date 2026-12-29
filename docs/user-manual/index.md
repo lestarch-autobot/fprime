@@ -22,9 +22,11 @@ The User Manual provides comprehensive documentation for understanding and using
 - [Data Constructs: Commands, Events, Channels, and Parameters](overview/04-cmd-evt-chn-prm.md)
 - [Data Structures and Types](overview/05-enum-arr-ser.md)
 - [F´ Development Process](overview/development-practice.md)
+- [Execution Model: From Clock Tick to Downlink](overview/execution-model.md)
 - [The F´ Ground Data System](overview/gds-introduction.md)
 - [Projects and Deployments](overview/proj-dep.md)
 - [A Tour of the Source Tree](overview/source-tree.md)
+- [Thread-Context Matrix: "Where Does My Code Run?"](overview/thread-context.md)
 - [Unit Testing in F´](overview/unit-testing.md)
 
 </details>
