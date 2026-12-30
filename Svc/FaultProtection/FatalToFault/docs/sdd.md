@@ -30,7 +30,7 @@ parked in the same way.
 
 Because the asserting thread is parked, the ordered response can only run on threads other than the asserting one.
 `REBOOT_RESPONSE` therefore executes when the asserting thread is neither the `FaultManager` thread nor the rate group
-driving `faultManagerRun` or `rebootResponderRun`; a FATAL raised on one of those threads (in the FaultRef deployment, a synchronous
+driving `faultManagerRun` or `rebootResponderRun`; a FATAL raised on one of those threads (in the FaultReference deployment, a synchronous
 member of rate group 1 or 2) ends the software through `fallback()` after the configured delay. The fallback is the
 designed terminal action for that case, not a defect, and the FATAL event itself is still downlinked since the
 event path is not tick driven. Deployments wanting the ordered reboot for such FATALs drive the two run ports from a
@@ -50,5 +50,5 @@ rate groups driving them) plus the time to downlink the announcement; the defaul
 seconds. `fallback()` defaults to `abort()` (a core dump where enabled) whereas `RebootResponder::doReboot()` defaults
 to `_Exit`; a project overrides either hook to its platform reset. A deployment
 substitutes this component for `Svc.FatalHandler` in the CdhCore subtopology by overriding
-`CdhCoreFatalHandlerConfig.fpp` (see `FaultProtectionProject/FaultRef/Config`) and connects `faultOut` to
+`CdhCoreFatalHandlerConfig.fpp` (see `FaultProtectionProject/Config`) and connects `faultOut` to
 `FaultManager.reportIn`. Projects with a platform reset derive from the component and override `fallback()`.

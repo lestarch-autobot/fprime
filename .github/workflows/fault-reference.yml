@@ -1,0 +1,70 @@
+# Build, unit test, and integration test verification for the F' FaultReference (fault protection reference) deployment.
+
+name: "FaultReference"
+
+on:
+  push:
+    # devel is built by the Nightly (nightly.yml), not on each merge
+    branches: [release/**]
+  workflow_dispatch:
+  pull_request:
+    branches: [devel, release/**]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - ".github/actions/spelling/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/agents/**"
+      - ".agents/**"
+      - ".claude/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !contains(github.ref, 'devel') && !contains(github.ref, 'release/') }}
+
+permissions:
+  contents: read
+  # Lets the ccache action delete the cache copies its own save supersedes
+  actions: write
+
+jobs:
+  build-and-test:
+    name: "Build and Test"
+    timeout-minutes: 45
+    runs-on: ubuntu-22.04
+    steps:
+      - name: "Checkout F' Repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          submodules: true
+          persist-credentials: false
+      - name: "Setup F' Tools"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: ${{ github.workspace }}
+          installer: pip
+      - name: "Build FaultReference"
+        uses: nasa/fprime-actions/build@devel
+        with:
+          working-directory: "FaultProtectionProject"
+          jobs: "4"
+      - name: "Run Unit Tests"
+        uses: nasa/fprime-actions/run-unit-tests@devel
+        with:
+          working-directory: "FaultProtectionProject"
+          jobs: "4"
+      # One iteration: the non-destructive suite, then each scenario that ends the process on a fresh launch
+      - name: "Integration Tests"
+        working-directory: "FaultProtectionProject/FaultReference"
+        run: ./test/int/stress.sh 1
+      - name: "Archive Logs"
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fault-reference-logs
+          # The GDS names its test report with colons, which an artifact path cannot hold
+          path: |
+            FaultProtectionProject/FaultReference/logs/**/*.log
+          retention-days: 5

@@ -40,11 +40,11 @@ or `hook`).
 
 ## 3. Deployment wiring
 
-1. Instantiate the subtopology and connect the ports above (the FaultRef deployment: `FaultProtectionProject/FaultRef/Top/topology.fpp`).
-2. Give fault responses their own `Svc.CmdSequencer` instance (FaultRef: `fpSeq`) so that ground sequences cannot block
+1. Instantiate the subtopology and connect the ports above (the FaultReference deployment: `FaultProtectionProject/FaultReference/Top/topology.fpp`).
+2. Give fault responses their own `Svc.CmdSequencer` instance (FaultReference: `fpSeq`) so that ground sequences cannot block
    a response, and call `SequenceResponder::configure(<directory>)` with the directory holding the compiled
-   `<step name>.seq` files (FaultRef: `FaultRefTopology.cpp`).
+   `<step name>.seq` files (FaultReference: `FaultReferenceTopology.cpp`).
 3. Route FATALs into fault management by overriding `CdhCoreFatalHandlerConfig.fpp` to instantiate
    `Svc.FaultProtection.FatalToFault` as CdhCore's `fatalHandler` and connecting `CdhCore.fatalHandler.faultOut ->
-   Svc.FaultProtection.Subtopology.reportIn` (FaultRef: `FaultProtectionProject/FaultRef/Config`).
+   Svc.FaultProtection.Subtopology.reportIn` (FaultReference: `FaultProtectionProject/Config`).
 4. Provide the deployment's `FaultConfig.fpp` (faults, responses, steps, and tables) as a configuration override.

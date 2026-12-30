@@ -50,7 +50,7 @@ env:
     markdown-link-check.yml                     # Check Markdown links
     python-format.yml                           # Format Python
     external-ci.yml                             # External CI (the fprime-community repositories that block a PR)
-    fault-ref.yml                               # FaultRef
+    fault-reference.yml                         # FaultReference
     framework.yml                               # Framework
     ref.yml                                     # Ref
 

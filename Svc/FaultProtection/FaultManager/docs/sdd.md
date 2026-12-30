@@ -174,7 +174,7 @@ tables and the deployment's `*_PRM_SAVE` commands persist them.
 
 `Svc.FaultProtection.FaultManager` is project-configurable through the `FaultConfig` FPP module, which the project
 overrides in its configuration directory (see `Svc/FaultProtection/FaultConfig/FaultConfig.fpp` for the framework
-default and `FaultProtectionProject/FaultRef/Config/FaultConfig.fpp` for an example override).
+default and `FaultProtectionProject/Config/FaultConfig.fpp` for an example override).
 
 | Item                        | Description                                                                              |
 | --------------------------- | ---------------------------------------------------------------------------------------- |

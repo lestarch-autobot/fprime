@@ -21,8 +21,7 @@ follow; the details live in the documents linked below.
 | `docs/` | User-facing documentation website sources. See `docs/AGENTS.md`. |
 | `default/config/` | Default compile-time configuration headers and `AcConstants.fpp`; projects override these to tune a deployment. |
 | `TestDeploymentsProject/Ref/` | The `Ref` reference deployment, used to exercise the framework end to end. |
-| `FaultProtectionProject/FaultRef/` | The `FaultRef` deployment: reference use of `Svc/FaultProtection` (fault detection, sequence-dispatched recovery, FATAL to reboot). |
-| `FaultProtectionProject/FaultRef/` | The `FaultRef` deployment: reference use of `Svc/FaultProtection` (fault detection, sequence-dispatched recovery, FATAL to reboot). |
+| `FaultProtectionProject/FaultReference/` | The `FaultReference` deployment: reference use of `Svc/FaultProtection` (fault detection, sequence-dispatched recovery, FATAL to reboot). |
 | `FppTestProject/` | Validation suite for FPP-generated code. |
 | `.claude/skills/` | Reusable agent procedures. `.agents/skills/` holds one symlink per skill, for tools that read only that directory. |
 | `.claude/agents/` | Agent definitions. |
