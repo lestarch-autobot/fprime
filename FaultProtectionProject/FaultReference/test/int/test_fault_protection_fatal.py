@@ -33,6 +33,7 @@ from fault_reference import (
     compile_sequence,
     missing_response_sequences,
     names,
+    reboot_responder_name,
 )
 
 SCENARIO = os.environ.get("FP_FATAL_SCENARIO", "reboot")
@@ -66,9 +67,7 @@ def await_process_exit(timeout):
 
 def assert_reboot_response_exits(fprime_test_api, after):
     """The process ends within REBOOT_EXIT_TIMEOUT; FaultManager events downlinked after `after` are REBOOT_RESPONSE's"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
-        fprime_test_api
-    )
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     assert await_process_exit(
         REBOOT_EXIT_TIMEOUT
     ), "RebootResponder did not end the FaultReference process"
@@ -107,9 +106,7 @@ def response_sequences(fprime_test_api_session):
 
 def trigger_fatal(fprime_test_api):
     """Command the monitored counter to raise a FATAL event"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
-        fprime_test_api
-    )
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.clear_histories()
     fprime_test_api.send_command(f"{COUNTER}.INJECT_FATAL")
 
@@ -119,9 +116,7 @@ def trigger_fatal(fprime_test_api):
 )
 def test_fatal_reboots(fprime_test_api):
     """A FATAL event is reported as FATAL_OCCURRED; the REBOOT_RESPONSE ends the process"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
-        fprime_test_api
-    )
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     assert process_running()
     trigger_fatal(fprime_test_api)
     results = fprime_test_api.assert_event_sequence(
@@ -140,9 +135,7 @@ def test_fatal_reboots(fprime_test_api):
 )
 def test_fatal_preempts_active_response(fprime_test_api):
     """A FATAL during the lower-precedence counter response preempts it, cancels its sequence, and reboots"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
-        fprime_test_api
-    )
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     FAULT_SEQUENCER = fprime_test_api.get_mnemonic("FaultReference.FaultSequencer")
     assert process_running()
     # Hold the counter response in its first step with a waiting sequence
@@ -194,9 +187,8 @@ def test_fatal_preempts_active_response(fprime_test_api):
 )
 def test_fatal_fallback_when_fault_disabled(fprime_test_api):
     """With FATAL_OCCURRED disabled no response runs; the FatalToFault fallback ends the process after its countdown"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, REBOOT_RESPONDER, COUNTER = names(
-        fprime_test_api
-    )
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
+    REBOOT_RESPONDER = reboot_responder_name(fprime_test_api)
     assert process_running()
     fprime_test_api.send_and_assert_command(
         f"{FAULT_MANAGER}.SET_FAULT_ENABLED",

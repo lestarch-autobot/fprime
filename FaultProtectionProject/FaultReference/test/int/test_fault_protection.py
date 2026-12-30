@@ -56,7 +56,7 @@ def monitoring_enabled(fprime_test_api_session, response_sequences):
 
 def await_excursion(fprime_test_api):
     """Wait for one complete fault -> response -> correction excursion and return its events"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.clear_histories()
     return fprime_test_api.assert_event_sequence(
         [
@@ -82,7 +82,7 @@ def await_excursion(fprime_test_api):
 
 def test_counter_fault_corrected_by_sequence(fprime_test_api):
     """The COUNTER_HIGH fault runs the two-step sequence response which resets the counter"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     results = await_excursion(fprime_test_api)
     reported = results[2]
     assert reported.get_args()[0].val == "COUNTER_HIGH"
@@ -113,7 +113,7 @@ def test_counter_fault_corrected_by_sequence(fprime_test_api):
 
 def test_fault_counters(fprime_test_api):
     """Fault manager telemetry counts reports and completed responses across excursions"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     await_excursion(fprime_test_api)
     reported = fprime_test_api.assert_telemetry(
         f"{FAULT_MANAGER}.FaultsReported", timeout=5
@@ -132,7 +132,7 @@ def test_fault_counters(fprime_test_api):
 
 def test_disabled_fault_not_responded(fprime_test_api):
     """A disabled fault is acknowledged with FaultDisabled and no response runs"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.send_and_assert_command(
         f"{FAULT_MANAGER}.SET_FAULT_ENABLED",
         args=["COUNTER_HIGH", "DISABLED"],
@@ -172,7 +172,7 @@ def test_disabled_fault_not_responded(fprime_test_api):
 
 def test_disabled_response_skips_steps(fprime_test_api):
     """A disabled response walks its steps as skipped and completes without running sequences"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.send_and_assert_command(
         f"{FAULT_MANAGER}.SET_RESPONSE_ENABLED",
         args=["RESET_COUNTER_RESPONSE", "DISABLED"],
@@ -208,7 +208,7 @@ def test_disabled_response_skips_steps(fprime_test_api):
 
 def test_invalid_command_arguments_rejected(fprime_test_api):
     """Out-of-range enumeration values from the ground are rejected with a validation error, not an assertion"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     for command, args, event in [
         (
             f"{FAULT_MANAGER}.SET_FAULT_ENABLED",
@@ -264,7 +264,7 @@ def replaced_step(request, fprime_test_api, test_sequences):
     remove the file.
     """
     step, replacement = request.param
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     target = SEQUENCE_DIRECTORY / f"{step}.seq"
     backup = SEQUENCE_DIRECTORY / f"{step}.seq.bak"
     target.rename(backup)
@@ -282,7 +282,7 @@ def replaced_step(request, fprime_test_api, test_sequences):
 @pytest.fixture
 def failure_fault_disabled(fprime_test_api):
     """Disable the FAULT_RESPONSE_FAILURE fault so that a failed response does not escalate to a reboot"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.send_and_assert_command(
         f"{FAULT_MANAGER}.SET_FAULT_ENABLED",
         args=[FAILURE_FAULT, "DISABLED"],
@@ -308,7 +308,7 @@ def assert_command_error(fprime_test_api, command, args, error):
 
 def await_failed_response(fprime_test_api, step):
     """Wait for a response that fails at the given step because its sequence fails, with escalation disabled"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     results = fprime_test_api.assert_event_sequence(
         [
             f"{COUNTER}.CountHighFault",
@@ -354,7 +354,7 @@ def remove_saved_parameters(request):
 
 def test_parameter_persistence(fprime_test_api, remove_saved_parameters):
     """The tables modified by command can be saved to the parameter database and set from the ground"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     PRM_DB = fprime_test_api.get_mnemonic("Svc.PrmDb")
     # RESPONSE_TABLE: command, save, persist to file
     fprime_test_api.send_and_assert_command(
@@ -479,7 +479,7 @@ def test_parameter_persistence(fprime_test_api, remove_saved_parameters):
 )
 def test_missing_sequence_ignored_step(fprime_test_api, replaced_step):
     """A missing sequence file fails its step; with failure mode IGNORE the response still completes"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.clear_histories()
     results = fprime_test_api.assert_event_sequence(
         [
@@ -514,7 +514,7 @@ def test_missing_sequence_fault_step(
     fprime_test_api, failure_fault_disabled, replaced_step
 ):
     """A missing sequence file at a FAULT step fails the response, which reports FAULT_RESPONSE_FAILURE"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     fprime_test_api.clear_histories()
     await_failed_response(fprime_test_api, replaced_step)
     fprime_test_api.assert_telemetry(
@@ -529,7 +529,7 @@ def test_missing_sequence_fault_step(
 )
 def test_sequence_fails_mid_way(fprime_test_api, replaced_step):
     """A sequence whose command is rejected fails the step; the rest of the sequence does not run"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     FAULT_SEQUENCER = fprime_test_api.get_mnemonic("FaultReference.FaultSequencer")
     fprime_test_api.clear_histories()
     results = fprime_test_api.assert_event_sequence(
@@ -556,7 +556,7 @@ def test_sequence_fails_mid_way(fprime_test_api, replaced_step):
 )
 def test_cancel_mid_sequence(fprime_test_api, failure_fault_disabled, replaced_step):
     """Cancelling the fault sequencer while a step's sequence runs fails the step"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     FAULT_SEQUENCER = fprime_test_api.get_mnemonic("FaultReference.FaultSequencer")
     fprime_test_api.clear_histories()
     fprime_test_api.assert_event_sequence(
@@ -586,7 +586,7 @@ def test_sequencer_busy_with_ground_sequence(
     fprime_test_api, failure_fault_disabled, test_sequences
 ):
     """A step dispatched while the fault sequencer runs a ground sequence fails without disturbing that sequence"""
-    FAULT_MANAGER, SEQUENCE_RESPONDER, _, COUNTER = names(fprime_test_api)
+    FAULT_MANAGER, SEQUENCE_RESPONDER, COUNTER = names(fprime_test_api)
     FAULT_SEQUENCER = fprime_test_api.get_mnemonic("FaultReference.FaultSequencer")
     fprime_test_api.clear_histories()
     fprime_test_api.send_and_assert_command(

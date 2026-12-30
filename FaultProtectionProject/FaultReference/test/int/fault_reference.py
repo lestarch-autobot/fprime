@@ -33,13 +33,17 @@ def missing_response_sequences():
 
 
 def names(fprime_test_api):
-    """Resolve the deployment instance names of the components under test"""
+    """Resolve the deployment instance names of the fault manager, sequence responder, and counter"""
     return (
         fprime_test_api.get_mnemonic("Svc.FaultProtection.FaultManager"),
         fprime_test_api.get_mnemonic("Svc.FaultProtection.SequenceResponder"),
-        fprime_test_api.get_mnemonic("Svc.FaultProtection.RebootResponder"),
         fprime_test_api.get_mnemonic("FaultReference.MonitoredCounter"),
     )
+
+
+def reboot_responder_name(fprime_test_api):
+    """Resolve the deployment instance name of the reboot responder"""
+    return fprime_test_api.get_mnemonic("Svc.FaultProtection.RebootResponder")
 
 
 def compile_sequence(fprime_test_api, source, destination):
