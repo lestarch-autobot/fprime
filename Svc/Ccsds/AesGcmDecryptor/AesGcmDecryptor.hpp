@@ -18,7 +18,7 @@ namespace Ccsds {
 
 class AesGcmDecryptor final : public AesGcmDecryptorComponentBase {
   public:
-    //! Anti-replay window used until configureAntiReplay() is called; matches the ground segment's default
+    //! Anti-replay window in effect until configureAntiReplay() is called; matches the ground segment's default
     static constexpr U32 DEFAULT_ANTI_REPLAY_WINDOW = 10;
 
     // ----------------------------------------------------------------------
@@ -46,8 +46,10 @@ class AesGcmDecryptor final : public AesGcmDecryptorComponentBase {
     //!
     //! When enabled, an authenticated frame is accepted only if its IV is one of the next
     //! `window` values after the last accepted IV (modulo 2^96); any other authenticated frame
-    //! is dropped with ANTI_REPLAY_FAILURE. Anti-replay is disabled until this is called. Safe
-    //! to call while frames are flowing.
+    //! is dropped with ANTI_REPLAY_FAILURE. Anti-replay is enabled with
+    //! DEFAULT_ANTI_REPLAY_WINDOW until this is called; disabling it accepts replayed frames
+    //! and is only for a ground segment that does not send sequential IVs. Safe to call while
+    //! frames are flowing.
     void configureAntiReplay(bool enabled,  //!< Whether to check the IV against the window
                              U32 window     //!< Number of IVs past the last accepted one to accept; must be > 0
     );

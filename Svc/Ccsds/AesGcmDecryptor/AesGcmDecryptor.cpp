@@ -24,7 +24,7 @@ AesGcmDecryptor ::AesGcmDecryptor(const char* const compName)
     : AesGcmDecryptorComponentBase(compName),
       m_cipher(Utils::AesGcmCipher::Direction::DECRYPT),
       m_aad(),
-      m_antiReplayEnabled(false),
+      m_antiReplayEnabled(true),
       m_antiReplayWindow(DEFAULT_ANTI_REPLAY_WINDOW),
       m_lastAcceptedIvValid(false),
       m_lastAcceptedIv(static_cast<U8>(0)) {}

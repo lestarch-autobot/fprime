@@ -93,9 +93,16 @@ TEST(Nominal, RecoversAfterMacFailure) {
     tester.testRecoversAfterMacFailure();
 }
 
+TEST(AntiReplay, DefaultEnabled) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-012");
+    COMMENT("Without configuration, a repeated IV and one past the default window are refused");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayDefaultEnabled();
+}
+
 TEST(AntiReplay, Disabled) {
     REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-012");
-    COMMENT("Until anti-replay is configured, a repeated or out-of-order IV is accepted");
+    COMMENT("With anti-replay disabled, a repeated or out-of-order IV is accepted");
     Svc::Ccsds::AesGcmDecryptorTester tester;
     tester.testAntiReplayDisabled();
 }

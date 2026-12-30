@@ -98,7 +98,7 @@ O.2: support for at least one of A5/1 to A5/3 is M. Met.
 | 10 | SA_authentication_key | 3.4.2.3.2 | C.2 (M) | Y | Requested per SA index on `keyGet` (`AesGcmEncryptor/AesGcmEncryptor.cpp:84`, `AesGcmDecryptor/AesGcmDecryptor.cpp:81`). Partial with the in-tree key source: one key for every SA and both directions. SdlsFileKeyManager sdd:104. |
 | 11 | SA_authentication_mask | 3.4.2.3.3, 4.2.2.6.1 b), 4.2.2.6.2 | C.2 (M) | Y | Partial: one fixed mask per direction, `Utils/SdlsAad.hpp:26-48` (TC), `:55-77` (TM). Same SDD rows as item 5. |
 | 12 | SA_sequence_number | 3.4.2.3.4, 4.2.2.6.1 c) | C.2 (M) | Y | Sender `m_nextIv`, receiver `m_lastAcceptedIv`. Partial: one value per component, not per SA; random start at the sender; no initial value at the receiver; not retained across a restart. AesGcmEncryptor sdd:162, AesGcmDecryptor sdd:161. |
-| 13 | SA_sequence_window | 3.4.2.3.5, 4.2.2.6.1 d) | C.2 (M) | Y | `configureAntiReplay(enabled, window)`, default 10 (`AesGcmDecryptor/AesGcmDecryptor.cpp:38-45`). Partial: one value per component. AesGcmDecryptor sdd:161. |
+| 13 | SA_sequence_window | 3.4.2.3.5, 4.2.2.6.1 d) | C.2 (M) | Y | `configureAntiReplay(enabled, window)`, enabled by default with a window of 10 (`AesGcmDecryptor/AesGcmDecryptor.cpp:38-45`). Partial: one value per component. AesGcmDecryptor sdd:161. |
 | 14 | SA_encryption_algorithm | 3.4.2.4, 4.2.2.7 a) | C.3 (M) | Y | Partial: fixed, AES-256-GCM. Same SDD rows as item 5. |
 | 15 | SA_encryption_key | 3.4.2.4.2 | C.3 (M) | Y | Same key as item 10 (GCM uses one key). |
 | 16 | SA_initialization_vector | 3.4.2.4.3, 4.2.2.7 b) | C.4 (M) | Y | Same counter as item 12 (`m_nextIv`). Partial as item 12. |
@@ -155,7 +155,7 @@ O.2: support for at least one of A5/1 to A5/3 is M. Met.
 | 16 | Discard frames with bad MAC | 4.2.4.4 e) | C.2 (M) | Y | `CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:64-70`. |
 | 17 | Archive rejected-MAC frames | 4.2.4.4 e) | O | N | |
 | 18 | Read received SN | 4.2.4.4 f) | C.2 (M) | Y | From the Initialization Vector field, `AesGcmDecryptor/AesGcmDecryptor.cpp:106-107`. |
-| 19 | Compare to managed SN | 4.2.4.4 g) | C.2 (M) | Y | `AesGcmDecryptor/AesGcmDecryptor.cpp:108-109`, `Utils/SdlsIvSequence.hpp:50-71`. Partial: off until `configureAntiReplay(true, n)` is called; no managed value until the first frame is accepted. AesGcmDecryptor sdd:161, AesGcmDecryptor sdd:162. |
+| 19 | Compare to managed SN | 4.2.4.4 g) | C.2 (M) | Y | `AesGcmDecryptor/AesGcmDecryptor.cpp:108-109`, `Utils/SdlsIvSequence.hpp:50-71`. Partial: on by default but a project can turn it off with `configureAntiReplay(false, n)`; no managed value until the first frame is accepted. AesGcmDecryptor sdd:161, AesGcmDecryptor sdd:162. |
 | 20 | Report SN exceptions | 4.2.4.4 i) | C.2 (M) | Y | `IvReplayed` event and `ANTI_REPLAY_FAILURE`, `AesGcmDecryptor/AesGcmDecryptor.cpp:112-113`. Partial as item 19. |
 | 21 | Discard frames with bad SN | 4.2.4.4 i) | C.2 (M) | Y | `AesGcmDecryptor/AesGcmDecryptor.cpp:113-114`. Partial as item 19. |
 | 22 | Archive rejected-SN frames | 4.2.4.4 i) | O | N | |

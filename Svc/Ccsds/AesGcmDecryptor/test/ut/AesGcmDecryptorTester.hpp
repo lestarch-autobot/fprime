@@ -106,7 +106,11 @@ class AesGcmDecryptorTester final : public AesGcmDecryptorGTestBase {
     //! reused, so a failed MAC check must not leave it unusable. Covers SVC-CCSDS-AES-DECRYPTOR-003.
     void testRecoversAfterMacFailure();
 
-    //! With anti-replay off (the default), a repeated or backwards IV is still accepted and
+    //! With no configuration, a repeated IV and one past DEFAULT_ANTI_REPLAY_WINDOW are refused
+    //! and one at the edge of the window is accepted. Covers SVC-CCSDS-AES-DECRYPTOR-012.
+    void testAntiReplayDefaultEnabled();
+
+    //! With anti-replay turned off, a repeated or backwards IV is still accepted and
     //! no event is emitted. Covers SVC-CCSDS-AES-DECRYPTOR-012.
     void testAntiReplayDisabled();
 

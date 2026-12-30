@@ -304,8 +304,24 @@ void AesGcmDecryptorTester ::testRecoversAfterMacFailure() {
     this->assertPlaintext(plaintext, sizeof plaintext);
 }
 
+void AesGcmDecryptorTester ::testAntiReplayDefaultEnabled() {
+    // No configureAntiReplay call: the check is on with the default window
+    const U32 window = AesGcmDecryptor::DEFAULT_ANTI_REPLAY_WINDOW;
+    this->sendIv(ivFrom(5));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    this->sendIv(ivFrom(5));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed_SIZE(1);
+    ASSERT_EVENTS_IvReplayed(0, TEST_SPI, ivFrom(5), ivFrom(5));
+    this->sendIv(ivFrom(5 + window + 1));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(5 + window));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+}
+
 void AesGcmDecryptorTester ::testAntiReplayDisabled() {
-    // Default configuration: the IV is authenticated but never compared against a sequence
+    // Disabled: the IV is authenticated but never compared against a sequence
+    this->component.configureAntiReplay(false, AesGcmDecryptor::DEFAULT_ANTI_REPLAY_WINDOW);
     const SdlsIv iv = ivFrom(5);
     this->sendIv(iv);
     this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
@@ -415,6 +431,7 @@ void AesGcmDecryptorTester ::testAntiReplayFirstFrameSetsReference() {
 
 void AesGcmDecryptorTester ::testAntiReplayEnabledAfterTraffic() {
     // Frames accepted while the check is off still move the reference
+    this->component.configureAntiReplay(false, 10);
     this->sendIv(ivFrom(5));
     this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
     this->sendIv(ivFrom(6));
