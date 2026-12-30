@@ -186,6 +186,14 @@ def test_plain_cmake_executable(RUST):
     assert "test_no_std" in {item["name"] for item in rust_archive.read_lock(lock)}
 
 
+def test_unused_crate_is_not_linked(RUST):
+    """The linker leaves out a crate that nothing calls, as it does for a C++ library. The crate may call functions that the
+    binary does not have: a topology defines the port calls only of the components it uses"""
+    symbols = run("nm", executable(RUST, "TestRustPlain"))
+    assert "test_std_value" in symbols
+    assert "test_no_std_value" not in symbols
+
+
 def test_debug_uses_dev_profile(RUST_DEBUG):
     """A Debug build uses cargo's dev profile"""
     cmake.assert_process_success(RUST_DEBUG)

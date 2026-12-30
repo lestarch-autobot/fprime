@@ -31,7 +31,8 @@ crate-type = ["staticlib"]
 
 [profile.release]
 opt-level = 3
-lto = true
+# Unlike "fat", this keeps crates in separate object files, and the linker takes only those that are used
+lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = false

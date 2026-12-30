@@ -119,9 +119,10 @@ endif()
 if (TEST_SECOND_LIBRARY)
     set(SECOND_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/libsecond.a")
     separate_arguments(SECOND_ARGUMENTS UNIX_COMMAND "${TEST_SECOND_LIBRARY}")
+    # With link-time optimization the library hides its panic handler. The linker itself rejects two visible ones
     add_custom_command(
         OUTPUT "${SECOND_LIBRARY}"
-        COMMAND rustc --crate-type staticlib -C panic=abort -C opt-level=3 ${SECOND_ARGUMENTS}
+        COMMAND rustc --crate-type staticlib -C panic=abort -C opt-level=3 -C lto ${SECOND_ARGUMENTS}
             -o "${SECOND_LIBRARY}" "${CMAKE_CURRENT_LIST_DIR}/second.rs"
         COMMAND "$<$<BOOL:${TEST_SECOND_STRIP}>:${CMAKE_STRIP};${TEST_SECOND_STRIP};${SECOND_LIBRARY}>"
         COMMAND_EXPAND_LISTS

@@ -8,7 +8,8 @@ the environment, FPRIME_RUSTC_WRAPPER, runs the resulting command.
 It also leaves out the static library of spacewasm_c_api, and of no other package. That package declares a `staticlib` beside
 its `rlib`. Cargo builds both, nothing uses the first, and it cannot be built without a panic handler of its own. An empty
 library stands in for it, because cargo builds a package again when a file it expects is missing.
-Delete NO_STATIC_LIBRARY and all that uses it once a spacewasm release has a C API package that is only an `rlib`.
+Delete NO_STATIC_LIBRARY and all that uses it once a spacewasm release has a C API package that is only an `rlib`:
+https://github.com/nasa/spacewasm/issues/264
 """
 
 import json
