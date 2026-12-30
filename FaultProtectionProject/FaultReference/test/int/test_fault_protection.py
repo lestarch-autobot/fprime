@@ -20,7 +20,9 @@ from fprime_gds.common.testing_fw import predicates
 
 DEPLOYMENT_SOURCE = Path(__file__).parent.parent.parent
 # Installed deployment: build-artifacts/<platform>/FaultReference, where the build places bin/FaultReference and bin/fault-seq
-INSTALLED = sorted((DEPLOYMENT_SOURCE.parent / "build-artifacts").glob("*/FaultReference"))
+INSTALLED = sorted(
+    (DEPLOYMENT_SOURCE.parent / "build-artifacts").glob("*/FaultReference")
+)
 BINARY_DIRECTORY = (
     INSTALLED[0] if INSTALLED else DEPLOYMENT_SOURCE.parent / "build-artifacts"
 ) / "bin"
@@ -374,7 +376,9 @@ def remove_saved_parameters(request):
     deployment = request.config.getoption("--deployment")
     # Without --deployment the GDS was launched from the deployment directory of this project
     pattern = (
-        "bin/PrmDb.dat" if deployment else "build-artifacts/*/FaultReference/bin/PrmDb.dat"
+        "bin/PrmDb.dat"
+        if deployment
+        else "build-artifacts/*/FaultReference/bin/PrmDb.dat"
     )
     for saved in Path(deployment or Path(__file__).parents[3]).glob(pattern):
         saved.unlink()
