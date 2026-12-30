@@ -76,6 +76,7 @@ void MonitoredCounter ::Svc_FaultProtection_MonitorMachine_action_doBlack(
 void MonitoredCounter ::Svc_FaultProtection_MonitorMachine_action_doGreen(
     SmId smId,
     Svc_FaultProtection_MonitorMachine::Signal signal) {
+    // Turning GREEN also re-arms the helper's system response latch, so the next excursion reports its fault
     this->setColor(MonitorColor::GREEN);
 }
 

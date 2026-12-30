@@ -26,7 +26,7 @@ cancellation (`UnexpectedSequenceDone`) before it attributes a completion to the
 right after a cancel (the `FaultManager` does this on preemption and step timeout) therefore never receives the
 canceled sequence's status. The sequencer connected to `seqCancelOut` and `seqDoneIn` shall report the completion of every sequence it
 cancels, as `Svc.CmdSequencer` does; `SequenceResponder` does not work around a sequencer that does not, and with
-such a sequencer the completions of later steps are discarded and those steps end by their `timeoutTicks`.
+such a sequencer the completions of later steps are discarded and those steps end only by a nonzero `timeoutTicks`.
 
 Dispatch, cancel, and completion arrive on different threads, so all three input ports are `guarded`: the
 component's mutex serializes the handlers. The file name is built with `Fw::FileNameString::format`; when

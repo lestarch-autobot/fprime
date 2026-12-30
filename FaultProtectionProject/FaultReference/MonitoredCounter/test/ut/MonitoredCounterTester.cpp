@@ -224,8 +224,24 @@ void MonitoredCounterTester ::testParameters() {
     ASSERT_from_faultOut(0, COUNTER_HIGH);
     this->clearHistory();
 
-    // A runtime parameter update (PRM_SET path) re-caches the thresholds: raising COUNT_THRESHOLD above the
-    // current count makes the test pass again and the monitor recovers without a reset
+    // A runtime parameter update (PRM_SET path) takes effect on the next cycle, which reads the thresholds.
+    // Lowering SYSTEM_ERROR_THRESHOLD beneath the error count clamps the count; the monitor stays RED and the
+    // fault, already reported for this excursion, is not reported again
+    const U32 loweredSystemThreshold = systemThreshold - 1;
+    this->paramSet_SYSTEM_ERROR_THRESHOLD(loweredSystemThreshold, Fw::ParamValid::VALID);
+    this->paramSend_SYSTEM_ERROR_THRESHOLD(0, 0);
+    this->dispatchAll();
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, MonitoredCounter::OPCODE_SYSTEM_ERROR_THRESHOLD_SET, 0, Fw::CmdResponse::OK);
+    this->clearHistory();
+    this->cycle(1);
+    this->assertCounts(countThreshold + systemThreshold + 1, loweredSystemThreshold);
+    ASSERT_TLM_Monitor_SIZE(0);
+    ASSERT_from_faultOut_SIZE(0);
+    this->clearHistory();
+
+    // Raising COUNT_THRESHOLD above the current count makes the test pass again and the monitor recovers without a
+    // reset
     const U32 raisedThreshold = countThreshold + systemThreshold + 10;
     this->paramSet_COUNT_THRESHOLD(raisedThreshold, Fw::ParamValid::VALID);
     this->paramSend_COUNT_THRESHOLD(0, 0);

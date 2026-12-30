@@ -13,7 +13,7 @@ Deployment component:
 | --- | --- | --- |
 | MonitoredCounter | Counts rate group cycles, monitors the count, and reports the `COUNTER_HIGH` fault | [SDD](../MonitoredCounter/docs/sdd.md) |
 
-Fault protection components, instantiated by the `Svc.FaultProtection` subtopology:
+Fault protection modules (`Svc/FaultProtection`):
 
 | Component | Description | Link |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Fault protection components, instantiated by the `Svc.FaultProtection` subtopolo
 | SequenceResponder | Performs a response step by running a command sequence | [SDD](../../../Svc/FaultProtection/SequenceResponder/docs/sdd.md) |
 | RebootResponder | Performs the `REBOOT` step; in this deployment it ends the process | [SDD](../../../Svc/FaultProtection/RebootResponder/docs/sdd.md) |
 | FatalToFault | Replaces the CdhCore FATAL handler and reports `FATAL_OCCURRED` | [SDD](../../../Svc/FaultProtection/FatalToFault/docs/sdd.md) |
-| Subtopology | Instances and connections of the four components above | [SDD](../../../Svc/FaultProtection/Subtopology/docs/sdd.md) |
+| Subtopology | Instances and connections of FaultManager, SequenceResponder, and RebootResponder | [SDD](../../../Svc/FaultProtection/Subtopology/docs/sdd.md) |
 | MonitorHelper | Error count, color, and thresholds of a monitor; used by `MonitoredCounter` | [SDD](../../../Svc/FaultProtection/MonitorHelper/docs/sdd.md) |
 | Interfaces | Reporter and responder interfaces and the `MonitorMachine` state machine | [SDD](../../../Svc/FaultProtection/Interfaces/docs/sdd.md) |
 

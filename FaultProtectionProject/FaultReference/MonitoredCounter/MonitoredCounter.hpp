@@ -124,7 +124,8 @@ class MonitoredCounter final : public MonitoredCounterComponentBase {
     // Helpers
     // ----------------------------------------------------------------------
 
-    //! Read the threshold parameters; called on the component thread, where the monitor uses them
+    //! Read the threshold parameters; called at construction and then each cycle on the component thread, where the
+    //! monitor uses them
     void readThresholds();
 
     //! Set the monitor color, emitting an event and telemetry on change

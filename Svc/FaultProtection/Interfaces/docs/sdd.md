@@ -17,6 +17,10 @@ flowchart TD
     LOC_THRESH -- true --> SET_YELLOW[YELLOW] --> LOC_RESP[local response] --> END4([end])
     LOC_THRESH -- false --> END5([end])
 ```
+
+The error count, color, thresholds, and once-per-excursion system response latch that a host component needs are
+provided by [`MonitorHelper`](../../MonitorHelper/docs/sdd.md).
+
 ## Unit Tests
 
 `MonitorMachine` is tested through `MonitorMachineHarness` (`test/MonitorMachineHarness`), a test-only `queued`

@@ -11,8 +11,8 @@
 namespace Svc {
 namespace FaultProtection {
 
-static const U32 LOCAL_THRESHOLD = 2;
-static const U32 SYSTEM_THRESHOLD = 4;
+static constexpr U32 LOCAL_THRESHOLD = 2;
+static constexpr U32 SYSTEM_THRESHOLD = 4;
 
 //! Raise the error count the given number of times
 static void increase(MonitorHelper& helper, U32 times) {
@@ -68,7 +68,7 @@ TEST(MonitorHelper, Thresholds) {
     helper.increaseErrors();
     ASSERT_TRUE(helper.isLocalThresholdReached());
     ASSERT_TRUE(helper.isSystemThresholdReached());
-    // Above the system threshold: thresholds lowered beneath a clamped count
+    // Thresholds lowered beneath the count: clamped to the system threshold, above the local threshold
     helper.setThresholds(1, 2);
     ASSERT_TRUE(helper.isLocalThresholdReached());
     ASSERT_TRUE(helper.isSystemThresholdReached());

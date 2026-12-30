@@ -42,7 +42,8 @@ guards and actions that are the same for every monitor.
 
 The component keeps the four members that make a monitor specific: guards `checkPrecondition` and `performTest`,
 and the bodies of `doSystemResponse` and `doLocalResponse`. FPP declares all twelve as pure virtual functions of
-the component base class, so the component still declares twelve overrides; eight are a single delegating call.
+the component base class, so the component still declares twelve overrides; eight of them delegate to the
+helper, adding only the component's own telemetry and events.
 
 Further members: the constructor and `setThresholds(local, system)` take the two thresholds; `getErrorCount()`
 and `getColor()` read the state for telemetry and events.
@@ -62,7 +63,7 @@ system threshold never turns the monitor YELLOW; this is permitted, not an error
 | `Initial`            | GREEN, zero errors, neither threshold reached with non-zero thresholds             | 001          |
 | `IncreaseSaturates`  | Count rises by one per call and stops at the system threshold                      | 002          |
 | `DecreaseFloors`     | Count falls by one per call and stops at zero                                      | 003          |
-| `Thresholds`         | Each threshold is not reached one below it, reached at it and above it             | 004, 005     |
+| `Thresholds`         | Local: one below, at, above. System: one below, at (the count cannot exceed it)    | 004, 005     |
 | `ZeroThresholds`     | Thresholds of zero are reached with zero errors; the count stays zero              | 002, 004, 005 |
 | `LocalAboveSystem`   | With local above system, system is reached and local is not                        | 004, 005     |
 | `Color`              | Each color is held; `setColor` returns true on a change and false otherwise        | 006          |
