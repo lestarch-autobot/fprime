@@ -29,6 +29,7 @@ module Ccsds {
         DECRYPTION_FAILURE = 4  @< Decryption operation failed
         KEY_ERROR = 5           @< Key retrieval failed
         MAC_VERIFICATION_FAILURE = 6 @< Frame failed its authentication check
+        ANTI_REPLAY_FAILURE = 7 @< Frame authenticated, but its IV was reused or outside the anti-replay window
     }
 
     @ An on-stack buffer sized to hold an SDLS key
@@ -37,6 +38,18 @@ module Ccsds {
     @ Size in bytes of the security association index Svc.Ccsds.CcsdsSdlsFramer prepends to each frame
     @ (static_asserted there against the serialized size of ComCfg.FrameContext.saIndex)
     constant SdlsSaIndexSize = 2
+
+    @ Length in bytes of an AES-256 key, as used by Svc.Ccsds.AesGcmEncryptor and Svc.Ccsds.AesGcmDecryptor
+    constant SdlsAesGcmKeySize = 32
+
+    @ Length in bytes of the AES-GCM initialization vector carried at the front of each protected frame body
+    constant SdlsAesGcmIvSize = 12
+
+    @ Length in bytes of the AES-GCM authentication tag (the SDLS MAC) carried at the end of each protected frame body
+    constant SdlsAesGcmMacSize = 16
+
+    @ An SDLS AES-GCM initialization vector, treated as a big-endian sequence number that wraps
+    array SdlsIv = [SdlsAesGcmIvSize] U8 format "{x}"
 
     @ A single security association index to port index mapping entry
     struct SaMapEntry {

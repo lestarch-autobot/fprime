@@ -23,10 +23,10 @@ module SdlsCfg {
     @ Compile-time default map from security association index to downstream port index. SA
     @ ranges may be sparse or non-linear; port indices must be in [0, SaRouterPortCount).
     @
-    @ CCSDS 355.0-B-2 reserves SPI 0 and 65535 for Extended Procedures; an SA is simplex
+    @ CCSDS 355.0-B-2 reserves SPI 0 and 65535 for future use (sect. 4.1.1.2.3); an SA is simplex
     @ (sect. 2.3.1.1), so each direction needs its own SPI and routing table.
     @
-    @ Maps the uplink SPI to the plain-text port and Extended Procedures to a port standard
+    @ Maps the uplink SPI to the plain-text port and the reserved SPI 0 to a port standard
     @ topologies leave unconnected. A deployment with one router per direction -- as ComCcsdsSdls
     @ has -- must give each its own table via SdlsSaRouter::configure(); sharing one lets each
     @ direction accept the other's SPI, defeating SA verification (sect. 4.2.4.3).

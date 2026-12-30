@@ -6,7 +6,7 @@
 
 #include "AesGcmDecryptorTester.hpp"
 #include "STest/Pick/Pick.hpp"
-#include "Svc/Ccsds/Utils/SdlsAuthMask.hpp"
+#include "Svc/Ccsds/Utils/SdlsAad.hpp"
 
 #include <openssl/evp.h>
 #include <cstring>
@@ -150,7 +150,7 @@ void AesGcmDecryptorTester ::testKnownAnswer() {
     this->assertPlaintext(KAT_PLAINTEXT, sizeof KAT_PLAINTEXT);
 }
 
-void AesGcmDecryptorTester ::testAuthMaskLayout() {
+void AesGcmDecryptorTester ::testAadLayout() {
     // Check the ends of the VCID field as well as an ordinary value: a shift or mask
     // error shows up at the boundaries first
     const U8 vcIds[] = {0, 1, TEST_VC_ID, 0x3F};
@@ -159,7 +159,7 @@ void AesGcmDecryptorTester ::testAuthMaskLayout() {
         U8 expected[TC_AAD_LEN];
         buildTcAad(expected, vcIds[i], spi);
 
-        const Svc::Ccsds::Utils::SdlsTcAuthMask actual(vcIds[i], spi);
+        const Svc::Ccsds::Utils::SdlsTcAad actual(vcIds[i], spi);
 
         ASSERT_EQ(static_cast<FwSizeType>(sizeof actual.bytes), TC_AAD_LEN);
         ASSERT_EQ(::memcmp(actual.bytes, expected, TC_AAD_LEN), 0)
@@ -304,6 +304,266 @@ void AesGcmDecryptorTester ::testRecoversAfterMacFailure() {
     this->assertPlaintext(plaintext, sizeof plaintext);
 }
 
+void AesGcmDecryptorTester ::testAntiReplayDefaultEnabled() {
+    // No configureAntiReplay call: the check is on with the default window
+    const U32 window = AesGcmDecryptor::DEFAULT_ANTI_REPLAY_WINDOW;
+    this->sendIv(ivFrom(5));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    this->sendIv(ivFrom(5));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed_SIZE(1);
+    ASSERT_EVENTS_IvReplayed(0, TEST_SPI, ivFrom(5), ivFrom(5));
+    this->sendIv(ivFrom(5 + window + 1));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(5 + window));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayDisabled() {
+    // Disabled: the IV is authenticated but never compared against a sequence
+    this->component.configureAntiReplay(false, AesGcmDecryptor::DEFAULT_ANTI_REPLAY_WINDOW);
+    const SdlsIv iv = ivFrom(5);
+    this->sendIv(iv);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    this->sendIv(iv);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    this->sendIv(ivFrom(2));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    ASSERT_EVENTS_IvReplayed_SIZE(0);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayAcceptsNext() {
+    this->component.configureAntiReplay(true, 10);
+
+    // With the reference at all ones, the sequence starts at zero
+    this->component.setLastAcceptedIv(SdlsIv(static_cast<U8>(0xFF)));
+    for (U64 i = 0; i < 4; i++) {
+        U8 plaintext[24];
+        (void)::memset(plaintext, static_cast<int>(i), sizeof plaintext);
+        Fw::Buffer frame = this->buildFrameWithIv(plaintext, sizeof plaintext, ivFrom(i));
+        this->sendDecrypt(frame, TEST_SPI);
+        this->assertPlaintext(plaintext, sizeof plaintext);
+    }
+    ASSERT_EVENTS_IvReplayed_SIZE(0);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayWindow() {
+    this->component.configureAntiReplay(true, 10);
+    this->component.setLastAcceptedIv(ivFrom(100));
+
+    // The far edge of the window is accepted, and the sequence jumps to it
+    this->sendIv(ivFrom(110));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // One past the new window is rejected, and the sequence does not move
+    this->sendIv(ivFrom(121));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed_SIZE(1);
+    ASSERT_EVENTS_IvReplayed(0, TEST_SPI, ivFrom(121), ivFrom(110));
+
+    // Anything at or behind the tracked IV is a replay, even inside the old window
+    this->sendIv(ivFrom(105));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+
+    this->sendIv(ivFrom(120));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // The smallest window accepts only the very next IV
+    this->component.configureAntiReplay(true, 1);
+    this->sendIv(ivFrom(122));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(121));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // The largest window accepts a distance of 2^32 - 1 and nothing farther
+    this->component.configureAntiReplay(true, 0xFFFFFFFFU);
+    this->component.setLastAcceptedIv(ivFrom(1));
+    this->sendIv(ivFrom(0x100000001ULL));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    // 2^32 + 1 away: the low 32 bits of the distance (1) are in the window, the full distance is not
+    this->sendIv(ivFrom(0x100000002ULL));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(0x100000000ULL));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayFirstFrameSetsReference() {
+    this->component.configureAntiReplay(true, 10);
+
+    // Nothing has been accepted and no reference was set
+    SdlsIv reference(static_cast<U8>(0));
+    ASSERT_FALSE(this->component.getLastAcceptedIv(reference));
+
+    // A forged frame does not become the reference
+    U8 plaintext[8];
+    (void)::memset(plaintext, 0x3C, sizeof plaintext);
+    Fw::Buffer forged = this->buildFrameWithIv(plaintext, sizeof plaintext, ivFrom(5000));
+    this->m_storage[GCM_IV_LEN] ^= 0x01;
+    this->sendDecrypt(forged, TEST_SPI);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::MAC_VERIFICATION_FAILURE);
+    ASSERT_FALSE(this->component.getLastAcceptedIv(reference));
+
+    // The first authenticated frame is accepted wherever its IV lies, and becomes the reference
+    this->sendIv(ivFrom(1000));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    ASSERT_TRUE(this->component.getLastAcceptedIv(reference));
+    ASSERT_EQ(reference, ivFrom(1000));
+
+    // From then on the window applies
+    this->sendIv(ivFrom(1000));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(1011));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(1001));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    ASSERT_TRUE(this->component.getLastAcceptedIv(reference));
+    ASSERT_EQ(reference, ivFrom(1001));
+
+    // A reference set by the project is the one reported and the one the window is measured from
+    this->component.setLastAcceptedIv(ivFrom(70000));
+    ASSERT_TRUE(this->component.getLastAcceptedIv(reference));
+    ASSERT_EQ(reference, ivFrom(70000));
+    this->sendIv(ivFrom(1002));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(70001));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayEnabledAfterTraffic() {
+    // Frames accepted while the check is off still move the reference
+    this->component.configureAntiReplay(false, 10);
+    this->sendIv(ivFrom(5));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+    this->sendIv(ivFrom(6));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    this->component.configureAntiReplay(true, 10);
+    this->sendIv(ivFrom(6));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed(0, TEST_SPI, ivFrom(6), ivFrom(6));
+    this->sendIv(ivFrom(7));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // Turning the check back off accepts a replay again
+    this->component.configureAntiReplay(false, 10);
+    this->sendIv(ivFrom(7));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayRejectsReuse() {
+    this->component.configureAntiReplay(true, AesGcmDecryptor::DEFAULT_ANTI_REPLAY_WINDOW);
+    const SdlsIv iv = ivFrom(42);
+
+    // Same frame twice: the replay authenticates, so only the sequence check can catch it
+    U8 plaintext[16];
+    (void)::memset(plaintext, 0x42, sizeof plaintext);
+    this->component.setLastAcceptedIv(ivFrom(41));
+    Fw::Buffer frame = this->buildFrameWithIv(plaintext, sizeof plaintext, iv);
+    U8 copy[GCM_IV_LEN + 16 + GCM_TAG_LEN];
+    (void)::memcpy(copy, this->m_storage, sizeof copy);
+    this->sendDecrypt(frame, TEST_SPI);
+    this->assertPlaintext(plaintext, sizeof plaintext);
+
+    (void)::memcpy(this->m_storage, copy, sizeof copy);
+    Fw::Buffer replay(this->m_storage, sizeof copy);
+    this->sendDecrypt(replay, TEST_SPI);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed_SIZE(1);
+    ASSERT_EVENTS_IvReplayed(0, TEST_SPI, iv, iv);
+    // The rejected frame is handed back whole, not advanced past the IV
+    ASSERT_EQ(this->fromPortHistory_decryptOut->at(0).data.getData(), this->m_storage);
+    ASSERT_EQ(this->fromPortHistory_decryptOut->at(0).data.getSize(), sizeof copy);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayWrapsAround() {
+    this->component.configureAntiReplay(true, 10);
+
+    // ...FFFFFFFFFFFE + 7 wraps to ...000000000005
+    SdlsIv last(static_cast<U8>(0xFF));
+    last[GCM_IV_LEN - 1] = 0xFE;
+    this->component.setLastAcceptedIv(last);
+    this->sendIv(ivFrom(5));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // Behind the wrap now reads as a huge forward distance, so it is rejected
+    this->sendIv(last);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed(0, TEST_SPI, last, ivFrom(5));
+
+    // Exactly one past the window across the wrap: ...FFFE + 11 = ...0009
+    this->component.setLastAcceptedIv(last);
+    this->sendIv(ivFrom(9));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+
+    // A carry into the middle of the IV: ...00FFFFFFFF + 1 = ...0100000000
+    this->component.setLastAcceptedIv(ivFrom(0xFFFFFFFFULL));
+    this->sendIv(ivFrom(0x100000000ULL));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // Distances whose low 32 bits are in the window (5) but which are 2^32 and 2^88 farther:
+    // only the bytes above the low 32 bits put them outside
+    this->component.setLastAcceptedIv(ivFrom(1));
+    this->sendIv(ivFrom(0x100000006ULL));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    SdlsIv topByte = ivFrom(6);
+    topByte[0] = 0x01;
+    this->sendIv(topByte);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    // The reference did not move, and the same low bits without the high byte are accepted
+    this->sendIv(ivFrom(6));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayStateOnlyOnAccept() {
+    this->component.configureAntiReplay(true, 10);
+    this->component.setLastAcceptedIv(ivFrom(10));
+    U8 plaintext[32];
+    (void)::memset(plaintext, 0x5A, sizeof plaintext);
+
+    // A forged frame carrying the next IV fails its MAC and must not move the sequence
+    Fw::Buffer forged = this->buildFrameWithIv(plaintext, sizeof plaintext, ivFrom(11));
+    this->m_storage[GCM_IV_LEN] ^= 0x01;
+    this->sendDecrypt(forged, TEST_SPI);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::MAC_VERIFICATION_FAILURE);
+    ASSERT_EVENTS_IvReplayed_SIZE(0);
+
+    // Nor does an authentic frame outside the window
+    this->sendIv(ivFrom(50));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+
+    // Nor a frame the key manager refused
+    Fw::Buffer unkeyed = this->buildFrameWithIv(plaintext, sizeof plaintext, ivFrom(11));
+    this->setKey(nullptr, 0, Svc::Ccsds::SdlsStatus::KEY_ERROR);
+    this->sendDecrypt(unkeyed, TEST_SPI);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::KEY_ERROR);
+    this->setKey(KAT_KEY, AES_256_KEY_LEN, Svc::Ccsds::SdlsStatus::SUCCESS);
+
+    // The genuine next frame is still accepted
+    Fw::Buffer genuine = this->buildFrameWithIv(plaintext, sizeof plaintext, ivFrom(11));
+    this->sendDecrypt(genuine, TEST_SPI);
+    this->assertPlaintext(plaintext, sizeof plaintext);
+}
+
+void AesGcmDecryptorTester ::testAntiReplayEventThrottle() {
+    this->component.configureAntiReplay(true, 10);
+    this->component.setLastAcceptedIv(ivFrom(7));
+
+    // Every replay is rejected, but only the first five are reported
+    const SdlsIv iv = ivFrom(7);
+    for (U32 i = 0; i < 8; i++) {
+        this->sendIv(iv);
+        this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+        ASSERT_EVENTS_IvReplayed_SIZE((i < 5) ? 1 : 0);
+    }
+
+    // The throttle clears once its interval has passed, so a later attack is reported again
+    Fw::Time later(TimeBase::TB_NONE, 61, 0);
+    this->setTestTime(later);
+    this->sendIv(iv);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    ASSERT_EVENTS_IvReplayed_SIZE(1);
+}
+
 void AesGcmDecryptorTester ::testShortBuffer() {
     // One byte below the smallest well-formed frame
     Fw::Buffer frame(this->m_storage, GCM_IV_LEN + GCM_TAG_LEN - 1);
@@ -367,17 +627,44 @@ void AesGcmDecryptorTester ::setKey(const U8* key, FwSizeType keyLen, Svc::Ccsds
 }
 
 Fw::Buffer AesGcmDecryptorTester ::buildFrame(const U8* plaintext, FwSizeType plainLen, U8 vcId, U16 spi) {
+    SdlsIv iv;
+    for (FwSizeType i = 0; i < GCM_IV_LEN; i++) {
+        iv[i] = static_cast<U8>(STest::Pick::lowerUpper(0, 0xFF));
+    }
+    return this->buildFrameWithIv(plaintext, plainLen, iv, vcId, spi);
+}
+
+Fw::Buffer AesGcmDecryptorTester ::buildFrameWithIv(const U8* plaintext,
+                                                    FwSizeType plainLen,
+                                                    const SdlsIv& iv,
+                                                    U8 vcId,
+                                                    U16 spi) {
     const FwSizeType frameLen = GCM_IV_LEN + plainLen + GCM_TAG_LEN;
     FW_ASSERT(frameLen <= TEST_BUFFER_SIZE, static_cast<FwAssertArgType>(frameLen));
 
     for (FwSizeType i = 0; i < GCM_IV_LEN; i++) {
-        this->m_storage[i] = static_cast<U8>(STest::Pick::lowerUpper(0, 0xFF));
+        this->m_storage[i] = iv[i];
     }
     U8 aad[TC_AAD_LEN];
     buildTcAad(aad, vcId, spi);
     gcmEncrypt(this->m_key, this->m_storage, aad, TC_AAD_LEN, plaintext, plainLen, this->m_storage + GCM_IV_LEN,
                this->m_storage + GCM_IV_LEN + plainLen);
     return Fw::Buffer(this->m_storage, frameLen);
+}
+
+void AesGcmDecryptorTester ::sendIv(const SdlsIv& iv) {
+    U8 plaintext[8];
+    (void)::memset(plaintext, 0x1F, sizeof plaintext);
+    Fw::Buffer frame = this->buildFrameWithIv(plaintext, sizeof plaintext, iv);
+    this->sendDecrypt(frame, TEST_SPI);
+}
+
+SdlsIv AesGcmDecryptorTester ::ivFrom(U64 low) {
+    SdlsIv iv(static_cast<U8>(0));
+    for (FwSizeType i = 0; i < sizeof(U64); i++) {
+        iv[GCM_IV_LEN - 1 - i] = static_cast<U8>(low >> (8 * i));
+    }
+    return iv;
 }
 
 void AesGcmDecryptorTester ::sendDecrypt(Fw::Buffer& data, U16 spi, U8 vcId) {

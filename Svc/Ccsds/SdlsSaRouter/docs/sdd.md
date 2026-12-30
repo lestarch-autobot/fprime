@@ -74,7 +74,7 @@ State is held in the member variables declared in [`SdlsSaRouter.hpp`](../SdlsSa
 
 All of the above are defined in the component-local configuration module `Svc/Ccsds/SdlsSaRouter/config/SdlsSaRouterConfig`.
 
-The default map routes SA 1 to the `PLAINTEXT` port, matching the `SA_INDEX` parameter default in `Svc.Ccsds.CcsdsSdlsFramer`. SA 0 is mapped to the unconnected port rather than omitted: CCSDS 355.0-B-2 reserves it for Extended Procedures PDUs, so routing it yields `UNKNOWN_PORT` rather than `UNKNOWN_SA`.
+The default map routes SA 1 to the `PLAINTEXT` port, matching the `SA_INDEX` parameter default in `Svc.Ccsds.CcsdsSdlsFramer`. SA 0 is mapped to the unconnected port rather than omitted: CCSDS 355.0-B-2 §4.1.1.2.3 reserves it for future use, so routing it yields `UNKNOWN_PORT` rather than `UNKNOWN_SA`.
 
 A deployment overriding the configuration module changes the table for every instance at once. To give the uplink and downlink instances different tables — which the simplex-SA rule requires whenever the two directions do not route identically — call `configure()` on each instance instead.
 
@@ -148,7 +148,7 @@ Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
 | Kind | CCSDS 355.0-B-2 | Observed | Code |
 |---|---|---|---|
 | Simplification | §4.2.2.5, Table 6-1: the SA data base holds, per SA, the service type, field lengths, algorithms, mask, keys and sequence number. | The table holds only SPI to port index; all other SA parameters are fixed in the component behind the port. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:25-32` |
-| Violation | §4.2.2.2.1, §4.2.4.3 a): every SA shall specify the Global Virtual Channel(s) it is used with, and the receiver shall verify that association. | The lookup uses the SPI alone; the context VCID is not consulted. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:42-48` |
+| Assumption | §4.2.2.2.1, §4.2.4.3 a): every SA shall specify the Global Virtual Channel(s) it is used with, and the receiver shall verify that association. | The lookup uses the SPI alone; the context VCID is not consulted. The association is instead a deployment configuration: with `TcDeframer::configure(vcId, spacecraftId, false)` only one virtual channel reaches the SDLS components, so every SA is used with that channel and a frame on any other is discarded with `TC_INVALID_VCID`. With `acceptAllVcid` true, which is the `TcDeframer` and `ComCcsds` subtopology default, a correctly keyed frame is accepted on any virtual channel and the clause is not met. On the sending side `TmFramer` writes the VCID carried by the frame context without checking it; nothing in the `ComCcsds` downlink changes it from the `ComCfg` default, so all frames are sent on one virtual channel unless a deployment sets it otherwise. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:42-48` |
 | Assumption | §4.1.1.2.3, Table 6-1: SPI values 0 and 65535 are reserved; allowed values are 1-65534. | `configure()` accepts any SPI; the default map holds an entry for SPI 0, pointing at the unconnected port. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:25-32`, `Svc/Ccsds/SdlsSaRouter/config/SdlsSaRouterConfig/SdlsSaRouterCfg.fpp:33-36` |
 | Simplification | §3.4.3, §1.8 [6]: SA management over the link is specified by the SDLS Extended Procedures, CCSDS 355.1-B-1. | Not implemented; the table is fixed at compile time or by `configure()` at setup. | `Svc/Ccsds/SdlsSaRouter/SdlsSaRouter.cpp:20-32` |
 

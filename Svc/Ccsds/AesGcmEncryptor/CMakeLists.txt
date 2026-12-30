@@ -37,9 +37,10 @@ register_fprime_library(
         "${CMAKE_CURRENT_LIST_DIR}/AesGcmEncryptor.fpp"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/AesGcmEncryptor.cpp"
-   DEPENDS
-       OpenSSL::Crypto
-       Svc_Ccsds_Utils
+    DEPENDS
+        Svc_Ccsds_Utils
+        Svc_Ccsds_Utils_AesGcm
+        OpenSSL::Crypto
 )
 
 ### Unit Tests ###

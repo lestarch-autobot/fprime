@@ -9,6 +9,7 @@
 
 #include "Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptor.hpp"
 #include "Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptorGTestBase.hpp"
+#include "Svc/Ccsds/Utils/AesGcm/AesGcmCipher.hpp"
 
 namespace Svc {
 
@@ -27,13 +28,13 @@ class AesGcmEncryptorTester final : public AesGcmEncryptorGTestBase {
     static const FwEnumStoreType TEST_INSTANCE_ID = 0;
 
     //! Length of an AES-256 key, in bytes
-    static const FwSizeType AES_256_KEY_LEN = 32;
+    static const FwSizeType AES_256_KEY_LEN = Svc::Ccsds::Utils::AesGcmCipher::KEY_LEN;
 
     //! Length of the AES-GCM initialization vector, in bytes
-    static const FwSizeType GCM_IV_LEN = 12;
+    static const FwSizeType GCM_IV_LEN = Svc::Ccsds::Utils::AesGcmCipher::IV_LEN;
 
     //! Length of the AES-GCM authentication tag, in bytes
-    static const FwSizeType GCM_TAG_LEN = 16;
+    static const FwSizeType GCM_TAG_LEN = Svc::Ccsds::Utils::AesGcmCipher::TAG_LEN;
 
     //! Virtual channel for tests
     static const U8 TEST_VC_ID = 3;
@@ -69,17 +70,25 @@ class AesGcmEncryptorTester final : public AesGcmEncryptorGTestBase {
     //! Covers SVC-CCSDS-AES-ENCRYPTOR-001 and SVC-CCSDS-AES-ENCRYPTOR-002.
     void testCiphertextAndMacMatch();
 
-    //! Svc::Ccsds::Utils::SdlsTmAuthMask agrees with the mask this harness
+    //! Svc::Ccsds::Utils::SdlsTmAad agrees with the mask this harness
     //! builds from the ground segment's contract. Covers SVC-CCSDS-AES-ENCRYPTOR-002.
-    void testAuthMaskLayout();
+    void testAadLayout();
 
     //! The virtual channel bound into the AAD is the one on the frame context, which is
     //! also the one Svc::Ccsds::TmFramer writes into the header. Covers SVC-CCSDS-AES-ENCRYPTOR-008.
     void testContextVcIdIsAuthenticated();
 
-    //! Two frames with identical plaintext get different IVs and different ciphertext.
-    //! Covers SVC-CCSDS-AES-ENCRYPTOR-003.
-    void testIvIsFreshPerFrame();
+    //! Consecutive frames carry consecutive IVs, counting up from zero, so identical plaintext
+    //! still yields different ciphertext. Covers SVC-CCSDS-AES-ENCRYPTOR-003.
+    void testIvIsSequential();
+
+    //! The IV set by setNextIv() is used for the next frame, and the all-ones IV wraps to zero.
+    //! Covers SVC-CCSDS-AES-ENCRYPTOR-003 and SVC-CCSDS-AES-ENCRYPTOR-011.
+    void testIvWrapsAround();
+
+    //! A frame refused before encryption (key, size, or busy store) does not spend an IV, so the
+    //! sequence has no gaps for the receiver's window to absorb. Covers SVC-CCSDS-AES-ENCRYPTOR-003.
+    void testIvNotSpentByRefusedFrame();
 
     //! A zero-length plaintext still produces a well-formed IV and MAC.
     //! Covers SVC-CCSDS-AES-ENCRYPTOR-001.
@@ -148,6 +157,12 @@ class AesGcmEncryptorTester final : public AesGcmEncryptorGTestBase {
 
     //! Assert that exactly one buffer came out on encryptOut carrying the given status
     void assertStatus(Svc::Ccsds::SdlsStatus status);
+
+    //! Assert that the emitted frame starts with the given IV
+    void assertIv(const SdlsIv& expected);
+
+    //! Encrypt one frame, assert it succeeded, and hand the output store back to the component
+    void sendAndReturn(FwSizeType plainLen);
 
     //! Decrypt the emitted frame with the AAD this harness builds for the given VC and SA,
     //! and assert it yields the expected plaintext. This is what proves the component's AAD.
