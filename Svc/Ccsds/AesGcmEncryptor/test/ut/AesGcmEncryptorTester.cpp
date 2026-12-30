@@ -290,6 +290,11 @@ void AesGcmEncryptorTester ::testIvWrapsAround() {
     SdlsIv iv(static_cast<U8>(0xFF));
     this->component.setNextIv(iv);
 
+    // The seeded position is reported before any frame uses it
+    SdlsIv reported(static_cast<U8>(0));
+    ASSERT_TRUE(this->component.getNextIv(reported));
+    ASSERT_EQ(reported, iv);
+
     this->sendAndReturn(16);
     this->assertIv(iv);
 

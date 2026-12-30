@@ -107,30 +107,31 @@ class AesGcmDecryptorTester final : public AesGcmDecryptorGTestBase {
     void testRecoversAfterMacFailure();
 
     //! With anti-replay off (the default), a repeated or backwards IV is still accepted and
-    //! no event is emitted. Covers SVC-CCSDS-AES-DECRYPTOR-008.
+    //! no event is emitted. Covers SVC-CCSDS-AES-DECRYPTOR-012.
     void testAntiReplayDisabled();
 
     //! With anti-replay on, consecutive IVs counting up from zero are all accepted.
-    //! Covers SVC-CCSDS-AES-DECRYPTOR-008.
+    //! Covers SVC-CCSDS-AES-DECRYPTOR-009.
     void testAntiReplayAcceptsNext();
 
     //! An IV up to `window` ahead of the last accepted one is taken, moving the sequence to it;
-    //! one beyond, or one behind, is refused. Covers SVC-CCSDS-AES-DECRYPTOR-008 and -009.
+    //! one beyond, or one behind, is refused. Covers SVC-CCSDS-AES-DECRYPTOR-009.
     void testAntiReplayWindow();
 
     //! With anti-replay enabled and no reference, the first authenticated frame is accepted
-    //! and becomes the reference; a forged frame does not
+    //! and becomes the reference; a forged frame does not. Covers SVC-CCSDS-AES-DECRYPTOR-013.
     void testAntiReplayFirstFrameSetsReference();
 
-    //! Frames accepted while anti-replay is disabled move the reference used once it is enabled
+    //! Frames accepted while anti-replay is disabled move the reference used once it is enabled.
+    //! Covers SVC-CCSDS-AES-DECRYPTOR-010 and -012.
     void testAntiReplayEnabledAfterTraffic();
 
     //! An exact replay of an accepted frame authenticates but is refused with
-    //! ANTI_REPLAY_FAILURE and the IvReplayed event. Covers SVC-CCSDS-AES-DECRYPTOR-009.
+    //! ANTI_REPLAY_FAILURE and the IvReplayed event. Covers SVC-CCSDS-AES-DECRYPTOR-009 and -011.
     void testAntiReplayRejectsReuse();
 
     //! The window carries across the 96-bit wrap, and a distance that only differs above the
-    //! low 32 bits is out of window. Covers SVC-CCSDS-AES-DECRYPTOR-008.
+    //! low 32 bits is out of window. Covers SVC-CCSDS-AES-DECRYPTOR-009.
     void testAntiReplayWrapsAround();
 
     //! Only an authenticated, in-window frame advances the sequence: a forged frame, an
@@ -138,7 +139,7 @@ class AesGcmDecryptorTester final : public AesGcmDecryptorGTestBase {
     void testAntiReplayStateOnlyOnAccept();
 
     //! IvReplayed is throttled after five reports while every replay is still refused.
-    //! Covers SVC-CCSDS-AES-DECRYPTOR-009.
+    //! Covers SVC-CCSDS-AES-DECRYPTOR-011.
     void testAntiReplayEventThrottle();
 
     //! A buffer too short to hold an IV and a MAC is rejected without touching the key.

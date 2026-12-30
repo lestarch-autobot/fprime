@@ -8,12 +8,15 @@
 
 #include "Svc/Ccsds/Utils/AesGcm/AesGcmCipher.hpp"
 #include "Svc/Ccsds/Utils/SdlsAad.hpp"
+#include "Svc/Ccsds/Utils/SdlsIvSequence.hpp"
 
 namespace {
 
+using Svc::Ccsds::SdlsIv;
 using Svc::Ccsds::SdlsKeyBuffer;
 using Svc::Ccsds::SdlsStatus;
 using Svc::Ccsds::Utils::AesGcmCipher;
+using Svc::Ccsds::Utils::SdlsIvSequence;
 using Svc::Ccsds::Utils::SdlsTcAad;
 using Svc::Ccsds::Utils::SdlsTmAad;
 
@@ -398,6 +401,91 @@ TEST(AesGcmCipher, RecoversAfterFailure) {
 // ----------------------------------------------------------------------
 // AAD cache
 // ----------------------------------------------------------------------
+
+//! An IV whose low 8 bytes hold value, big-endian, and whose top 4 bytes are zero
+SdlsIv ivOf(U64 value) {
+    SdlsIv iv(static_cast<U8>(0));
+    for (FwSizeType i = 0; i < sizeof(U64); i++) {
+        iv[SdlsIvSequence::SIZE - 1 - i] = static_cast<U8>((value >> (8 * i)) & 0xFF);
+    }
+    return iv;
+}
+
+TEST(SdlsIvSequence, BytesRoundTrip) {
+    U8 bytes[SdlsIvSequence::SIZE];
+    for (FwSizeType i = 0; i < sizeof bytes; i++) {
+        bytes[i] = static_cast<U8>(0xA0 + i);
+    }
+    SdlsIv iv(static_cast<U8>(0));
+    SdlsIvSequence::fromBytes(iv, bytes);
+    for (FwSizeType i = 0; i < sizeof bytes; i++) {
+        ASSERT_EQ(iv[i], bytes[i]) << "byte " << i;
+    }
+    U8 copied[SdlsIvSequence::SIZE] = {};
+    SdlsIvSequence::toBytes(iv, copied);
+    ASSERT_EQ(::memcmp(copied, bytes, sizeof bytes), 0);
+}
+
+TEST(SdlsIvSequence, IncrementCarriesAndWraps) {
+    SdlsIv iv = ivOf(0);
+    SdlsIvSequence::increment(iv);
+    ASSERT_EQ(iv, ivOf(1));
+
+    // The carry runs through every trailing 0xFF byte and stops at the first that is not
+    iv = ivOf(0x00FFFFFFFFFFFFFFULL);
+    SdlsIvSequence::increment(iv);
+    ASSERT_EQ(iv, ivOf(0x0100000000000000ULL));
+
+    // Out of the low 8 bytes into the top 4
+    iv = ivOf(0xFFFFFFFFFFFFFFFFULL);
+    SdlsIvSequence::increment(iv);
+    SdlsIv expected(static_cast<U8>(0));
+    expected[3] = 0x01;
+    ASSERT_EQ(iv, expected);
+
+    // All ones wraps to zero
+    iv = SdlsIv(static_cast<U8>(0xFF));
+    SdlsIvSequence::increment(iv);
+    ASSERT_EQ(iv, ivOf(0));
+}
+
+TEST(SdlsIvSequence, WindowBounds) {
+    // (last, last + window]: the reference itself and anything behind it are out
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100), 10));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(99), 10));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(101), 10));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(110), 10));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(111), 10));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(101), 1));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(102), 1));
+
+    // The subtraction borrows across bytes
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(0xFF), ivOf(0x100), 10));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(0xFFFFFFFFFFULL), ivOf(0x10000000005ULL), 10));
+
+    // The largest window reaches 2^32 - 1 and no farther
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(1), ivOf(0x100000000ULL), 0xFFFFFFFFU));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(1), ivOf(0x100000001ULL), 0xFFFFFFFFU));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(1), ivOf(0x100000002ULL), 0xFFFFFFFFU));
+}
+
+TEST(SdlsIvSequence, WindowRejectsDistanceAboveLowBits) {
+    // The low 32 bits of each distance are 5, inside the window; one higher byte is not zero
+    for (FwSizeType byte = 0; byte < SdlsIvSequence::SIZE - sizeof(U32); byte++) {
+        SdlsIv received = ivOf(6);
+        received[byte] = 0x01;
+        ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(1), received, 10)) << "byte " << byte;
+    }
+}
+
+TEST(SdlsIvSequence, WindowWrapsModulo) {
+    const SdlsIv allOnes(static_cast<U8>(0xFF));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(allOnes, ivOf(0), 10));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(allOnes, ivOf(9), 10));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(allOnes, ivOf(10), 10));
+    // One behind across the wrap is a distance of 2^96 - 1
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(0), allOnes, 0xFFFFFFFFU));
+}
 
 TEST(SdlsAadCache, ContentsFollowVcAndSa) {
     Svc::Ccsds::Utils::SdlsAadCache<SdlsTcAad> cache;

@@ -16,7 +16,7 @@
 | SVC-CCSDS-AES-DECRYPTOR-006 | The buffer emitted on `decryptOut` shall retain the allocation context and original allocation pointer of the buffer received on `decryptIn`. | `Svc.BufferManager` deallocates by context and asserts the data pointer lies within the slot it issued. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-007 | A buffer received on `decryptReturnIn` shall be returned on `bufferReturnOut`. | Every buffer emitted is the one that arrived. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-008 | The AesGcmDecryptor shall perform the authenticated-encryption receiving procedure of the Space Data Link Security Protocol, CCSDS 355.0-B-2, on TC frame data, subject to the deviations listed under Idiosyncrasies. | States the standard and issue the component is written against. | Inspection |
-| SVC-CCSDS-AES-DECRYPTOR-009 | When anti-replay checking is enabled and a reference IV is held, the AesGcmDecryptor shall accept an authenticated frame only if its IV, read as a 96-bit big-endian sequence number, is one of the next `window` values after the reference modulo 2^96, and shall otherwise return `ANTI_REPLAY_FAILURE` with the buffer as received. | CCSDS 355.0-B-2 §4.2.4.4 requires replayed frames to be discarded; a captured TC frame otherwise authenticates again. The forward-only window matches the ground segment's check. | Unit Test |
+| SVC-CCSDS-AES-DECRYPTOR-009 | When anti-replay checking is enabled and a reference IV is held, the AesGcmDecryptor shall accept an authenticated frame only if its IV, read as a 96-bit big-endian sequence number, is one of the next `window` values after the reference modulo 2^96, and shall otherwise return `ANTI_REPLAY_FAILURE` on `decryptOut` without narrowing the buffer received. | CCSDS 355.0-B-2 §4.2.4.4 requires replayed frames to be discarded; a captured TC frame otherwise authenticates again. The forward-only window matches the ground segment's check. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-010 | The AesGcmDecryptor shall move the reference IV only to the IV of a frame that authenticated and was accepted. | A forged, out-of-window, or undecryptable frame must not be able to desynchronize the window. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-011 | The AesGcmDecryptor shall report each frame refused by the anti-replay check with the `IvReplayed` event, limited to 5 reports in any 60 seconds. | A replay is evidence of an attack or of a ground sequence fault and must reach the operator without flooding the event channel. | Unit Test |
 | SVC-CCSDS-AES-DECRYPTOR-012 | Anti-replay checking shall be disabled until enabled through `configureAntiReplay`, and while disabled the IV shall not be compared with the reference. | A ground segment that does not send sequential IVs must remain usable; the check is a deployment decision. | Unit Test |
@@ -36,16 +36,18 @@
 
 ### 3.2. Ports
 
-The component is passive with no commands, telemetry, or parameters, and allocates no memory after construction. It composes two interfaces:
+The component is passive with no commands, telemetry, or parameters, and allocates no memory after construction. It composes two interfaces and the event ports:
 
 | Name | Kind | Type | Description | Requirements |
 |---|---|---|---|---|
-| `decryptIn` | `guarded input` | `Svc.Ccsds.CcsdsSdlsEncryption` | Receives the SA index and ciphertext buffer to decrypt. | SVC-CCSDS-AES-DECRYPTOR-001, SVC-CCSDS-AES-DECRYPTOR-002, SVC-CCSDS-AES-DECRYPTOR-003, SVC-CCSDS-AES-DECRYPTOR-004, SVC-CCSDS-AES-DECRYPTOR-005, SVC-CCSDS-AES-DECRYPTOR-006, SVC-CCSDS-AES-DECRYPTOR-008 |
-| `decryptOut` | `output` | `Svc.Ccsds.CcsdsSdlsData` | Sends the operation status and decrypted data upstream. | SVC-CCSDS-AES-DECRYPTOR-001, SVC-CCSDS-AES-DECRYPTOR-002, SVC-CCSDS-AES-DECRYPTOR-003, SVC-CCSDS-AES-DECRYPTOR-004, SVC-CCSDS-AES-DECRYPTOR-005, SVC-CCSDS-AES-DECRYPTOR-006, SVC-CCSDS-AES-DECRYPTOR-008 |
+| `decryptIn` | `guarded input` | `Svc.Ccsds.CcsdsSdlsEncryption` | Receives the SA index and ciphertext buffer to decrypt. | SVC-CCSDS-AES-DECRYPTOR-001, SVC-CCSDS-AES-DECRYPTOR-002, SVC-CCSDS-AES-DECRYPTOR-003, SVC-CCSDS-AES-DECRYPTOR-004, SVC-CCSDS-AES-DECRYPTOR-005, SVC-CCSDS-AES-DECRYPTOR-006, SVC-CCSDS-AES-DECRYPTOR-008, SVC-CCSDS-AES-DECRYPTOR-009, SVC-CCSDS-AES-DECRYPTOR-010, SVC-CCSDS-AES-DECRYPTOR-012, SVC-CCSDS-AES-DECRYPTOR-013 |
+| `decryptOut` | `output` | `Svc.Ccsds.CcsdsSdlsData` | Sends the operation status and decrypted data upstream. | SVC-CCSDS-AES-DECRYPTOR-001, SVC-CCSDS-AES-DECRYPTOR-002, SVC-CCSDS-AES-DECRYPTOR-003, SVC-CCSDS-AES-DECRYPTOR-004, SVC-CCSDS-AES-DECRYPTOR-005, SVC-CCSDS-AES-DECRYPTOR-006, SVC-CCSDS-AES-DECRYPTOR-008, SVC-CCSDS-AES-DECRYPTOR-009, SVC-CCSDS-AES-DECRYPTOR-010, SVC-CCSDS-AES-DECRYPTOR-012, SVC-CCSDS-AES-DECRYPTOR-013 |
 | `decryptReturnIn` | `sync input` | `Svc.ComDataWithContext` | Receives back ownership of buffers sent on `decryptOut`. | SVC-CCSDS-AES-DECRYPTOR-007 |
 | `bufferReturnOut` | `output` | `Svc.ComDataWithContext` | Returns the incoming buffer for deallocation. | SVC-CCSDS-AES-DECRYPTOR-007 |
 | `keyGet` | `output` | `Svc.Ccsds.SdlsKey` | Requests the AES-256 key bound to the frame's security association. | SVC-CCSDS-AES-DECRYPTOR-005 |
-| `timeCaller` | `time get` | `Fw.Time` | Time get port; the implementation never calls it. | - |
+| `logOut` | `event` | `Fw.Log` | Emits the `IvReplayed` event. | SVC-CCSDS-AES-DECRYPTOR-011 |
+| `logTextOut` | `text event` | `Fw.LogText` | Emits the `IvReplayed` event as text. | - |
+| `timeCaller` | `time get` | `Fw.Time` | Gets the time tag of `IvReplayed` and the time its throttle is measured against. Must be connected when anti-replay checking is enabled. | SVC-CCSDS-AES-DECRYPTOR-011 |
 
 Every outcome, including a failed authentication, is reported as an `SdlsStatus` on `decryptOut`. The one event, `IvReplayed`, additionally reports a frame refused by the anti-replay check.
 
@@ -77,6 +79,8 @@ Runtime, both optional and both callable during topology setup or while frames a
 
 The cipher operation and the AES-256-GCM sizes (`KEY_LEN`, `IV_LEN`, `TAG_LEN`, generated from `Svc.Ccsds.SdlsAesGcmKeySize`, `SdlsAesGcmIvSize` and `SdlsAesGcmMacSize`) are shared with the encryptor through [`Svc::Ccsds::Utils::AesGcmCipher`](../../Utils/AesGcm/AesGcmCipher.hpp); each component owns its own instance, which builds its `EVP_CIPHER_CTX` once at construction so `decryptIn` is free of dynamic allocation. The authenticated virtual channel arrives per frame on the frame context. The [`Svc/Ccsds/AesGcmEncryptor`](../../AesGcmEncryptor/docs/sdd.md) downlink path is built the same way.
 
+A project that enables the anti-replay check must connect `timeCaller` to a time source and `logOut` to an event logger. The `IvReplayed` throttle of 5 reports is cleared only when the time read from `timeCaller` has advanced 60 seconds, so with the port unconnected the time stays at zero and the event falls silent for the rest of the run after its fifth report; frames are still refused.
+
 A key source must be connected to `keyGet` and made ready before the first frame arrives; the component requests a key per frame and reports `KEY_ERROR` if none is available. The in-tree `Svc.Ccsds.SdlsFileKeyManager` needs `configure(path, keySize)` during topology setup.
 
 ### 3.5. Port Handlers
@@ -88,7 +92,7 @@ Decrypting a frame proceeds as follows:
 3. Request the AES-256 key for the frame's security association via `keyGet`; on failure or a wrong-sized key, report `KEY_ERROR`. The key buffer is wiped on every path, including these.
 4. Decrypt in place, authenticating the SA index and virtual channel as AES-GCM additional authenticated data (AAD).
 5. On a failed MAC check, report `MAC_VERIFICATION_FAILURE`, distinct from `DECRYPTION_FAILURE`; the component remains able to decrypt subsequent frames.
-6. If anti-replay checking is enabled and a reference IV is held, compare the frame's IV with it. An IV that is not one of the next `window` values is refused: emit `IvReplayed`, and report `ANTI_REPLAY_FAILURE` with the buffer as received.
+6. If anti-replay checking is enabled and a reference IV is held, compare the frame's IV with it. An IV that is not one of the next `window` values is refused: emit `IvReplayed`, and report `ANTI_REPLAY_FAILURE` with the buffer at the address and size received (its contents were decrypted in step 4).
 7. Take the frame's IV as the new reference, narrow the buffer to the plaintext, and emit it on `decryptOut` with status `SUCCESS`.
 
 The anti-replay check reads the 12-byte IV as one unsigned big-endian number and computes `received - reference` modulo 2^96; the frame is accepted when that distance is in `[1, window]`. A reused IV has distance 0 and an older one has a distance near 2^96, so both are refused, and the sequence may wrap from all ones to zero. The check runs only after the MAC has verified, because the IV of an unauthenticated frame is attacker-chosen. The reference follows accepted frames whether or not the check is enabled, so enabling it later starts from the last frame received. On `ANTI_REPLAY_FAILURE` the buffer has already been decrypted in place and holds the plaintext of the replayed frame; like every non-`SUCCESS` status it must be discarded by the client, which `Svc::Ccsds::CcsdsSdlsDeframer` does.
@@ -163,7 +167,7 @@ Violations, simplifications and assumptions relative to CCSDS 355.0-B-2:
 
 ## 7. Tests
 
-Direct tests covering in-place decryption and its allocation context, the short-buffer shape-check rejection, both key-error paths, and the buffer return path. Authentication is exercised by tampering with the IV, ciphertext, and MAC in turn, and by presenting frames built for another VC and another SA, with a following good frame confirming the cipher context survives a rejection. The anti-replay check is exercised disabled, at window sizes of 1, 10 and 2^32 - 1, across the 2^96 wrap and a carry between bytes, with no reference held, and with forged, out-of-window and unkeyed frames that must not move the reference; the `IvReplayed` throttle is checked through its limit and its 60-second reset. The AAD and a known-answer frame are checked against an independently built reference rather than assumed self-consistent. Requirements are traced with `REQUIREMENT()` macros in the test main.
+Direct tests covering in-place decryption and its allocation context, the short-buffer shape-check rejection, both key-error paths, and the buffer return path. Authentication is exercised by tampering with the IV, ciphertext, and MAC in turn, and by presenting frames built for another VC and another SA, with a following good frame confirming the cipher context survives a rejection. The anti-replay check is exercised disabled, at window sizes of 1, 10 and 2^32 - 1, across the 2^96 wrap and a carry between bytes, at distances whose low 32 bits are in the window while a higher byte is not, with no reference held, and with forged, out-of-window and unkeyed frames that must not move the reference; the `IvReplayed` throttle is checked through its limit and its 60-second reset. The AAD and a known-answer frame are checked against an independently built reference rather than assumed self-consistent. Requirements are traced with `REQUIREMENT()` macros in the test main.
 
 ## See Also
 

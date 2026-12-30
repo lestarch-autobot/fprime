@@ -364,6 +364,9 @@ void AesGcmDecryptorTester ::testAntiReplayWindow() {
     this->component.setLastAcceptedIv(ivFrom(1));
     this->sendIv(ivFrom(0x100000001ULL));
     this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    // 2^32 + 1 away: the low 32 bits of the distance (1) are in the window, the full distance is not
+    this->sendIv(ivFrom(0x100000002ULL));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
     this->sendIv(ivFrom(0x100000000ULL));
     this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
 }
@@ -399,6 +402,15 @@ void AesGcmDecryptorTester ::testAntiReplayFirstFrameSetsReference() {
     this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
     ASSERT_TRUE(this->component.getLastAcceptedIv(reference));
     ASSERT_EQ(reference, ivFrom(1001));
+
+    // A reference set by the project is the one reported and the one the window is measured from
+    this->component.setLastAcceptedIv(ivFrom(70000));
+    ASSERT_TRUE(this->component.getLastAcceptedIv(reference));
+    ASSERT_EQ(reference, ivFrom(70000));
+    this->sendIv(ivFrom(1002));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    this->sendIv(ivFrom(70001));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
 }
 
 void AesGcmDecryptorTester ::testAntiReplayEnabledAfterTraffic() {
@@ -471,10 +483,18 @@ void AesGcmDecryptorTester ::testAntiReplayWrapsAround() {
     this->sendIv(ivFrom(0x100000000ULL));
     this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
 
-    // A distance that only differs above the low 32 bits is outside any window
+    // Distances whose low 32 bits are in the window (5) but which are 2^32 and 2^88 farther:
+    // only the bytes above the low 32 bits put them outside
     this->component.setLastAcceptedIv(ivFrom(1));
-    this->sendIv(ivFrom(0x100000001ULL));
+    this->sendIv(ivFrom(0x100000006ULL));
     this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    SdlsIv topByte = ivFrom(6);
+    topByte[0] = 0x01;
+    this->sendIv(topByte);
+    this->assertStatus(Svc::Ccsds::SdlsStatus::ANTI_REPLAY_FAILURE);
+    // The reference did not move, and the same low bits without the high byte are accepted
+    this->sendIv(ivFrom(6));
+    this->assertStatus(Svc::Ccsds::SdlsStatus::SUCCESS);
 }
 
 void AesGcmDecryptorTester ::testAntiReplayStateOnlyOnAccept() {
