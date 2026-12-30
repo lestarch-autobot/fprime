@@ -16,11 +16,11 @@ TEST(Nominal, KnownAnswer) {
     tester.testKnownAnswer();
 }
 
-TEST(Nominal, AuthMaskLayout) {
+TEST(Nominal, AadLayout) {
     REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-002");
     COMMENT("The TC auth mask matches the ground segment's layout byte for byte");
     Svc::Ccsds::AesGcmDecryptorTester tester;
-    tester.testAuthMaskLayout();
+    tester.testAadLayout();
 }
 
 TEST(Nominal, DecryptNominal) {
@@ -91,6 +91,76 @@ TEST(Nominal, RecoversAfterMacFailure) {
     COMMENT("A good frame still decrypts after one was rejected on its MAC");
     Svc::Ccsds::AesGcmDecryptorTester tester;
     tester.testRecoversAfterMacFailure();
+}
+
+TEST(AntiReplay, Disabled) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-012");
+    COMMENT("Until anti-replay is configured, a repeated or out-of-order IV is accepted");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayDisabled();
+}
+
+TEST(AntiReplay, AcceptsNext) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-009");
+    COMMENT("Consecutive IVs after the reference are accepted and decrypt to their plaintext");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayAcceptsNext();
+}
+
+TEST(AntiReplay, Window) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-009");
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-010");
+    COMMENT(
+        "An IV within the window is accepted and becomes the new reference; beyond or behind is refused, "
+        "at window sizes of 10, 1 and 2^32 - 1");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayWindow();
+}
+
+TEST(AntiReplay, FirstFrameSetsReference) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-013");
+    COMMENT("With no reference, the first authenticated frame is accepted and becomes it; a forged one does not");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayFirstFrameSetsReference();
+}
+
+TEST(AntiReplay, EnabledAfterTraffic) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-010");
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-012");
+    COMMENT("Frames accepted while the check is off move the reference; the check can be turned on and off");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayEnabledAfterTraffic();
+}
+
+TEST(AntiReplay, RejectsReuse) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-009");
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-011");
+    COMMENT(
+        "A byte-identical replay authenticates but is refused with ANTI_REPLAY_FAILURE and IvReplayed, "
+        "and the buffer is handed back whole");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayRejectsReuse();
+}
+
+TEST(AntiReplay, WrapsAround) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-009");
+    COMMENT("The window is measured modulo 2^96: across the wrap, across a carry, and above the low 32 bits");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayWrapsAround();
+}
+
+TEST(AntiReplay, StateOnlyOnAccept) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-010");
+    COMMENT("A forged frame, an out-of-window frame, and a frame with no key leave the reference where it was");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayStateOnlyOnAccept();
+}
+
+TEST(AntiReplay, EventThrottle) {
+    REQUIREMENT("SVC-CCSDS-AES-DECRYPTOR-011");
+    COMMENT("Every replay is refused; IvReplayed is reported five times, then again once 60 seconds have passed");
+    Svc::Ccsds::AesGcmDecryptorTester tester;
+    tester.testAntiReplayEventThrottle();
 }
 
 TEST(OffNominal, ShortBuffer) {

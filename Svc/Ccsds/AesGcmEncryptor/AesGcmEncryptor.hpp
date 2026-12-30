@@ -9,11 +9,11 @@
 
 #include "Svc/Ccsds/AesGcmEncryptor/AesGcmEncryptorComponentAc.hpp"
 #include "Svc/Ccsds/Types/FppConstantsAc.hpp"
+#include "Svc/Ccsds/Types/SdlsIvArrayAc.hpp"
 #include "Svc/Ccsds/Types/TMHeaderSerializableAc.hpp"
 #include "Svc/Ccsds/Types/TMTrailerSerializableAc.hpp"
-#include "Svc/Ccsds/Utils/SdlsAuthMask.hpp"
-
-#include <openssl/evp.h>
+#include "Svc/Ccsds/Utils/AesGcm/AesGcmCipher.hpp"
+#include "Svc/Ccsds/Utils/SdlsAad.hpp"
 
 namespace Svc {
 
@@ -46,6 +46,24 @@ class AesGcmEncryptor final : public AesGcmEncryptorComponentBase {
     AesGcmEncryptor& operator=(const AesGcmEncryptor&) = delete;
     AesGcmEncryptor(AesGcmEncryptor&&) = delete;
     AesGcmEncryptor& operator=(AesGcmEncryptor&&) = delete;
+
+    // ----------------------------------------------------------------------
+    // Public methods
+    // ----------------------------------------------------------------------
+
+    //! Set the IV the next frame is encrypted under; later frames count up from it, wrapping at
+    //! 2^96. Without this call the sequence starts from a random 96-bit value drawn when the
+    //! first frame is encrypted, so a key that outlives a restart is not reused with the same
+    //! IVs. A project that needs a sequence continuous across restarts restores it here from
+    //! non-volatile state, and is then responsible for never presenting an IV twice under one
+    //! key. Safe to call while frames are flowing.
+    void setNextIv(const SdlsIv& iv  //!< IV for the next frame
+    );
+
+    //! Get the IV the next frame will be encrypted under, for a project to persist across restarts.
+    //! \return true if iv was set; false if the sequence has not been seeded yet
+    bool getNextIv(SdlsIv& iv  //!< Receives the next IV
+    );
 
   private:
     // ----------------------------------------------------------------------
@@ -86,20 +104,17 @@ class AesGcmEncryptor final : public AesGcmEncryptorComponentBase {
     //! If  m_outBuf is free for the next frame
     BufferOwnershipState m_bufferState;
 
-    //! AES-256-GCM implementation, fetched once at construction rather than per frame
-    EVP_CIPHER* m_cipher;
+    //! AES-256-GCM cipher, built once at construction and re-keyed per frame
+    Svc::Ccsds::Utils::AesGcmCipher m_cipher;
 
-    //! Cipher context, created once at construction and re-keyed per frame
-    EVP_CIPHER_CTX* m_ctx;
+    //! AAD for the most recent VC and SA
+    Svc::Ccsds::Utils::SdlsAadCache<Svc::Ccsds::Utils::SdlsTmAad> m_aad;
 
-    //! AAD for the VC and SA in m_aadVcId and m_aadSaIndex.
-    Svc::Ccsds::Utils::SdlsTmAuthMask m_aad;
+    //! Whether m_nextIv holds a sequence position; false until setNextIv() or the first frame
+    bool m_nextIvValid;
 
-    //! Virtual channel m_aad was built for
-    U8 m_aadVcId;
-
-    //! Security association index m_aad was built for
-    U16 m_aadSaIndex;
+    //! IV the next frame is encrypted under, incremented per frame
+    SdlsIv m_nextIv;
 };
 
 }  // namespace Ccsds

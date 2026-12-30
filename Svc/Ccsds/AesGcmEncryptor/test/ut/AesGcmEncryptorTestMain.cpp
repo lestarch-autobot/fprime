@@ -24,11 +24,11 @@ TEST(Nominal, CiphertextAndMacMatch) {
     tester.testCiphertextAndMacMatch();
 }
 
-TEST(Nominal, AuthMaskLayout) {
+TEST(Nominal, AadLayout) {
     REQUIREMENT("SVC-CCSDS-AES-ENCRYPTOR-002");
     COMMENT("The TM auth mask matches the ground segment's layout byte for byte");
     Svc::Ccsds::AesGcmEncryptorTester tester;
-    tester.testAuthMaskLayout();
+    tester.testAadLayout();
 }
 
 TEST(Nominal, ContextVcIdIsAuthenticated) {
@@ -38,11 +38,29 @@ TEST(Nominal, ContextVcIdIsAuthenticated) {
     tester.testContextVcIdIsAuthenticated();
 }
 
-TEST(Nominal, IvIsFreshPerFrame) {
+TEST(Nominal, IvIsSequential) {
     REQUIREMENT("SVC-CCSDS-AES-ENCRYPTOR-003");
-    COMMENT("Identical plaintext gets a different IV and different ciphertext each time");
+    REQUIREMENT("SVC-CCSDS-AES-ENCRYPTOR-011");
+    COMMENT(
+        "Frames carry consecutive IVs from a random starting point, so identical plaintext gets "
+        "different ciphertext");
     Svc::Ccsds::AesGcmEncryptorTester tester;
-    tester.testIvIsFreshPerFrame();
+    tester.testIvIsSequential();
+}
+
+TEST(Nominal, IvWrapsAround) {
+    REQUIREMENT("SVC-CCSDS-AES-ENCRYPTOR-003");
+    REQUIREMENT("SVC-CCSDS-AES-ENCRYPTOR-013");
+    COMMENT("setNextIv() seeds the sequence, the all-ones IV wraps to zero, and a carry crosses every byte");
+    Svc::Ccsds::AesGcmEncryptorTester tester;
+    tester.testIvWrapsAround();
+}
+
+TEST(Nominal, IvNotSpentByRefusedFrame) {
+    REQUIREMENT("SVC-CCSDS-AES-ENCRYPTOR-014");
+    COMMENT("A frame refused on its key, its size, or a busy output store leaves the IV sequence where it was");
+    Svc::Ccsds::AesGcmEncryptorTester tester;
+    tester.testIvNotSpentByRefusedFrame();
 }
 
 TEST(Nominal, EmptyPlaintext) {
