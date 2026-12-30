@@ -74,7 +74,7 @@ State is held in the member variables declared in [`SdlsSaRouter.hpp`](../SdlsSa
 
 All of the above are defined in the component-local configuration module `Svc/Ccsds/SdlsSaRouter/config/SdlsSaRouterConfig`.
 
-The default map routes SA 1 to the `PLAINTEXT` port, matching the `SA_INDEX` parameter default in `Svc.Ccsds.CcsdsSdlsFramer`. SA 0 is mapped to the unconnected port rather than omitted: CCSDS 355.0-B-2 reserves it for Extended Procedures PDUs, so routing it yields `UNKNOWN_PORT` rather than `UNKNOWN_SA`.
+The default map routes SA 1 to the `PLAINTEXT` port, matching the `SA_INDEX` parameter default in `Svc.Ccsds.CcsdsSdlsFramer`. SA 0 is mapped to the unconnected port rather than omitted: CCSDS 355.0-B-2 §4.1.1.2.3 reserves it for future use, so routing it yields `UNKNOWN_PORT` rather than `UNKNOWN_SA`.
 
 A deployment overriding the configuration module changes the table for every instance at once. To give the uplink and downlink instances different tables — which the simplex-SA rule requires whenever the two directions do not route identically — call `configure()` on each instance instead.
 

@@ -20,7 +20,7 @@ Both variants are **composed from the `ComCcsds` layer topologies**: the `ComCcs
 | SVC-COMCCSDSSDLS-002 | The uplink path shall pass TC-deframed data through a `Svc.Ccsds.CcsdsSdlsDeframer`, which extracts the SA index and delegates decryption before Space Packet deframing. | Inspection |
 | SVC-COMCCSDSSDLS-003 | Decryption requests shall be routed by SA index through a `Svc.Ccsds.SdlsSaRouter` to downstream decryptor instances.                                    | Inspection |
 | SVC-COMCCSDSSDLS-004 | The decryptor choice shall be configurable via the subtopology configuration module, defaulting to `Svc.Ccsds.ClearTextDecryptor`.                       | Inspection |
-| SVC-COMCCSDSSDLS-005 | The default SA map shall route SA 1 to the `PLAINTEXT` port (the default decryptor/encryptor); SA 0, reserved by CCSDS 355.0-B-2 for Extended Procedures, shall route to a port left unconnected. Any SA mapped to a `ClearText*` component is an unauthenticated path; deployments requiring security shall replace the default component (see 2.4). | Inspection |
+| SVC-COMCCSDSSDLS-005 | The default SA map shall route SA 1 to the `PLAINTEXT` port (the default decryptor/encryptor); SA 0, reserved by CCSDS 355.0-B-2 §4.1.1.2.3 for future use, shall route to a port left unconnected. Any SA mapped to a `ClearText*` component is an unauthenticated path; deployments requiring security shall replace the default component (see 2.4). | Inspection |
 | SVC-COMCCSDSSDLS-006 | The module shall provide a `FramingSubtopology` (external `Svc.ComInterface`) and a `Subtopology` (supplies `Svc::ComStub`) variant, mirroring ComCcsds. | Inspection |
 | SVC-COMCCSDSSDLS-007 | The SDLS instance properties (base ID, decryptor and encryptor selection) shall be configurable via a `ComCcsdsSdlsConfig` module; the reused packet and frame layer instances remain configurable via `ComCcsdsConfig`. | Inspection |
 
@@ -161,7 +161,7 @@ The `decryptor` and `encryptor` instances are defined in the configuration modul
 
 ### 2.5 Default SA Map
 
-The `SdlsSaRouter` default configuration is two deep: `{ SA 1 -> SaRouterPorts.PLAINTEXT, SA 0 -> SaRouterPorts.UNCONNECTED }`. Each subtopology connects only the `PLAINTEXT` port (the default decryptor/encryptor), which the default map reaches with SA 1; this matches the `SA_INDEX` parameter default in `Svc.Ccsds.CcsdsSdlsFramer`, so downlink frames are routed to the default encryptor with no deployment configuration. SA 0 is mapped rather than omitted because CCSDS 355.0-B-2 reserves it for Extended Procedures PDUs: routing it to the unconnected port yields `UNKNOWN_PORT`. The SA mapping is configurable by overriding the `SdlsSaRouter` configuration module. Unmapped SAs are rejected (`UNKNOWN_SA`), so the map is the allow-list of acceptable SAs: keep it to exactly the SAs a deployment's real cryptographic components serve.
+The `SdlsSaRouter` default configuration is two deep: `{ SA 1 -> SaRouterPorts.PLAINTEXT, SA 0 -> SaRouterPorts.UNCONNECTED }`. Each subtopology connects only the `PLAINTEXT` port (the default decryptor/encryptor), which the default map reaches with SA 1; this matches the `SA_INDEX` parameter default in `Svc.Ccsds.CcsdsSdlsFramer`, so downlink frames are routed to the default encryptor with no deployment configuration. SA 0 is mapped rather than omitted because CCSDS 355.0-B-2 §4.1.1.2.3 reserves it for future use: routing it to the unconnected port yields `UNKNOWN_PORT`. The SA mapping is configurable by overriding the `SdlsSaRouter` configuration module. Unmapped SAs are rejected (`UNKNOWN_SA`), so the map is the allow-list of acceptable SAs: keep it to exactly the SAs a deployment's real cryptographic components serve.
 
 Uplink and downlink are separate simplex security associations (CCSDS 355.0-B-2 §2.3.1.1). Each direction has its own router instance and its own table, so both may carry the same SA index without either accepting the other's traffic; the TM and TC authenticated data differ in length and layout, so cross-direction authentication cannot succeed regardless.
 
@@ -180,6 +180,7 @@ In the default clear-text configuration no SDLS instance requires a `configure()
 
 ## 4. See Also
 
+- [Protocol Implementation Conformance Statement for CCSDS 355.0-B-2](pics.md): the Annex A proforma completed for the SDLS components, as §7 of the standard requires. It records each item supported, unsupported or partial, with the SDD row that documents the departure.
 - [ComCcsds subtopology](../../ComCcsds/docs/sdd.md)
 - [`Svc::Ccsds::CcsdsSdlsDeframer`](../../../Ccsds/CcsdsSdlsDeframer/docs/sdd.md)
 - [`Svc::Ccsds::CcsdsSdlsFramer`](../../../Ccsds/CcsdsSdlsFramer/docs/sdd.md)
