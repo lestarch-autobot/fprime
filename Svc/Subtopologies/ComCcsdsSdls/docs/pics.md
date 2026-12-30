@@ -59,7 +59,7 @@ Conventions:
 | Field | Entry |
 |---|---|
 | Are all mandatory features implemented? (Yes or No) | No |
-| Non-conforming capabilities (explain) | A6/1: no SA-to-GVCID association is held. A6/2, A7.1.1/6, A7.1.2/6: no GMAP_ID (TC Segment Headers are not supported). A7.1.1/2: no TC sending end. A7.1.2/1: no TM receiving end. A7.1.2/7: the SA referenced by the SPI is not verified against the frame's Global Virtual Channel. In addition, several items answered `Y` are partial: SA parameters are compile-time constants common to all SAs, the anti-replay comparison (A7.1.2/19 to /21) is off by default and its managed value is not initialized, and the sequence number and window are held per component rather than per SA. |
+| Non-conforming capabilities (explain) | A6/1: no per-SA GVCID is held; the association is the single virtual channel the deployment configures. A6/2, A7.1.1/6, A7.1.2/6: no GMAP_ID (TC Segment Headers are not supported). A7.1.1/2: no TC sending end. A7.1.2/1: no TM receiving end. A7.1.2/7: the SA is tied to the frame's Global Virtual Channel only when `TcDeframer` is configured for one virtual channel; its default accepts all. In addition, several items answered `Y` are partial: SA parameters are compile-time constants common to all SAs, the anti-replay comparison (A7.1.2/19 to /21) can be turned off and its managed value is not initialized, and the sequence number and window are held per component rather than per SA. |
 
 ## A4 Supported Space Data Link Protocols
 
@@ -86,7 +86,7 @@ O.2: support for at least one of A5/1 to A5/3 is M. Met.
 
 | Item | Protocol feature | Reference | Status | Support | Note |
 |---|---|---|---|---|---|
-| 1 | GVCID | 3.4.2.2.1, 4.2.2.2.1 | M | N | The SA table maps SPI to a port only (`SdlsSaRouter/SdlsSaRouter.cpp:25-32`). SdlsSaRouter sdd:151, CcsdsSdlsFramer sdd:142. |
+| 1 | GVCID | 3.4.2.2.1, 4.2.2.2.1 | M | N | The SA table maps SPI to a port only (`SdlsSaRouter/SdlsSaRouter.cpp:25-32`). Every SA is used with the one virtual channel the deployment configures: `TmFramer` sends on one, and `TcDeframer::configure(vcId, spacecraftId, false)` accepts one (`TcDeframer/TcDeframer.cpp:85-88`); the `TcDeframer` default accepts all. SdlsSaRouter sdd:151, CcsdsSdlsFramer sdd:142. |
 | 2 | GMAP_ID | 3.4.2.2.2, 4.2.2.2.1 | C.1 (M) | N | Not held. Segment Headers, the only case in which it applies to TC, are not supported: AesGcmDecryptor sdd:167. |
 | 3 | SPI | 3.4.2.2.3, 4.2.2.3 | M | Y | `SdlsSaRouter/SdlsSaRouter.cpp:25-32`; sender value from the frame context or the `SA_INDEX` parameter (`CcsdsSdlsFramer/CcsdsSdlsFramer.cpp:46-52`). Partial: reserved values 0 and 65535 are not rejected. SdlsSaRouter sdd:152, CcsdsSdlsFramer sdd:143, CcsdsSdlsDeframer sdd:124. |
 | 4 | SA_service_type | 3.4.2.2.4, 4.2.2.4 | M | Y | Partial: not stored per SA; fixed by the component wired behind the router port. SdlsSaRouter sdd:150. |
@@ -143,7 +143,7 @@ O.2: support for at least one of A5/1 to A5/3 is M. Met.
 | 4 | USLP ProcessSecurity Payload | 3.3.2.5 | C.7 (n/a) | N-A | |
 | 5 | GVCID | 3.3.2.5 | M | Y | Partial: the received VCID is carried in the context (`TcDeframer/TcDeframer.cpp:121`) and authenticated (`AesGcmDecryptor/AesGcmDecryptor.cpp:97`); no Master Channel ID is passed. |
 | 6 | GMAP_ID | 3.3.2.7 | C.1 (M) | N | Not passed. See A6/2. |
-| 7 | Discard frames with wrong SA and report exceptions | 4.2.4.3 | M | N | Partial: a frame with an unknown SPI is reported and discarded (`SdlsSaRouter/SdlsSaRouter.cpp:43-44`, `CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:65-70`), but the SA is not verified against the frame's Global Virtual Channel. AesGcmDecryptor sdd:164, CcsdsSdlsDeframer sdd:123, SdlsSaRouter sdd:151. |
+| 7 | Discard frames with wrong SA and report exceptions | 4.2.4.3 | M | N | Partial: a frame with an unknown SPI is reported and discarded (`SdlsSaRouter/SdlsSaRouter.cpp:43-44`, `CcsdsSdlsDeframer/CcsdsSdlsDeframer.cpp:65-70`), but the SA is tied to the frame's Global Virtual Channel only by configuring `TcDeframer` for one virtual channel, which discards other frames with `TC_INVALID_VCID` (`TcDeframer/TcDeframer.cpp:85-88`); its default accepts all. AesGcmDecryptor sdd:164, CcsdsSdlsDeframer sdd:123, SdlsSaRouter sdd:151. |
 | 8 | AEAD algorithms' plaintext | 4.2.4.2.3.2 a) 1) | C.8 (M) | Y | `AesGcmDecryptor/AesGcmDecryptor.cpp:89-93`. |
 | 9 | AEAD algorithms' AAD | 4.2.4.2.3.2 a) 2) | C.8 (M) | Y | `Utils/SdlsAad.hpp:39-44`. Octets checked against an independent computation. |
 | 10 | Get Authentication Payload data | 4.2.4.4 a) | C.2 (M) | Y | Partial: see item 2. |
