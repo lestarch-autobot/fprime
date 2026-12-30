@@ -459,6 +459,15 @@ TEST(SdlsIvSequence, WindowBounds) {
     ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(101), 1));
     ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(102), 1));
 
+    // Every byte of the low 32 bits of the distance is compared, not just the last
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 0x100 + 5), 10));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 0x10000 + 5), 10));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 0x1000000 + 5), 10));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 300), 300));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 301), 300));
+    ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 0x10000), 0x10000));
+    ASSERT_FALSE(SdlsIvSequence::isInWindow(ivOf(100), ivOf(100 + 0x10001), 0x10000));
+
     // The subtraction borrows across bytes
     ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(0xFF), ivOf(0x100), 10));
     ASSERT_TRUE(SdlsIvSequence::isInWindow(ivOf(0xFFFFFFFFFFULL), ivOf(0x10000000005ULL), 10));
