@@ -10,6 +10,7 @@ namespace FaultReference {
 
 namespace {
 const FaultConfig::Fault COUNTER_HIGH(FaultConfig::Fault::COUNTER_HIGH);
+using Svc::FaultProtection::MonitorColor;
 const MonitorColor BLACK(MonitorColor::BLACK);
 const MonitorColor GREEN(MonitorColor::GREEN);
 const MonitorColor YELLOW(MonitorColor::YELLOW);

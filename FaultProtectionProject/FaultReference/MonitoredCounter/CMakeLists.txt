@@ -16,6 +16,8 @@ register_fprime_module(
         "${CMAKE_CURRENT_LIST_DIR}/MonitoredCounter.cpp"
     DEPENDS
         Svc_FaultProtection_Interfaces
+        Svc_FaultProtection_MonitorHelper
+        Svc_FaultProtection_Types
         Svc_FaultProtection_FaultConfig
 )
 

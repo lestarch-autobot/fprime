@@ -60,3 +60,5 @@ pytest test/int/test_fault_protection.py --deployment-config $PWD/test/int/int_c
 `test/int/test_fault_protection_fatal.py` holds the scenarios that end the process (`reboot`, `preempt`,
 `fallback`); each needs a fresh GDS launch and is selected with `FP_FATAL_SCENARIO`. `test/int/stress.sh` runs the
 whole set repeatedly.
+
+The deployment design is described in [docs/sdd.md](docs/sdd.md).

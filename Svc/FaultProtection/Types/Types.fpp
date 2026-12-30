@@ -5,6 +5,14 @@
 module Svc {
 module FaultProtection {
 
+    @ Color of a fault monitor
+    enum MonitorColor : U8 {
+        BLACK  @< Monitoring precondition not met; monitor inactive
+        GREEN  @< Monitored test passing
+        YELLOW @< Local error threshold reached; local response taken
+        RED    @< System error threshold reached; system response taken
+    }
+
     @* Fault response table entry
     @*
     @* The Fault response table maps an incoming Fault to the appropriate Response. It configures precedence allowing

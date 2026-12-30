@@ -30,6 +30,13 @@ running on its own thread; a `queued` component dispatching its queue from `run`
   `COUNTER_HIGH` through `faultOut` (once per excursion); else at `LOCAL_ERROR_THRESHOLD` → YELLOW and the local
   response emits `CountHighWarning`.
 
+The error count, the color, the two error thresholds and the once-per-excursion latch are held by a
+[`Svc::FaultProtection::MonitorHelper`](../../../../Svc/FaultProtection/MonitorHelper/docs/sdd.md) member, to
+which the threshold guards and the color and error count actions delegate. `MonitoredCounter` itself implements
+only what is specific to this monitor: the precondition, the test, and the two responses. The three parameters are
+read in the `run` handler, on the component's thread, so that the monitor never reads a threshold while the
+commanding thread updates it.
+
 In the FaultReference deployment `COUNTER_HIGH` maps to `RESET_COUNTER_RESPONSE`, a two-step sequence response:
 `RESET_COUNT_SEQUENCE` commands `RESET_COUNT`, then `ACKNOWLEDGE_SEQUENCE` announces completion. After the reset the
 monitor returns to GREEN on the next cycle and the count climbs again, so the fault recurs periodically — a

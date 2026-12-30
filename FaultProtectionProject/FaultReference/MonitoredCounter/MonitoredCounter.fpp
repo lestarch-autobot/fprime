@@ -1,13 +1,5 @@
 module FaultReference {
 
-    @ Color of a fault monitor
-    enum MonitorColor : U8 {
-        BLACK  @< Monitoring precondition not met; monitor inactive
-        GREEN  @< Monitored test passing
-        YELLOW @< Local error threshold exceeded; local response taken
-        RED    @< System error threshold exceeded; fault reported
-    }
-
     @* Counts rate group cycles and monitors the count for excess
     @*
     @* A demonstration of the fault protection monitor pattern. Each `run` cycle increments a counter and cycles the
@@ -51,7 +43,12 @@ module FaultReference {
         event MonitoringSet(enabled: Fw.Enabled) severity activity high format "Monitoring set {}"
 
         @ Monitor color changed
-        event MonitorColorChanged(previous: MonitorColor, current: MonitorColor, count: U32, errors: U32) \
+        event MonitorColorChanged(
+            previous: Svc.FaultProtection.MonitorColor
+            current: Svc.FaultProtection.MonitorColor
+            count: U32
+            errors: U32
+        ) \
             severity activity low format "Monitor {} -> {} at count {} with {} errors"
 
         @ Local response: monitor turned YELLOW
@@ -72,7 +69,7 @@ module FaultReference {
         telemetry ErrorCount: U32
 
         @ Current monitor color
-        telemetry Monitor: MonitorColor
+        telemetry Monitor: Svc.FaultProtection.MonitorColor
 
         ###############################################################################
         # Standard AC Ports: Required for Channels, Events, Commands, and Parameters  #

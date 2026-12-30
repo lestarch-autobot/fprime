@@ -8,6 +8,7 @@
 #define FaultReference_MonitoredCounter_HPP
 
 #include "FaultReference/MonitoredCounter/MonitoredCounterComponentAc.hpp"
+#include "Svc/FaultProtection/MonitorHelper/MonitorHelper.hpp"
 
 namespace FaultReference {
 
@@ -123,30 +124,20 @@ class MonitoredCounter final : public MonitoredCounterComponentBase {
     // Helpers
     // ----------------------------------------------------------------------
 
-    //! Cache the threshold parameters once the parameter database has loaded them
-    void parametersLoaded() override;
-
-    //! Re-cache the threshold parameters when one is updated
-    void parameterUpdated(FwPrmIdType id) override;
-
-    //! Read the threshold parameters into the cache
-    void cacheThresholds();
+    //! Read the threshold parameters; called on the component thread, where the monitor uses them
+    void readThresholds();
 
     //! Set the monitor color, emitting an event and telemetry on change
-    void setColor(const MonitorColor& color);
+    void setColor(const Svc::FaultProtection::MonitorColor& color);
 
     // ----------------------------------------------------------------------
     // Member variables
     // ----------------------------------------------------------------------
 
-    U32 m_count;               //!< Cycle count
-    U32 m_errors;              //!< Monitor error count
-    MonitorColor m_color;      //!< Monitor color
-    Fw::Enabled m_monitoring;  //!< Monitoring precondition
-    bool m_fault_reported;     //!< COUNTER_HIGH has been reported for the current excursion
-    U32 m_count_threshold;     //!< Cached COUNT_THRESHOLD parameter
-    U32 m_local_threshold;     //!< Cached LOCAL_ERROR_THRESHOLD parameter
-    U32 m_system_threshold;    //!< Cached SYSTEM_ERROR_THRESHOLD parameter
+    U32 m_count;                                    //!< Cycle count
+    Fw::Enabled m_monitoring;                       //!< Monitoring precondition
+    U32 m_count_threshold;                          //!< COUNT_THRESHOLD parameter as of the current cycle
+    Svc::FaultProtection::MonitorHelper m_monitor;  //!< Monitor error count, color, and error thresholds
 };
 
 }  // namespace FaultReference

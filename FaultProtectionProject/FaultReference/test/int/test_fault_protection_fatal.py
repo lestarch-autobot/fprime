@@ -26,13 +26,13 @@ import pytest
 
 from fprime_gds.common.testing_fw import predicates
 
-from test_fault_protection import (
+from fault_reference import (
     BINARY_DIRECTORY,
-    SEQUENCE_DIRECTORY,
-    SEQUENCE_SOURCES,
-    STEPS,
     EXCURSION_TIMEOUT,
+    SEQUENCE_DIRECTORY,
     compile_sequence,
+    missing_response_sequences,
+    names,
 )
 
 SCENARIO = os.environ.get("FP_FATAL_SCENARIO", "reboot")
@@ -89,27 +89,18 @@ def assert_reboot_response_exits(fprime_test_api, after):
             assert event.get_args()[0].val == "REBOOT"
 
 
-def names(fprime_test_api):
-    return (
-        fprime_test_api.get_mnemonic("Svc.FaultProtection.FaultManager"),
-        fprime_test_api.get_mnemonic("Svc.FaultProtection.SequenceResponder"),
-        fprime_test_api.get_mnemonic("Svc.FaultProtection.RebootResponder"),
-        fprime_test_api.get_mnemonic("FaultReference.MonitoredCounter"),
-    )
-
-
 @pytest.fixture(scope="session", autouse=True)
 def response_sequences(fprime_test_api_session):
-    SEQUENCE_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    for step in STEPS:
-        compile_sequence(
-            fprime_test_api_session,
-            SEQUENCE_SOURCES / f"{step}.seq",
-            SEQUENCE_DIRECTORY / f"{step}.seq",
-        )
-    yield
-    # Restore the response sequence that the preempt scenario replaces with a waiting sequence
+    """Check that the built response sequences are in place; restore the one the preempt scenario replaces"""
     backup = SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq.bak"
+    if backup.exists():
+        # Left by a preempt scenario that did not reach its teardown
+        backup.replace(SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq")
+    missing = missing_response_sequences()
+    assert (
+        not missing
+    ), f"Response sequences not built (run fprime-util build): {missing}"
+    yield
     if backup.exists():
         backup.replace(SEQUENCE_DIRECTORY / "RESET_COUNT_SEQUENCE.seq")
 
