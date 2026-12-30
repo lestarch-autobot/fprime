@@ -9,5 +9,6 @@ coverage:
 modules:
   exclude:          # not components to report on; their CI runs remain evidence
     - TestDeploymentsProject
+    - FaultProtectionProject
     - FppTestProject
     - cmake/test
