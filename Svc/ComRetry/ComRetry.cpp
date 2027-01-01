@@ -30,6 +30,13 @@ void ComRetry::configure(U32 num_retries) {
 // Handler implementations for typed input ports
 // ----------------------------------------------------------------------
 
+constexpr FwSizeType ComRetry::MIN_QUEUE_DEPTH;
+
+void ComRetry ::preamble() {
+    const FwSizeType depth = this->m_queue.getDepth();
+    FW_ASSERT(depth >= MIN_QUEUE_DEPTH, static_cast<FwAssertArgType>(depth));
+}
+
 void ComRetry ::comStatusIn_handler(FwIndexType portNum, Fw::Success& condition) {
     FW_ASSERT(this->m_bufferState == Fw::Buffer::OwnershipState::OWNED);
 
@@ -87,6 +94,11 @@ void ComRetry ::dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& buffer, co
     this->m_bufferState = Fw::Buffer::OwnershipState::OWNED;
     this->m_buffer = buffer;
     this->m_context = context;
+}
+
+void ComRetry ::pingIn_handler(FwIndexType portNum, U32 key) {
+    static_assert(NUM_PINGIN_INPUT_PORTS == 1, "pingIn_handler expects exactly one input port");
+    this->pingOut_out(0, key);
 }
 
 }  // namespace Svc
