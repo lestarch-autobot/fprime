@@ -21,14 +21,15 @@ directory, because the boot event would be missing. The console output of `Ref` 
 
 ## Running
 
-Build `TestDeploymentsProject`, then, from a directory that holds this checkout as `uut`:
+Build `TestDeploymentsProject`, then, from a directory that holds this checkout as `uut` and the `fth` checkout (v0.1.29,
+installed with `pip install -e harness`) as `harness`:
 
 ```bash
 T=uut/TestDeploymentsProject/Ref/ComponentStoreTester/test/int
 python -B -m pytest -p no:cacheprovider $T/../kat
 fth verify-plan $T/plan.json --tests $T --bench $T/bench.json
 fth verify-stimulus $T/plan.json --tests $T
-fth manifest --uut uut --harness uut --plan $T/plan.json --menu $T/faults-menu.json --bench $T/bench.json \
+fth manifest --uut uut --harness harness --plan $T/plan.json --menu $T/faults-menu.json --bench $T/bench.json \
     --tests $T --image Ref=uut/TestDeploymentsProject/build-artifacts/Linux/Ref/bin/Ref -o manifest.json
 fth run --run-dir runs/dry-1 --manifest manifest.json --plan $T/plan.json --bench $T/bench.json --tests $T --unsealed
 ```
