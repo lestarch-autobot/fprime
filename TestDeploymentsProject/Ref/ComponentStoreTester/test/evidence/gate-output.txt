@@ -1,0 +1,84 @@
+== camp.log
+L5-2 PASS 
+L5-3 PASS 
+L5-4 PASS 
+L6-1 PASS 
+L6-2 PASS 
+L7-1 PASS 
+== b1 L2-1=load_wrong_seed
+seal-id bf5059c7 manifest e6809a71 -> runs/b1/sealed/ (planted count hidden; keep the seed)
+run b1: record d7932f14 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L2-1 FAIL ['event storeTester.LoadDone(client=0, record=1, status=OK, size=64, seed=0x1001, mismatches=0) count == 1'] 
+== b2 L3-1=load_wrong_seed
+seal-id 248b70bc manifest e6809a71 -> runs/b2/sealed/ (planted count hidden; keep the seed)
+run b2: record ec58e0a7 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L3-1 FAIL ['event storeTester.LoadDone(client=0, record=1, status=OK, size=64, seed=0x5002, mismatches=0) count == 1'] 
+== b3 L2-2=erase_before_load
+seal-id 843f87ef manifest e6809a71 -> runs/b3/sealed/ (planted count hidden; keep the seed)
+run b3: record c574bb42 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L2-2 FAIL ['event storeTester.LoadDone(client=0, record=2, status=OK, size=4096, seed=0x2002, mismatches=0) count == 1'] 
+== b4 L5-1=erase_before_load
+seal-id 9f2725ee manifest e6809a71 -> runs/b4/sealed/ (planted count hidden; keep the seed)
+run b4: record 63cb8496 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L5-1 FAIL ['event fileComponentStore.RecordCopyInvalid(client=1, record=1, copy=A, defect=CRC) count == 1', 'event storeTester.LoadDone(client=1, record=1, status=OK, size=64, seed=0x8001, mismatches=0) count == 1'] 
+== b5 L2-3=load_short
+seal-id 29d0db9f manifest e6809a71 -> runs/b5/sealed/ (planted count hidden; keep the seed)
+run b5: record adf1ac8b -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L2-3 FAIL ['event storeTester.LoadDone(client=0, record=4, status=OK, size=128, seed=0x3001, mismatches=0) count == 1', 'delta(fileComponentStore.LoadsCompleted) == 2'] 
+== b6 L6-2=load_short
+seal-id fa2fb30c manifest e6809a71 -> runs/b6/sealed/ (planted count hidden; keep the seed)
+run b6: record bbb01cc4 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L6-2 FAIL ['event storeTester.LoadDone(client=1, record=4, status=OK, size=128, seed=0x3002, mismatches=0) count == 1'] 
+manifest d2f67e2c (17 tests) -> cov-manifest.json
+run c1: record d6207b7a -> runner/verdicts.json (pytest exit 0)
+281
+CAMPAIGN DONE
+
+== ut.log
+1: [ RUN      ] FileComponentStore.EraseQueueFull
+1: [       OK ] FileComponentStore.EraseQueueFull (20 ms)
+1: [ RUN      ] FileComponentStore.Telemetry
+1: [       OK ] FileComponentStore.Telemetry (7 ms)
+1: [ RUN      ] FileComponentStore.RequestRejected
+1: [       OK ] FileComponentStore.RequestRejected (29 ms)
+1: [ RUN      ] FileComponentStore.EventLimit
+1: [       OK ] FileComponentStore.EventLimit (12 ms)
+1: [ RUN      ] FileComponentStore.Unconfigured
+1: [       OK ] FileComponentStore.Unconfigured (5 ms)
+1: [ RUN      ] FileComponentStore.DirectoryFailure
+1: [       OK ] FileComponentStore.DirectoryFailure (4 ms)
+1: [ RUN      ] FileComponentStore.Ping
+1: [       OK ] FileComponentStore.Ping (4 ms)
+1: [ RUN      ] FileComponentStore.RandomRules
+1: RandomRules: 2000 rules, 1251 requests, 1168 completions
+1: [       OK ] FileComponentStore.RandomRules (2253 ms)
+1: [----------] 41 tests from FileComponentStore (14039 ms total)
+1: 
+1: [----------] Global test environment tear-down
+1: [==========] 41 tests from 1 test suite ran. (14040 ms total)
+1: [  PASSED  ] 41 tests.
+1/1 Test #1: Svc_FileComponentStore_ut_exe ....   Passed   14.08 sec
+
+The following tests passed:
+	Svc_FileComponentStore_ut_exe
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fprime_project     =  14.08 sec*proc (1 test)
+fprime_universe    =  14.08 sec*proc (1 test)
+
+Total Test time (real) =  14.14 sec
+(INFO) - MainThread - Reading coverage data...
+(INFO) - MainThread - Writing coverage report...
+lines: 98.9% (437 out of 442)
+functions: 100.0% (37 out of 37)
+branches: 95.1% (449 out of 472)
+[INFO] Running CTest with context: ['Svc_FileComponentStore_ut_exe']
+
