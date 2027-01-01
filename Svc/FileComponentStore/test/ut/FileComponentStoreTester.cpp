@@ -163,11 +163,18 @@ void FileComponentStoreTester::textLogIn(FwEventIdType id,
 }
 #endif
 
-void FileComponentStoreTester::logIn_WARNING_LO_RequestRejected(U16 client,
-                                                                U16 recordNumber,
-                                                                const Svc::ComponentStoreStatus& status) {
+void FileComponentStoreTester::logIn_WARNING_LO_StoreRejected(U16 client,
+                                                              U16 recordNumber,
+                                                              const Svc::ComponentStoreStatus& status) {
     std::lock_guard<std::mutex> lock(this->historyMutex);
-    FileComponentStoreGTestBase::logIn_WARNING_LO_RequestRejected(client, recordNumber, status);
+    FileComponentStoreGTestBase::logIn_WARNING_LO_StoreRejected(client, recordNumber, status);
+}
+
+void FileComponentStoreTester::logIn_WARNING_LO_LoadRejected(U16 client,
+                                                             U16 recordNumber,
+                                                             const Svc::ComponentStoreStatus& status) {
+    std::lock_guard<std::mutex> lock(this->historyMutex);
+    FileComponentStoreGTestBase::logIn_WARNING_LO_LoadRejected(client, recordNumber, status);
 }
 
 // ----------------------------------------------------------------------
@@ -549,9 +556,16 @@ void FileComponentStoreTester::expectStorageError(U16 client, U16 record, Storag
     ASSERT_EVENTS_StorageError(0, client, record, op, status);
 }
 
-void FileComponentStoreTester::expectRejected(U16 client, U16 record, Status status) {
-    ASSERT_EVENTS_RequestRejected_SIZE(1);
-    ASSERT_EVENTS_RequestRejected(0, client, record, status);
+void FileComponentStoreTester::expectStoreRejected(U16 client, U16 record, Status status) {
+    ASSERT_EVENTS_StoreRejected_SIZE(1);
+    ASSERT_EVENTS_StoreRejected(0, client, record, status);
+    ASSERT_EVENTS_LoadRejected_SIZE(0);
+}
+
+void FileComponentStoreTester::expectLoadRejected(U16 client, U16 record, Status status) {
+    ASSERT_EVENTS_LoadRejected_SIZE(1);
+    ASSERT_EVENTS_LoadRejected(0, client, record, status);
+    ASSERT_EVENTS_StoreRejected_SIZE(0);
 }
 
 namespace {
@@ -1017,6 +1031,66 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
             tester->expectLoad(1, 2, 7, next);
         }
     }
+
+    // Both copies unreadable (SDD section 4): the store must not take them for absent and write a first store.
+    // A holds the current value and B an older one; were A replaced with generation 1 and the store then stopped
+    // before B, the older value would load
+    const Damage unreadable[] = {Damage::OPEN,     Damage::SIZE_CALL,  Damage::READ_HEADER, Damage::READ_DATA,
+                                 Damage::READ_CRC, Damage::SHORT_DATA, Damage::SHORT_CRC};
+    for (const Damage damageA : unreadable) {
+        for (const Damage damageB : unreadable) {
+            SCOPED_TRACE("unreadable A " + std::to_string(static_cast<U32>(damageA)) + ", B " +
+                         std::to_string(static_cast<U32>(damageB)));
+            TestEnvironment env;
+            std::unique_ptr<FileComponentStoreTester> tester(new FileComponentStoreTester(env, mode));
+            tester->writeRecordFile('a', recordOf(9, valueA));
+            tester->writeRecordFile('b', recordOf(8, valueB));
+            const Bytes fileA = readFile(tester->recordPath(1, 2, 'a'));
+            const Bytes fileB = readFile(tester->recordPath(1, 2, 'b'));
+            static_cast<void>(tester->damage(1, 2, 'a', valueA.size(), damageA));
+            static_cast<void>(tester->damage(1, 2, 'b', valueB.size(), damageB));
+            // The third failure of the reviewed scenario: it is never reached
+            env.storage.failOp(Op::RENAME, ".b", Os::FileSystem::NO_PERMISSION);
+            tester->clearAll();
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::STORAGE_ERROR);
+            ASSERT_EQ(tester->eventsSize, 1U);
+            tester->expectStorageError(1, 2, StorageOp::READ,
+                                       (damageA == Damage::OPEN) ? static_cast<I32>(Os::File::NO_PERMISSION)
+                                                                 : static_cast<I32>(Os::File::OTHER_ERROR));
+            // Nothing on storage changed: no file was opened for writing, renamed or removed
+            ASSERT_EQ(env.storage.count(Op::OPEN, ".tmp"), 0U);
+            ASSERT_EQ(env.storage.count(Op::WRITE), 0U);
+            ASSERT_EQ(env.storage.count(Op::RENAME), 0U);
+            ASSERT_EQ(env.storage.count(Op::REMOVE), 0U);
+            ASSERT_EQ(readFile(tester->recordPath(1, 2, 'a')), fileA);
+            ASSERT_EQ(readFile(tester->recordPath(1, 2, 'b')), fileB);
+            env.storage.revive();
+            if (kill) {
+                tester.reset(new FileComponentStoreTester(env, mode));
+            }
+            // The previous value loads, and the record stays usable
+            tester->expectLoad(1, 2, 7, valueA);
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::OK);
+            tester->expectLoad(1, 2, 7, newData);
+        }
+    }
+    // One copy unreadable and the other absent or with bad content: not that case, the store writes
+    for (const Damage other : {Damage::ABSENT, Damage::DATA_BIT, Damage::MAGIC, Damage::ZERO_SIZE}) {
+        for (const char unreadableCopy : {'a', 'b'}) {
+            SCOPED_TRACE("unreadable " + std::string(1, unreadableCopy) + ", other " +
+                         std::to_string(static_cast<U32>(other)));
+            TestEnvironment env;
+            std::unique_ptr<FileComponentStoreTester> tester(new FileComponentStoreTester(env, mode));
+            tester->writeRecordFile('a', recordOf(9, valueA));
+            tester->writeRecordFile('b', recordOf(8, valueB));
+            static_cast<void>(tester->damage(1, 2, (unreadableCopy == 'a') ? 'b' : 'a', valueA.size(), other));
+            static_cast<void>(tester->damage(1, 2, unreadableCopy, valueA.size(), Damage::READ_HEADER));
+            tester->clearAll();
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::OK);
+            ASSERT_EQ(tester->eventsSize, 0U);
+            tester->expectLoad(1, 2, 7, newData);
+        }
+    }
 }
 
 // SVC-FCS-014
@@ -1178,7 +1252,7 @@ void FileComponentStoreTester::TagMismatch() {
         this->clearAll();
         this->expectLoadFails(1, 2, tag, 100, Status::TAG_MISMATCH);
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, 2, Status::TAG_MISMATCH);
+        this->expectLoadRejected(1, 2, Status::TAG_MISMATCH);
     }
     this->expectLoad(1, 2, 0x80000001U, data);
 }
@@ -1192,7 +1266,7 @@ void FileComponentStoreTester::BufferTooSmall() {
         this->clearAll();
         this->expectLoadFails(1, 2, 7, size - 1, Status::BUFFER_TOO_SMALL);
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, 2, Status::BUFFER_TOO_SMALL);
+        this->expectLoadRejected(1, 2, Status::BUFFER_TOO_SMALL);
         // Exactly the record size
         const Done exact = this->load(1, 2, 7, size);
         ASSERT_EQ(exact.status, Status::OK);
@@ -1211,11 +1285,11 @@ void FileComponentStoreTester::FailurePrecedence() {
     // Wrong tag and short buffer: TAG_MISMATCH
     this->clearAll();
     this->expectLoadFails(1, 2, 8, 1299, Status::TAG_MISMATCH);
-    this->expectRejected(1, 2, Status::TAG_MISMATCH);
+    this->expectLoadRejected(1, 2, Status::TAG_MISMATCH);
     // Short buffer only: BUFFER_TOO_SMALL
     this->clearAll();
     this->expectLoadFails(1, 2, 7, 1299, Status::BUFFER_TOO_SMALL);
-    this->expectRejected(1, 2, Status::BUFFER_TOO_SMALL);
+    this->expectLoadRejected(1, 2, Status::BUFFER_TOO_SMALL);
     // One copy corrupt, wrong tag and short buffer: the valid copy decides, TAG_MISMATCH
     static_cast<void>(this->damage(1, 2, 'a', 1, Damage::CRC_BIT));
     this->clearAll();
@@ -1236,7 +1310,8 @@ void FileComponentStoreTester::FailurePrecedence() {
     // Both copies corrupt and short buffer, right tag: CORRUPT
     this->clearAll();
     this->expectLoadFails(1, 2, 7, 1, Status::CORRUPT);
-    ASSERT_EVENTS_RequestRejected_SIZE(0);
+    ASSERT_EVENTS_StoreRejected_SIZE(0);
+    ASSERT_EVENTS_LoadRejected_SIZE(0);
 }
 
 // SVC-FCS-023
@@ -1545,12 +1620,12 @@ void FileComponentStoreTester::LoadHeldStoreChecks() {
     this->clearAll();
     this->expectLoadFails(1, 2, 8, 100, Status::TAG_MISMATCH);
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(1, 2, Status::TAG_MISMATCH);
+    this->expectLoadRejected(1, 2, Status::TAG_MISMATCH);
     // One byte short
     this->clearAll();
     this->expectLoadFails(1, 2, 7, 99, Status::BUFFER_TOO_SMALL);
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(1, 2, Status::BUFFER_TOO_SMALL);
+    this->expectLoadRejected(1, 2, Status::BUFFER_TOO_SMALL);
     // Both: TAG_MISMATCH first
     this->clearAll();
     this->expectLoadFails(1, 2, 8, 99, Status::TAG_MISMATCH);
@@ -1584,12 +1659,12 @@ void FileComponentStoreTester::InvalidRecord() {
         ASSERT_EQ(this->storeDone[0].data.getContext(), buffer.getContext());
         ASSERT_EQ(this->storeDone[0].data.getSize(), 10U);
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, record, Status::INVALID_RECORD);
+        this->expectStoreRejected(1, record, Status::INVALID_RECORD);
         // Load: size zero
         this->clearAll();
         this->expectLoadFails(1, record, 7, 100, Status::INVALID_RECORD);
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, record, Status::INVALID_RECORD);
+        this->expectLoadRejected(1, record, Status::INVALID_RECORD);
         // No storage access
         ASSERT_EQ(this->env.storage.calls.size(), 0U);
     }
@@ -1619,7 +1694,7 @@ void FileComponentStoreTester::InvalidBuffer() {
         ASSERT_EQ(this->storeDone[0].data.getContext(), buffer.getContext());
         ASSERT_EQ(this->storeDone[0].data.getData(), buffer.getData());
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, 2, Status::INVALID_BUFFER);
+        this->expectStoreRejected(1, 2, Status::INVALID_BUFFER);
 
         this->clearAll();
         this->sendLoad(1, 2, 7, buffer);
@@ -1630,7 +1705,7 @@ void FileComponentStoreTester::InvalidBuffer() {
         ASSERT_EQ(this->loadDone[0].data.getData(), buffer.getData());
         ASSERT_EQ(this->loadDone[0].data.getSize(), 0U);
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, 2, Status::INVALID_BUFFER);
+        this->expectLoadRejected(1, 2, Status::INVALID_BUFFER);
         ASSERT_EQ(this->env.storage.calls.size(), 0U);
     }
     // The smallest valid buffer is accepted
@@ -1657,7 +1732,7 @@ void FileComponentStoreTester::TooLarge() {
         ASSERT_EQ(this->storeDone[0].data.getContext(), buffer.getContext());
         ASSERT_EQ(this->storeDone[0].data.getSize(), size);
         ASSERT_EVENTS_SIZE(1);
-        this->expectRejected(1, 2, Status::TOO_LARGE);
+        this->expectStoreRejected(1, 2, Status::TOO_LARGE);
         ASSERT_EQ(this->env.storage.calls.size(), 0U);
     }
     this->expectLoad(1, 2, 7, largest);
@@ -1682,7 +1757,7 @@ void FileComponentStoreTester::QueueFull() {
     ASSERT_EQ(this->storeDone[0].data.getContext(), storeBuffer.getContext());
     ASSERT_EQ(this->storeDone[0].data.getSize(), 10U);
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(3, 4, Status::BUSY);
+    this->expectStoreRejected(3, 4, Status::BUSY);
     // A load arriving now completes BUSY with size zero
     Fw::Buffer loadBuffer = this->newBuffer(100);
     this->sendLoad(5, 6, 7, loadBuffer);
@@ -1692,8 +1767,11 @@ void FileComponentStoreTester::QueueFull() {
     ASSERT_EQ(this->loadDone[0].recordNumber, 6);
     ASSERT_EQ(this->loadDone[0].data.getContext(), loadBuffer.getContext());
     ASSERT_EQ(this->loadDone[0].data.getSize(), 0U);
-    ASSERT_EVENTS_RequestRejected_SIZE(2);
-    ASSERT_EVENTS_RequestRejected(1, 5, 6, Status::BUSY);
+    // The store hook emitted StoreRejected and the load hook LoadRejected
+    ASSERT_EVENTS_SIZE(2);
+    ASSERT_EVENTS_StoreRejected_SIZE(1);
+    ASSERT_EVENTS_LoadRejected_SIZE(1);
+    ASSERT_EVENTS_LoadRejected(0, 5, 6, Status::BUSY);
     // Nothing was dispatched and storage was not touched
     ASSERT_EQ(this->env.storage.calls.size(), 0U);
     // The queued requests are unaffected; the two BUSY completions are counted as failures
@@ -1819,8 +1897,9 @@ void FileComponentStoreTester::QueueFull() {
     ASSERT_TRUE(loadContexts.empty());
     // No BUSY completion was lost from the count, and the event limit held across the two threads (SVC-FCS-045)
     ASSERT_EQ(this->component.m_requestsFailed.load(), failedBefore + 2 * NUM_CALLERS * CALLS);
-    // (two of the ten events of this interval were emitted above)
-    ASSERT_EVENTS_RequestRejected_SIZE(8);
+    // (one of the ten events of this interval was emitted above, for each of the two events)
+    ASSERT_EVENTS_StoreRejected_SIZE(9);
+    ASSERT_EVENTS_LoadRejected_SIZE(9);
     // The component thread goes on and dispatches everything that was queued
     {
         std::lock_guard<std::mutex> lock(gateMutex);
@@ -2180,37 +2259,51 @@ void FileComponentStoreTester::RequestRejected() {
     this->sendStore(1, NUM_RECORDS, 7, this->newBuffer(10));
     this->dispatchAll();
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(1, NUM_RECORDS, Status::INVALID_RECORD);
+    this->expectStoreRejected(1, NUM_RECORDS, Status::INVALID_RECORD);
     // INVALID_BUFFER
     this->clearAll();
     this->sendLoad(2, 3, 7, Fw::Buffer(nullptr, 10, 1));
     this->dispatchAll();
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(2, 3, Status::INVALID_BUFFER);
+    this->expectLoadRejected(2, 3, Status::INVALID_BUFFER);
     // TOO_LARGE
     this->clearAll();
     this->sendStore(3, 4, 7, this->newBuffer(MAX_SIZE + 1));
     this->dispatchAll();
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(3, 4, Status::TOO_LARGE);
+    this->expectStoreRejected(3, 4, Status::TOO_LARGE);
     // TAG_MISMATCH
     this->clearAll();
     this->expectLoadFails(1, 2, 8, 100, Status::TAG_MISMATCH);
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(1, 2, Status::TAG_MISMATCH);
+    this->expectLoadRejected(1, 2, Status::TAG_MISMATCH);
     // BUFFER_TOO_SMALL
     this->clearAll();
     this->expectLoadFails(1, 2, 7, 9, Status::BUFFER_TOO_SMALL);
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(1, 2, Status::BUFFER_TOO_SMALL);
+    this->expectLoadRejected(1, 2, Status::BUFFER_TOO_SMALL);
     // BUSY
     this->clearAll();
     this->fillQueue();
     this->sendStore(7, 7, 7, this->newBuffer(10));
     ASSERT_EVENTS_SIZE(1);
-    this->expectRejected(7, 7, Status::BUSY);
+    this->expectStoreRejected(7, 7, Status::BUSY);
+    this->clearAll();
+    this->sendLoad(6, 5, 7, this->newBuffer(10));
+    ASSERT_EVENTS_SIZE(1);
+    this->expectLoadRejected(6, 5, Status::BUSY);
     this->dispatchAll();
-    // Other completions emit no RequestRejected: OK, SUPERSEDED, NOT_FOUND, CORRUPT, STORAGE_ERROR
+    // The statuses common to both requests, from the other request
+    this->clearAll();
+    this->expectLoadFails(1, NUM_RECORDS, 7, 10, Status::INVALID_RECORD);
+    ASSERT_EVENTS_SIZE(1);
+    this->expectLoadRejected(1, NUM_RECORDS, Status::INVALID_RECORD);
+    this->clearAll();
+    this->sendStore(2, 3, 7, Fw::Buffer(nullptr, 10, 1));
+    this->dispatchAll();
+    ASSERT_EVENTS_SIZE(1);
+    this->expectStoreRejected(2, 3, Status::INVALID_BUFFER);
+    // Other completions emit neither event: OK, SUPERSEDED, NOT_FOUND, CORRUPT, STORAGE_ERROR
     if (this->mode == Mode::ON_SCHEDULE) {
         this->sched();
     }
@@ -2222,13 +2315,19 @@ void FileComponentStoreTester::RequestRejected() {
     static_cast<void>(this->damage(1, 2, 'a', 10, Damage::DATA_BIT));
     static_cast<void>(this->damage(1, 2, 'b', 10, Damage::DATA_BIT));
     this->expectLoadFails(1, 2, 7, 100, Status::CORRUPT);
-    ASSERT_EVENTS_RequestRejected_SIZE(0);
+    ASSERT_EVENTS_StoreRejected_SIZE(0);
+    ASSERT_EVENTS_LoadRejected_SIZE(0);
 }
 
 // SVC-FCS-045
 void FileComponentStoreTester::EventLimit() {
     const auto setSeconds = [&](U32 offset) {
         this->setTestTime(Fw::Time(TimeBase::TB_WORKSTATION_TIME, this->seconds + offset, 0));
+    };
+    const auto rejectedStores = [&](U32 count) {
+        for (U32 i = 0; i < count; i++) {
+            ASSERT_EQ(this->store(1, NUM_RECORDS, 7, pattern(10, 1)).status, Status::INVALID_RECORD);
+        }
     };
     const auto rejected = [&](U32 count) {
         for (U32 i = 0; i < count; i++) {
@@ -2242,25 +2341,37 @@ void FileComponentStoreTester::EventLimit() {
     };
     this->env.storage.failOp(Op::OPEN, ".tmp", Os::File::NO_SPACE, 0, 1000);
     this->clearAll();
-    // RequestRejected: the first at second 5; ten are emitted and the next two are not
+    // LoadRejected: the first at second 5; ten are emitted and the next two are not
     setSeconds(5);
     rejected(1);
     setSeconds(20);
     rejected(11);
-    ASSERT_EVENTS_RequestRejected_SIZE(10);
+    ASSERT_EVENTS_LoadRejected_SIZE(10);
+    // The limit applies per event: StoreRejected, first at second 25
+    setSeconds(25);
+    rejectedStores(12);
+    ASSERT_EVENTS_StoreRejected_SIZE(10);
+    ASSERT_EVENTS_LoadRejected_SIZE(10);
     // The limit of one event does not stop the other: StorageError, first at second 30
     setSeconds(30);
     failedStores(12);
     ASSERT_EVENTS_StorageError_SIZE(10);
-    ASSERT_EVENTS_RequestRejected_SIZE(10);
-    // 59 seconds after the first RequestRejected: still stopped
+    ASSERT_EVENTS_LoadRejected_SIZE(10);
+    // 59 seconds after the first LoadRejected: still stopped
     setSeconds(64);
     rejected(1);
-    ASSERT_EVENTS_RequestRejected_SIZE(10);
+    ASSERT_EVENTS_LoadRejected_SIZE(10);
     // 60 seconds after the first: emitted again, and limited again to ten
     setSeconds(65);
     rejected(12);
-    ASSERT_EVENTS_RequestRejected_SIZE(20);
+    ASSERT_EVENTS_LoadRejected_SIZE(20);
+    // StoreRejected: 59 seconds after its first, still stopped; at 60 seconds it resumes
+    setSeconds(84);
+    rejectedStores(1);
+    ASSERT_EVENTS_StoreRejected_SIZE(10);
+    setSeconds(85);
+    rejectedStores(12);
+    ASSERT_EVENTS_StoreRejected_SIZE(20);
     // StorageError: 59 seconds after its first, still stopped; at 60 seconds it resumes
     setSeconds(89);
     failedStores(1);
@@ -2272,8 +2383,8 @@ void FileComponentStoreTester::EventLimit() {
     this->env.storage.failOp(Op::REMOVE, ".a", Os::FileSystem::NO_PERMISSION);
     this->eraseRecord(1, 2, Fw::CmdResponse::EXECUTION_ERROR);
     ASSERT_EVENTS_StorageError_SIZE(20);
-    // Every failure was counted, emitted or not: 25 loads and 25 stores
-    ASSERT_TLM_RequestsFailed(this->tlmHistory_RequestsFailed->size() - 1, 50);
+    // Every failure was counted, emitted or not: 25 rejected loads, 25 rejected stores and 25 failed stores
+    ASSERT_TLM_RequestsFailed(this->tlmHistory_RequestsFailed->size() - 1, 75);
     // Events without a limit are not stopped
     for (U32 i = 0; i < 15; i++) {
         this->expectLoadFails(1, 5, 7, 10, Status::NOT_FOUND);

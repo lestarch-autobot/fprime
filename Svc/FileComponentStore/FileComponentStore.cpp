@@ -139,7 +139,7 @@ void FileComponentStore ::storeIn_overflowHook(FwIndexType portNum, U16 recordNu
     static_cast<void>(typeTag);
     // Caller's thread: only the atomic count, the throttled event and the completion port are used
     this->m_requestsFailed++;
-    this->log_WARNING_LO_RequestRejected(static_cast<U16>(portNum), recordNumber, ComponentStoreStatus::BUSY);
+    this->log_WARNING_LO_StoreRejected(static_cast<U16>(portNum), recordNumber, ComponentStoreStatus::BUSY);
     this->storeDoneOut_out(portNum, recordNumber, ComponentStoreStatus::BUSY, data);
 }
 
@@ -147,7 +147,7 @@ void FileComponentStore ::loadIn_overflowHook(FwIndexType portNum, U16 recordNum
     static_cast<void>(typeTag);
     // Caller's thread: only the atomic count, the throttled event and the completion port are used
     this->m_requestsFailed++;
-    this->log_WARNING_LO_RequestRejected(static_cast<U16>(portNum), recordNumber, ComponentStoreStatus::BUSY);
+    this->log_WARNING_LO_LoadRejected(static_cast<U16>(portNum), recordNumber, ComponentStoreStatus::BUSY);
     data.setSize(0);
     this->loadDoneOut_out(portNum, recordNumber, ComponentStoreStatus::BUSY, data);
 }
@@ -263,7 +263,7 @@ void FileComponentStore ::rejectStore(FwIndexType client,
                                       U16 recordNumber,
                                       ComponentStoreStatus status,
                                       Fw::Buffer& data) {
-    this->log_WARNING_LO_RequestRejected(static_cast<U16>(client), recordNumber, status);
+    this->log_WARNING_LO_StoreRejected(static_cast<U16>(client), recordNumber, status);
     this->completeStore(client, recordNumber, status, data);
 }
 
@@ -271,7 +271,7 @@ void FileComponentStore ::rejectLoad(FwIndexType client,
                                      U16 recordNumber,
                                      ComponentStoreStatus status,
                                      Fw::Buffer& data) {
-    this->log_WARNING_LO_RequestRejected(static_cast<U16>(client), recordNumber, status);
+    this->log_WARNING_LO_LoadRejected(static_cast<U16>(client), recordNumber, status);
     this->completeLoad(client, recordNumber, status, data);
 }
 
@@ -316,6 +316,11 @@ bool FileComponentStore ::isNewer(U32 generationX, U32 generationY) {
     return (difference >= 1U) && (difference <= 0x7FFFFFFFU);
 }
 
+bool FileComponentStore ::isUnreadable(const CopyInfo& info) {
+    return (not info.valid) && ((info.defect == FileComponentStore_CopyDefect::OPEN) ||
+                                (info.defect == FileComponentStore_CopyDefect::READ));
+}
+
 void FileComponentStore ::filePath(FwIndexType client,
                                    U16 recordNumber,
                                    RecordFile which,
@@ -358,6 +363,7 @@ FileComponentStore::CopyInfo FileComponentStore ::openCopy(FwIndexType client,
     if (openStatus != Os::File::OP_OK) {
         info.defect = (openStatus == Os::File::DOESNT_EXIST) ? FileComponentStore_CopyDefect::ABSENT
                                                              : FileComponentStore_CopyDefect::OPEN;
+        info.osStatus = static_cast<I32>(openStatus);
         return info;
     }
     FwSizeType fileSize = 0;
@@ -368,6 +374,7 @@ FileComponentStore::CopyInfo FileComponentStore ::openCopy(FwIndexType client,
     }
     if (status != Os::File::OP_OK) {
         info.defect = FileComponentStore_CopyDefect::READ;
+        info.osStatus = static_cast<I32>(status);
     } else if ((fileSize < (HEADER_SIZE + CRC_SIZE)) || (readSize != HEADER_SIZE)) {
         info.defect = FileComponentStore_CopyDefect::HEADER;
     } else {
@@ -417,13 +424,17 @@ Os::File::Status FileComponentStore ::readDataChunked(Os::File& file, FwSizeType
     return status;
 }
 
-FileComponentStore_CopyDefect FileComponentStore ::checkCrc(Os::File& file, U32 crc, bool& verifies) {
-    verifies = false;
-    FileComponentStore_CopyDefect defect = FileComponentStore_CopyDefect::CRC;
+void FileComponentStore ::checkCrc(Os::File& file, U32 crc, CopyInfo& info) {
     FwSizeType readSize = CRC_SIZE;
-    const Os::File::Status status = file.read(this->m_chunk, readSize, Os::File::WAIT);
-    if ((status != Os::File::OP_OK) || (readSize != CRC_SIZE)) {
-        defect = FileComponentStore_CopyDefect::READ;
+    Os::File::Status status = file.read(this->m_chunk, readSize, Os::File::WAIT);
+    if ((status == Os::File::OP_OK) && (readSize != CRC_SIZE)) {
+        // The file ended before the size it had when opened
+        status = Os::File::OTHER_ERROR;
+    }
+    if (status != Os::File::OP_OK) {
+        info.valid = false;
+        info.defect = FileComponentStore_CopyDefect::READ;
+        info.osStatus = static_cast<I32>(status);
     } else {
         U32 stored = 0;
         Fw::ExternalSerializeBuffer serialBuffer(this->m_chunk, CRC_SIZE);
@@ -431,9 +442,9 @@ FileComponentStore_CopyDefect FileComponentStore ::checkCrc(Os::File& file, U32 
         FW_ASSERT(lengthStatus == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(lengthStatus));
         const Fw::SerializeStatus crcStatus = serialBuffer.deserializeTo(stored);
         FW_ASSERT(crcStatus == Fw::FW_SERIALIZE_OK, static_cast<FwAssertArgType>(crcStatus));
-        verifies = (stored == static_cast<U32>(~crc));
+        info.valid = (stored == static_cast<U32>(~crc));
+        info.defect = FileComponentStore_CopyDefect::CRC;
     }
-    return defect;
 }
 
 void FileComponentStore ::verifyCopy(Os::File& file, U32 crc, U8* destination, FwSizeType capacity, CopyInfo& info) {
@@ -456,8 +467,9 @@ void FileComponentStore ::verifyCopy(Os::File& file, U32 crc, U8* destination, F
     if (status != Os::File::OP_OK) {
         info.valid = false;
         info.defect = FileComponentStore_CopyDefect::READ;
+        info.osStatus = static_cast<I32>(status);
     } else {
-        info.defect = this->checkCrc(file, crc, info.valid);
+        this->checkCrc(file, crc, info);
     }
     file.close();
 }
@@ -559,7 +571,12 @@ ComponentStoreStatus FileComponentStore ::writeRecord(FwIndexType client,
     FileComponentStore_RecordHeader header(RECORD_MAGIC, RECORD_VERSION, static_cast<U16>(client), recordNumber,
                                            typeTag, FIRST_GENERATION, static_cast<U32>(data.getSize()));
     ComponentStoreStatus status = ComponentStoreStatus::OK;
-    if ((not infoA.valid) && (not infoB.valid)) {
+    if (isUnreadable(infoA) && isUnreadable(infoB)) {
+        // Either copy may hold the current value: writing could leave an older value as the only valid copy
+        this->reportStorageError(static_cast<U16>(client), recordNumber, FileComponentStore_StorageOp::READ,
+                                 infoA.osStatus);
+        status = ComponentStoreStatus::STORAGE_ERROR;
+    } else if ((not infoA.valid) && (not infoB.valid)) {
         // First store: both copies
         status = this->writeCopy(client, recordNumber, RecordFile::COPY_A, header, data);
         if (status == ComponentStoreStatus::OK) {

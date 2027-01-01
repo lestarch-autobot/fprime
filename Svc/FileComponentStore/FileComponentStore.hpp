@@ -107,6 +107,7 @@ class FileComponentStore final : public FileComponentStoreComponentBase {
         bool valid = false;                                                            //!< Whether no defect was found
         FileComponentStore_CopyDefect defect = FileComponentStore_CopyDefect::ABSENT;  //!< The defect when not valid
         FileComponentStore_RecordHeader header;                                        //!< The header when valid
+        I32 osStatus = 0;  //!< The Os::File::Status of the failed call when the defect is OPEN or READ
     };
 
     //! The files of one record
@@ -202,10 +203,10 @@ class FileComponentStore final : public FileComponentStoreComponentBase {
     //! Complete a load request and count it. The buffer size is set to zero unless the status is OK
     void completeLoad(FwIndexType client, U16 recordNumber, ComponentStoreStatus status, Fw::Buffer& data);
 
-    //! Complete a store request with a rejection status and emit RequestRejected
+    //! Complete a store request with a rejection status and emit StoreRejected
     void rejectStore(FwIndexType client, U16 recordNumber, ComponentStoreStatus status, Fw::Buffer& data);
 
-    //! Complete a load request with a rejection status and emit RequestRejected
+    //! Complete a load request with a rejection status and emit LoadRejected
     void rejectLoad(FwIndexType client, U16 recordNumber, ComponentStoreStatus status, Fw::Buffer& data);
 
     //! Check the record number and buffer of a request
@@ -226,6 +227,9 @@ class FileComponentStore final : public FileComponentStoreComponentBase {
     //! Whether copy x is newer than copy y in serial-number order
     static bool isNewer(U32 generationX, U32 generationY);
 
+    //! Whether a copy was rejected because its file could not be opened or read, so its content is unknown
+    static bool isUnreadable(const CopyInfo& info);
+
     //! Build the path of a record file. Requires a configured directory
     void filePath(FwIndexType client, U16 recordNumber, RecordFile which, Fw::FileNameString& path) const;
 
@@ -236,8 +240,8 @@ class FileComponentStore final : public FileComponentStoreComponentBase {
     //! Read the data of an open copy in pieces through m_chunk, updating the CRC-32 state
     Os::File::Status readDataChunked(Os::File& file, FwSizeType dataSize, U32& crc);
 
-    //! Read the checksum of an open copy and compare it with the CRC-32 state
-    FileComponentStore_CopyDefect checkCrc(Os::File& file, U32 crc, bool& verifies);
+    //! Read the checksum of an open copy and compare it with the CRC-32 state; updates info with the result
+    void checkCrc(Os::File& file, U32 crc, CopyInfo& info);
 
     //! Read the data and checksum of an open copy and close it; updates info with the result
     //! \param destination memory for data that fits, or nullptr to verify through m_chunk only

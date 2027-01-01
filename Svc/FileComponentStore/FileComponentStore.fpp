@@ -147,13 +147,22 @@ module Svc {
       format "Record {}.{} storage operation {} failed with status {}" \
       throttle 10 every { seconds = 60 }
 
-    @ A request was completed with a failure status that has no other event
-    event RequestRejected(
+    @ A store request was completed with a failure status that has no other event
+    event StoreRejected(
       client: U16 @< Client port number
       recordNumber: U16 @< Record number
       status: Svc.ComponentStoreStatus @< Completion status
     ) severity warning low \
-      format "Request for record {}.{} completed with {}" \
+      format "Store of record {}.{} completed with {}" \
+      throttle 10 every { seconds = 60 }
+
+    @ A load request was completed with a failure status that has no other event
+    event LoadRejected(
+      client: U16 @< Client port number
+      recordNumber: U16 @< Record number
+      status: Svc.ComponentStoreStatus @< Completion status
+    ) severity warning low \
+      format "Load of record {}.{} completed with {}" \
       throttle 10 every { seconds = 60 }
 
     @ ERASE_RECORD removed a record
