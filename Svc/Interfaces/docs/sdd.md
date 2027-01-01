@@ -29,3 +29,11 @@ The `Svc.Time` interface is an interface for implementing a Time provider. A tim
 ## Svc.BufferAllocation
 
 The `Svc.BufferAllocation` interface is an interface for components that allocate and deallocate buffers. It provides an `allocate` output port (`Fw.BufferGet`) for requesting buffers from a buffer manager and a `deallocate` output port (`Fw.BufferSend`) for returning them.
+
+## Svc.ComponentStore
+
+The `Svc.ComponentStore` interface is an interface for implementing a store of component state. A client sends a store or load request (`Svc.ComponentStoreRequest`) carrying a record number, a type tag and an `Fw.Buffer`, and receives exactly one completion (`Svc.ComponentStoreDone`) that carries a status and returns the buffer; the store owns the buffer between the two calls. A client connects all four ports at one port index, which is its persistent identity in the store. A completion with status `BUSY` is called on the requesting thread before the request call returns. The [`Svc::FileComponentStore`](../../FileComponentStore/docs/sdd.md) component implements this interface with files through `Os::File`.
+
+## Svc.ComponentStoreClient
+
+The `Svc.ComponentStoreClient` interface is the client side of `Svc.ComponentStore`: request outputs `storeOut` and `loadOut`, and async completion inputs `storeDoneIn` and `loadDoneIn`.

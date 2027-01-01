@@ -45,6 +45,15 @@ constant BufferRepeaterOutputPorts = 10
 @ Size of port array for DpManager
 constant DpManagerNumPorts = 5
 
+@ Number of client ports of a component store (Svc.ComponentStore interface)
+constant ComponentStoreClientPorts = 8
+
+@ Number of records each client of Svc.FileComponentStore may keep
+constant FileComponentStoreRecordsPerClient = 8
+
+@ Largest data size in bytes of one record of Svc.FileComponentStore
+constant FileComponentStoreMaxRecordSize = 4096
+
 @ Size of data product routing port arrays for DpWriter
 constant DpWriterNumPorts = 5
 

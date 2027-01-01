@@ -10,6 +10,7 @@ register_fprime_module(
   AUTOCODER_INPUTS
     "${CMAKE_CURRENT_LIST_DIR}/BufferAllocation.fpp"
     "${CMAKE_CURRENT_LIST_DIR}/Com.fpp"
+    "${CMAKE_CURRENT_LIST_DIR}/ComponentStore.fpp"
     "${CMAKE_CURRENT_LIST_DIR}/Deframer.fpp"
     "${CMAKE_CURRENT_LIST_DIR}/FrameAccumulator.fpp"
     "${CMAKE_CURRENT_LIST_DIR}/Framer.fpp"
