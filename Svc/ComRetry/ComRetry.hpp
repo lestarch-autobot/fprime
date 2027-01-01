@@ -12,10 +12,15 @@
 namespace Svc {
 
 class ComRetry final : public ComRetryComponentBase {
+    friend class ComRetryTester;
+
     //! State of buffer delivery
     enum RetryState { WAITING_FOR_STATUS, WAITING_FOR_SEND, RETRYING };
 
   public:
+    //! Minimum instance queue depth: three communication adapter protocol messages plus one health ping (see SDD)
+    static constexpr FwSizeType MIN_QUEUE_DEPTH = 4;
+
     // ----------------------------------------------------------------------
     // Component construction and destruction
     // ----------------------------------------------------------------------
@@ -36,9 +41,12 @@ class ComRetry final : public ComRetryComponentBase {
     // Handler implementations for typed input ports
     // ----------------------------------------------------------------------
 
+    //! Verify the instance queue depth is at least MIN_QUEUE_DEPTH before processing messages
+    void preamble() override;
+
     //! Handler implementation for comStatusIn
     //!
-    //! Resend last delivered message on failure
+    //! Forward status upstream, or resend the stored message on recovery SUCCESS after a failure
     void comStatusIn_handler(FwIndexType portNum,    //!< The port number
                              Fw::Success& condition  //!< Condition success/failure
                              ) override;
@@ -52,10 +60,17 @@ class ComRetry final : public ComRetryComponentBase {
 
     //! Handler implementation for dataReturnIn
     //!
-    //! Buffer coming from a deallocate call in a ComDriver component
+    //! Receive ownership of the Fw::Buffer sent on dataOut
     void dataReturnIn_handler(FwIndexType portNum,  //!< The port number
                               Fw::Buffer& data,
                               const ComCfg::FrameContext& context) override;
+
+    //! Handler implementation for pingIn
+    //!
+    //! Return the health ping key on pingOut
+    void pingIn_handler(FwIndexType portNum,  //!< The port number
+                        U32 key               //!< Value to return to pinger
+                        ) override;
 
   private:
     // ----------------------------------------------------------------------
