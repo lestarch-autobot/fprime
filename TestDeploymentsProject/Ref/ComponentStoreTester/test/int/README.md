@@ -16,8 +16,8 @@ Stimulus and observation come from the test component [`ComponentStoreTester`](.
 
 Bench actions: `restart` (SIGTERM, wait, start), `kill_restart` (SIGKILL within 3 s, start), `corrupt_<file>` (flip the
 first data byte of a record file), `read_store_files` (number of files in the record directory, then the name, size and
-content of each). Both restarts fail when `Ref` had already exited. No
-start is made with a parameter file in the work directory, because the boot event would be missing. The console output of `Ref` is `record/raw/ref.out`.
+content of each). Both restarts fail when `Ref` had already exited. No start is made with a parameter file in the work
+directory, because the boot event would be missing. The console output of `Ref` is `record/raw/ref.out`.
 
 ## Running
 
@@ -34,6 +34,21 @@ fth run --run-dir runs/dry-1 --manifest manifest.json --plan $T/plan.json --benc
 ```
 
 Add `--plant <TEST>=<FAULT>` for a development run with one planted fault. Each run needs a new run directory.
+
+The dry runs are one clean run and one run per planted fault and test, each audited. Then, in place of `fth vectors`:
+
+```bash
+fth audit --run-dir runs/dry-1 --manifest manifest.json --plan $T/plan.json --bench $T/bench.json --tests $T --unsealed
+python3 $T/../bench/judge_vectors.py $T/plan.json vectors runs/dry-1 runs/<planted run>...
+```
+
+Tool limit: `fth vectors` of v0.1.29 judges only plans whose checks are in `plan.json`. This plan's checks are in the test
+functions, so `fth/engine.py:496` refuses it ("plan.json declares no checks"). `judge_vectors.py` applies the same
+comparison, `fth.vectors.verdict_problems`, to the verdicts of the runner and of the auditor. A planted run is judged
+only when it is a sealed draw (`fth draw`) of one fault, because `fth audit` fails every `--plant` record.
+
+`test/evidence/` holds summaries that name the fault of each run. It exists only on the work-in-progress branch: never
+commit it to `component-store` or put it in `rfr-input`, because the runner and the auditor must not see them.
 
 One test: several tests load records that earlier tests stored (see their Setup in `plan.md`), so a run always holds the
 whole plan. To judge one test again over a recorded run, with no bench:
