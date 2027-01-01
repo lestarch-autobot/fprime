@@ -11,6 +11,7 @@
   "storeTester.StoreDone": "Store done client (?P<client>\\d+) record (?P<record>\\d+): (?P<status>\\w+) seed (?P<seed>0x[0-9a-fA-F]+)$",
   "storeTester.LoadDone": "Load done client (?P<client>\\d+) record (?P<record>\\d+): (?P<status>\\w+) size (?P<size>\\d+) seed (?P<seed>0x[0-9a-fA-F]+) mismatches (?P<mismatches>\\d+)$",
   "storeTester.LoadEitherDone": "Load either done client (?P<client>\\d+) record (?P<record>\\d+): (?P<status>\\w+) size (?P<size>\\d+) seed (?P<seed>0x[0-9a-fA-F]+) mismatches (?P<mismatches>\\d+)$",
+  "storeTester.StoreAlternateDone": "Store alternate done client (?P<client>\\d+) record (?P<record>\\d+): (?P<status>\\w+) after (?P<stores>\\d+) stores$",
   "storeTester.UnexpectedCompletion": "Unexpected completion client (?P<client>\\d+) record (?P<record>\\d+): (?P<status>\\w+)$",
   "fileComponentStore.RecordNotFound": "Record (?P<client>\\d+)\\.(?P<record>\\d+) not found$",
   "fileComponentStore.RecordCopyInvalid": "Record (?P<client>\\d+)\\.(?P<record>\\d+) copy (?P<copy>\\w+) rejected: (?P<defect>\\w+)$",
@@ -387,7 +388,8 @@
   "6. 2026-12-31 designer — tester events. `Started`: once, when the tester task starts. `UnexpectedCompletion(client, record, status)`: a completion whose buffer address or capacity differs from the request's, a completion with no request outstanding on that port and record, or a second completion for one request. The tester commands respond OK when the request is sent; the completion is reported by event only.",
   "7. 2026-12-31 designer — records used: 0.0 L6-1 then L7-1; 0.1 L2-1, L3-1; 0.2, 0.3 L2-2; 0.4, 1.4 L2-3, L6-2, L7-1; 0.5 L2-4; 1.5 L2-5; 0.6, 1.6 L3-2; 0.7, 1.3 L3-3; 1.1 L5-1; 1.2 L5-2; 1.7 never stored (L5-3); 1.0 L5-4 then L7-1.",
   "8. 2026-12-31 builder, approved by the human (\"reorder ok\", 2026-12-31 19:54 HST) — `event_reorder_s` = 0.01 s added. Each component stamps its own events, so two threads can be logged in the other order. `fth audit` of a harness shakedown run failed record integrity with `time-not-monotonic: L290: t 1802778229.071795 < previous 1802778229.071796 in epoch 4` (1 us). A backstep within 0.01 s becomes the audit note `time-reordered`; a larger one stays a finding. No check, threshold or procedure changes.",
-  "9. 2026-12-31 builder, on the human's ruling \"A separate events. b fix\" — A: the UUT event `RequestRejected` is replaced by `StoreRejected` and `LoadRejected`, same arguments. Each check that named it now names the event of the request its step sends: L2-2 TOO_LARGE is a store; L5-4 TAG_MISMATCH and BUFFER_TOO_SMALL are loads; L6-1 INVALID_RECORD count == 2 becomes one StoreRejected and one LoadRejected. No procedure changes. B: a store with both copies unreadable completes STORAGE_ERROR and changes nothing; no storage fault can be planted on this bench, so no system check changes and unit tests verify it."
+  "9. 2026-12-31 builder, on the human's ruling \"A separate events. b fix\" — A: the UUT event `RequestRejected` is replaced by `StoreRejected` and `LoadRejected`, same arguments. Each check that named it now names the event of the request its step sends: L2-2 TOO_LARGE is a store; L5-4 TAG_MISMATCH and BUFFER_TOO_SMALL are loads; L6-1 INVALID_RECORD count == 2 becomes one StoreRejected and one LoadRejected. No procedure changes. B: a store with both copies unreadable completes STORAGE_ERROR and changes nothing; no storage fault can be planted on this bench, so no system check changes and unit tests verify it.",
+  "10. 2026-12-31 builder, reviewer finding, pending the human's ruling — named check `event storeTester.StoreAlternateDone count == 0` added to windows W1 and R of L3-2 and L3-3, with its event pattern. Without it both tests pass when the alternating stores fail or run out before the kill, so nothing was being re-stored. No other check, threshold or procedure changes."
  ],
  "tests": [
   {
@@ -834,6 +836,10 @@
      "text": "sentinel stored before the kill"
     },
     {
+     "pred": "event storeTester.StoreAlternateDone count == 0",
+     "text": "windows W1 and R: the alternating stores neither failed nor ran out before the kill; the event carries the status that ended them"
+    },
+    {
      "pred": "event storeTester.LoadDone(client=1, record=6, status=OK, size=64, seed=0x6003, mismatches=0) count == 1",
      "text": "SVC-FCS-008: a record stored OK survives the kill"
     },
@@ -896,6 +902,10 @@
     {
      "pred": "event storeTester.StoreDone(client=1, record=3, status=OK, seed=0x7003) count == 1",
      "text": "sentinel stored before the kill"
+    },
+    {
+     "pred": "event storeTester.StoreAlternateDone count == 0",
+     "text": "windows W1 and R: the alternating stores neither failed nor ran out before the kill; the event carries the status that ended them"
     },
     {
      "pred": "event storeTester.LoadDone(client=1, record=3, status=OK, size=4096, seed=0x7003, mismatches=0) count == 1",

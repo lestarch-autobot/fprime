@@ -36,6 +36,11 @@ CLIENT_1 = bytes.fromhex(
 def judge(files):
     """The helper's answer for a record directory with these files."""
     rows = [{"name": n, "size": len(d), "hex": d.hex()} for n, d in files.items()]
+    return judge_rows([{"entries": len(files)}] + rows)
+
+
+def judge_rows(rows):
+    """The helper's answer for these evidence rows of the bench action."""
     return final_image(
         SimpleNamespace(
             evidence=lambda action: rows if action == "read_store_files" else []
@@ -106,4 +111,11 @@ def test_missing_or_extra_file_fails():
     del files["c1_r0.b"]
     assert not judge(files)[0]
     assert not judge(good() | {"c0_r0.tmp": CLIENT_0})[0]
-    assert not judge({})[0]
+    assert judge({}) == (False, "files []")
+
+
+def test_incomplete_read_is_unverified():
+    row = {"name": "c0_r0.a", "size": len(CLIENT_0), "hex": CLIENT_0.hex()}
+    for rows in ([], [{"entries": 4}, row], [row]):
+        holds, _, _, unverified = judge_rows(rows)
+        assert not holds and unverified

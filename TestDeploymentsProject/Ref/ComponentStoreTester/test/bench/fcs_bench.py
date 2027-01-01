@@ -35,8 +35,9 @@ def evidence(data):
     print("EVIDENCE " + json.dumps(data, sort_keys=True))
 
 
-def start_ref(port):
-    with open(WORK / "ref.out", "a", encoding="utf-8") as out:
+def start_ref(port, logs):
+    """Start Ref; its console output is appended to one file of the run record."""
+    with open(Path(logs) / "ref.out", "a", encoding="utf-8") as out:
         ref = subprocess.Popen(
             ["./Ref", "-a", "127.0.0.1", "-p", str(port)],
             cwd=WORK,
@@ -55,6 +56,14 @@ def running(pid):
     except (FileNotFoundError, ProcessLookupError):
         return False
     return state.rpartition(")")[2].split()[0] != "Z"
+
+
+def require_alive():
+    """Ref must still run when a test ends it: one that exited by itself is not a restart but a crash."""
+    pid = int(PID_FILE.read_text(encoding="utf-8"))
+    if not running(pid):
+        raise SystemExit(f"bench: Ref pid={pid} had already exited")
+    evidence({"alive": True})
 
 
 def stop_ref(sig):
@@ -110,7 +119,7 @@ def gds(args):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     time.sleep(args.delay)
-    start_ref(args.port)
+    start_ref(args.port, args.logs)
     ground.wait()
     stop()
 
@@ -170,17 +179,19 @@ def send(args):
 
 def restart(args):
     """Orderly restart: SIGTERM, wait for the exit, start."""
+    require_alive()
     stop_ref(signal.SIGTERM)
-    start_ref(args.port)
+    start_ref(args.port, args.logs)
 
 
 def kill_restart(args):
     """Power loss: SIGKILL at a random time, start. `kill_t` is the delay drawn, in seconds."""
     delay = random.uniform(0.0, KILL_WINDOW_S)
     time.sleep(delay)
+    require_alive()
     stop_ref(signal.SIGKILL)
     evidence({"kill_t": round(delay, 3)})
-    start_ref(args.port)
+    start_ref(args.port, args.logs)
 
 
 def corrupt(args):
@@ -203,8 +214,12 @@ def corrupt(args):
 
 
 def read_store_files(_args):
-    """Name, size and content of every entry of the record directory, hidden and temporary ones included."""
-    for entry in sorted(STORE.iterdir()):
+    """Name, size and content of every entry of the record directory, hidden and temporary ones included.
+
+    The first row is the number of entries, so an empty directory differs from an action that printed nothing."""
+    entries = sorted(STORE.iterdir())
+    evidence({"entries": len(entries)})
+    for entry in entries:
         data = entry.read_bytes() if entry.is_file() else b""
         evidence({"name": entry.name, "size": len(data), "hex": data.hex()})
 
@@ -228,7 +243,7 @@ def main():
     action(send, "dictionary", "logs", "command").add_argument(
         "--arguments", nargs="*", default=[]
     )
-    for command in (ground, action(restart), action(kill_restart)):
+    for command in (ground, action(restart, "logs"), action(kill_restart, "logs")):
         command.add_argument("--port", type=int, required=True)
     action(corrupt, "file")
     action(read_store_files)

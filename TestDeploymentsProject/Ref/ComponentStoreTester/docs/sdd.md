@@ -40,7 +40,8 @@ Byte `i` of a record with seed `s` is the low 8 bits of one xorshift32 step (13,
 
 There are four store buffers and four load buffers of 4097 bytes, in separate memory; 4097 is one byte more than `FileComponentStoreMaxRecordSize`.
 A load buffer is filled before it is sent: each byte is the complement of the expected byte, changed in one bit where `LOAD_EITHER` would otherwise match its second pattern.
-A completion belongs to an outstanding request when the client, record number, buffer address and buffer capacity all match. Any other completion emits `UnexpectedCompletion` and changes nothing.
+A completion belongs to an outstanding request when the client, record number, buffer address and buffer capacity all match and a stored buffer has the size it was sent with. Any other completion emits `UnexpectedCompletion` and changes nothing.
+Limit: `STORE_ALTERNATE` sends each returned buffer again at once, so a second completion of one of its stores matches the new request and is counted as that request's completion, not reported.
 
 ### 3.4. Commands
 

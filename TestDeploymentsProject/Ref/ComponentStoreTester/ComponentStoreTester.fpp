@@ -122,8 +122,8 @@ module Ref {
       stores: U32 @< Number of stores completed
     ) severity activity high format "Store alternate done client {} record {}: {} after {} stores"
 
-    @ A completion matches no outstanding request: wrong client or record, buffer address or capacity, or a second
-    @ completion of one request
+    @ A completion matches no outstanding request: wrong client or record, buffer address or capacity, a stored buffer
+    @ with another size, or a second completion of one request
     event UnexpectedCompletion(
       client: U16 @< Client the completion arrived on
       recordNumber: U16 @< Record number of the completion

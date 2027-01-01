@@ -221,8 +221,11 @@ void ComponentStoreTesterTester::testUnexpected() {
     this->completeStore(0, 1, Status::OK, load);                               // the load's buffer
     this->completeLoad(0, 1, Status::OK, store);                               // the store's buffer
     this->completeLoad(0, 1, Status::OK, Fw::Buffer(load.getData() + 1, 64));  // address moved by one
-    ASSERT_EVENTS_SIZE(7);
-    ASSERT_EVENTS_UnexpectedCompletion_SIZE(7);
+    Fw::Buffer shorter = store;
+    shorter.setSize(63);
+    this->completeStore(0, 1, Status::OK, shorter);  // same buffer, other size
+    ASSERT_EVENTS_SIZE(8);
+    ASSERT_EVENTS_UnexpectedCompletion_SIZE(8);
 
     // Both requests are still outstanding; a second completion of each is unexpected
     this->clearHistory();
