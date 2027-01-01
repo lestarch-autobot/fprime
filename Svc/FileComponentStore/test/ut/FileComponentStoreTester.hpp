@@ -259,8 +259,11 @@ class FileComponentStoreTester final : public FileComponentStoreGTestBase {
     //! Check that exactly one StorageError event with these values was emitted
     void expectStorageError(U16 client, U16 record, FileComponentStore_StorageOp op, I32 status);
 
-    //! Check that exactly one RequestRejected event with these values was emitted
-    void expectRejected(U16 client, U16 record, Status status);
+    //! Check that exactly one StoreRejected event with these values was emitted, and no LoadRejected
+    void expectStoreRejected(U16 client, U16 record, Status status);
+
+    //! Check that exactly one LoadRejected event with these values was emitted, and no StoreRejected
+    void expectLoadRejected(U16 client, U16 record, Status status);
 
   private:
     // ----------------------------------------------------------------------
@@ -288,9 +291,13 @@ class FileComponentStoreTester final : public FileComponentStoreGTestBase {
                    const Fw::TextLogString& text) override;
 #endif
 
-    void logIn_WARNING_LO_RequestRejected(U16 client,
-                                          U16 recordNumber,
-                                          const Svc::ComponentStoreStatus& status) override;
+    void logIn_WARNING_LO_StoreRejected(U16 client,
+                                        U16 recordNumber,
+                                        const Svc::ComponentStoreStatus& status) override;
+
+    void logIn_WARNING_LO_LoadRejected(U16 client,
+                                       U16 recordNumber,
+                                       const Svc::ComponentStoreStatus& status) override;
 
     //! Connect ports
     void connectPorts(bool connectSched);
