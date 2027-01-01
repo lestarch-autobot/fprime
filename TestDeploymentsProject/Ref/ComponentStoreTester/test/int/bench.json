@@ -1,6 +1,6 @@
 {
   "deployment": "",
-  "boot_event": "storeTester.Started",
+  "boot_event": "FileHandling.prmDb.PrmFileReadError",
   "dictionary": "uut/TestDeploymentsProject/build-artifacts/Linux/Ref/dict/RefTopologyDictionary.json",
   "serial": "devin-box",
   "vars": {
@@ -30,5 +30,5 @@
   "provenance": {
     "serial_re": "Serial# = (\\S+)"
   },
-  "notes": "Native Linux Ref and fprime-gds on one host; no debugger, so flash prints the host name as the serial. Relative paths only: run from the campaign root. Ref runs in ./bench-work and its record directory is ./bench-work/store."
+  "notes": "Native Linux Ref and fprime-gds on one host; no debugger, so flash prints the host name as the serial. Relative paths only: run from the campaign root. boot_event is the first event of every start: the work directory holds no parameter file. Ref runs in ./bench-work and its record directory is ./bench-work/store."
 }
