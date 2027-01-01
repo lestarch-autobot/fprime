@@ -51,11 +51,12 @@ only when it is a sealed draw (`fth draw`) of one fault, because `fth audit` fai
 commit it to `component-store` or put it in `rfr-input`, because the runner and the auditor must not see them.
 
 One test: several tests load records that earlier tests stored (see their Setup in `plan.md`), so a run always holds the
-whole plan. To judge one test again over a recorded run, with no bench:
+whole plan. To judge one test again over a recorded run, with no bench (without `--fth-dry-run` the commands are sent):
 
 ```bash
 python -m pytest $T/test_L2_1.py -p fth.pytest_plugin --fth-plan $T/plan.json --fth-bench $T/bench.json \
-    --fth-run-dir <new directory> --fth-replay-record runs/dry-1/record --fth-allow-partial
+    --fth-manifest manifest.json --fth-run-dir <new directory> --fth-dry-run --fth-allow-partial \
+    --fth-replay-record runs/dry-1/record
 ```
 
 ## Self-check
