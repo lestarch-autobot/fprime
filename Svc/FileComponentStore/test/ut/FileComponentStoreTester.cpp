@@ -8,9 +8,13 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <set>
+#include <thread>
 
 #include "Os/Directory.hpp"
 #include "Os/File.hpp"
@@ -131,6 +135,7 @@ void FileComponentStoreTester::from_loadDoneOut_handler(FwIndexType portNum,
                                                         U16 recordNumber,
                                                         const Svc::ComponentStoreStatus& status,
                                                         Fw::Buffer& data) {
+    std::lock_guard<std::mutex> lock(this->historyMutex);
     this->loadDone.push_back({portNum, recordNumber, status, data});
 }
 
@@ -139,10 +144,30 @@ void FileComponentStoreTester::from_storeDoneOut_handler(FwIndexType portNum,
                                                          const Svc::ComponentStoreStatus& status,
                                                          Fw::Buffer& data) {
     const Done done = {portNum, recordNumber, status, data};
-    this->storeDone.push_back(done);
+    {
+        std::lock_guard<std::mutex> lock(this->historyMutex);
+        this->storeDone.push_back(done);
+    }
     if (this->onStoreDone) {
         this->onStoreDone(done);
     }
+}
+
+#if FW_ENABLE_TEXT_LOGGING
+void FileComponentStoreTester::textLogIn(FwEventIdType id,
+                                         const Fw::Time& timeTag,
+                                         const Fw::LogSeverity severity,
+                                         const Fw::TextLogString& text) {
+    std::lock_guard<std::mutex> lock(this->historyMutex);
+    FileComponentStoreGTestBase::textLogIn(id, timeTag, severity, text);
+}
+#endif
+
+void FileComponentStoreTester::logIn_WARNING_LO_RequestRejected(U16 client,
+                                                                U16 recordNumber,
+                                                                const Svc::ComponentStoreStatus& status) {
+    std::lock_guard<std::mutex> lock(this->historyMutex);
+    FileComponentStoreGTestBase::logIn_WARNING_LO_RequestRejected(client, recordNumber, status);
 }
 
 // ----------------------------------------------------------------------
@@ -493,6 +518,12 @@ FileComponentStoreTester::Defect FileComponentStoreTester::damage(U16 client,
         case Damage::HUGE_SIZE:
             // A well-formed file whose data is one byte above the largest record
             content.data = pattern(MAX_SIZE + 1, 99);
+            writeFile(path, fileBytes(content));
+            defect = Defect::SIZE;
+            break;
+        case Damage::ZERO_SIZE:
+            // A store never writes such a file: size zero is the failure marker of a load (SVC-FCS-022)
+            content.data.clear();
             writeFile(path, fileBytes(content));
             defect = Defect::SIZE;
             break;
@@ -866,17 +897,78 @@ void FileComponentStoreTester::AtomicReplace() {
 // SVC-FCS-013 (kill), SVC-FCS-040 (failure)
 void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
     const Bytes newData = pattern(700, 50);
-    // Number of stores completed OK before the interrupted one
+    const Bytes valueA = pattern(300, 70);
+    const Bytes valueB = pattern(310, 71);
+    //! What storage holds before the interrupted store
+    struct Start {
+        const char* name;
+        std::function<void(FileComponentStoreTester&)> setup;  //!< Puts the record files in place
+        bool hasPrevious;                                      //!< Whether a value loads before the store
+        Bytes previous;                                        //!< That value
+        Status emptyStatus;                                    //!< Status of a load before the store otherwise
+    };
+    std::vector<Start> starts;
+    // 0 to 3 stores completed OK
     for (U32 previousStores = 0; previousStores < 4; previousStores++) {
-        const Bytes previous = pattern(600, previousStores);
+        starts.push_back({"stores",
+                          [previousStores](FileComponentStoreTester& tester) {
+                              for (U32 i = 0; i < previousStores; i++) {
+                                  ASSERT_EQ(tester.store(1, 2, 7, pattern(600, i + 1)).status, Status::OK);
+                              }
+                          },
+                          previousStores > 0, pattern(600, previousStores), Status::NOT_FOUND});
+    }
+    // Crafted copies: generations of A and B, and the damage done to each
+    struct Crafted {
+        const char* name;
+        U32 generationA;
+        U32 generationB;
+        Damage damageA;  //!< NUM_DAMAGES for none
+        Damage damageB;  //!< NUM_DAMAGES for none
+        char current;    //!< Copy a load returns: 'a', 'b', or 'n' for none
+    };
+    const Damage none = Damage::NUM_DAMAGES;
+    const Crafted crafted[] = {
+        {"wrap, A newer", 0xFFFFFFFFU, 0xFFFFFFFEU, none, none, 'a'},
+        {"wrap, B newer", 0xFFFFFFFFU, 0, none, none, 'b'},
+        {"equal generations, different data", 5, 5, none, none, 'a'},
+        {"generations 2^31 apart", 0, 0x80000000U, none, none, 'a'},
+        {"A corrupt", 5, 4, Damage::DATA_BIT, none, 'b'},
+        {"B corrupt", 4, 5, none, Damage::CRC_BIT, 'a'},
+        {"A absent", 5, 4, Damage::ABSENT, none, 'b'},
+        {"B absent", 4, 5, none, Damage::ABSENT, 'a'},
+        {"both corrupt", 5, 4, Damage::DATA_BIT, Damage::ZERO_SIZE, 'n'},
+    };
+    for (const Crafted& state : crafted) {
+        starts.push_back({state.name,
+                          [state, valueA, valueB, none](FileComponentStoreTester& tester) {
+                              tester.writeRecordFile('a', recordOf(state.generationA, valueA));
+                              tester.writeRecordFile('b', recordOf(state.generationB, valueB));
+                              if (state.damageA != none) {
+                                  static_cast<void>(tester.damage(1, 2, 'a', valueA.size(), state.damageA));
+                              }
+                              if (state.damageB != none) {
+                                  static_cast<void>(tester.damage(1, 2, 'b', valueB.size(), state.damageB));
+                              }
+                          },
+                          state.current != 'n', (state.current == 'a') ? valueA : valueB, Status::CORRUPT});
+    }
+    for (const Start& start : starts) {
         U32 numCalls = 0;
         // The first pass interrupts nothing and counts the Os calls of the store; the others interrupt one call each
         for (U32 pass = 0; pass <= numCalls; pass++) {
             const U32 index = (pass == 0) ? 0xFFFFFFFFU : (pass - 1);
+            SCOPED_TRACE(std::string(start.name) + ", call " + std::to_string(index));
             TestEnvironment env;
             std::unique_ptr<FileComponentStoreTester> tester(new FileComponentStoreTester(env, mode));
-            for (U32 i = 0; i < previousStores; i++) {
-                ASSERT_EQ(tester->store(1, 2, 7, pattern(600, i + 1)).status, Status::OK);
+            start.setup(*tester);
+            if (pass == 0) {
+                // The start state is what it claims to be
+                const Done before = tester->load(1, 2, 7, MAX_SIZE);
+                ASSERT_EQ(before.status, start.hasPrevious ? Status(Status::OK) : start.emptyStatus);
+                if (start.hasPrevious) {
+                    ASSERT_EQ(bytesOf(before.data), start.previous);
+                }
             }
             tester->clearAll();
             // The store, with the Os call at this index failing, or the process dying there
@@ -888,9 +980,9 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
                 ASSERT_GT(numCalls, 5U);
             }
             if (done.status != Status::OK) {
-                ASSERT_EQ(done.status, Status::STORAGE_ERROR) << index;
+                ASSERT_EQ(done.status, Status::STORAGE_ERROR);
                 ASSERT_TRUE(interrupted);
-                ASSERT_GE(tester->eventHistory_StorageError->size(), 1U) << index;
+                ASSERT_GE(tester->eventHistory_StorageError->size(), 1U);
             }
             env.storage.revive();
             if (kill) {
@@ -901,19 +993,19 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
             const Done loaded = tester->load(1, 2, 7, MAX_SIZE);
             if ((done.status == Status::OK) && (not kill)) {
                 // SVC-FCS-005: a store completed OK is what loads
-                ASSERT_EQ(loaded.status, Status::OK) << index;
-                ASSERT_EQ(bytesOf(loaded.data), newData) << index;
-            } else if (previousStores == 0) {
-                // No previous value: not found, or the new value
+                ASSERT_EQ(loaded.status, Status::OK);
+                ASSERT_EQ(bytesOf(loaded.data), newData);
+            } else if (not start.hasPrevious) {
+                // No previous value: as before the store, or the new value
                 if (loaded.status == Status::OK) {
-                    ASSERT_EQ(bytesOf(loaded.data), newData) << index;
+                    ASSERT_EQ(bytesOf(loaded.data), newData);
                 } else {
-                    ASSERT_EQ(loaded.status, Status::NOT_FOUND) << index;
+                    ASSERT_EQ(loaded.status, start.emptyStatus);
                 }
             } else {
-                ASSERT_EQ(loaded.status, Status::OK) << index;
+                ASSERT_EQ(loaded.status, Status::OK);
                 const Bytes value = bytesOf(loaded.data);
-                ASSERT_TRUE((value == previous) || (value == newData)) << index;
+                ASSERT_TRUE((value == start.previous) || (value == newData));
             }
             if (not interrupted) {
                 ASSERT_EQ(done.status, Status::OK);
@@ -921,7 +1013,7 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
             }
             // The record stays usable: the next store completes OK and loads
             const Bytes next = pattern(10, 60);
-            ASSERT_EQ(tester->store(1, 2, 7, next).status, Status::OK) << index;
+            ASSERT_EQ(tester->store(1, 2, 7, next).status, Status::OK);
             tester->expectLoad(1, 2, 7, next);
         }
     }
@@ -1198,6 +1290,9 @@ void FileComponentStoreTester::StorageError() {
             ASSERT_EQ(done.status, Status::STORAGE_ERROR) << caseNumber << " " << variant;
             ASSERT_EVENTS_SIZE(1);
             this->expectStorageError(1, record, testCase.reportedOp, testCase.reportedStatus);
+            // The temporary file of a failed write, flush or rename is removed
+            ASSERT_EQ(this->env.storage.count(Op::REMOVE, ".tmp"), (testCase.op == Op::OPEN) ? 0U : 1U);
+            ASSERT_FALSE(fileExists(this->recordPath(1, record, 't'))) << caseNumber << " " << variant;
             // The failure is counted
             failures++;
             ASSERT_TLM_RequestsFailed(this->tlmHistory_RequestsFailed->size() - 1, failures);
@@ -1213,6 +1308,30 @@ void FileComponentStoreTester::StorageError() {
             // Clean up for the next case
             this->eraseRecord(1, record, Fw::CmdResponse::OK);
         }
+    }
+    // The removal of the temporary file is best effort: its failure changes neither the status nor the events
+    for (const Op op : {Op::WRITE, Op::FLUSH, Op::RENAME}) {
+        const Bytes previous = pattern(20, 3);
+        ASSERT_EQ(this->store(1, 3, 7, previous).status, Status::OK);
+        const I32 status =
+            (op == Op::RENAME) ? static_cast<I32>(Os::FileSystem::NO_SPACE) : static_cast<I32>(Os::File::NO_SPACE);
+        this->env.storage.failOp(op, ".tmp", status);
+        this->env.storage.failOp(Op::REMOVE, ".tmp", Os::FileSystem::NO_PERMISSION);
+        this->clearAll();
+        this->passEventInterval();
+        ASSERT_EQ(this->store(1, 3, 7, pattern(30, 4)).status, Status::STORAGE_ERROR);
+        this->env.storage.revive();
+        ASSERT_EVENTS_SIZE(1);
+        const StorageOp reported =
+            (op == Op::WRITE) ? StorageOp::WRITE : ((op == Op::FLUSH) ? StorageOp::FLUSH : StorageOp::RENAME);
+        this->expectStorageError(1, 3, reported, status);
+        ASSERT_EQ(this->env.storage.count(Op::REMOVE, ".tmp"), 1U);
+        ASSERT_TRUE(fileExists(this->recordPath(1, 3, 't')));
+        // The previous value loads, and the next store overwrites the leftover temporary file
+        this->expectLoad(1, 3, 7, previous);
+        ASSERT_EQ(this->store(1, 3, 7, pattern(30, 5)).status, Status::OK);
+        ASSERT_FALSE(fileExists(this->recordPath(1, 3, 't')));
+        this->expectLoad(1, 3, 7, pattern(30, 5));
     }
 }
 
@@ -1590,6 +1709,135 @@ void FileComponentStoreTester::QueueFull() {
     this->expectLoadFails(3, 4, 7, 100, Status::NOT_FOUND);
     // With room in the queue again, requests are accepted
     ASSERT_EQ(this->store(3, 4, 7, pattern(10, 1)).status, Status::OK);
+
+    // SVC-FCS-031, SVC-FCS-038: two threads get BUSY at the same time, while the component thread is inside a
+    // dispatch. The component thread is held in its first storage write, with the queue full, so that every
+    // request of the callers is BUSY whatever the interleaving of the two callers
+    static constexpr U32 CALLS = 200;
+    static constexpr U32 NUM_CALLERS = 2;
+    this->clearAll();
+    const U32 failedBefore = this->component.m_requestsFailed.load();
+    std::mutex gateMutex;
+    std::condition_variable gate;
+    bool entered = false;
+    bool released = false;
+    this->env.storage.onCall = [&](Op op) {
+        std::unique_lock<std::mutex> lock(gateMutex);
+        if ((op == Op::WRITE) && (not entered)) {
+            entered = true;
+            gate.notify_all();
+            gate.wait(lock, [&]() { return released; });
+        }
+    };
+    // Requests that lead to one storage write: in the write-on-schedule mode the stores are held until the cycle
+    U32 numStores = static_cast<U32>(TEST_INSTANCE_QUEUE_DEPTH) - 1;
+    for (U32 i = 0; i < numStores; i++) {
+        this->sendStore(0, 0, 1, this->newBuffer(pattern(16, i)));
+    }
+    if (this->mode == Mode::ON_SCHEDULE) {
+        this->invoke_to_schedIn(0, 0);
+    } else {
+        this->sendStore(0, 0, 1, this->newBuffer(pattern(16, numStores)));
+        numStores++;
+    }
+    std::atomic<U32> toDispatch(static_cast<U32>(TEST_INSTANCE_QUEUE_DEPTH));
+    std::atomic<U32> dispatchFailures(0);
+    std::thread componentThread([&]() {
+        for (U32 i = 0; i < toDispatch.load(); i++) {
+            if (this->component.doDispatch() != Fw::QueuedComponentBase::MSG_DISPATCH_OK) {
+                dispatchFailures++;
+            }
+        }
+    });
+    {
+        std::unique_lock<std::mutex> lock(gateMutex);
+        gate.wait(lock, [&]() { return entered; });
+    }
+    // The component thread is inside a dispatch and stays there: fill the queue again
+    const U32 room =
+        static_cast<U32>(TEST_INSTANCE_QUEUE_DEPTH) - static_cast<U32>(this->component.m_queue.getMessagesAvailable());
+    ASSERT_GE(room, 1U);
+    const Bytes last = pattern(16, 500);
+    for (U32 i = 0; i < room; i++) {
+        this->sendStore(0, 1, 1, this->newBuffer(last));
+    }
+    numStores += room;
+    toDispatch += room;
+    size_t storesBefore = 0;
+    {
+        std::lock_guard<std::mutex> lock(this->historyMutex);
+        storesBefore = this->storeDone.size();
+        ASSERT_EQ(this->loadDone.size(), 0U);
+    }
+    // The buffers of the callers, made here: the buffer list is not shared with the callers
+    std::vector<Fw::Buffer> storeBuffers[NUM_CALLERS];
+    std::vector<Fw::Buffer> loadBuffers[NUM_CALLERS];
+    std::set<U32> storeContexts;
+    std::set<U32> loadContexts;
+    for (U32 caller = 0; caller < NUM_CALLERS; caller++) {
+        for (U32 i = 0; i < CALLS; i++) {
+            storeBuffers[caller].push_back(this->newBuffer(pattern(10, i)));
+            loadBuffers[caller].push_back(this->newBuffer(100));
+            storeContexts.insert(storeBuffers[caller].back().getContext());
+            loadContexts.insert(loadBuffers[caller].back().getContext());
+        }
+    }
+    std::vector<std::thread> callers;
+    for (U32 caller = 0; caller < NUM_CALLERS; caller++) {
+        callers.emplace_back([&, caller]() {
+            for (U32 i = 0; i < CALLS; i++) {
+                this->sendStore(static_cast<FwIndexType>(2 + caller), static_cast<U16>(i % NUM_RECORDS), 7,
+                                storeBuffers[caller][i]);
+                this->sendLoad(static_cast<FwIndexType>(2 + caller), static_cast<U16>(i % NUM_RECORDS), 7,
+                               loadBuffers[caller][i]);
+            }
+        });
+    }
+    for (std::thread& caller : callers) {
+        caller.join();
+    }
+    // Every request completed BUSY once, on its port, with its buffer, before its call returned
+    U32 badCompletions = 0;
+    {
+        std::lock_guard<std::mutex> lock(this->historyMutex);
+        ASSERT_EQ(this->storeDone.size(), storesBefore + NUM_CALLERS * CALLS);
+        ASSERT_EQ(this->loadDone.size(), NUM_CALLERS * CALLS);
+        for (size_t i = storesBefore; i < this->storeDone.size(); i++) {
+            const Done& done = this->storeDone[i];
+            const bool good = (done.status == Status::BUSY) && ((done.port == 2) || (done.port == 3)) &&
+                              (done.data.getSize() == 10) && (storeContexts.erase(done.data.getContext()) == 1);
+            badCompletions += good ? 0 : 1;
+        }
+        for (const Done& done : this->loadDone) {
+            const bool good = (done.status == Status::BUSY) && ((done.port == 2) || (done.port == 3)) &&
+                              (done.data.getSize() == 0) && (loadContexts.erase(done.data.getContext()) == 1);
+            badCompletions += good ? 0 : 1;
+        }
+    }
+    ASSERT_EQ(badCompletions, 0U);
+    ASSERT_TRUE(storeContexts.empty());
+    ASSERT_TRUE(loadContexts.empty());
+    // No BUSY completion was lost from the count, and the event limit held across the two threads (SVC-FCS-045)
+    ASSERT_EQ(this->component.m_requestsFailed.load(), failedBefore + 2 * NUM_CALLERS * CALLS);
+    // (two of the ten events of this interval were emitted above)
+    ASSERT_EVENTS_RequestRejected_SIZE(8);
+    // The component thread goes on and dispatches everything that was queued
+    {
+        std::lock_guard<std::mutex> lock(gateMutex);
+        released = true;
+    }
+    gate.notify_all();
+    componentThread.join();
+    this->env.storage.onCall = nullptr;
+    ASSERT_EQ(dispatchFailures.load(), 0U);
+    ASSERT_EQ(this->component.m_queue.getMessagesAvailable(), 0U);
+    if (this->mode == Mode::ON_SCHEDULE) {
+        this->sched();
+    }
+    // Each queued store completed once more, and the telemetry carries the BUSY completions
+    ASSERT_EQ(this->storeDone.size(), NUM_CALLERS * CALLS + numStores);
+    ASSERT_TLM_RequestsFailed(this->tlmHistory_RequestsFailed->size() - 1, failedBefore + 2 * NUM_CALLERS * CALLS);
+    this->expectLoad(0, 1, 1, last);
 }
 
 // SVC-FCS-032

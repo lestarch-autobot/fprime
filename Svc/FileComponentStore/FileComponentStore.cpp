@@ -380,7 +380,7 @@ FileComponentStore::CopyInfo FileComponentStore ::openCopy(FwIndexType client,
             (info.header.get_version() != RECORD_VERSION) || (info.header.get_client() != static_cast<U16>(client)) ||
             (info.header.get_recordNumber() != recordNumber)) {
             info.defect = FileComponentStore_CopyDefect::HEADER;
-        } else if ((info.header.get_dataSize() > MAX_RECORD_SIZE) ||
+        } else if ((info.header.get_dataSize() == 0) || (info.header.get_dataSize() > MAX_RECORD_SIZE) ||
                    (fileSize != (HEADER_SIZE + info.header.get_dataSize() + CRC_SIZE))) {
             info.defect = FileComponentStore_CopyDefect::SIZE;
         } else {
@@ -413,6 +413,7 @@ Os::File::Status FileComponentStore ::readDataChunked(Os::File& file, FwSizeType
             remaining -= readSize;
         }
     }
+    FW_ASSERT((status != Os::File::OP_OK) || (remaining == 0), static_cast<FwAssertArgType>(remaining));
     return status;
 }
 
@@ -521,12 +522,16 @@ ComponentStoreStatus FileComponentStore ::writeCopy(FwIndexType client,
     file.close();
     if (status != Os::File::OP_OK) {
         this->reportStorageError(clientNumber, recordNumber, op, static_cast<I32>(status));
+        // Best effort: the write failure is the reported result, the removal status adds nothing
+        static_cast<void>(Os::FileSystem::removeFile(temporaryPath.toChar()));
         return ComponentStoreStatus::STORAGE_ERROR;
     }
     const Os::FileSystem::Status renameStatus = Os::FileSystem::rename(temporaryPath.toChar(), copyPath.toChar());
     if (renameStatus != Os::FileSystem::OP_OK) {
         this->reportStorageError(clientNumber, recordNumber, FileComponentStore_StorageOp::RENAME,
                                  static_cast<I32>(renameStatus));
+        // Best effort: the rename failure is the reported result, the removal status adds nothing
+        static_cast<void>(Os::FileSystem::removeFile(temporaryPath.toChar()));
         return ComponentStoreStatus::STORAGE_ERROR;
     }
     return ComponentStoreStatus::OK;

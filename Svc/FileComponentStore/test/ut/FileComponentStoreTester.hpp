@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,7 @@ class FileComponentStoreTester final : public FileComponentStoreGTestBase {
         RECORD,        //!< Header of another record
         EXTRA_BYTE,    //!< File one byte longer than the header declares
         HUGE_SIZE,     //!< Header declares more data than the largest record
+        ZERO_SIZE,     //!< Well-formed file, valid checksum, whose header declares no data
         DATA_BIT,      //!< One data bit flipped
         CRC_BIT,       //!< One checksum bit flipped
         NUM_DAMAGES
@@ -275,6 +277,21 @@ class FileComponentStoreTester final : public FileComponentStoreGTestBase {
                                    const Svc::ComponentStoreStatus& status,
                                    Fw::Buffer& data) override;
 
+    // ----------------------------------------------------------------------
+    // Event handlers guarded for the callers on other threads (QueueFull)
+    // ----------------------------------------------------------------------
+
+#if FW_ENABLE_TEXT_LOGGING
+    void textLogIn(FwEventIdType id,
+                   const Fw::Time& timeTag,
+                   const Fw::LogSeverity severity,
+                   const Fw::TextLogString& text) override;
+#endif
+
+    void logIn_WARNING_LO_RequestRejected(U16 client,
+                                          U16 recordNumber,
+                                          const Svc::ComponentStoreStatus& status) override;
+
     //! Connect ports
     void connectPorts(bool connectSched);
 
@@ -294,6 +311,7 @@ class FileComponentStoreTester final : public FileComponentStoreGTestBase {
     std::vector<std::unique_ptr<Bytes>> buffers;   //!< Memory of the client buffers
     U32 cmdSeq = 0;                                //!< Sequence number of the last command
     U32 seconds = 1000;                            //!< Test time, in seconds
+    std::mutex historyMutex;                       //!< Guards the histories written from the callers' threads
 
     //! The component under test
     FileComponentStore component;

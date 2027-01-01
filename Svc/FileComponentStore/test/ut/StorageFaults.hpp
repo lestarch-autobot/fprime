@@ -6,6 +6,7 @@
 #ifndef Svc_FileComponentStore_StorageFaults_HPP
 #define Svc_FileComponentStore_StorageFaults_HPP
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -70,6 +71,9 @@ class StorageFaults {
 
     //! The call log
     std::vector<Call> calls;
+
+    //! Called at each logged call, before it is decided, if set
+    std::function<void(Op)> onCall;
 
   private:
     enum class Action { PASS, FAIL, SHORT, PARTIAL_THEN_FAIL };

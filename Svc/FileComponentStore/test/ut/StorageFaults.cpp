@@ -62,6 +62,9 @@ StorageFaults::Action StorageFaults::intercept(Op op,
                                                const std::string& dest,
                                                bool forWriting) {
     this->calls.push_back({op, path, dest, forWriting});
+    if (this->onCall) {
+        this->onCall(op);
+    }
     if (op == Op::CLOSE) {
         return Action::PASS;
     }
