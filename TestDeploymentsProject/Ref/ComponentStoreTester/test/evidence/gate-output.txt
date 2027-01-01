@@ -35,6 +35,9 @@ L6-1 PASS
 L6-2 PASS 
 L7-1 PASS 
 manifest af2788e6 (17 tests) -> cov-manifest.json
+run c4: record 10df0235 -> runner/verdicts.json (pytest exit 0)
+281
+PAIR DONE
 
 == ut.log
 1: [ RUN      ] FileComponentStore.EraseQueueFull
@@ -77,4 +80,71 @@ lines: 98.9% (437 out of 442)
 functions: 100.0% (37 out of 37)
 branches: 95.1% (449 out of 472)
 [INFO] Running CTest with context: ['Svc_FileComponentStore_ut_exe']
+
+== gates.log
+- OK: bench file resolved (serial comparison)
+- OK: manifest verified (repos + file hashes)
+- OK: record hashes verified
+- OK: run-start markers (unsealed development run: manifest marker only)
+- OK: flash provenance (serial, image sha, read-back sha)
+- OK: re-export from raw equals record
+- OK: record integrity (one START..END per window, no command outside a window, monotonic time, export counts, junit hashed, no duplicate test) — noted reboot: 3; time-reordered: 1
+- OK: replayed tests stay blind to the draw (no faults/sealed/run-dir/reflection identifiers in any *.py)
+- OK: replay of the test functions over the record (/home/ubuntu/repos/fcs/camp/uut/TestDeploymentsProject/Ref/ComponentStoreTester/test/int, sha256 d8a0b22f50be…) → auditor/junit.xml, auditor/verdicts.json
+- OK: no development plant (--fth-plant) in the record — a planted development run is never RfR
+- OK: replay sent exactly the recorded commands (per test, in order; nothing left over at session end)
+- OK: replay waits that timed out where the live stimulus did (record-derived; informational): none
+- OK: runner junit (record/junit.xml, hashed) == replay, per test (verdict + failed + declared checks; auditor/diff-runner-replay.md)
+- OK: runner/verdicts.json is what record/junit.xml yields
+- OK: quick-look pages rendered (auditor/ql/)
+- OK: inputs/ packaged (self-contained: manifest, plan, menu, bench, checker(s), toolchain, image(s), dictionary) — 5 files
+audit -> runs/a4/auditor/ (ok)
+audit a4 rc=0
+ok   a4 clean runner
+ok   a4 clean auditor
+ok   b1 single-knob runner
+ok   b1 single-knob auditor
+ok   b2 single-knob runner
+ok   b2 single-knob auditor
+ok   b3 single-knob runner
+ok   b3 single-knob auditor
+ok   b4 single-knob runner
+ok   b4 single-knob auditor
+ok   b5 single-knob runner
+ok   b5 single-knob auditor
+ok   b6 single-knob runner
+ok   b6 single-knob auditor
+judge_vectors rc=0
+fth.registry.PlanError: test L0-1: plan.json declares no checks (they live in the test function) — the engine cannot judge it; use the runner junit or replay
+FINISH DONE
+
+== dev.log
+281 objects, 529012 gcda bytes from gcda (host-collected), crc 042bde25 OK -> /home/ubuntu/repos/fcs/camp/dev-evidence/system/summary.txt
+- OK: bench file resolved (serial comparison)
+- OK: manifest repo check — development run: repos + file hashes verified against this manifest at run start by fth run on the bench host (a failed check aborts the run); re-verified here against .: ok
+- OK: record hashes verified
+- OK: run-start markers (unsealed development run: manifest marker only)
+- OK: flash provenance (serial, image sha, read-back sha)
+- OK: re-export from raw equals record
+- OK: record integrity (one START..END per window, no command outside a window, monotonic time, export counts, junit hashed, no duplicate test) — noted reboot: 3; time-reordered: 1
+- OK: replayed tests stay blind to the draw (no faults/sealed/run-dir/reflection identifiers in any *.py)
+- OK: replay of the test functions over the record (/home/ubuntu/repos/fcs/camp/uut/TestDeploymentsProject/Ref/ComponentStoreTester/test/int, sha256 d8a0b22f50be…) → auditor/junit.xml, auditor/verdicts.json
+- OK: no development plant (--fth-plant) in the record — a planted development run is never RfR
+- OK: replay sent exactly the recorded commands (per test, in order; nothing left over at session end)
+- OK: replay waits that timed out where the live stimulus did (record-derived; informational): none
+- OK: runner junit (record/junit.xml, hashed) == replay, per test (verdict + failed + declared checks; auditor/diff-runner-replay.md)
+- OK: runner/verdicts.json is what record/junit.xml yields
+- OK: quick-look pages rendered (auditor/ql/)
+- OK: inputs/ packaged (self-contained: manifest, plan, menu, bench, checker(s), toolchain, image(s), dictionary) — 5 files
+audit -> runs/a4/auditor/ (ok)
+seal-id 928fd9f0 manifest 5268b9d9 -> dev-evidence/pure/dev-chain/a4/sealed/ (planted count hidden; keep the seed)
+unseal -> dev-evidence/pure/dev-chain/a4/unseal.md (0 triggers); inputs/ += unseal.md
+dev-evidence -> dev-evidence (CLEAN)
+dev-campaign rc=0
+
+== deliver.log
+manifest 0decf497 (17 tests) -> rfr-input/manifest.json
+OK: rfr-input — 45 pinned file(s) present with the manifest's sha256; manifest sha256 18ed63602adc6b00eed0249037a76cfb3902cf42b7f3257085c6b9cd26c0267d
+deliver OK -> rfr-input/ ; rfr-input.zip sha256 bafcf3de7eb8b86d698321ac23adffa8fc8d3c4ab6205cafa3f007dd5deafad6
+deliver rc=0
 
