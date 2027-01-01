@@ -1,19 +1,4 @@
 == camp.log
-[2/3] Building CXX object F-Prime/CMakeFiles/version.dir/TestDeploymentsProject/build-fprime-automatic-native/versions/version.cpp.o
-[3/3] Linking CXX static library lib/Linux/libversion.a
-    const char* const Version::FRAMEWORK_VERSION = "e98e876da";
-[2/3] Building CXX object F-Prime/CMakeFiles/version.dir/__/versions/version.cpp.o
-[3/3] Linking CXX static library lib/Linux/libversion.a
-    const char* const Version::FRAMEWORK_VERSION = "e98e876da";
--- Up-to-date: /home/ubuntu/repos/fcs/camp/uut/TestDeploymentsProject/build-artifacts/./hashes.txt
-ref rc=0
--- Installing: /home/ubuntu/repos/fcs/camp/cov-artifacts/./hashes.txt
-cov rc=0
-uut/TestDeploymentsProject/build-artifacts: 1
-cov-artifacts: 1
-REBUILT
-ut rc=0
-1: [  PASSED  ] 41 tests.
 The following tests passed:
 100% tests passed, 0 tests failed out of 1
 lines: 98.9% (437 out of 442)
@@ -24,6 +9,36 @@ branches: 95.1% (449 out of 472)
 coverage
 19 passed in 0.03s
 manifest 740ddff6 (17 tests) -> manifest.json
+run a1: record 8299bfc5 -> runner/verdicts.json (pytest exit 0)
+L0-1 PASS 
+L0-2 PASS 
+L2-1 PASS 
+L2-2 PASS 
+L2-3 PASS 
+L2-4 PASS 
+L2-5 PASS 
+L3-1 PASS 
+L3-2 PASS 
+L3-3 PASS 
+L5-1 PASS 
+L5-2 PASS 
+L5-3 PASS 
+L5-4 PASS 
+L6-1 PASS 
+L6-2 PASS 
+L7-1 PASS 
+== b1 L2-1=load_wrong_seed
+seal-id 73658678 manifest 740ddff6 -> runs/b1/sealed/ (planted count hidden; keep the seed)
+run b1: record 223dec71 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L2-1 FAIL ['event storeTester.LoadDone(client=0, record=1, status=OK, size=64, seed=0x1001, mismatches=0) count == 1'] 
+== b2 L3-1=load_wrong_seed
+seal-id 80fd7a40 manifest 740ddff6 -> runs/b2/sealed/ (planted count hidden; keep the seed)
+run b2: record 3c683273 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L3-1 FAIL ['event storeTester.LoadDone(client=0, record=1, status=OK, size=64, seed=0x5002, mismatches=0) count == 1'] 
+== b3 L2-2=erase_before_load
+seal-id a2da9b00 manifest 740ddff6 -> runs/b3/sealed/ (planted count hidden; keep the seed)
 
 == ut.log
 1: [ RUN      ] FileComponentStore.EraseQueueFull
