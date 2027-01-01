@@ -1,19 +1,4 @@
 == camp.log
-The following tests passed:
-100% tests passed, 0 tests failed out of 1
-lines: 98.9% (437 out of 442)
-functions: 100.0% (37 out of 37)
-branches: 95.1% (449 out of 472)
-!! coverage/
-!! seed-history
-coverage
-19 passed in 0.03s
-manifest 740ddff6 (17 tests) -> manifest.json
-run a1: record 8299bfc5 -> runner/verdicts.json (pytest exit 0)
-L0-1 PASS 
-L0-2 PASS 
-L2-1 PASS 
-L2-2 PASS 
 L2-3 PASS 
 L2-4 PASS 
 L2-5 PASS 
@@ -39,6 +24,21 @@ PASS 16 of 17
 L3-1 FAIL ['event storeTester.LoadDone(client=0, record=1, status=OK, size=64, seed=0x5002, mismatches=0) count == 1'] 
 == b3 L2-2=erase_before_load
 seal-id a2da9b00 manifest 740ddff6 -> runs/b3/sealed/ (planted count hidden; keep the seed)
+run b3: record 4acd6e96 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L2-2 FAIL ['event storeTester.LoadDone(client=0, record=2, status=OK, size=4096, seed=0x2002, mismatches=0) count == 1'] 
+== b4 L5-1=erase_before_load
+seal-id 16f39844 manifest 740ddff6 -> runs/b4/sealed/ (planted count hidden; keep the seed)
+run b4: record ce5bb965 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L5-1 FAIL ['event fileComponentStore.RecordCopyInvalid(client=1, record=1, copy=A, defect=CRC) count == 1', 'event storeTester.LoadDone(client=1, record=1, status=OK, size=64, seed=0x8001, mismatches=0) count == 1'] 
+== b5 L2-3=load_short
+seal-id 8ceb6c56 manifest 740ddff6 -> runs/b5/sealed/ (planted count hidden; keep the seed)
+run b5: record 6064eb96 -> runner/verdicts.json (pytest exit 1)
+PASS 16 of 17
+L2-3 FAIL ['event storeTester.LoadDone(client=0, record=4, status=OK, size=128, seed=0x3001, mismatches=0) count == 1', 'delta(fileComponentStore.LoadsCompleted) == 2'] 
+== b6 L6-2=load_short
+seal-id 571c139a manifest 740ddff6 -> runs/b6/sealed/ (planted count hidden; keep the seed)
 
 == ut.log
 1: [ RUN      ] FileComponentStore.EraseQueueFull
