@@ -62,7 +62,7 @@ separate component that implements the same interface.
 | SVC-FCS-044 | A load of a record with an unwritten store shall return the unwritten store's bytes. | Unit Test; System Test L2-4, L2-5 |
 | SVC-FCS-045 | After 10 storage-failure, 10 rejected-store or 10 rejected-load events, that event shall stop until 60 seconds after the first; the limit applies per event. | Unit Test |
 
-Rows 014 to 018 apply to a load of a record with no unwritten store; SVC-FCS-044 covers the other case. Rows 019 and 020 apply to every load.
+Rows 014 to 018 apply to a load of a record with no unwritten store; SVC-FCS-044 covers the other case. Rows 019 and 020 apply to every load. SVC-FCS-011 applies when at least one copy is not unreadable (its file could be opened and read); otherwise SVC-FCS-023 applies.
 
 Aspects with no requirement: hardware I/O does not apply, because the component reaches storage only through `Os::File` and `Os::FileSystem`. Runtime performance does not apply beyond SVC-FCS-004, because the request states no timing goal. Memory use is bounded by SVC-FCS-028 and SVC-FCS-030 and the configured sizes of section 3.3.
 
@@ -200,7 +200,7 @@ An erase that is interrupted or fails may leave one copy, which a later load ret
 Each record copy is one file, `<directory>/c<client>_r<record>.a` or `.b`.
 A write goes to `<directory>/c<client>_r<record>.tmp` with `Os::File`, is flushed with `Os::File::flush`, and is renamed over the copy it replaces with `Os::FileSystem::rename` (not `moveFile`, whose copy fallback is not atomic).
 A store that finds no valid copy is a first store and writes both copies with `generation` 1; a later store replaces an invalid copy if there is one, otherwise the older copy.
-A store that finds both copies rejected because the file could not be opened or read (defect `OPEN` or `READ`) is not a first store: it completes `STORAGE_ERROR`, emits `StorageError` with `op` `READ`, and changes nothing on storage, because either copy may hold the current value.
+A store that finds both copies rejected because the file could not be opened or read (defect `OPEN` or `READ`) is not a first store: it completes `STORAGE_ERROR`, emits `StorageError` with `op` `READ` and the `Os::File` status of copy A's failure, and changes nothing on storage, because either copy may hold the current value.
 A `.tmp` file found at a store is overwritten; a load never reads it.
 
 | File part | FPP type |
@@ -219,7 +219,7 @@ The checksum does not use the project-configurable `Utils::Hash`, so the file fo
 | `recordNumber` | `U16` | Record number |
 | `typeTag` | `U32` | Type tag of the store request |
 | `generation` | `U32` | One more than the newest valid copy, modulo 2^32 |
-| `dataSize` | `U32` | Number of data bytes |
+| `dataSize` | `U32` | Number of data bytes, 1 to `FileComponentStoreMaxRecordSize` |
 
 Copy X is newer than copy Y when `(X.generation - Y.generation) mod 2^32` is from 1 to 2^31 - 1. Copies of equal generation hold the same data; copy A is used.
 
@@ -297,6 +297,7 @@ sequenceDiagram
 | A ping reply waits for a full write batch or erase-all | The deployment's health ping limits and schedule rate |
 | A full request queue (one client, or schedule calls during a long batch) makes other clients `BUSY`, drops `schedIn` and `pingIn` calls, and makes erase commands respond `BUSY`; `Svc.Health` reports a dropped ping as FATAL | The deployment's queue size and schedule rate; the client's own request rate |
 | A client that repeats a failing load emits one event per load | The client's load rate |
+| A record whose two copies stay unreadable (defect `OPEN` or `READ`) cannot be stored until `ERASE_RECORD` or `ERASE_ALL` removes them; its loads complete `CORRUPT` | The operator |
 | Checking a record's copies without loading it | A separate component (with dump) |
 
 ## Tests
