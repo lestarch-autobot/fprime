@@ -1,4 +1,20 @@
 register_fprime_module(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/FileComponentStore.cpp"
   AUTOCODER_INPUTS
     "${CMAKE_CURRENT_LIST_DIR}/FileComponentStore.fpp"
+  DEPENDS
+    Utils_Hash
+)
+
+register_fprime_ut(
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/FileComponentStoreTestMain.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/FileComponentStoreTester.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/Rules.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/test/ut/StorageFaults.cpp"
+  AUTOCODER_INPUTS
+    "${CMAKE_CURRENT_LIST_DIR}/FileComponentStore.fpp"
+  DEPENDS
+    STest
 )
