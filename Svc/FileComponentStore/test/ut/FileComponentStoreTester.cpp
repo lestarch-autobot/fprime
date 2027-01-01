@@ -1093,7 +1093,7 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
         tester->clearAll();
         tester->eraseRecord(1, 2, Fw::CmdResponse::OK);
         ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::OK);
-        ASSERT_EQ(tester->eventsSize_StorageError, 0U);
+        ASSERT_EQ(tester->eventHistory_StorageError->size(), 0U);
         env.storage.revive();
         tester->expectLoad(1, 2, 7, newData);
     }
