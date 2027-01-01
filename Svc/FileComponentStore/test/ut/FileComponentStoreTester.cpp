@@ -1031,6 +1031,66 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
             tester->expectLoad(1, 2, 7, next);
         }
     }
+
+    // Both copies unreadable (SDD section 4): the store must not take them for absent and write a first store.
+    // A holds the current value and B an older one; were A replaced with generation 1 and the store then stopped
+    // before B, the older value would load
+    const Damage unreadable[] = {Damage::OPEN,     Damage::SIZE_CALL,  Damage::READ_HEADER, Damage::READ_DATA,
+                                 Damage::READ_CRC, Damage::SHORT_DATA, Damage::SHORT_CRC};
+    for (const Damage damageA : unreadable) {
+        for (const Damage damageB : unreadable) {
+            SCOPED_TRACE("unreadable A " + std::to_string(static_cast<U32>(damageA)) + ", B " +
+                         std::to_string(static_cast<U32>(damageB)));
+            TestEnvironment env;
+            std::unique_ptr<FileComponentStoreTester> tester(new FileComponentStoreTester(env, mode));
+            tester->writeRecordFile('a', recordOf(9, valueA));
+            tester->writeRecordFile('b', recordOf(8, valueB));
+            const Bytes fileA = readFile(tester->recordPath(1, 2, 'a'));
+            const Bytes fileB = readFile(tester->recordPath(1, 2, 'b'));
+            static_cast<void>(tester->damage(1, 2, 'a', valueA.size(), damageA));
+            static_cast<void>(tester->damage(1, 2, 'b', valueB.size(), damageB));
+            // The third failure of the reviewed scenario: it is never reached
+            env.storage.failOp(Op::RENAME, ".b", Os::FileSystem::NO_PERMISSION);
+            tester->clearAll();
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::STORAGE_ERROR);
+            ASSERT_EQ(tester->eventsSize, 1U);
+            tester->expectStorageError(1, 2, StorageOp::READ,
+                                       (damageA == Damage::OPEN) ? static_cast<I32>(Os::File::NO_PERMISSION)
+                                                                 : static_cast<I32>(Os::File::OTHER_ERROR));
+            // Nothing on storage changed: no file was opened for writing, renamed or removed
+            ASSERT_EQ(env.storage.count(Op::OPEN, ".tmp"), 0U);
+            ASSERT_EQ(env.storage.count(Op::WRITE), 0U);
+            ASSERT_EQ(env.storage.count(Op::RENAME), 0U);
+            ASSERT_EQ(env.storage.count(Op::REMOVE), 0U);
+            ASSERT_EQ(readFile(tester->recordPath(1, 2, 'a')), fileA);
+            ASSERT_EQ(readFile(tester->recordPath(1, 2, 'b')), fileB);
+            env.storage.revive();
+            if (kill) {
+                tester.reset(new FileComponentStoreTester(env, mode));
+            }
+            // The previous value loads, and the record stays usable
+            tester->expectLoad(1, 2, 7, valueA);
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::OK);
+            tester->expectLoad(1, 2, 7, newData);
+        }
+    }
+    // One copy unreadable and the other absent or with bad content: not that case, the store writes
+    for (const Damage other : {Damage::ABSENT, Damage::DATA_BIT, Damage::MAGIC, Damage::ZERO_SIZE}) {
+        for (const char unreadableCopy : {'a', 'b'}) {
+            SCOPED_TRACE("unreadable " + std::string(1, unreadableCopy) + ", other " +
+                         std::to_string(static_cast<U32>(other)));
+            TestEnvironment env;
+            std::unique_ptr<FileComponentStoreTester> tester(new FileComponentStoreTester(env, mode));
+            tester->writeRecordFile('a', recordOf(9, valueA));
+            tester->writeRecordFile('b', recordOf(8, valueB));
+            static_cast<void>(tester->damage(1, 2, (unreadableCopy == 'a') ? 'b' : 'a', valueA.size(), other));
+            static_cast<void>(tester->damage(1, 2, unreadableCopy, valueA.size(), Damage::READ_HEADER));
+            tester->clearAll();
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::OK);
+            ASSERT_EQ(tester->eventsSize, 0U);
+            tester->expectLoad(1, 2, 7, newData);
+        }
+    }
 }
 
 // SVC-FCS-014

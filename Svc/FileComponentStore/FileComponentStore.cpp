@@ -317,8 +317,8 @@ bool FileComponentStore ::isNewer(U32 generationX, U32 generationY) {
 }
 
 bool FileComponentStore ::isUnreadable(const CopyInfo& info) {
-    return (not info.valid) &&
-           ((info.defect == FileComponentStore_CopyDefect::OPEN) || (info.defect == FileComponentStore_CopyDefect::READ));
+    return (not info.valid) && ((info.defect == FileComponentStore_CopyDefect::OPEN) ||
+                                (info.defect == FileComponentStore_CopyDefect::READ));
 }
 
 void FileComponentStore ::filePath(FwIndexType client,

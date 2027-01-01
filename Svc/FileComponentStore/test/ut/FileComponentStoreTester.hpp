@@ -291,13 +291,9 @@ class FileComponentStoreTester final : public FileComponentStoreGTestBase {
                    const Fw::TextLogString& text) override;
 #endif
 
-    void logIn_WARNING_LO_StoreRejected(U16 client,
-                                        U16 recordNumber,
-                                        const Svc::ComponentStoreStatus& status) override;
+    void logIn_WARNING_LO_StoreRejected(U16 client, U16 recordNumber, const Svc::ComponentStoreStatus& status) override;
 
-    void logIn_WARNING_LO_LoadRejected(U16 client,
-                                       U16 recordNumber,
-                                       const Svc::ComponentStoreStatus& status) override;
+    void logIn_WARNING_LO_LoadRejected(U16 client, U16 recordNumber, const Svc::ComponentStoreStatus& status) override;
 
     //! Connect ports
     void connectPorts(bool connectSched);
