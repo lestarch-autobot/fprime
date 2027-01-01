@@ -1,0 +1,84 @@
+== camp.log
+-- Installing: /home/ubuntu/repos/fcs/camp/uut/TestDeploymentsProject/build-artifacts/./hashes.txt
+ref rc=0
+-- Installing: /home/ubuntu/repos/fcs/camp/cov-artifacts/./hashes.txt
+cov rc=0
+uut/TestDeploymentsProject/build-artifacts: 1
+cov-artifacts: 1
+REBUILT
+ut rc=0
+1: [  PASSED  ] 41 tests.
+The following tests passed:
+100% tests passed, 0 tests failed out of 1
+lines: 98.9% (437 out of 442)
+functions: 100.0% (37 out of 37)
+branches: 95.1% (449 out of 472)
+!! coverage/
+!! seed-history
+coverage
+19 passed in 0.03s
+manifest fdb4faeb (17 tests) -> manifest.json
+run a1: record a0aadbc6 -> runner/verdicts.json (pytest exit 0)
+L0-1 PASS 
+L0-2 PASS 
+L2-1 PASS 
+L2-2 PASS 
+L2-3 PASS 
+L2-4 PASS 
+L2-5 PASS 
+L3-1 PASS 
+L3-2 PASS 
+L3-3 PASS 
+L5-1 PASS 
+L5-2 PASS 
+L5-3 PASS 
+L5-4 PASS 
+L6-1 PASS 
+L6-2 PASS 
+L7-1 PASS 
+== b1 L2-1=load_wrong_seed
+seal-id f5f1e796 manifest fdb4faeb -> runs/b1/sealed/ (planted count hidden; keep the seed)
+Terminated
+
+== ut.log
+1: [ RUN      ] FileComponentStore.EraseQueueFull
+1: [       OK ] FileComponentStore.EraseQueueFull (34 ms)
+1: [ RUN      ] FileComponentStore.Telemetry
+1: [       OK ] FileComponentStore.Telemetry (9 ms)
+1: [ RUN      ] FileComponentStore.RequestRejected
+1: [       OK ] FileComponentStore.RequestRejected (27 ms)
+1: [ RUN      ] FileComponentStore.EventLimit
+1: [       OK ] FileComponentStore.EventLimit (12 ms)
+1: [ RUN      ] FileComponentStore.Unconfigured
+1: [       OK ] FileComponentStore.Unconfigured (5 ms)
+1: [ RUN      ] FileComponentStore.DirectoryFailure
+1: [       OK ] FileComponentStore.DirectoryFailure (4 ms)
+1: [ RUN      ] FileComponentStore.Ping
+1: [       OK ] FileComponentStore.Ping (4 ms)
+1: [ RUN      ] FileComponentStore.RandomRules
+1: RandomRules: 2000 rules, 1203 requests, 1122 completions
+1: [       OK ] FileComponentStore.RandomRules (2141 ms)
+1: [----------] 41 tests from FileComponentStore (13856 ms total)
+1: 
+1: [----------] Global test environment tear-down
+1: [==========] 41 tests from 1 test suite ran. (13856 ms total)
+1: [  PASSED  ] 41 tests.
+1/1 Test #1: Svc_FileComponentStore_ut_exe ....   Passed   13.92 sec
+
+The following tests passed:
+	Svc_FileComponentStore_ut_exe
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fprime_project     =  13.92 sec*proc (1 test)
+fprime_universe    =  13.92 sec*proc (1 test)
+
+Total Test time (real) =  14.02 sec
+(INFO) - MainThread - Reading coverage data...
+(INFO) - MainThread - Writing coverage report...
+lines: 98.9% (437 out of 442)
+functions: 100.0% (37 out of 37)
+branches: 95.1% (449 out of 472)
+[INFO] Running CTest with context: ['Svc_FileComponentStore_ut_exe']
+
