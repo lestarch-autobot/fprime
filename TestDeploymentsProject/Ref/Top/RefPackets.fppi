@@ -282,6 +282,13 @@ telemetry packets RefPackets {
   packet Empty id 39 group 3 {
   }
 
+  packet ComponentStore id 40 group 2 {
+    fileComponentStore.StoresCompleted
+    fileComponentStore.LoadsCompleted
+    fileComponentStore.RequestsFailed
+    fileComponentStore.StoresPending
+  }
+
   # Uncomment to enable DpCompression subtopology
   #packet DpCompression id 38 group 3 {
     #DpCompression.dpZLibCompressorBufferManager.TotalBuffs

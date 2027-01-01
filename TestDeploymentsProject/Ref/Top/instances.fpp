@@ -62,6 +62,21 @@ module Ref {
     stack size Default.STACK_SIZE \
     priority 19
 
+  instance fileComponentStore: Svc.FileComponentStore base id 0x10008000 \
+    queue size 20 \
+    stack size Default.STACK_SIZE \
+    priority 21 {
+      phase Fpp.ToCpp.Phases.configComponents """
+        fileComponentStore.configure(Fw::String("./store"), Svc::FileComponentStore_WriteMode::ON_SCHEDULE);
+        """
+    }
+
+  @ Test component: the two clients of fileComponentStore
+  instance storeTester: Ref.ComponentStoreTester base id 0x10009000 \
+    queue size 20 \
+    stack size Default.STACK_SIZE \
+    priority 20
+
   # ----------------------------------------------------------------------
   # Queued component instances
   # ----------------------------------------------------------------------
