@@ -43,6 +43,8 @@ module Ref {
     instance comDriver
     instance cmdSeq
     instance wasmSeq
+    instance fileComponentStore
+    instance storeTester
 
     # ----------------------------------------------------------------------
     # Pattern graph specifiers
@@ -87,6 +89,7 @@ module Ref {
       rateGroup1Comp.RateGroupMemberOut[5] -> ComCcsds.Subtopology.comQueueRun
       rateGroup1Comp.RateGroupMemberOut[6] -> CdhCore.Subtopology.cmdDispRun
       rateGroup1Comp.RateGroupMemberOut[7] -> ComCcsds.Subtopology.aggregatorTimeout
+      rateGroup1Comp.RateGroupMemberOut[8] -> fileComponentStore.schedIn
 
       # Rate group 2
       rateGroupDriverComp.CycleOut[Ports_RateGroups.rateGroup2] -> rateGroup2Comp.CycleIn
@@ -144,6 +147,19 @@ module Ref {
 
       wasmSeq.getTlmChan -> CdhCore.tlmSend.TlmGet
       wasmSeq.getParam ->   FileHandling.prmDb.getPrm
+    }
+
+    connections ComponentStore {
+      # Test component: client n of the store is port index n of storeTester.
+      # unmatched: one instance holds both clients, so the port indices are given here
+      unmatched storeTester.storeOut[0]            -> fileComponentStore.storeIn[0]
+      unmatched fileComponentStore.storeDoneOut[0] -> storeTester.storeDoneIn[0]
+      unmatched storeTester.loadOut[0]             -> fileComponentStore.loadIn[0]
+      unmatched fileComponentStore.loadDoneOut[0]  -> storeTester.loadDoneIn[0]
+      unmatched storeTester.storeOut[1]            -> fileComponentStore.storeIn[1]
+      unmatched fileComponentStore.storeDoneOut[1] -> storeTester.storeDoneIn[1]
+      unmatched storeTester.loadOut[1]             -> fileComponentStore.loadIn[1]
+      unmatched fileComponentStore.loadDoneOut[1]  -> storeTester.loadDoneIn[1]
     }
 
     connections ComCcsds_CdhCore {
