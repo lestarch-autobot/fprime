@@ -60,7 +60,7 @@ separate component that implements the same interface.
 | SVC-FCS-042 | An erase-all command whose key argument differs from the defined key shall respond `VALIDATION_ERROR`. | Unit Test |
 | SVC-FCS-043 | An erase command arriving while the request queue is full shall respond `BUSY`. | Unit Test |
 | SVC-FCS-044 | A load of a record with an unwritten store shall return the unwritten store's bytes. | Unit Test; System Test L2-4, L2-5 |
-| SVC-FCS-045 | After 10 storage-failure or 10 rejected-request events, that event shall stop until 60 seconds after the first. | Unit Test |
+| SVC-FCS-045 | After 10 storage-failure, 10 rejected-store or 10 rejected-load events, that event shall stop until 60 seconds after the first; the limit applies per event. | Unit Test |
 
 Rows 014 to 018 apply to a load of a record with no unwritten store; SVC-FCS-044 covers the other case. Rows 019 and 020 apply to every load.
 
@@ -95,7 +95,7 @@ A client component may import `Svc.ComponentStoreClient` for its side of the fou
 | `pingIn` | async input, drop | `Svc.Ping` | Health ping |
 | `pingOut` | output | `Svc.Ping` | Health ping reply |
 
-On queue overflow the port hooks complete the request with `BUSY` on the caller's thread, before the request call returns, and emit `RequestRejected`.
+On queue overflow the port hooks complete the request with `BUSY` on the caller's thread, before the request call returns, and emit `StoreRejected` (`storeIn`) or `LoadRejected` (`loadIn`).
 The command hooks respond `BUSY` to the command dispatcher.
 Every other completion is called on the component's thread.
 
@@ -166,12 +166,12 @@ These counts assume each `schedIn` call is dispatched and finishes before the ne
 
 #### 3.6.1. storeIn
 
-Checks, in this order: record number below `FileComponentStoreRecordsPerClient` (`INVALID_RECORD`), buffer with non-null address and non-zero size (`INVALID_BUFFER`), size at most `FileComponentStoreMaxRecordSize` (`TOO_LARGE`); a failed check completes the request with that status and emits `RequestRejected`.
+Checks, in this order: record number below `FileComponentStoreRecordsPerClient` (`INVALID_RECORD`), buffer with non-null address and non-zero size (`INVALID_BUFFER`), size at most `FileComponentStoreMaxRecordSize` (`TOO_LARGE`); a failed check completes the request with that status and emits `StoreRejected`.
 In `ON_REQUEST` mode it writes the record and completes; in `ON_SCHEDULE` mode it completes any held store of that record with `SUPERSEDED` and holds the new one, keeping the client's buffer until the write.
 
 #### 3.6.2. loadIn
 
-Checks the record number and buffer as `storeIn` does, without the `TOO_LARGE` check.
+Checks the record number and buffer as `storeIn` does, without the `TOO_LARGE` check; a failed check, `TAG_MISMATCH` or `BUFFER_TOO_SMALL` emits `LoadRejected`.
 If the record has a held store (`ON_SCHEDULE` mode), the load is answered from the held buffer and type tag, with the same `TAG_MISMATCH` and `BUFFER_TOO_SMALL` checks, and storage is not read.
 Otherwise it reads both copies from storage, verifies each, and completes with the newest valid copy, or with a failure status and buffer size zero.
 The copy whose header is newer is read first. The data of a copy that fits is read straight into the client's buffer and its CRC is computed over the bytes placed there, so the bytes delivered are the bytes checked; if it does not verify, the copy is rejected and the other copy is read the same way.
@@ -200,6 +200,7 @@ An erase that is interrupted or fails may leave one copy, which a later load ret
 Each record copy is one file, `<directory>/c<client>_r<record>.a` or `.b`.
 A write goes to `<directory>/c<client>_r<record>.tmp` with `Os::File`, is flushed with `Os::File::flush`, and is renamed over the copy it replaces with `Os::FileSystem::rename` (not `moveFile`, whose copy fallback is not atomic).
 A store that finds no valid copy is a first store and writes both copies with `generation` 1; a later store replaces an invalid copy if there is one, otherwise the older copy.
+A store that finds both copies rejected because the file could not be opened or read (defect `OPEN` or `READ`) is not a first store: it completes `STORAGE_ERROR`, emits `StorageError` with `op` `READ`, and changes nothing on storage, because either copy may hold the current value.
 A `.tmp` file found at a store is overwritten; a load never reads it.
 
 | File part | FPP type |
@@ -254,7 +255,8 @@ The component has no parameters.
 | `RecordCopyInvalid` | warning low | none | A load rejected one copy and used the other |
 | `RecordCorrupt` | warning high | none | A load rejected both copies |
 | `StorageError` | warning high | 10 per 60 s | A storage operation of a store or erase failed |
-| `RequestRejected` | warning low | 10 per 60 s | A request completed `INVALID_RECORD`, `INVALID_BUFFER`, `TOO_LARGE`, `BUSY`, `TAG_MISMATCH` or `BUFFER_TOO_SMALL` |
+| `StoreRejected` | warning low | 10 per 60 s | A store completed `INVALID_RECORD`, `INVALID_BUFFER`, `TOO_LARGE` or `BUSY` |
+| `LoadRejected` | warning low | 10 per 60 s | A load completed `INVALID_RECORD`, `INVALID_BUFFER`, `BUSY`, `TAG_MISMATCH` or `BUFFER_TOO_SMALL` |
 | `RecordErased` | activity high | none | `ERASE_RECORD` removed a record |
 | `EraseInvalid` | warning low | none | `ERASE_RECORD` named a client or record out of range |
 | `EraseAllKeyInvalid` | warning low | none | `ERASE_ALL` carried a wrong key |
@@ -362,8 +364,8 @@ _Generated by `fth render-sdd-tests` from the plan — do not edit by hand; the 
 | EraseHeldStore | An erase completes the held store of each erased record SUPERSEDED. | SVC-FCS-036 |
 | EraseQueueFull | Erase commands arriving at a full queue respond BUSY. | SVC-FCS-043 |
 | Telemetry | The four channels count OK stores, OK loads, failures and held stores. | SVC-FCS-037, SVC-FCS-038 |
-| RequestRejected | Each of the six rejection statuses emits one RequestRejected event. | SVC-FCS-041 |
-| EventLimit | StorageError and RequestRejected stop after 10 and resume after 60 seconds. | SVC-FCS-045 |
+| RequestRejected | Each of the six rejection statuses emits one StoreRejected or LoadRejected event, by request. | SVC-FCS-041 |
+| EventLimit | StorageError, StoreRejected and LoadRejected each stop after 10 and resume after 60 seconds. | SVC-FCS-045 |
 | Unconfigured | Without configure, stores complete STORAGE_ERROR and loads NOT_FOUND. | SVC-FCS-023, SVC-FCS-018 |
 | DirectoryFailure | A directory creation failure is reported once as StorageError MKDIR. | SVC-FCS-023 |
 | Ping | pingIn is answered on pingOut with the same key. | — |
