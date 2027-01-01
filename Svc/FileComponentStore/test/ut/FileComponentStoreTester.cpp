@@ -1074,6 +1074,29 @@ void FileComponentStoreTester::InterruptedStore(Mode mode, bool kill) {
             tester->expectLoad(1, 2, 7, newData);
         }
     }
+    // Both copies stay unreadable: stores keep failing and loads complete CORRUPT until an erase removes the files
+    {
+        TestEnvironment env;
+        std::unique_ptr<FileComponentStoreTester> tester(new FileComponentStoreTester(env, mode));
+        tester->writeRecordFile('a', recordOf(9, valueA));
+        tester->writeRecordFile('b', recordOf(8, valueB));
+        const U32 always = 1000;
+        env.storage.failOp(Op::READ, ".a", Os::File::OTHER_ERROR, 0, always);
+        env.storage.failOp(Op::SIZE, ".b", Os::File::OTHER_ERROR, 0, always);
+        for (U32 i = 0; i < 3; i++) {
+            tester->clearAll();
+            ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::STORAGE_ERROR);
+            tester->expectStorageError(1, 2, StorageOp::READ, static_cast<I32>(Os::File::OTHER_ERROR));
+            tester->expectLoadFails(1, 2, 7, valueA.size(), Status::CORRUPT);
+        }
+        // The erase works with the faults still armed, and the next store is a first store
+        tester->clearAll();
+        tester->eraseRecord(1, 2, Fw::CmdResponse::OK);
+        ASSERT_EQ(tester->store(1, 2, 7, newData).status, Status::OK);
+        ASSERT_EQ(tester->eventsSize_StorageError, 0U);
+        env.storage.revive();
+        tester->expectLoad(1, 2, 7, newData);
+    }
     // One copy unreadable and the other absent or with bad content: not that case, the store writes
     for (const Damage other : {Damage::ABSENT, Damage::DATA_BIT, Damage::MAGIC, Damage::ZERO_SIZE}) {
         for (const char unreadableCopy : {'a', 'b'}) {
@@ -1827,6 +1850,21 @@ void FileComponentStoreTester::QueueFull() {
             }
         }
     });
+    // A failed assertion returns from here: release and join the component thread first, whatever the path
+    struct Releaser {
+        std::function<void()> release;
+        ~Releaser() { release(); }
+    } releaser{[&]() {
+        {
+            std::lock_guard<std::mutex> lock(gateMutex);
+            released = true;
+        }
+        gate.notify_all();
+        if (componentThread.joinable()) {
+            componentThread.join();
+        }
+        this->env.storage.onCall = nullptr;
+    }};
     {
         std::unique_lock<std::mutex> lock(gateMutex);
         gate.wait(lock, [&]() { return entered; });

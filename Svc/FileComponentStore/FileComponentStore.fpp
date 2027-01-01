@@ -25,7 +25,7 @@ module Svc {
       OPEN @< The file could not be opened
       READ @< The file could not be read
       HEADER @< The header is short, or its magic, version, client or record number is wrong
-      SIZE @< The file size differs from the size the header declares
+      SIZE @< The header declares a size of zero or above the maximum, or the file size differs from it
       CRC @< The checksum does not verify
     }
 
