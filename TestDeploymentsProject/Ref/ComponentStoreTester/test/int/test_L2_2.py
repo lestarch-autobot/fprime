@@ -26,7 +26,7 @@ def test_L2_2(window, send, bench, check, require):
             "event storeTester.StoreDone(client=0, record=3, status=TOO_LARGE, seed=0x2003) count == 1"
         )
         check(
-            "event fileComponentStore.RequestRejected(client=0, record=3, status=TOO_LARGE) count == 1"
+            "event fileComponentStore.StoreRejected(client=0, record=3, status=TOO_LARGE) count == 1"
         )
         check(
             "event storeTester.LoadDone(client=0, record=3, status=NOT_FOUND, size=0, seed=0x2003, "

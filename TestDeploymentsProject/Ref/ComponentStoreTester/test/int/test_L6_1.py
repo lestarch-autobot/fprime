@@ -26,7 +26,10 @@ def test_L6_1(window, send, bench, check, require):
             "mismatches=0) count == 1"
         )
         check(
-            "event fileComponentStore.RequestRejected(client=0, record=8, status=INVALID_RECORD) count == 2"
+            "event fileComponentStore.StoreRejected(client=0, record=8, status=INVALID_RECORD) count == 1"
+        )
+        check(
+            "event fileComponentStore.LoadRejected(client=0, record=8, status=INVALID_RECORD) count == 1"
         )
         check("event fileComponentStore.EraseInvalid(client=8, record=0) count == 1")
         check("event fileComponentStore.EraseInvalid(client=0, record=8) count == 1")
