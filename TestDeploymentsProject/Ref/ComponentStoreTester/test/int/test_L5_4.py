@@ -23,8 +23,8 @@ def test_L5_4(window, send, bench, check, require):
             "mismatches=0) count == 1"
         )
         check(
-            "event fileComponentStore.RequestRejected(client=1, record=0, status=TAG_MISMATCH) count == 1"
+            "event fileComponentStore.LoadRejected(client=1, record=0, status=TAG_MISMATCH) count == 1"
         )
         check(
-            "event fileComponentStore.RequestRejected(client=1, record=0, status=BUFFER_TOO_SMALL) count == 1"
+            "event fileComponentStore.LoadRejected(client=1, record=0, status=BUFFER_TOO_SMALL) count == 1"
         )

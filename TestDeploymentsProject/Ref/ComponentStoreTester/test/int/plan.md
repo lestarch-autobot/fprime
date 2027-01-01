@@ -67,7 +67,7 @@ Setup:     Record directory empty at run start (entry gate).
 Procedure: MARK(22); bracket (2 samples); STORE(0, 2, 0x2222, 4096, 0x2002); wait(storeTester.StoreDone, 5 s); LOAD(0, 2, 0x2222, 4096, 0x2002); STORE(0, 3, 0x2222, 4097, 0x2003); LOAD(0, 3, 0x2222, 4097, 0x2003); bracket (2 samples); MARK(23).
 Window:    Marker(id=22) … Marker(id=23)
 Pass rule: named checks declared in the integration test (test_L2_2).
-Evidence:  4096-byte round trip; TOO_LARGE with RequestRejected; record 0.3 absent
+Evidence:  4096-byte round trip; TOO_LARGE with StoreRejected; record 0.3 absent
 Planted faults:erase_before_load
 
 ID:        L2-3
@@ -177,7 +177,7 @@ Setup:     Record directory empty at run start (entry gate).
 Procedure: MARK(56); bracket (2 samples); STORE(1, 0, 0x5555, 64, 0x8005); wait(storeTester.StoreDone, 5 s); LOAD(1, 0, 0x5556, 64, 0x8005); LOAD(1, 0, 0x5555, 63, 0x8005); bracket (2 samples); MARK(57).
 Window:    Marker(id=56) … Marker(id=57)
 Pass rule: named checks declared in the integration test (test_L5_4).
-Evidence:  Two failed loads with size 0; two RequestRejected
+Evidence:  Two failed loads with size 0; two LoadRejected
 Planted faults:none
 
 ID:        L6-1
@@ -256,7 +256,7 @@ Planted faults:none
 | SVC-FCS-038 | L5-2, L5-3 + UT | L5-2: delta(fileComponentStore.RequestsFailed) == 1; L5-3: delta(fileComponentStore.RequestsFailed) == 1 |
 | SVC-FCS-039 | waived: Inspection | inspection of the FPP model |
 | SVC-FCS-040 | waived: UT only | no storage fault can be planted |
-| SVC-FCS-041 | L2-2, L5-4, L6-1 + UT | L2-2: event fileComponentStore.RequestRejected(client=0, record=3, status=TOO_LARGE) count == 1; L5-4: event fileComponentStore.RequestRejected(client=1, record=0, status=TAG_MISMATCH) count == 1 AND event fileComponentStore.RequestRejected(client=1, record=0, status=BUFFER_TOO_SMALL) count == 1; L6-1: event fileComponentStore.RequestRejected(client=0, record=8, status=INVALID_RECORD) count == 2 |
+| SVC-FCS-041 | L2-2, L5-4, L6-1 + UT | L2-2: event fileComponentStore.StoreRejected(client=0, record=3, status=TOO_LARGE) count == 1; L5-4: event fileComponentStore.LoadRejected(client=1, record=0, status=TAG_MISMATCH) count == 1 AND event fileComponentStore.LoadRejected(client=1, record=0, status=BUFFER_TOO_SMALL) count == 1; L6-1: event fileComponentStore.StoreRejected(client=0, record=8, status=INVALID_RECORD) count == 1 AND event fileComponentStore.LoadRejected(client=0, record=8, status=INVALID_RECORD) count == 1 |
 | SVC-FCS-042 | waived: UT only | one system test (L6-1), not counted: second test not designed. unit test is the verification |
 | SVC-FCS-043 | waived: UT only | queue overflow is not reachable at GDS command rates |
 | SVC-FCS-044 | L2-4, L2-5 + UT | L2-4: event storeTester.LoadDone(client=0, record=5, status=OK, size=64, seed=0x4002, mismatches=0) count == 1 AND event storeTester.LoadDone(client=0, record=5, status=OK, size=64, seed=0x4002, mismatches=0) precedes event storeTester.StoreDone(client=0, record=5, status=OK, seed=0x4002); L2-5: event storeTester.LoadDone(client=1, record=5, status=OK, size=4096, seed=0x4102, mismatches=0) count == 1 AND event storeTester.LoadDone(client=1, record=5, status=OK, size=4096, seed=0x4102, mismatches=0) precedes event storeTester.StoreDone(client=1, record=5, status=OK, seed=0x4102) |
@@ -285,3 +285,4 @@ Generated from `planted_faults.py` planted fault declarations (`fth planted-faul
 6. 2026-12-31 designer — tester events. `Started`: once, when the tester task starts. `UnexpectedCompletion(client, record, status)`: a completion whose buffer address or capacity differs from the request's, a completion with no request outstanding on that port and record, or a second completion for one request. The tester commands respond OK when the request is sent; the completion is reported by event only.
 7. 2026-12-31 designer — records used: 0.0 L6-1 then L7-1; 0.1 L2-1, L3-1; 0.2, 0.3 L2-2; 0.4, 1.4 L2-3, L6-2, L7-1; 0.5 L2-4; 1.5 L2-5; 0.6, 1.6 L3-2; 0.7, 1.3 L3-3; 1.1 L5-1; 1.2 L5-2; 1.7 never stored (L5-3); 1.0 L5-4 then L7-1.
 8. 2026-12-31 builder, pending the human's ruling — `event_reorder_s` = 0.01 s added. Each component stamps its own events, so two threads can be logged in the other order. `fth audit` of a harness shakedown run failed record integrity with `time-not-monotonic: L290: t 1802778229.071795 < previous 1802778229.071796 in epoch 4` (1 us). A backstep within 0.01 s becomes the audit note `time-reordered`; a larger one stays a finding. No check, threshold or procedure changes.
+9. 2026-12-31 builder, on the human's ruling "A separate events. b fix" — A: the UUT event `RequestRejected` is replaced by `StoreRejected` and `LoadRejected`, same arguments. Each check that named it now names the event of the request its step sends: L2-2 TOO_LARGE is a store; L5-4 TAG_MISMATCH and BUFFER_TOO_SMALL are loads; L6-1 INVALID_RECORD count == 2 becomes one StoreRejected and one LoadRejected. No procedure changes. B: a store with both copies unreadable completes STORAGE_ERROR and changes nothing; no storage fault can be planted on this bench, so no system check changes and unit tests verify it.
