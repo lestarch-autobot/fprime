@@ -1,0 +1,80 @@
+== camp.log
+[2/3] Building CXX object F-Prime/CMakeFiles/version.dir/TestDeploymentsProject/build-fprime-automatic-native/versions/version.cpp.o
+[3/3] Linking CXX static library lib/Linux/libversion.a
+    const char* const Version::FRAMEWORK_VERSION = "4f45d82ef";
+[2/3] Building CXX object F-Prime/CMakeFiles/version.dir/__/versions/version.cpp.o
+[3/3] Linking CXX static library lib/Linux/libversion.a
+    const char* const Version::FRAMEWORK_VERSION = "4f45d82ef";
+-- Up-to-date: /home/ubuntu/repos/fcs/camp/uut/TestDeploymentsProject/build-artifacts/./hashes.txt
+ref rc=0
+-- Installing: /home/ubuntu/repos/fcs/camp/cov-artifacts/./hashes.txt
+cov rc=0
+uut/TestDeploymentsProject/build-artifacts: 1
+cov-artifacts: 1
+REBUILT
+ut rc=0
+1: [  PASSED  ] 41 tests.
+lines: 98.9% (437 out of 442)
+manifest 56575e13 (17 tests) -> manifest.json
+run a2: record af2cb10c -> runner/verdicts.json (pytest exit 0)
+L0-1 PASS 
+L0-2 PASS 
+L2-1 PASS 
+L2-2 PASS 
+L2-3 PASS 
+L2-4 PASS 
+L2-5 PASS 
+L3-1 PASS 
+L3-2 PASS 
+L3-3 PASS 
+L5-1 PASS 
+L5-2 PASS 
+L5-3 PASS 
+L5-4 PASS 
+L6-1 PASS 
+L6-2 PASS 
+L7-1 PASS 
+manifest 2d135854 (17 tests) -> cov-manifest.json
+
+== ut.log
+1: [ RUN      ] FileComponentStore.EraseQueueFull
+1: [       OK ] FileComponentStore.EraseQueueFull (30 ms)
+1: [ RUN      ] FileComponentStore.Telemetry
+1: [       OK ] FileComponentStore.Telemetry (10 ms)
+1: [ RUN      ] FileComponentStore.RequestRejected
+1: [       OK ] FileComponentStore.RequestRejected (32 ms)
+1: [ RUN      ] FileComponentStore.EventLimit
+1: [       OK ] FileComponentStore.EventLimit (16 ms)
+1: [ RUN      ] FileComponentStore.Unconfigured
+1: [       OK ] FileComponentStore.Unconfigured (5 ms)
+1: [ RUN      ] FileComponentStore.DirectoryFailure
+1: [       OK ] FileComponentStore.DirectoryFailure (7 ms)
+1: [ RUN      ] FileComponentStore.Ping
+1: [       OK ] FileComponentStore.Ping (4 ms)
+1: [ RUN      ] FileComponentStore.RandomRules
+1: RandomRules: 2000 rules, 1165 requests, 1100 completions
+1: [       OK ] FileComponentStore.RandomRules (2608 ms)
+1: [----------] 41 tests from FileComponentStore (14426 ms total)
+1: 
+1: [----------] Global test environment tear-down
+1: [==========] 41 tests from 1 test suite ran. (14426 ms total)
+1: [  PASSED  ] 41 tests.
+1/1 Test #1: Svc_FileComponentStore_ut_exe ....   Passed   14.47 sec
+
+The following tests passed:
+	Svc_FileComponentStore_ut_exe
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fprime_project     =  14.47 sec*proc (1 test)
+fprime_universe    =  14.47 sec*proc (1 test)
+
+Total Test time (real) =  14.54 sec
+(INFO) - MainThread - Reading coverage data...
+(INFO) - MainThread - Writing coverage report...
+lines: 98.9% (437 out of 442)
+functions: 100.0% (37 out of 37)
+branches: 95.1% (449 out of 472)
+[INFO] Running CTest with context: ['Svc_FileComponentStore_ut_exe']
+
