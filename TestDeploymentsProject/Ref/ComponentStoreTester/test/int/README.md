@@ -16,7 +16,8 @@ Stimulus and observation come from the test component [`ComponentStoreTester`](.
 
 Bench actions: `restart` (SIGTERM, wait, start), `kill_restart` (SIGKILL within 3 s, start), `corrupt_<file>` (flip the
 first data byte of a record file), `read_store_files` (number of files in the record directory, then the name, size and
-content of each). Both restarts fail when `Ref` had already exited. The console output of `Ref` is `record/raw/ref.out`.
+content of each). Both restarts fail when `Ref` had already exited. No
+start is made with a parameter file in the work directory, because the boot event would be missing. The console output of `Ref` is `record/raw/ref.out`.
 
 ## Running
 

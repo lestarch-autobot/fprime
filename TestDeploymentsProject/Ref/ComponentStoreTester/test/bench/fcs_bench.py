@@ -23,6 +23,7 @@ from pathlib import Path
 WORK = Path("bench-work")
 STORE = WORK / "store"
 PID_FILE = WORK / "ref.pid"
+PARAMETER_FILE = WORK / "PrmDb.dat"  # FileHandlingConfig.Paths.prmDbFile
 HEADER_SIZE = (
     21  # serialized Svc.FileComponentStore.RecordHeader: U32 U8 U16 U16 U32 U32 U32
 )
@@ -35,8 +36,15 @@ def evidence(data):
     print("EVIDENCE " + json.dumps(data, sort_keys=True))
 
 
+def require_no_parameter_file():
+    """Plan decision 11: each start logs the boot event PrmFileReadError only when there is no parameter file."""
+    if PARAMETER_FILE.exists():
+        raise SystemExit(f"bench: {PARAMETER_FILE} exists: no boot event would be logged")
+
+
 def start_ref(port, logs):
     """Start Ref; its console output is appended to one file of the run record."""
+    require_no_parameter_file()
     with open(Path(logs) / "ref.out", "a", encoding="utf-8") as out:
         ref = subprocess.Popen(
             ["./Ref", "-a", "127.0.0.1", "-p", str(port)],
@@ -97,6 +105,7 @@ def dump(args):
 
 def gds(args):
     """Ground system first, then Ref; stays in the foreground until terminated."""
+    require_no_parameter_file()
     command = [
         "fprime-gds",
         "-n",
