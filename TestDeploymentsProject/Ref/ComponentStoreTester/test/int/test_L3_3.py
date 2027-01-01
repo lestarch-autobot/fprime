@@ -19,11 +19,13 @@ def test_L3_3(window, send, bench, check, require):
         check(
             "event storeTester.StoreDone(client=1, record=3, status=OK, seed=0x7003) count == 1"
         )
+        check("event storeTester.StoreAlternateDone count == 0")
     with window(39, 40):
         require("both markers present")
         bench.action("kill_restart")
         bench.wait_event("storeTester.Started", 30)
         check("ABS")
+        check("event storeTester.StoreAlternateDone count == 0")
     with window(40, 41):
         require("STD")
         bench.wait_samples("fileComponentStore.StoresCompleted", 2)

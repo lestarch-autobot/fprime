@@ -131,7 +131,10 @@ def file_defects(content, client, record):
 @helper("final_image")
 def final_image(h, **_):
     """L7-1: the files of the record directory, as the bench read them, against the SDD file format and the seeds."""
-    rows = h.evidence("read_store_files")
+    read = h.evidence("read_store_files")
+    rows = [row for row in read if "name" in row]
+    if {"entries": len(rows)} not in read:  # the action did not run or was cut short
+        return False, f"incomplete read: {len(rows)} files", [], True
     names = sorted(row["name"] for row in rows)
     want = {f"c{c}_r{r}.{copy}": (c, r) for c, r in SEEDS for copy in "ab"}
     if names != sorted(want):

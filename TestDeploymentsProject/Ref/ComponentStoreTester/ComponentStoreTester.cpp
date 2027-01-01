@@ -155,7 +155,7 @@ void ComponentStoreTester::storeDoneIn_handler(FwIndexType portNum,
                                                const Svc::ComponentStoreStatus& status,
                                                Fw::Buffer& data) {
     Request* const request = this->m_stores.match(portNum, recordNumber, data);
-    if (request == nullptr) {
+    if ((request == nullptr) || (data.getSize() != request->capacity)) {
         this->log_WARNING_HI_UnexpectedCompletion(static_cast<U16>(portNum), recordNumber, status);
     } else if (request->purpose == Purpose::ALTERNATE) {
         this->continueAlternate(*request, status);

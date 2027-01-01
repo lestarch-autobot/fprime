@@ -1,6 +1,6 @@
 {
   "deployment": "",
-  "boot_event": "FileHandling.prmDb.PrmFileReadError",
+  "boot_event": "Ref.storeTester.Started",
   "dictionary": "uut/TestDeploymentsProject/build-artifacts/Linux/Ref/dict/RefTopologyDictionary.json",
   "serial": "devin-box",
   "vars": {
@@ -13,8 +13,8 @@
   "recorder": "python3 {bench} recorder {dictionary} {logs}",
   "send": "python3 {bench} send {dictionary} {logs} {command} --arguments {args}",
   "actions": {
-    "restart": "python3 {bench} restart --port {port}",
-    "kill_restart": "python3 {bench} kill_restart --port {port}",
+    "restart": "python3 {bench} restart {logs} --port {port}",
+    "kill_restart": "python3 {bench} kill_restart {logs} --port {port}",
     "corrupt_c1_r1_a": "python3 {bench} corrupt c1_r1.a",
     "corrupt_c1_r2_a": "python3 {bench} corrupt c1_r2.a",
     "corrupt_c1_r2_b": "python3 {bench} corrupt c1_r2.b",
@@ -30,5 +30,5 @@
   "provenance": {
     "serial_re": "Serial# = (\\S+)"
   },
-  "notes": "Native Linux Ref and fprime-gds on one host; no debugger, so flash prints the host name as the serial. Relative paths only: run from the campaign root. boot_event is the first event of every start: the work directory holds no parameter file. Ref runs in ./bench-work and its record directory is ./bench-work/store."
+  "notes": "Native Linux Ref and fprime-gds on one host; no debugger, so flash prints the host name as the serial. Relative paths only: run from the campaign root. boot_event is the tester's Started event under its full dictionary name, which fth compares exactly. Ref runs in ./bench-work and its record directory is ./bench-work/store."
 }
